@@ -5,13 +5,13 @@
 **Runtime:** < 1s (no heavy computation — expects an immediate error from the removed method)
 
 **What it covers:**
-- Calls `clifford_bianchi_group(O : method := "fundamental_domain_v2")` on `cl(Q,[-1,-1])` (Hurwitz quaternion order)
+- Calls `CliffordBianchiGroup(O : Method := "fundamental_domain_v2")` on `cl(Q,[-1,-1])` (Hurwitz quaternion order)
 - Expects an error (`try/catch`): either "Not a valid method" (post-scrub, current) or the historic assertion failure (pre-scrub, documented)
 - Asserts `got_expected_error` — the test PASSES only when the method raises an error
 
 **Root cause of GH#144 (historic, for reference):**
 
-`sl2_data()` at `fundamental-domain-functions.mag:474` builds each relation as `[Index(gens, g) : g in rel]`. For `cl(Q,[-1,-1])`, the matrix `[[0,i],[i,0]]` (where `i` is the Clifford pure vector) appeared in the computed relations but was absent from `gens = gens_infty ∪ {S}`. `Index()` returned 0 for the missing element, causing `EvaluateRelation` to treat it as the identity, and the assertion at line 484 fired.
+`SL2Data()` at `fundamental-domain-functions.mag:474` builds each relation as `[Index(gens, g) : g in rel]`. For `cl(Q,[-1,-1])`, the matrix `[[0,i],[i,0]]` (where `i` is the Clifford pure vector) appeared in the computed relations but was absent from `gens = gens_infty ∪ {S}`. `Index()` returned 0 for the missing element, causing `EvaluateRelation` to treat it as the identity, and the assertion at line 484 fired.
 
 **Why closed by scrub (not by targeted fix):**
 

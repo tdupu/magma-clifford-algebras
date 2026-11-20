@@ -44,7 +44,7 @@ procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, ~sl2quo, n)
     order_label  := ORDER_LABEL;
     gamma0_label := order_label * "." * IntegerToString(n) * ".1";
     fpath        := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
-    X            := ReadLMFDBGamma0(fpath : single := true)[1];
+    X            := ReadLMFDBGamma0(fpath : Single := true)[1];
 
     beta_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
     beta      := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
@@ -58,8 +58,8 @@ procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, ~sl2quo, n)
     raw_reps    := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
     mat_reps    := [M2 ! Eltseq(m) : m in raw_reps];
 
-    if not assigned SL2O`gamma0fp_dict then
-        SL2O`gamma0fp_dict := AssociativeArray();
+    if not assigned SL2O`Gamma0fpDict then
+        SL2O`Gamma0fpDict := AssociativeArray();
     end if;
     d := AssociativeArray();
     d["group"]                    := gamma0;
@@ -67,7 +67,7 @@ procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, ~sl2quo, n)
     d["matrix_generators"]        := gens_mats;
     d["index"]                    := X`index;
     d["right_transversal_matrix"] := mat_reps;
-    SL2O`gamma0fp_dict[beta]      := d;
+    SL2O`Gamma0fpDict[beta]      := d;
 end procedure;
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -180,7 +180,7 @@ for lev in LEVELS do
 
     // ── Load this level's gamma0 entry (fast: reads one file) ────────────
     D := M2 ! [cl_mag | -n, 0, 0, -1];
-    if not (assigned SL2O`gamma0fp_dict and D in Keys(SL2O`gamma0fp_dict)) then
+    if not (assigned SL2O`Gamma0fpDict and D in Keys(SL2O`Gamma0fpDict)) then
         printf "  Loading gamma0 entry for level %o from file ...\n", n;
         load_one_gamma0(SL2O, ~M2, ~cl_mag, ~sl2quo, n);
         printf "  Loaded. CPU=%.2os\n", Cputime(T0);
@@ -188,8 +188,8 @@ for lev in LEVELS do
         printf "  (gamma0 entry already in dict)\n";
     end if;
     // PSigma needed for Method A
-    d_entry := SL2O`gamma0fp_dict[D];
-    PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    d_entry := SL2O`Gamma0fpDict[D];
+    PSigma  := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
     printf "  PSigma index=%o\n", Index(psl2, PSigma);
 
     // ── Method B: hecke_operator_gamma0_fast (returns AlgMatElt directly) ───
@@ -255,7 +255,7 @@ for lev in LEVELS do
     // ── Method A: Manin symbols (fast path via gamma0_defining_matrix) ────
     printf "\n  ── Method A (Manin symbols farey_cycles_v2, target dim=%o) ─\n", manin;
     MS := ModularSymbols(PSigma, SL2O
-        : method := "farey_cycles_v2", gamma0_defining_matrix := D);
+        : Method := "farey_cycles_v2", Gamma0DefiningMatrix := D);
     manin_actual := TorsionFreeRank(ManinSymbolsTf(MS));
     printf "  manin_rank=%o (target %o) CPU=%.2os\n", manin_actual, manin, Cputime(T0);
     if manin_actual ne manin then

@@ -29,20 +29,20 @@ M2          := MatrixAlgebra(cl_mag, 2);
 "Loading stored Gamma0 data...";
 t0 := Cputime();
 LoadGamma0Data(SL2O);
-Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`Gamma0fpDict), Cputime(t0));
 
 sl2 := SL2FP(SL2O);
 
 // ---- Phase 1: populate canonical SNF keys ----
 "Phase 1: populating canonical SNF keys...";
 t1 := Cputime();
-for k in Keys(SL2O`gamma0fp_dict) do
+for k in Keys(SL2O`Gamma0fpDict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
     D, L, R := SmithNormalFormCanonical(alpha, O);
-    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
-    gens_mats    := SL2O`gamma0fp_dict[k][3];
-    stored_index := SL2O`gamma0fp_dict[k][4];
+    if IsDefined(SL2O`Gamma0fpDict, D) then continue; end if;
+    gens_mats    := SL2O`Gamma0fpDict[k][3];
+    stored_index := SL2O`Gamma0fpDict[k][4];
     L_inv        := L^(-1);
     conj_gens    := [L * g * L_inv : g in gens_mats];
     if #conj_gens eq 0 then
@@ -50,9 +50,9 @@ for k in Keys(SL2O`gamma0fp_dict) do
     else
         sg, sgto := sub<sl2 | [MatrixToSL2FPElement(SL2O, m) : m in conj_gens]>;
     end if;
-    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens, stored_index>;
+    SL2O`Gamma0fpDict[D] := <sg, sgto, conj_gens, stored_index>;
 end for;
-Sprintf("Phase 1 done in %.2o s. Dict now has %o entries.", Cputime(t1), #Keys(SL2O`gamma0fp_dict));
+Sprintf("Phase 1 done in %.2o s. Dict now has %o entries.", Cputime(t1), #Keys(SL2O`Gamma0fpDict));
 "";
 
 // ---- Find a single level-15 collision entry ----
@@ -70,16 +70,16 @@ for key in Keys(col_data) do
     L_ab         := t[6];
     n := Z ! Eltseq(Pdet(D_n))[1];
     if n ne 15 then continue; end if;
-    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) then continue; end if;
-    if not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then continue; end if;
+    if not IsDefined(SL2O`Gamma0fpDict, D_alpha) then continue; end if;
+    if not IsDefined(SL2O`Gamma0fpDict, D_beta_prime) then continue; end if;
     found := true;
     break;
 end for;
 
 assert found, "No level-15 collision found with both factors in dict";
 
-idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
-idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+idx_alpha    := SL2O`Gamma0fpDict[D_alpha][4];
+idx_beta     := SL2O`Gamma0fpDict[D_beta_prime][4];
 idx_expected := idx_alpha * idx_beta;
 
 Sprintf("Pdet(D_n) = %o", Z ! Eltseq(Pdet(D_n))[1]);
@@ -92,8 +92,8 @@ Sprintf("Expected intersection index = %o", idx_expected);
 C1_sl2 := MatrixToSL2FPElement(SL2O, L_ab * L_alpha^(-1));
 C2_sl2 := MatrixToSL2FPElement(SL2O, L_ab * L_beta_prime^(-1));
 
-sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
-sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+sg_alpha := SL2O`Gamma0fpDict[D_alpha][2](SL2O`Gamma0fpDict[D_alpha][1]);
+sg_beta  := SL2O`Gamma0fpDict[D_beta_prime][2](SL2O`Gamma0fpDict[D_beta_prime][1]);
 
 H1 := sg_alpha ^ C1_sl2;
 H2 := sg_beta  ^ C2_sl2;

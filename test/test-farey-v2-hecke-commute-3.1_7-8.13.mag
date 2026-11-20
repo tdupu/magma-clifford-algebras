@@ -281,7 +281,7 @@ D_can, _, _ := SmithNormalFormCanonical(D, O);
 printf "[snf] defining matrix is canonical: %o\n", D eq D_can;
 
 fpath := GetLMFDBGamma0Path(O) * gamma0_label;
-X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
+X_stored := ReadLMFDBGamma0(fpath : Single := true)[1];
 D_stored_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
 D_stored := M2 ! [D_stored_grp[i][j] : i in [1..2], j in [1..2]];
 printf "[stored] defining matrix matches embedded: %o\n", D_stored eq D;
@@ -290,7 +290,7 @@ error if D_stored ne D, "stored defining_element does not match embedded definin
 tick("loading Gamma0_fp from stored row by exact label");
 _, _, _ := LoadGamma0FPFromLabel(SL2O, gamma0_label);
 
-ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
+ok, d_entry := IsDefined(SL2O`Gamma0fpDict, D_can);
 error if not ok, "Gamma0_fp dict miss for embedded defining matrix";
 
 error if X_stored`num_cusps ne expected_cusps,
@@ -303,14 +303,14 @@ dummy_cusps := [Infinity(csp_set_for_cache) : i in [1..expected_cusps]];
 dummy_cusp_mats := [D_can^0 : i in [1..expected_cusps]];
 d_entry["cusps"] := dummy_cusps;
 d_entry["cusp_matrices"] := dummy_cusp_mats;
-SL2O`gamma0fp_dict[D_can] := d_entry;
+SL2O`Gamma0fpDict[D_can] := d_entry;
 printf "[cusps] seeded cache with stored num_cusps=%o using placeholder reps\n",
     expected_cusps;
 
-PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+PSigma := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
 T_mat  := [M2 ! Eltseq(M) : M in d_entry["right_transversal_matrix"]];
 d_entry["right_transversal_matrix"] := T_mat;
-SL2O`gamma0fp_dict[D_can] := d_entry;
+SL2O`Gamma0fpDict[D_can] := d_entry;
 error if #T_mat ne X_stored`index,
     Sprintf("stored index=%o but right_transversal length=%o",
         X_stored`index, #T_mat);
@@ -391,20 +391,20 @@ else
     printf "\n[abelianization fast route] skipped by default; set run_abelianization_operator := true to profile it\n";
 end if;
 
-ok2, d2 := IsDefined(SL2O`gamma0fp_dict, D_can);
+ok2, d2 := IsDefined(SL2O`Gamma0fpDict, D_can);
 if ok2 and IsDefined(d2, "modular_symbols") then
     Remove(~d2, "modular_symbols");
-    SL2O`gamma0fp_dict[D_can] := d2;
+    SL2O`Gamma0fpDict[D_can] := d2;
     printf "[cache] evicted pre-existing modular_symbols cache entry\n";
 end if;
 
 tick(Sprintf("computing modular_symbols farey_cycles_v2 via stored get_rep with homological_rank := %o", expected_h));
 MS := ModularSymbols(PSigma, SL2O
-    : method := "farey_cycles_v2",
-      gamma0_defining_matrix := D_can,
-      right_transversal := T_mat,
-      get_rep := stored_get_rep,
-      homological_rank := expected_h);
+    : Method := "farey_cycles_v2",
+      Gamma0DefiningMatrix := D_can,
+      CosetReps := T_mat,
+      GetRep := stored_get_rep,
+      HomologicalRank := expected_h);
 
 TF, _ := ManinSymbolsTf(MS);
 actual_manin := TorsionFreeRank(TF);

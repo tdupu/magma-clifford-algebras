@@ -5,7 +5,7 @@
 **Runtime:** <0.5s
 
 **What it covers:**
-- 2D `meet`: `cone([1,0],[1,1]) meet Cone([0,1],[1,1])` → dim=1 (shared ray [1,1]) ✓
+- 2D `meet`: `Cone([1,0],[1,1]) meet Cone([0,1],[1,1])` → dim=1 (shared ray [1,1]) ✓
 - 3D `meet`: two simplicial 3-cones sharing a 2-face → dim=2 ✓
 - 4D `meet`: `C = Cone({r_∞,r_0,r_1,r_i})` meet `C2 = Cone({r_∞,r_0,r_1,r_{1+i}})` → dim=4 (NOT 3)
 - Diagnosis: the point `r_i + r_1 = (4,2,2,0)` lies in BOTH cones → genuine 4D overlap

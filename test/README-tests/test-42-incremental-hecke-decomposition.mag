@@ -57,14 +57,14 @@ M2     := MatrixAlgebra(cl_mag, 2);
 
 // Load a stored Γ₀ entry and build its modular symbols; returns <MS, n>.
 function g0_ms(SL2O, cl_mag, M2, path)
-    Xg    := ReadLMFDBGamma0(path : single := true)[1];
+    Xg    := ReadLMFDBGamma0(path : Single := true)[1];
     Dg    := DejsonifyMatrix(cl_mag, Xg`defining_element);
     Dm    := M2 ! [Dg[i][j] : i in [1..2], j in [1..2]];
     _     := Gamma0FP(SL2O, Dm);
-    okg, eg := IsDefined(SL2O`gamma0fp_dict, Dm);
+    okg, eg := IsDefined(SL2O`Gamma0fpDict, Dm);
     assert okg;
-    PSg := SL2O`sl2_to_psl2_fp(eg["inclusion"](eg["group"]));
-    MSg := ModularSymbols(PSg, SL2O : method := "farey_cycles_v2");
+    PSg := SL2O`SL2ToPSL2FP(eg["inclusion"](eg["group"]));
+    MSg := ModularSymbols(PSg, SL2O : Method := "farey_cycles_v2");
     return MSg, TorsionFreeRank(ManinSymbolsTf(MSg));
 end function;
 
@@ -75,7 +75,7 @@ ok_n1, _ := OpenTest(g0_n1_path, "r");
 if ok_n1 then
     MS1, n1 := g0_ms(SL2O, cl_mag, M2, g0_n1_path);
     assert n1 eq 1;
-    recs1 := IncrementalHeckeDecomposition(MS1, 3 : label := g0_n1_label);
+    recs1 := IncrementalHeckeDecomposition(MS1, 3 : Label := g0_n1_label);
     assert #recs1 eq 1 and recs1[1][2] eq "Q-line";
     assert Dimension(recs1[1][1]) eq 1;
     assert recs1[1][3] eq [Z | ] and #recs1[1][4] eq 0;   // zero primes consumed
@@ -91,7 +91,7 @@ ok_n0, _ := OpenTest(g0_n0_path, "r");
 if ok_n0 then
     MS0, n0 := g0_ms(SL2O, cl_mag, M2, g0_n0_path);
     assert n0 eq 0;
-    recs0 := IncrementalHeckeDecomposition(MS0, 2 : label := g0_n0_label);
+    recs0 := IncrementalHeckeDecomposition(MS0, 2 : Label := g0_n0_label);
     assert #recs0 eq 0;
     printf "test-42: n=0 stopping condition OK (%o)\n", g0_n0_label;
 else
@@ -101,21 +101,21 @@ end if;
 // ── Reconstruct modular symbols at Γ₀(23) ─────────────────────────────────────
 printf "test-42: building modular symbols at %o (SLOW ~600 s)\n", gamma0_label;
 t0 := Cputime();
-X     := ReadLMFDBGamma0(gamma0_path : single := true)[1];
+X     := ReadLMFDBGamma0(gamma0_path : Single := true)[1];
 D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 _     := Gamma0FP(SL2O, D);
-ok3, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+ok3, d_entry := IsDefined(SL2O`Gamma0fpDict, D);
 assert ok3;
-PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
-MS     := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+PSigma := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
+MS     := ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2");
 n      := TorsionFreeRank(ManinSymbolsTf(MS));
 printf "test-42: MS built in %o s, n=%o\n", Cputime(t0), n;
 assert n eq 3;
 
 // ── Call incremental_hecke_decomposition directly ─────────────────────────────
 // conductor = level_pdet * |Disc(Z[i])| = 23 * 4 = 92.
-recs := IncrementalHeckeDecomposition(MS, 92 : label := gamma0_label);
+recs := IncrementalHeckeDecomposition(MS, 92 : Label := gamma0_label);
 
 // ── Validate the 3-record structure (#270) ────────────────────────────────────
 n_q_lines := 0;

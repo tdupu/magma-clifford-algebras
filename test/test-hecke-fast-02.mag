@@ -35,7 +35,7 @@ function match_mod_sign(fast_reps, ref_reps)
     return #ref_set eq 0;
 end function;
 
-// Load one Gamma0 entry from DATA into SL2O`gamma0fp_dict. Picks the first
+// Load one Gamma0 entry from DATA into SL2O`Gamma0fpDict. Picks the first
 // file with prime level_norm. Uses cl/cl_mag derived from SL2O so dejsonified
 // matrix entries share the loaded order's Clifford-algebra parent.
 function load_one_prime_gamma0(SL2O)
@@ -46,12 +46,12 @@ function load_one_prime_gamma0(SL2O)
     M2     := MatrixAlgebra(cl_mag, 2);
     sl2quo := SL2FP(SL2O);
     dir    := GetLMFDBGamma0Path(O);
-    if not assigned SL2O`gamma0fp_dict then
-        SL2O`gamma0fp_dict := AssociativeArray();
+    if not assigned SL2O`Gamma0fpDict then
+        SL2O`Gamma0fpDict := AssociativeArray();
     end if;
     fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
     for fname in fnames do
-        X   := ReadLMFDBGamma0(dir * fname : single := true)[1];
+        X   := ReadLMFDBGamma0(dir * fname : Single := true)[1];
         lvn := Z ! X`level_norm;
         if not IsPrime(lvn) then continue; end if;
         beta_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
@@ -70,7 +70,7 @@ function load_one_prime_gamma0(SL2O)
         d["matrix_generators"]        := gens_mats;
         d["index"]                    := X`index;
         d["right_transversal_matrix"] := mat_reps;
-        SL2O`gamma0fp_dict[beta]      := d;
+        SL2O`Gamma0fpDict[beta]      := d;
         return beta, lvn;
     end for;
     error "No prime-level_norm Gamma0 file found in " * dir;
@@ -100,7 +100,7 @@ beta := alpha0;
 // Build PSigma from matrix_generators via matrix_to_fp_element — gives a small,
 // clean generator set that avoids TC failure in `in PSigma` membership checks.
 PSL2O_quo := FPGroup(SL2O);
-mat_gens  := SL2O`gamma0fp_dict[alpha0]["matrix_generators"];
+mat_gens  := SL2O`Gamma0fpDict[alpha0]["matrix_generators"];
 fp_gens   := [MatrixToFPElement(SL2O, m) : m in mat_gens];
 PSigma    := sub<PSL2O_quo | fp_gens>;
 

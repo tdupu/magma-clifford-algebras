@@ -110,25 +110,25 @@ fi
 # ---------------------------------------------------------------------------
 # diagnostics must be FORWARDED, never hard-coded true
 # ---------------------------------------------------------------------------
-if printf '%s\n' "$body" | grep -q 'diagnostics := diagnostics'; then
+if printf '%s\n' "$body" | grep -q 'Diagnostics := diagnostics'; then
   check_pass "MakeGamma0RanksSingle forwards its diagnostics parameter"
 else
   check_fail "MakeGamma0RanksSingle forwards its diagnostics parameter" \
-             "expected diagnostics := diagnostics in the RelativeH1 call"
+             "expected Diagnostics := diagnostics in the RelativeH1 call"
 fi
 
-if printf '%s\n' "$body" | grep -q 'diagnostics := true'; then
+if printf '%s\n' "$body" | grep -q 'Diagnostics := true'; then
   check_fail "MakeGamma0RanksSingle does not force diagnostics on" \
-             "diagnostics := true makes every rank dispatch emit RelativeH1 STAGE lines"
+             "Diagnostics := true makes every rank dispatch emit RelativeH1 STAGE lines"
 else
   check_pass "MakeGamma0RanksSingle does not force diagnostics on"
 fi
 
-if printf '%s\n' "$body" | grep -q 'diagnostics := false'; then
+if printf '%s\n' "$body" | grep -q 'Diagnostics := false'; then
   check_pass "diagnostics defaults to false, so defaults match master's output"
 else
   check_fail "diagnostics defaults to false, so defaults match master's output" \
-             "expected diagnostics := false in the signature"
+             "expected Diagnostics := false in the signature"
 fi
 
 # ---------------------------------------------------------------------------

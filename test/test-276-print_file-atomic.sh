@@ -3,7 +3,7 @@
 #
 # Race-condition regression for #276 (PrintFileSafe atomic rename).
 #
-# Strategy: spawn a Magma worker that calls PrintFileSafe with overwrite:=true
+# Strategy: spawn a Magma worker that calls PrintFileSafe with Overwrite:=true
 # to write a large payload. Kill the worker with SIGKILL after a short delay.
 # Assert the target file is either OLD (atomic rollback) or NEW (atomic commit)
 # — never partial, never deleted.
@@ -39,7 +39,7 @@ target := GetEnv("TARGET");
 // ~1MB payload: enough wall-clock to land a kill mid-write
 chunk := &*[ "X" : i in [1..1024]];
 payload := &*[ chunk : i in [1..1024]];
-PrintFileSafe(target, payload : overwrite := true);
+PrintFileSafe(target, payload : Overwrite := true);
 MAG
 
 for i in $(seq 1 $ITERATIONS); do

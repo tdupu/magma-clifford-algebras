@@ -48,8 +48,8 @@ else
              "RelativeH1 call missing"
 fi
 
-if printf '%s\n' "$body" | grep -q 'gamma0_defining_matrix := alpha_can' \
-   && printf '%s\n' "$body" | grep -q 'right_transversal := T_mat'; then
+if printf '%s\n' "$body" | grep -q 'Gamma0DefiningMatrix := alpha_can' \
+   && printf '%s\n' "$body" | grep -q 'CosetReps := T_mat'; then
   check_pass "rank path passes canonical matrix and stored transversal"
 else
   check_fail "rank path passes canonical matrix and stored transversal" \

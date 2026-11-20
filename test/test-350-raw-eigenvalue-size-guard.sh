@@ -134,7 +134,7 @@ m = re.search(r'^function gamma0_hecke_packet_json_rational\(.*?^end function;$'
               s, re.M | re.S)
 assert m, "could not locate gamma0_hecke_packet_json_rational to mutate"
 # Keep the signature; remove ONLY the guard, so the mutation isolates it.
-pre350 = ('function gamma0_hecke_packet_json_rational(x : item := "")\n'
+pre350 = ('function gamma0_hecke_packet_json_rational(x : Item := "")\n'
           '    ok, q := IsCoercible(Rationals(), x);\n'
           '    if ok then\n'
           '        return [* Integers() ! Numerator(q), Integers() ! Denominator(q) *];\n'

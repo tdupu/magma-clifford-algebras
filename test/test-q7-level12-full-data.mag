@@ -50,7 +50,7 @@ for gamma0_label in items do
     printf "============================================================\n";
 
     fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
-    X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
+    X_stored := ReadLMFDBGamma0(fpath : Single := true)[1];
 
     D_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
@@ -62,26 +62,26 @@ for gamma0_label in items do
 
     // --- Build PSigma (uses cached gamma0fp_dict after first call) ---
     _ := Gamma0FP(SL2O, D);
-    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+    ok, d_entry := IsDefined(SL2O`Gamma0fpDict, D);
     assert ok;
     T_mat := d_entry["right_transversal_matrix"];  // SeqEnum[AlgMatElt]
-    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    PSigma := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
     printf "   [SL2(O) : Gamma_0(D)] index = %o  (stored: %o)\n",
         d_entry["index"], X_stored`index;
     printf "   CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime()-T0_wall;
 
     // --- Manin rank from first principles ---
-    MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2",
-        gamma0_defining_matrix := D, right_transversal := T_mat);
+    MS := ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2",
+        Gamma0DefiningMatrix := D, CosetReps := T_mat);
     manin_computed := Rank(MS);
 
     // --- Homological rank from relative_h1 (must pass right_transversal) ---
     _, hom_computed := RelativeH1(SL2O, PSigma
-        : gamma0_defining_matrix := D, right_transversal := T_mat);
+        : Gamma0DefiningMatrix := D, CosetReps := T_mat);
 
     // --- Cusps (must pass right_transversal for consistent result) ---
     cusp_reps := Cusps(SL2O, PSigma
-        : gamma0_defining_matrix := D, right_transversal := T_mat);
+        : Gamma0DefiningMatrix := D, CosetReps := T_mat);
     cusps_computed := #cusp_reps;
 
     printf "   CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime()-T0_wall;

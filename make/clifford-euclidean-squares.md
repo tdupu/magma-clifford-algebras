@@ -26,7 +26,7 @@ All 5 confirmed in `DATA/orders/` as norm-Euclidean and `*`-invariant.
 [-2,-14], [-2,-26]
 ```
 
-`[-2,-2]` added: `maximal_orders(Q,[-2,-2])` returns 1 order, confirmed eucl+Star (0.05s).
+`[-2,-2]` added: `MaximalOrders(Q,[-2,-2])` returns 1 order, confirmed eucl+Star (0.05s).
 All 11 confirmed via `test/test-order-euclidean-survey.mag`.
 
 ### Dim 3 — rank-8 Clifford algebras (21 entries, verified)
@@ -76,7 +76,7 @@ pending confirmation that any maximal order is norm-Euclidean and `*`-invariant.
 ## Norm-Euclidean but NOT *-invariant (excluded from pipeline)
 
 These algebras have norm-Euclidean maximal orders, but NO maximal order is `*`-invariant.
-Confirmed via `maximal_orders(cl)` in `test/test-order-euclidean-survey.mag`.
+Confirmed via `MaximalOrders(cl)` in `test/test-order-euclidean-survey.mag`.
 
 ### Dim 2 (2 entries)
 

@@ -30,50 +30,50 @@ procedure run_entry(SL2O, M2, cl_mag, data_dir, label, ~n_pass, ~n_fail)
     alpha := M2 ! [DejsonifyMatrix(cl_mag, X`defining_element)[i][j]
                     : i in [1..2], j in [1..2]];
     _ := Gamma0FP(SL2O, alpha);
-    _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+    _, d_entry := IsDefined(SL2O`Gamma0fpDict, alpha);
     T_mat := d_entry["right_transversal_matrix"];
-    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    PSigma := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
 
     printf "=== %o  index=%o ===\n", label, X`index;
 
     // Path 3: default slow.
     t := Cputime();
-    ms_slow := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+    ms_slow := ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2");
     rk_slow := Ngens(ManinSymbolsTf(ms_slow));
     printf "  slow:   rank=%o  (%o s)\n", rk_slow, Cputime(t);
 
     // Drop any cached MS so paths 2 below recompute fresh.
-    if assigned SL2O`gamma0fp_dict and alpha in Keys(SL2O`gamma0fp_dict)
-       and "modular_symbols" in Keys(SL2O`gamma0fp_dict[alpha])
+    if assigned SL2O`Gamma0fpDict and alpha in Keys(SL2O`Gamma0fpDict)
+       and "modular_symbols" in Keys(SL2O`Gamma0fpDict[alpha])
     then
-        d_clear := SL2O`gamma0fp_dict[alpha];
+        d_clear := SL2O`Gamma0fpDict[alpha];
         Remove(~d_clear, "modular_symbols");
-        SL2O`gamma0fp_dict[alpha] := d_clear;
+        SL2O`Gamma0fpDict[alpha] := d_clear;
     end if;
 
     // Path 2a: right_transversal only (no alpha → FP-membership perms).
     t := Cputime();
     ms_T := ModularSymbols(PSigma, SL2O
-        : method := "farey_cycles_v2",
-          right_transversal := T_mat);
+        : Method := "farey_cycles_v2",
+          CosetReps := T_mat);
     rk_T := Ngens(ManinSymbolsTf(ms_T));
     printf "  fast_T: rank=%o  (%o s)\n", rk_T, Cputime(t);
 
     // Path 2b: right_transversal + alpha (matrix-level coset_table perms).
     t := Cputime();
     ms_A := ModularSymbols(PSigma, SL2O
-        : method := "farey_cycles_v2",
-          gamma0_defining_matrix := alpha,
-          right_transversal := T_mat);
+        : Method := "farey_cycles_v2",
+          Gamma0DefiningMatrix := alpha,
+          CosetReps := T_mat);
     rk_A := Ngens(ManinSymbolsTf(ms_A));
     printf "  fast_A: rank=%o  (%o s)\n", rk_A, Cputime(t);
 
     // Cache hit on second alpha call should be instant.
     t := Cputime();
     ms_cache := ModularSymbols(PSigma, SL2O
-        : method := "farey_cycles_v2",
-          gamma0_defining_matrix := alpha,
-          right_transversal := T_mat);
+        : Method := "farey_cycles_v2",
+          Gamma0DefiningMatrix := alpha,
+          CosetReps := T_mat);
     is_same := ms_cache cmpeq ms_A;
     printf "  cache:  same object=%o  (%o s)\n", is_same, Cputime(t);
 

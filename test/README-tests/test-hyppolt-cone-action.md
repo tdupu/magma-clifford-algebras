@@ -26,14 +26,14 @@ The PSL₂(O) action on a `HypPolt` is implemented in
 
 **Path A** (when `P`Vertices` is assigned): iterates the UHS vertex set, applies
 the Möbius action `g * v` to each finite vertex and `g * infinity` to the ideal
-cusp, then lifts each result back to a Lorentz cone ray via `cone_ray(·)`. Works
+cusp, then lifts each result back to a Lorentz cone ray via `ConeRay(·)`. Works
 for vertices at any Height (rational or algebraic) since the Möbius action is
 computed in UHS coordinates.
 
-**Path B** (cone-only, no `Vertices`): iterates `Rays(P`cone)` directly. For
+**Path B** (cone-only, no `Vertices`): iterates `Rays(P`Cone)` directly. For
 each timelike ray r:
-- If `is_rational_height(r, cl)` (i.e. `-⟨r,r⟩_Q` is a perfect rational square):
-  reconstructs the UHS point via `elt(H, r)` and acts normally.
+- If `IsRationalHeight(r, cl)` (i.e. `-⟨r,r⟩_Q` is a perfect rational square):
+  reconstructs the UHS point via `Elt(H, r)` and acts normally.
 - Otherwise (Qbar fallback, added by `he-auo`): lifts the UHS point over
   `AlgebraicClosure(Q)` using `t_alg = Sqrt(Qbar ! (-nrm)) / delta`, then acts.
   Valid because FD-derived rays always satisfy `delta = r[1] - r[d+3] > 0` and
@@ -46,10 +46,10 @@ each timelike ray r:
 | Section | Algebra | FD source | Path | Assert |
 |---------|---------|-----------|------|--------|
 | A | Q(i) synthetic | none | A | S²·P = P; (T·S)·P = T·(S·P) |
-| B | Q(i) = cl(Q,[−1]) | `fundamental_domain(O_qi)` | A (polytope) | ray count bijection, cone-only output |
-| C | Hurwitz cl(3,Q) | `fundamental_domain(O_hw)` | A (polytope) | ray count bijection, cone-only output |
-| D | cl(Q,[−1,−3]) | `fundamental_domain(O_m13)` | B (cone-only) | Qbar exercised (n_irr > 0), ray count |
-| E | Q(√−7) = cl(Q,[−7]) | `fundamental_domain(O_7)` | B (cone-only) | mixed heights, ray count |
+| B | Q(i) = cl(Q,[−1]) | `FundamentalDomain(O_qi)` | A (polytope) | ray count bijection, cone-only output |
+| C | Hurwitz cl(3,Q) | `FundamentalDomain(O_hw)` | A (polytope) | ray count bijection, cone-only output |
+| D | cl(Q,[−1,−3]) | `FundamentalDomain(O_m13)` | B (cone-only) | Qbar exercised (n_irr > 0), ray count |
+| E | Q(√−7) = cl(Q,[−7]) | `FundamentalDomain(O_7)` | B (cone-only) | mixed heights, ray count |
 
 ---
 
@@ -57,7 +57,7 @@ each timelike ray r:
 
 - **S²=id**: `(S*S*P)`Cone` == `P`Cone`` as polyhedral cones (Section A).
 - **Group homomorphism**: `(T*S)*P` and `T*(S*P)` produce equal cones (Section A).
-- **Ray-count bijection**: `#Rays(g*P`cone) == #Rays(P`cone)` for every FD cell
+- **Ray-count bijection**: `#Rays(g*P`Cone) == #Rays(P`Cone)` for every FD cell
   under translation T = [[1,1],[0,1]] (Sections B–E). PSL₂ isometries are
   bijections on Lorentz rays.
 - **Cone-only output**: acted `HypPolt` always has `Cone` set, `Vertices` unset
@@ -104,6 +104,6 @@ hyperbolic polytopes must just work without caller-side guards or error handling
 - `magma/test/README-tests/test-hyppolt-cone-meet.mag` — companion Narrative 2
   test covering `meet(::HypPolt, ::HypPolt)` across the same four algebras
 - `magma/test/README-tests/test-hyppol-cone-from-halfspaces.mag` — Narrative 3
-  test covering `cone(::HypPol)` from halfspace equations (Sub-issue B v2)
+  test covering `Cone(::HypPol)` from halfspace equations (Sub-issue B v2)
 - Bead `he-auo` — adds the Qbar fallback to Path B (`'*'(g, P::HypPolt)`)
 - Bead `he-mt7.1` — this narrative (Narrative 1 of `he-mt7`)

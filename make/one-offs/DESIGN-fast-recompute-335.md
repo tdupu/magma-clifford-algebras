@@ -11,20 +11,20 @@ two lists of items whose generator permutation the solver could NOT recover:
 - `logs/recompute-iq-list.txt` (dim-2 orders, labels start `2.`)
 - `logs/defer-quaternionic-list.txt` (dim-3 orders, labels start `3.`)
 
-The current fallback is `Gamma0_fp(SL2O, D : redo := true)`, which re-runs the
+The current fallback is `Gamma0FP(SL2O, D : Redo := true)`, which re-runs the
 FULL pipeline. With `redo := true` every fast path is disabled
 (`package-grpcliff.mag:1674` and `:1690` both guard with `not redo`, and the
 skip at `:1822` requires `not redo`), so the rs_fp branch executes:
 
-1. `coset_table(sl2_quo, test : limit := 10^6)` at `package-grpcliff.mag:1595`
+1. `CosetTablePerms(sl2_quo, test : Limit := 10^6)` at `package-grpcliff.mag:1595`
    — Todd-Coxeter-style BFS **re-enumerating the coset transversal**, where
    each membership test (`:1593`) multiplies out an ENTIRE fp word into a
    matrix (`&*[FPElementToMatrix(...)]`). Word lengths grow with the
    enumeration; this is the dominant >1800s cost.
-2. `get_subgroup_label(PSL2O, pres1, incl1)` at `package-grpcliff.mag:1906`
+2. `GetSubgroupLabel(PSL2O, pres1, incl1)` at `package-grpcliff.mag:1906`
    — Schreier-based, known-expensive (never call inside recompute; see the
    label-design memory note).
-3. `presentation(...)` + `Simplify` + `SimplifyLength` — comparatively cheap.
+3. `Presentation(...)` + `Simplify` + `SimplifyLength` — comparatively cheap.
 
 The expensive artifact of step 1 — the right transversal — is **already stored
 in every record** as `matrix_coset_representatives`. This design rebuilds ONLY
@@ -46,8 +46,8 @@ num_cusps | order | rank | relations | timing`
 Confirmed identifications (Q4 of the brief):
 
 - **`matrix_coset_representatives` IS the cached transversal.**
-  `create_lmfdb_object(SL2O, alpha)` at `package-LMFDB.mag:2619-2631` sets
-  `reps_mat := SL2O`gamma0fp_dict[alpha]["right_transversal_matrix"]` and
+  `CreateLMFDBObject(SL2O, alpha)` at `package-LMFDB.mag:2619-2631` sets
+  `reps_mat := SL2O`Gamma0fpDict[alpha]["right_transversal_matrix"]` and
   serializes it via `JsonifyMatrixList`. `LoadGamma0FP`
   (`package-LMFDB.mag:2901`) dejsonifies `matrix_coset_representatives` back
   into `d_entry["right_transversal_matrix"]`. Same object, JSON round trip.
@@ -58,14 +58,14 @@ Confirmed identifications (Q4 of the brief):
   `package-grpcliff.mag:2184`). The design still asserts this (§3 step 2).
 - `index` field = `#T` (`package-LMFDB.mag:2621`).
 - `defining_element` = jsonified alpha, parse with
-  `dejsonify_matrix(cl_mag, g0`defining_element)` then coerce into
+  `DejsonifyMatrix(cl_mag, g0`defining_element)` then coerce into
   `MatrixAlgebra(cl_mag, 2)` — exactly the pattern at
   `package-certify.mag:2192-2193`.
 - `fp_generators` / `relations` load as plain nested integer sequences
   (`LoadAttr`, used directly by `_gamma0_from_record`,
   `package-certify.mag:373-384`); `MatrixGenerators` /
   `matrix_coset_representatives` are jsonb needing
-  `dejsonify_matrix_list(cl_mag, ...)`.
+  `DejsonifyMatrixList(cl_mag, ...)`.
 
 ## 2. The fast path — exact call sequence (Q1, Q2)
 
@@ -73,12 +73,12 @@ This is precisely the production **Case B pipeline** of `Gamma0FP`
 (`package-grpcliff.mag:1770-1801`), minus the intersection step, with the
 stored transversal substituted for `T3`. Every intrinsic below already exists.
 
-Let `SL2O` be the loaded `clifford_bianchi_group(order_label)`, `label` the
+Let `SL2O` be the loaded `CliffordBianchiGroup(order_label)`, `label` the
 item, `fpath := GetLMFDBGamma0Path(O) * label`.
 
 ```
 // (a) READ — exact file, no label re-resolution
-g0   := ReadLMFDBGamma0(fpath : single := true)[1];     // package-LMFDB.mag:525
+g0   := ReadLMFDBGamma0(fpath : Single := true)[1];     // package-LMFDB.mag:525
 D    := M2 ! [Dg[i][j] : i,j] where Dg := DejsonifyMatrix(cl_mag, g0`defining_element);
 T    := DejsonifyMatrixList(cl_mag, g0`matrix_coset_representatives);
 n    := g0`index;   assert #T eq n;
@@ -137,7 +137,7 @@ cosets. This is the same guarantee Case B production relies on.
    — pins the `ct`-column ↔ `sl2.j` correspondence that (d)/(e) assume
    (production Case B assumes the same). If this ever fails, build `ct` from
    `gen_mats := [FPElementToMatrix(SL2O, sl2.j) : j]` with the §5 local
-   builder instead of `matrix_generators(SL2O)`.
+   builder instead of `MatrixGenerators(SL2O)`.
 4. `assert IsSatisfied(Relations(sl2), ct);` — ct is a genuine G-action
    (same check as `package-grpcliff.mag:1596`, O(#rels * n), cheap).
 5. Implicit: `Sn ! row` inside `CosetTablePerms` fails on non-bijective rows, and
@@ -146,7 +146,7 @@ cosets. This is the same guarantee Case B production relies on.
    O(n^2) `IsRightTransversal` pre-check (skip it; optionally spot-check
    cond1 on ~10% of pairs per the spot-check heuristic for the first item
    processed per order).
-6. `presentation()`'s internal asserts (`package-magma-fixes.mag:365,379`)
+6. `Presentation()`'s internal asserts (`package-magma-fixes.mag:365,379`)
    check every Schreier generator lies in the subgroup and the trivial-gen
    bookkeeping is consistent — leave them on.
 7. Invariant cross-checks after (f):
@@ -159,7 +159,7 @@ cosets. This is the same guarantee Case B production relies on.
 
 ## 4. Index-order guarantee and the write path (Q3, Q4)
 
-**Q3 — is `presentation()` index-aligned?** Yes, by construction:
+**Q3 — is `Presentation()` index-aligned?** Yes, by construction:
 `pres := quo<FreeGroup(#schreier_gens) | ...>` (`package-magma-fixes.mag:407`)
 makes `pres.i` correspond to `schreier_gens[i]`, and
 `pres_to_h := hom<pres -> G | schreier_gens>` (`:410`) maps `pres.i` to
@@ -183,7 +183,7 @@ g0`fp_generators     := [Eltseq(sl2 ! incl(lg.i)) : i in [1..Ngens(lg)]];
 g0`relations         := [Eltseq(LHS(r)*RHS(r)^-1)  : r in Relations(lg)];
 g0`matrix_generators := JsonifyMatrixList(cl_mag, gmats);
 // gmats := [FPElementToMatrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]]  (step f)
-WriteLMFDBGamma0(g0 : overwrite := true, timing := g0`timing);
+WriteLMFDBGamma0(g0 : Overwrite := true, Timing := g0`timing);
 ```
 
 - `fp_generators` / `relations` are assigned as plain nested int sequences —
@@ -203,20 +203,20 @@ WriteLMFDBGamma0(g0 : overwrite := true, timing := g0`timing);
   anywhere in the save path; the #335 bug lived in the *construction* of the
   lists, which we now do with `lg.i`).
 - `WriteLMFDBGamma0` v2 (`package-LMFDB.mag:758-776`) writes to
-  `get_lmfdb_gamma0_path(X)` = `DATA/gamma0/<X`order>/<X`label>` — the
+  `GetLMFDBGamma0Path(X)` = `DATA/gamma0/<X`order>/<X`label>` — the
   record's OWN stored label, so no drift; atomic tmp+mv via `PrintFileSafe`
   (`:667-680`).
 - Pass `timing := g0`timing` explicitly: the default `timing := " "` clobbers
   the stored compute-time string (`Y`timing := timing` at `:763`).
 - After the write, evict stale cache entries exactly like
-  `package-certify.mag:2229-2238`: `Remove(~SL2O`gamma0fp_dict, alpha_can)`
-  and `Remove(~SL2O`gamma0fp_dict, D)` where
+  `package-certify.mag:2229-2238`: `Remove(~SL2O`Gamma0fpDict, alpha_can)`
+  and `Remove(~SL2O`Gamma0fpDict, D)` where
   `alpha_can, _, _ := SmithNormalFormCanonical(D, O)`.
 
 ## 5. Optimized local ct builder (required for quaternionic, recommended everywhere)
 
-The stock chain `coset_table(SL2O, D, T)` →
-`right_transversal_rep_func(SL2O, Gamma0MatTest(SL2O, D), T)` is correct but
+The stock chain `CosetTablePerms(SL2O, D, T)` →
+`RightTransversalRepFunc(SL2O, Gamma0MatTest(SL2O, D), T)` is correct but
 has three per-probe inefficiencies that matter at n^2 scale
 (total probes ≈ n^2 * ng / 2):
 
@@ -229,7 +229,7 @@ has three per-probe inefficiencies that matter at n^2 scale
   (`package-grpcliff.mag:2155`).
 
 The implementer writes ONE local function in the one-off script (not a package
-change) with identical output contract to `coset_table(SL2O, D, T)`:
+change) with identical output contract to `CosetTablePerms(SL2O, D, T)`:
 
 ```
 function build_ct_from_transversal(SL2O, D, T)   // returns SeqEnum[GrpPermElt], len ng
@@ -271,20 +271,20 @@ trusting the local builder for the sweep.
 Similarly, for n > ~10^4, replace `mem_fp`'s use of `FPElementToMatrix`
 with a local uncached word→matrix product over precomputed
 `gen_mats`/`gen_inv_mats`: `FPElementToMatrix` memoizes EVERY queried word
-in `PSL2O`sl2quo_to_mat` (`package-grpcliff.mag:1163-1173`), and
-`presentation()` tests ~n*2ng ≈ 500K distinct Schreier words at n=30720 —
+in `PSL2O`Sl2quoToMat` (`package-grpcliff.mag:1163-1173`), and
+`Presentation()` tests ~n*2ng ≈ 500K distinct Schreier words at n=30720 —
 hundreds of MB of pointless cache.
 
 ## 6. Verification after WriteLine (Q5)
 
 Run BOTH certifiers against the freshly written file:
 
-1. `certify_gamma0_stored_matrix_presentation(SL2O, label)`
+1. `CertifyGamma0StoredMatrixPresentation(SL2O, label)`
    (`package-certify.mag:664`) — expected pass condition:
    `is_clean eq true`, `nfail eq 0`, `npass eq #Relations(lg)` (every stored
    relator evaluates to +-I directly on the stored matrix list, in stored
    order).
-2. `certify_gamma0_presentation(SL2O, label)` (`package-certify.mag:437`) —
+2. `CertifyGamma0Presentation(SL2O, label)` (`package-certify.mag:437`) —
    expected `is_clean eq true`, `nfail eq 0`. This one rebuilds
    `quo<F|relations>` + inclusion from the record and checks relators through
    the indexed `incl(gamma0.i)` matrices — i.e. it certifies the
@@ -336,10 +336,10 @@ blind.)
 
 | # | Trap | Avoidance in this design |
 |---|------|--------------------------|
-| T1 | Calling `Gamma0_fp(... : redo := true)` (or at all) | Never called. `redo` disables Case A/B (`:1674,:1690,:1822`) and forces full TC + `GetSubgroupLabel`. §2 uses only `coset_table(SL2O,D,T)` / `Presentation`. |
+| T1 | Calling `Gamma0FP(... : Redo := true)` (or at all) | Never called. `redo` disables Case A/B (`:1674,:1690,:1822`) and forces full TC + `GetSubgroupLabel`. §2 uses only `CosetTablePerms(SL2O,D,T)` / `Presentation`. |
 | T2 | Calling `LoadGamma0FP` to get the record | It re-resolves via `SmithNormalFormCanonical` + label lookup (`package-LMFDB.mag:2876,2883`) — label-drifted records (he-rujz) resolve to the SIBLING file. §2(a) reads the exact `fpath`. |
 | T3 | Calling `GetSubgroupLabel` / touching `psl2_sub_to_label` | The rs_fp branch does (`:1906`); our path never does. |
-| T4 | Using `create_lmfdb_object(SL2O, alpha)` for the write | Requires `gamma0fp_dict[alpha]`, re-derives `label` (drift risk), and its empty-T fallback calls `RightTransversal` (Magma TC, can fail/hang). §4 mutates the read record instead. |
+| T4 | Using `CreateLMFDBObject(SL2O, alpha)` for the write | Requires `gamma0fp_dict[alpha]`, re-derives `label` (drift risk), and its empty-T fallback calls `RightTransversal` (Magma TC, can fail/hang). §4 mutates the read record instead. |
 | T5 | `Generators(lg)` / `Generators(sl2)` anywhere | The original #335 bug. Only `lg.i` / `sl2.i` indexed loops (§4); grep-gate the script for `Generators(` before running. |
 | T6 | Rebuilding tv words with `MatrixToSL2FPElement` or `CanonicalCosets` | Produces non-Schreier (non-prefix-closed) transversal words → `Presentation`'s assert at `package-magma-fixes.mag:379` fails (or silently wrong triv bookkeeping). tv must come from `IntersectionTransversalPaths` (BFS over ct ⇒ Schreier by construction). |
 | T7 | Feeding `Presentation` an fp-membership test (`x in subgrp`) | Triggers Magma-internal coset enumeration. `mem_fp` must be the matrix-level test (§2(e)), as in Case B `:1779-1780`. |
@@ -352,7 +352,7 @@ blind.)
 | T14 | Recomputing/overwriting invariant fields (`num_cusps`, `homological_rank`, `manin_rank`, `abelianization`, `Rank`, `index`, transversal fields) | Only 3 fields are assigned (§4); invariants are asserted, not assigned. |
 | T15 | `Image(incl)` / `sub<sl2 | h>` for validation | Magma-internal RS/enumeration, expensive at n=30720 (the rs_fp branch pays this in `gamma0 := sub<...>` + `Image` asserts). Use §3.4 `IsSatisfied` + §3.7 invariants instead. |
 | T16 | Forgetting cache eviction after write | Stale `gamma0fp_dict` entries mask the repair for downstream `LoadGamma0FP` consumers; copy `package-certify.mag:2229-2238`. |
-| T17 | Skipping the clean-check on list items | The sweep's `MAX_NG_FOR_SOLVER` routing sends CLEAN high-ng items to the lists too (`make-repair-gamma0-generators.mag:233-243`). Driver first runs `certify_gamma0_stored_matrix_presentation(... : fail_fast := true)`; if clean, log `SKIP_CLEAN` and move on (recompute would be harmless but wasteful). |
+| T17 | Skipping the clean-check on list items | The sweep's `MAX_NG_FOR_SOLVER` routing sends CLEAN high-ng items to the lists too (`make-repair-gamma0-generators.mag:233-243`). Driver first runs `CertifyGamma0StoredMatrixPresentation(... : FailFast := true)`; if clean, log `SKIP_CLEAN` and move on (recompute would be harmless but wasteful). |
 | T18 | fp-cache bloat via `FPElementToMatrix` inside `mem_fp` at huge n | §5 last paragraph: local uncached word→matrix for n > ~10^4. |
 
 ## 9. Driver script spec (one-off)
@@ -370,7 +370,7 @@ New file `magma/make/one-offs/make-recompute-gamma0-from-transversal.mag`
 - Gates: `DRY_RUN=1` (build + §3 asserts + §6-style in-memory relator check,
   no write), backup gate identical to the repair sweep
   (`I_HAVE_A_BACKUP=1` or existing `BACKUP_DIR`), `RESUME_FROM=<label>`.
-- Group items by order; load `clifford_bianchi_group(order_label)` once per
+- Group items by order; load `CliffordBianchiGroup(order_label)` once per
   order; process items sorted by stored `index` ascending.
 - Per item: SKIP_CLEAN check (T17) → §2 build (§5 builder) → §3 asserts →
   §4 write → §6 certify (both) → cache evict → log
@@ -386,12 +386,12 @@ New file `magma/make/one-offs/make-recompute-gamma0-from-transversal.mag`
 Stored `matrix_coset_representatives` = the cached right transversal
 (`gamma0fp_dict[alpha]["right_transversal_matrix"]`, JSON round trip proven at
 `package-LMFDB.mag:2619/2901`). Recompute = read record →
-`Gamma0_mat_test(SL2O, D)` → `coset_table(SL2O, D, T)` (ct from KNOWN T; use
+`Gamma0MatTest(SL2O, D)` → `CosetTablePerms(SL2O, D, T)` (ct from KNOWN T; use
 the §5 hoisted-inversion local builder) → `IntersectionTransversalPaths`
-(Schreier words, zero membership tests) → `presentation(sl2, ct, tv, mem_fp)`
+(Schreier words, zero membership tests) → `Presentation(sl2, ct, tv, mem_fp)`
 (`package-magma-fixes.mag:338`, index-aligned by construction) → `Simplify` +
 `SimplifyLength` → serialize with `lg.i` indexed loops ONLY → mutate 3 fields
-of the in-hand record → `write_lmfdb_gamma0(g0 : overwrite := true, timing :=
+of the in-hand record → `WriteLMFDBGamma0(g0 : Overwrite := true, Timing :=
 g0`timing)` → evict dict → certify x2. Never `Gamma0FP`, never
 `LoadGamma0FP`, never `GetSubgroupLabel`, never `Generators()`.
 Quaternionic: same path; worst local item (n=30720, ng=8) ≈ 2-10 h dominated

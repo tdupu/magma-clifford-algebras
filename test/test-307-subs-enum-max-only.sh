@@ -7,7 +7,7 @@
 # Why: LowIndexSubgroups(G, N) computes all indices 1..N in one pass.
 # Dispatching index=2, index=3, ..., index=N separately repeated the full
 # computation for each lower index. With this fix a single dispatch at the cap
-# triggers the complete computation; do_over:=false in dispatch-subs.mag skips
+# triggers the complete computation; DoOver:=false in dispatch-subs.mag skips
 # already-written subgroups so partially-done orders are handled correctly.
 #
 # Run from magma/test/:  bash test-307-subs-enum-max-only.sh

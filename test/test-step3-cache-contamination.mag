@@ -23,17 +23,17 @@ X := LoadLMFDBGamma0(Split(Read(data_dir * label), "\n")[1]);
 D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 alpha := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 _ := Gamma0FP(SL2O, alpha);
-d_entry := SL2O`gamma0fp_dict[alpha];
+d_entry := SL2O`Gamma0fpDict[alpha];
 T_mat   := [M2 ! M : M in d_entry["right_transversal_matrix"]];
-PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+PSigma  := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
 
 procedure clear_cusp_cache(SL2O, alpha)
-    if alpha in Keys(SL2O`gamma0fp_dict) then
-        d := SL2O`gamma0fp_dict[alpha];
+    if alpha in Keys(SL2O`Gamma0fpDict) then
+        d := SL2O`Gamma0fpDict[alpha];
         if "cusps"         in Keys(d) then Remove(~d, "cusps"); end if;
         if "cusp_matrices" in Keys(d) then Remove(~d, "cusp_matrices"); end if;
         if "num_cusps"     in Keys(d) then Remove(~d, "num_cusps"); end if;
-        SL2O`gamma0fp_dict[alpha] := d;
+        SL2O`Gamma0fpDict[alpha] := d;
     end if;
 end procedure;
 
@@ -45,7 +45,7 @@ printf "REF (slow only, fresh): %o cusps\n", #csps_ref;
 // Order 1: fast first, then slow.
 clear_cusp_cache(SL2O, alpha);
 csps_fast_1, _ := Cusps(SL2O, PSigma
-    : gamma0_defining_matrix := alpha, right_transversal := T_mat);
+    : Gamma0DefiningMatrix := alpha, CosetReps := T_mat);
 printf "fast (after clear): %o cusps\n", #csps_fast_1;
 csps_slow_1, _ := Cusps(SL2O, PSigma);
 printf "slow (after fast):  %o cusps\n", #csps_slow_1;
@@ -56,7 +56,7 @@ csps_slow_2, _ := Cusps(SL2O, PSigma);
 printf "slow (after clear): %o cusps\n", #csps_slow_2;
 clear_cusp_cache(SL2O, alpha);
 csps_fast_2, _ := Cusps(SL2O, PSigma
-    : gamma0_defining_matrix := alpha, right_transversal := T_mat);
+    : Gamma0DefiningMatrix := alpha, CosetReps := T_mat);
 printf "fast (after slow): %o cusps\n", #csps_fast_2;
 
 // Compare against reference.

@@ -39,6 +39,8 @@ There are comments in the code for how to run things but these need to be update
 
 Intrinsic names follow the Magma convention: they start with a capital letter and are written in CamelCase (`CliffAlgebra`, `GetMaximalOrders`, `CliffordBianchiGroup`). Older scripts used snake_case names such as `clifford_algebra`; there are no aliases for the old names. The table [docs/camelcase-mapping.csv](docs/camelcase-mapping.csv) gives the new name for every old name.
 
+Optional parameters and attributes follow the same convention, for example `ModularSymbols(G, P : Method := "farey_cycles")` and ``cl`BaseRing``. The tables [docs/camelcase-parameters.csv](docs/camelcase-parameters.csv) and [docs/camelcase-attributes.csv](docs/camelcase-attributes.csv) list them. The attributes of the `LMFDB*` types keep their snake_case names, because they are the column names of the stored data and of the database.
+
 The constructor is `CliffAlgebra`, not `CliffordAlgebra`, because Magma already has a builtin `CliffordAlgebra` that returns its own `AlgClff` type. `CliffAlgebra(A)` converts a Magma `AlgClff` into this package's `CliffAlg`.
 
 
@@ -298,7 +300,7 @@ Time: 0.010
 
 We also have options for working with integral lattices. Here there is a second output and `(1/den)*lat` will be the original lattice output.
 ```
-lat,den:=Vec(O:small:=true,integral:=true);
+lat,den:=Vec(O:Small:=true,Integral:=true);
 ```
 
 ### Units
@@ -398,7 +400,7 @@ true
 true
 ```
 
-The action as currently written works through `maps_of_affine_space(H,g)` which converts a given matrix in SL2(cl) into a rational morphism of schemes from `affine_space(H)` to itself. This is eventually use to act on hyperbolic polyhedra. The method here is to act on the underlying schemes of halfspaces and then taking the equations of those to get the translated halfspaces. This should eventually be rewritten to work through the big clifford algebra.
+The action as currently written works through `maps_of_affine_space(H,g)` which converts a given matrix in SL2(cl) into a rational morphism of schemes from `AffineSpace(H)` to itself. This is eventually use to act on hyperbolic polyhedra. The method here is to act on the underlying schemes of halfspaces and then taking the equations of those to get the translated halfspaces. This should eventually be rewritten to work through the big clifford algebra.
 
 ### Closest Vectors  
 
@@ -469,7 +471,7 @@ Note that vertices of Polyhedron are a `TorPolElt` type which are different from
 
 WARNING: `SidePairingInfty` was formerly named `SidePairing`.
 
-In order to compute the stability of $\infty$ under $PSL_2(O)$ we first compute a fundamental domain for an extension of $\lbrace \pi_u : u \in O^{\times}\rbrace \subset PSL_2(O)$ by $inv$ where $inv(x)=-\bar{x}$. We work with `units_matrix_group(O:action:=right)` to get actions on polyhedra. Also there is an element `inv_matrix(cl)` if `cl:=CliffAlgebra(O)` where `O` is the order in the Clifford algebra we are working with. The map $inv$ is important because it is the map $x\mapsto -x^{-1}$ when $\vert x \vert=1$.
+In order to compute the stability of $\infty$ under $PSL_2(O)$ we first compute a fundamental domain for an extension of $\lbrace \pi_u : u \in O^{\times}\rbrace \subset PSL_2(O)$ by $inv$ where $inv(x)=-\bar{x}$. We work with `UnitsMatrixGroup(O:Action:=right)` to get actions on polyhedra. Also there is an element `InvMatrix(cl)` if `cl:=CliffAlgebra(O)` where `O` is the order in the Clifford algebra we are working with. The map $inv$ is important because it is the map $x\mapsto -x^{-1}$ when $\vert x \vert=1$.
 
 ```
 cl<[I]> := CliffAlgebra(Q,[-1,-3]);
@@ -478,7 +480,7 @@ IsNormEuclidean(O);
 cl<[I]>:=CliffAlgebra(O); //we have to redo this when we load from file
 inv:=func<x|InversionInv(cl,x)>;
 M:=InvMatrix(cl);
-M in UnitsMatrixGroup(O:action:=`right`,include_inv:=true);
+M in UnitsMatrixGroup(O:Action:=`right`,IncludeInv:=true);
 ```
 ```
 true
@@ -489,8 +491,8 @@ We have `include_inv` which computes the fundamental domain $F$ for the extended
 To compute the fundamental domain we take the Voronoi cell and then partition it into cones for each of the facets. 
 When the `include_inv` option is included extra subdivisions of the facets are included so that we have no cones which have a non-trivial intersection its image under $inv$.
 ```
-FD_inv:=FundamentalDomainInfty(O:include_inv:=true,inv_stable:=false);
-FD_full,FD_half:=FundamentalDomainInfty(O:include_inv:=false,inv_stable:=true);
+FD_inv:=FundamentalDomainInfty(O:IncludeInv:=true,InvStable:=false);
+FD_full,FD_half:=FundamentalDomainInfty(O:IncludeInv:=false,InvStable:=true);
 FD_inv eq FD_half;
 ```
 ```
@@ -692,9 +694,9 @@ Some stuff for `TransferMap`,`AbelianQuotient` (of a morphism), `AbelianGenerato
 
 The intrinsic `CosetTablePerms`,`Presentation`,`coset_table_matrix` are an implementation of the Reidemeister-Schreier algorithm. Magma's version of this seems buggy. 
 ```
-test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(G!g)]>;
+test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[psl`Sl2quoToMat[G.i]: i in [0] cat Eltseq(G!g)]>;
 // weirdly much faster when I don't also test m (not just a factor of 2)
-ct,tv := CosetTablePerms(G,test:limit := 10^6);
+ct,tv := CosetTablePerms(G,test:Limit := 10^6);
 assert IsSatisfied(Relations(G),ct);
 h := hom<G->SymmetricGroup(#tv)|ct>;
 gamma0 := sub<G|h>;
@@ -705,7 +707,7 @@ pres,pres_to := Presentation(G,ct,tv,test);
 
 // again, faster without testing m
 test_m := func<m|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord}>;
-ctm,tvm := CosetTableMatrices(G,test_m,psl`sl2quo_to_mat,cl);
+ctm,tvm := CosetTableMatrices(G,test_m,psl`Sl2quoToMat,cl);
 tvm_comb := [<&*[G|G.(i gt Ngens(G) select Ngens(G)-i else i): i in t[2]],t[2]>: t in tvm];
 // The Reidemeister-Schreier algorithm wants things to be in an FP-group,
 // not a group of matrices.  tvm_comb is a combinatorial version of the
@@ -714,7 +716,7 @@ pres,pres_to := Presentation(ctm,tvm_comb);
 
 assert Image(pres_to) eq gamma0;
 // make sure that the relations are as expected
-assert forall{x: x in Relations(pres)|&*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(pres_to(LHS(x)*RHS(x)^-1))] in [ScalarMatrix(2,cl!i): i in [1,-1]]};
+assert forall{x: x in Relations(pres)|&*[psl`Sl2quoToMat[G.i]: i in [0] cat Eltseq(pres_to(LHS(x)*RHS(x)^-1))] in [ScalarMatrix(2,cl!i): i in [1,-1]]};
 assert AQInvariants(gamma0) eq AQInvariants(pres);
 ```
 
@@ -788,7 +790,7 @@ We now create the modular symbols.
 ```
 psl_fp := FPGroup(PSL2O);
 SL2O_quo:=SL2FP(PSL2O);
-quot_map:=PSL2O`sl2_to_psl2_fp;
+quot_map:=PSL2O`SL2ToPSL2FP;
 PGamma0:=quot_map(mapp(Gamma0));
 assert Index(psl_fp,PGamma0) eq 480; // 3*4*40
 ```
@@ -802,7 +804,7 @@ MS:=ModularSymbols(PGamma0,PSL2O);
 We select a group of 2x2 matrices in our clifford algebra which we will use to construct our Hecke operators from. 
 ```
 primes:=PrimesUpTo(O,3);
-alpha_list := [Matrix(2,2,[cl|pi,0,0,cl`prime(Eltseq(pi))]) : pi in primes];
+alpha_list := [Matrix(2,2,[cl|pi,0,0,cl`Prime(Eltseq(pi))]) : pi in primes];
 ```
 
 We then precompute our Hecke matrices. They are then stored as an associative array attribute in the `ModSymCliff` object `MS`. Anytime they are called after this, unless an option for recomputing is given it will pass the Hecke matrix that is already in storage.
@@ -821,7 +823,7 @@ We then store our Hecke operators.
 
 ```
 time0:=Sprintf("%o",Cputime(t2));
-write_lmfdb_hecke(MSp,beta:timing:=time0,overwrite:=true);
+write_lmfdb_hecke(MSp,beta:Timing:=time0,Overwrite:=true);
 ```
 ```
 ./DATA/gamma0_hecke/3.1_1.m64.sxOhZ/3.1_1.m64.sxOhZ.2FohuJ

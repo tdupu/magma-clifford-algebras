@@ -49,8 +49,8 @@ O      := CliffordOrder(SL2O);
 cl     := CliffAlgebra(O);
 cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
-if not assigned SL2O`gamma0fp_dict then
-    SL2O`gamma0fp_dict := AssociativeArray();
+if not assigned SL2O`Gamma0fpDict then
+    SL2O`Gamma0fpDict := AssociativeArray();
 end if;
 printf "SL2O loaded. CPU=%.2os\n\n", Cputime(T0);
 
@@ -88,7 +88,7 @@ for pdet_n in composite_pdets do
         end try;
         printf "  Gamma0_fp: %.2os\n", Cputime(t);
 
-        ok_dict, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+        ok_dict, d_entry := IsDefined(SL2O`Gamma0fpDict, alpha);
         if not ok_dict then
             printf "  ERROR: gamma0fp_dict not populated after Gamma0_fp\n";
             n_fail +:= 1;
@@ -99,22 +99,22 @@ for pdet_n in composite_pdets do
         rm     := d_entry["right_transversal_matrix"];
         gamma0 := d_entry["group"];
         incl   := d_entry["inclusion"];
-        PSigma := SL2O`sl2_to_psl2_fp(incl(gamma0));
+        PSigma := SL2O`SL2ToPSL2FP(incl(gamma0));
         idx    := #rm;
         printf "  index=%o\n", idx;
 
         // -- Compute num_cusps and homological_rank ----------------------------
         t := Cputime();
         cusp_reps := Cusps(SL2O, PSigma
-            : gamma0_defining_matrix := alpha,
-              right_transversal := rm);
+            : Gamma0DefiningMatrix := alpha,
+              CosetReps := rm);
         num_cusps := #cusp_reps;
         printf "  cusps=%o  (%.2os)\n", num_cusps, Cputime(t);
 
         t := Cputime();
         _, hom_rank := RelativeH1(SL2O, PSigma
-            : gamma0_defining_matrix := alpha,
-              right_transversal := rm);
+            : Gamma0DefiningMatrix := alpha,
+              CosetReps := rm);
         printf "  hom_rank=%o  (%.2os)\n", hom_rank, Cputime(t);
 
         expected := hom_rank + num_cusps - 1;
@@ -123,9 +123,9 @@ for pdet_n in composite_pdets do
         t := Cputime();
         try
             MS := ModularSymbols(PSigma, SL2O
-                : method                 := "farey_cycles_v2",
-                  gamma0_defining_matrix := alpha,
-                  right_transversal      := rm);
+                : Method                 := "farey_cycles_v2",
+                  Gamma0DefiningMatrix := alpha,
+                  CosetReps      := rm);
         catch e
             printf "  modular_symbols FAILED: %o\n", e`Object;
             n_fail +:= 1;

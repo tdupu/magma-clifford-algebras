@@ -55,13 +55,13 @@ end if;
 if dry_run then
     DispatchStage("dry_run classify");
     is_clean, _, _ := CertifyGamma0Presentation(SL2O, item_lbl
-        : verbose := false, quick_only := true);
+        : Verbose := false, QuickOnly := true);
     if is_clean then
         printf "DISPATCH: SKIP reason=already_clean item=%o\n", item_lbl;
         quit;
     end if;
     is_fixable := RepairGamma0Generators(SL2O, item_lbl
-        : verbose := false, detect_only := true, quick_only := true);
+        : Verbose := false, DetectOnly := true, QuickOnly := true);
     if is_fixable then
         printf "DISPATCH: DONE reason=DRY_REORDER item=%o\n", item_lbl;
     else
@@ -75,7 +75,7 @@ if route eq "REORDER" then
     changed := false;
     solver_failed := false;
     try
-        changed := RepairGamma0Generators(SL2O, item_lbl : verbose := false);
+        changed := RepairGamma0Generators(SL2O, item_lbl : Verbose := false);
     catch e
         DispatchStage("reorder_solver_failed_promoting_to_recompute");
         solver_failed := true;
@@ -88,7 +88,7 @@ if route eq "REORDER" then
             quit;
         end if;
         DispatchStage("repair_gamma0_generators_returned");
-        is_clean, npass, nfail := CertifyGamma0Presentation(SL2O, item_lbl : verbose := false);
+        is_clean, npass, nfail := CertifyGamma0Presentation(SL2O, item_lbl : Verbose := false);
         elapsed := Cputime(T0);
         if is_clean then
             printf "DISPATCH: DONE reason=reordered item=%o elapsed=%.1o\n", item_lbl, elapsed;
@@ -113,17 +113,17 @@ System("mkdir -p " * backup_dir * " && cp " * fpath * " " * backup_dir * "/");
 DispatchStage("backup_written");
 
 // Read stored record, extract defining_element as AlgMatElt.
-g0        := ReadLMFDBGamma0(fpath : single := true)[1];
+g0        := ReadLMFDBGamma0(fpath : Single := true)[1];
 D_grp     := DejsonifyMatrix(cl_mag, g0`defining_element);
 alpha_raw := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 alpha_can, _, _ := SmithNormalFormCanonical(alpha_raw, O);
 
 try
     DispatchStage("entered Gamma0_fp_redo");
-    Gamma0FP(SL2O, alpha_can : redo := true);
+    Gamma0FP(SL2O, alpha_can : Redo := true);
     DispatchStage("returned from Gamma0_fp_redo");
     g0_new := CreateLMFDBObject(SL2O, alpha_can);
-    WriteLMFDBGamma0(g0_new : overwrite := true);
+    WriteLMFDBGamma0(g0_new : Overwrite := true);
     DispatchStage("write_lmfdb_gamma0_done");
 catch e
     err_msg := Sprintf("%o", e`Object);
@@ -132,7 +132,7 @@ catch e
     quit;
 end try;
 
-is_clean, _, _ := CertifyGamma0Presentation(SL2O, item_lbl : verbose := false);
+is_clean, _, _ := CertifyGamma0Presentation(SL2O, item_lbl : Verbose := false);
 elapsed := Cputime(T0);
 if is_clean then
     printf "DISPATCH: DONE reason=recomputed item=%o elapsed=%.1o\n", item_lbl, elapsed;

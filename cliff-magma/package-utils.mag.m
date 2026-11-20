@@ -31,7 +31,7 @@ intrinsic ReplaceString(s::MonStgElt, fs::[MonStgElt], ts::[MonStgElt]) -> MonSt
     return s;
 end intrinsic;
 
-intrinsic PySplit(s::MonStgElt, sep::MonStgElt : limit:=-1) -> SeqEnum[MonStgElt]
+intrinsic PySplit(s::MonStgElt, sep::MonStgElt : Limit:=-1) -> SeqEnum[MonStgElt]
 {Splits using Python semantics (different when #sep > 1, and different when sep at beginning or end)}
     if #sep eq 0 then
         error "Empty separator";
@@ -42,8 +42,8 @@ intrinsic PySplit(s::MonStgElt, sep::MonStgElt : limit:=-1) -> SeqEnum[MonStgElt
     i := 1;
     j := 0;
     ans := [];
-    while limit gt 0 or limit eq -1 do
-        if limit ne -1 then limit -:= 1; end if;
+    while Limit gt 0 or Limit eq -1 do
+        if Limit ne -1 then Limit -:= 1; end if;
         pos := Index(s, sep, i);
         if pos eq 0 then break; end if;
         j := pos - 1;
@@ -90,7 +90,7 @@ intrinsic PolredabsCache(f::Any, g::Any)
   { Write to a cache file of polredabs results }
   ff:= DelSpaces(Sprint(f));
   gg:= DelSpaces(Sprint(g));
-  WriteLine(Sprintf("Polredabs/%o", Degree(f)), Sprintf("%o %o", ff, gg) : rewrite:=false);
+  WriteLine(Sprintf("Polredabs/%o", Degree(f)), Sprintf("%o %o", ff, gg) : Rewrite:=false);
 end intrinsic;
 
 intrinsic LoadPolredabsCache(n) -> Any
@@ -121,7 +121,7 @@ intrinsic Polredabs(f::Any) -> Any
   txt := Sprintf("/tmp/polredabs%o.txt", Random(10^30));
   //f:=R!f * Denominator(VectorContent(Coefficients(f)));
   // Avoid hardwiring gp path
-  WriteLine(txt,Sprintf("polredabs(%o)",f): rewrite:=true);
+  WriteLine(txt,Sprintf("polredabs(%o)",f): Rewrite:=true);
   System("which sage>"*out);
   sagepath := DelSpaces(Read(out));
   System("rm " * out);
@@ -168,14 +168,14 @@ intrinsic GAPID(G::Grp) -> Tup
     return <#G, pair[2]>;
 end intrinsic;
 
-intrinsic WriteLine(filename::MonStgElt,str::MonStgElt: console:=false, rewrite:=false)
+intrinsic WriteLine(filename::MonStgElt,str::MonStgElt: Console:=false, Rewrite:=false)
   {Write str to file filename as a line
    rewrite:= true means we overwrite the file, default is to append to it
    console:= true means we echo the string as well.
    If the filename is the empty string, don't write it.}
-  if console then str; end if;
+  if Console then str; end if;
   if filename ne "" then
-    F:=Open(filename,rewrite select "w" else "a");
+    F:=Open(filename,Rewrite select "w" else "a");
     WriteBytes(F,[StringToCode(c): c in Eltseq(Sprint(str)*"\n")]);
     Flush(F);
   end if;
@@ -211,11 +211,11 @@ intrinsic IndexFibers(S::SeqEnum, f::UserProgram) -> Assoc
     return A;
 end intrinsic;
 
-intrinsic CountFibers(S::SeqEnum, f::UserProgram : sort:=true) -> SeqEnum
+intrinsic CountFibers(S::SeqEnum, f::UserProgram : Sorted:=true) -> SeqEnum
 {Given a list of objects S and a function f on S creates an list of pairs <y, m> where m is the number of s in S with f(s) = y.}
     A := IndexFibers(S, f);
     C := [<y, #vals> : y -> vals in A];
-    if sort then
+    if Sorted then
         Sort(~C);
     end if;
     return C;
@@ -227,10 +227,10 @@ intrinsic AssociativeArrayToMap(xs :: Assoc, codomain) -> Map
 end intrinsic;
 
 /* convert number to cremona-type number */
-intrinsic CremonaCode(num::RngIntElt : upper:=false) -> MonStgElt
+intrinsic CremonaCode(num::RngIntElt : Upper:=false) -> MonStgElt
 {}
     q,r:=Quotrem(num,26);
-    shift := upper select 65 else 97;
+    shift := Upper select 65 else 97;
     strg:=CodeToString(r+shift);  /* a=97 z=122  A=65 Z=90 */
 
     x:=q;
@@ -463,17 +463,17 @@ function dbcFromdR(dR)
     return d, b, Rcode;
 end function;
 
-intrinsic StringToGroup(s::MonStgElt : baseG:=0) -> Grp
+intrinsic StringToGroup(s::MonStgElt : BaseG:=0) -> Grp
 {}
     // We want to support iterated constructions separated by hyphens, but also need to handle negative signs
     s := Strip(s);
     if is_iterative_description(s) then
         path := Split(s, "-");
-        if baseG cmpeq 0 then
+        if BaseG cmpeq 0 then
             G := StringToGroup(path[1]);
         else
             // We need to be able to specify an existing group for PC groups rather than creating a new one.
-            G := baseG;
+            G := BaseG;
         end if;
         for zig in path[2..#path] do
             if zig[1] eq "A" then
@@ -599,13 +599,13 @@ intrinsic MatGroupToPermGroup(G0::GrpMat) -> GrpPerm, Map
     end if;
 end intrinsic;
 
-intrinsic PCGroupToPermGroup(G::Grp : num_starts:=60, num_steps:=60) -> GrpPerm, Map
+intrinsic PCGroupToPermGroup(G::Grp : NumStarts:=60, NumSteps:=60) -> GrpPerm, Map
 {Randomly searchest for corefree subgroups to get a transitive permutation representation of G0.
  Increasing num_starts and num_steps will increase the runtime linearly and may give a lower degree representation.}
     best := sub<G|>;
-    for i in [1..num_starts] do
+    for i in [1..NumStarts] do
         H := sub<G|>;
-        for j in [1..num_steps] do
+        for j in [1..NumSteps] do
             g := Random(G);
             if g in H then
                 continue;
@@ -709,11 +709,11 @@ intrinsic MatricesToIntegers(L::SeqEnum, R::Rng) -> SeqEnum, MonStgElt
     return [SequenceToInteger(mat, b) : mat in L], Rcode;
 end intrinsic;
 
-intrinsic GroupToString(G::Grp : use_id:=true) -> MonStgElt
+intrinsic GroupToString(G::Grp : UseID:=true) -> MonStgElt
 {}
     // This produces a string from which the group can be reconstructed, up to isomorphism
     // Note that it does not guarantee the same presentation or choice of generators
-    N := use_id select #G else 0;
+    N := UseID select #G else 0;
     if Type(G) eq GrpAuto then
         A := G;
         G := Group(G);
@@ -727,10 +727,10 @@ intrinsic GroupToString(G::Grp : use_id:=true) -> MonStgElt
         gens := [SaveElt(g) : g in gens];
         auts := [SaveElt(gimg) : gimg in auts];
         return Sprintf("%o-A%o;%o", Gdesc, Join([Sprint(g) : g in gens], ","), Join([Sprint(a) : a in auts], ","));
-    elif use_id and CanIdentifyGroup(N) then
+    elif UseID and CanIdentifyGroup(N) then
         return Sprintf("%o.%o", N, IdentifyGroup(G)[2]);
     elif Type(G) eq GrpPerm then
-        if use_id and IsTransitive(G) and Degree(G) lt 48 then
+        if UseID and IsTransitive(G) and Degree(G) lt 48 then
             t,n := TransitiveGroupIdentification(G);
             return Sprintf("%oT%o", n, t);
         else
@@ -859,20 +859,20 @@ intrinsic StringToGroupHom(s::MonStgElt) -> Map, BoolElt
     return IdentityHomomorphism(G), false;
 end intrinsic;
 
-intrinsic GroupHomToString(f::Map : cover:=false, GG:="", HH:="") -> MonStgElt
+intrinsic GroupHomToString(f::Map : Cover:=false, GG:="", HH:="") -> MonStgElt
 {}
     G := Domain(f);
     H := Codomain(f);
     if G cmpeq H and &and[f(g) eq g : g in Generators(G)] then
-        return GroupToString(G : use_id:=false);
+        return GroupToString(G : UseID:=false);
     end if;
     if #GG eq 0 then
-        GG := GroupToString(G : use_id:=false);
+        GG := GroupToString(G : UseID:=false);
     end if;
     if #HH eq 0 then
-        HH := GroupToString(H : use_id:=false);
+        HH := GroupToString(H : UseID:=false);
     end if;
-    arrowhead := cover select ">>" else ">";
+    arrowhead := Cover select ">>" else ">";
     if Type(H) eq GrpMat then
         L, R := MatricesToIntegers([f(g) : g in Generators(G)], CoefficientRing(H));
         fdef := Join([Sprint(c) : c in L], ",");
@@ -911,7 +911,7 @@ intrinsic StringToSubgroup(G::Grp, s::MontStgElt) -> Grp
         
 */
 
-intrinsic ConjClassTupAction(A::GrpAuto : n:=1, dbound:=5000, try_union:=false) -> Grp
+intrinsic ConjClassTupAction(A::GrpAuto : N:=1, Dbound:=5000, TryUnion:=false) -> Grp
 {G, a permutation group; reps, a list of elements of G in DISTINCT conjugacy classes}
     dmin := 1;
     dprod := 1;
@@ -929,11 +929,11 @@ intrinsic ConjClassTupAction(A::GrpAuto : n:=1, dbound:=5000, try_union:=false) 
     O := [o : o in O | o[1] eq 1 or &+[C[i][2] : i in o] gt 1];
     Osizes := [&+[C[i][2] : i in o] : o in O];
     ParallelSort(~Osizes, ~O);
-    tups := [tup : tup in CartesianProduct([[1..#O] : _ in [1..n]]) | &and[tup[i] eq 1 or tup[i] lt tup[i+1] : i in [1..#tup-1]] and &*[Osizes[i] : i in tup] le dbound and &*[Osizes[i] : i in tup] ge dmin];
+    tups := [tup : tup in CartesianProduct([[1..#O] : _ in [1..N]]) | &and[tup[i] eq 1 or tup[i] lt tup[i+1] : i in [1..#tup-1]] and &*[Osizes[i] : i in tup] le Dbound and &*[Osizes[i] : i in tup] ge dmin];
     tupsizes := [&*[Osizes[i] : i in tup] : tup in tups];
     ParallelSort(~tupsizes, ~tups);
     //L := &join[{@ x : x in r^G @} : r in reps];
-    if try_union then
+    if TryUnion then
         F := [[&join[C[j][3]^G : j in O[i]] : i in tup]: tup in tups];
         L := &cat[[<facs[i][c[i]] : i in [1..#c]> : c in CartesianProduct([[1..#facs[i]] : i in [1..#facs]])] : facs in F];
         S := Sym(#L);
@@ -969,7 +969,7 @@ intrinsic ConjClassTupAction(A::GrpAuto : n:=1, dbound:=5000, try_union:=false) 
     return G;
 end intrinsic;
 
-intrinsic AutPermRep(A::GrpAuto : dbound:=1000, verbose:=false) -> GrpPerm, MonStgElt
+intrinsic AutPermRep(A::GrpAuto : Dbound:=1000, Verbose:=false) -> GrpPerm, MonStgElt
 {Gives a permutation representation of A, either a transitive one of degree up to 47 or one of smallest degree}
     t0 := Cputime();
     G := Group(A);
@@ -982,7 +982,7 @@ intrinsic AutPermRep(A::GrpAuto : dbound:=1000, verbose:=false) -> GrpPerm, MonS
     //if #N eq #T * #A and (#T eq 1 or #A lt 1000000 or IsSolvable(A)) then
     if false then
         // have full automorphism group as N/T
-        if verbose then
+        if Verbose then
             print "Normalizer gives full automorphism group";
         end if;
         NtoA := hom<N -> A | [n -> A!hom<G -> G| [g -> n^-1*g*n : g in Generators(G)]> : n in Generators(N)]>;
@@ -1003,7 +1003,7 @@ intrinsic AutPermRep(A::GrpAuto : dbound:=1000, verbose:=false) -> GrpPerm, MonS
             R, NPtoR := quo<NP | NtoNP(T)>;
             AtoR := AtoN * NtoNP * NPtoR;
         end if;
-        if verbose then
+        if Verbose then
             printf "Quotient constructed in %o seconds", Cputime() - t0;
         end if;
     else
@@ -1012,10 +1012,10 @@ intrinsic AutPermRep(A::GrpAuto : dbound:=1000, verbose:=false) -> GrpPerm, MonS
         rho := PermutationRepresentation(A);
         P := Codomain(rho);
         dlimit := Ceiling(Degree(P) / nOut);
-        if dbound gt dlimit then
-            dbound := dlimit;
+        if Dbound gt dlimit then
+            Dbound := dlimit;
         end if;
-        if verbose then
+        if Verbose then
             printf "G of order %o, with %o inner automorphisms and %o outer classes\n", #G, #G div #Z, nOut;
             printf "Initial permutation representation of degree %o found in %o seconds\n", Degree(P), Cputime() - t0;
             t0 := Cputime();
@@ -1023,9 +1023,9 @@ intrinsic AutPermRep(A::GrpAuto : dbound:=1000, verbose:=false) -> GrpPerm, MonS
         Phom := hom<G -> P | [g -> rho(A!hom<G -> G| [e -> g^-1*e*g : e in Generators(G)]>) : g in Generators(G)]>;
         dlow := 1;
         while true do
-            S := [X : X in LowIndexSubgroups(G, <dlow, dbound>) | IsDivisibleBy(#X, #Z) and Z subset X and Core(G, X) eq Z];
-            if verbose then
-                printf "Found %o subgroups of index %o-%o with central core in %o seconds\n", #S, dlow, dbound, Cputime() - t0;
+            S := [X : X in LowIndexSubgroups(G, <dlow, Dbound>) | IsDivisibleBy(#X, #Z) and Z subset X and Core(G, X) eq Z];
+            if Verbose then
+                printf "Found %o subgroups of index %o-%o with central core in %o seconds\n", #S, dlow, Dbound, Cputime() - t0;
                 t0 := Cputime();
             end if;
             Sind := [Index(G, X) : X in S];
@@ -1034,7 +1034,7 @@ intrinsic AutPermRep(A::GrpAuto : dbound:=1000, verbose:=false) -> GrpPerm, MonS
             for H in S do
                 K := Phom(H);
                 if #Core(P, K) eq 1 then
-                    if verbose then
+                    if Verbose then
                         printf "Found a core-free subgroup with index %o in %o seconds\n", Index(P, K), Cputime() - t0;
                         t0 := Cputime();
                     end if;
@@ -1046,23 +1046,23 @@ intrinsic AutPermRep(A::GrpAuto : dbound:=1000, verbose:=false) -> GrpPerm, MonS
                 end if;
             end for;
             if broken then break; end if;
-            if dbound eq dlimit then
+            if Dbound eq dlimit then
                 R := P;
                 AtoR := rho;
                 break;
             end if;
-            dlow := dbound + 1;
-            dbound := Min(2*dbound, dlimit);
+            dlow := Dbound + 1;
+            Dbound := Min(2*Dbound, dlimit);
         end while;
     end if;
     psi := MinimalDegreePermutationRepresentation(R);
     M := Image(psi);
-    if verbose then
+    if Verbose then
         printf "Minimized representation in %o seconds; final degree %o\n", Cputime() - t0, Degree(M);
         t0 := Cputime();
     end if;
     F := FewGenerators(M);
-    if verbose then
+    if Verbose then
         printf "Minimized number of generators in %o seconds; %o generators\n", Cputime() - t0, #F;
         t0 := Cputime();
     end if;

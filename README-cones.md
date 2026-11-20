@@ -44,8 +44,8 @@ declare attributes SpcHypCliffElt: ..., lorentz_vector, cone_ray;
 ```
 
 - **What's cached**: the unit timelike vector in `R^(d+3)` as a `ModTupFldElt[FldRat]`.
-- **Intrinsic**: `lorentz_vector(pt :: SpcHypCliffElt) -> ModTupFldElt`
-- **When populated**: first call to `lorentz_vector(pt)`.
+- **Intrinsic**: `LorentzVector(pt :: SpcHypCliffElt) -> ModTupFldElt`
+- **When populated**: first call to `LorentzVector(pt)`.
 - **Norm invariant**: `⟨v,v⟩_Q = -1` always (verified by test).
 
 ### `SetCspCliffElt::lorentz_ray` (A.1.b)
@@ -56,9 +56,9 @@ declare attributes SetCspCliffElt: ..., lorentz_ray, cone_ray;
 
 - **What's cached**: the unnormalized null ray in `R^(d+3)` as a `ModTupFldElt[FldRat]`.
   Named `lorentz_ray` (not `LorentzVector`) to distinguish: cusps are **rays** (unnormalized), UHS points are **unit vectors** (normalized to the hyperboloid).
-- **Intrinsic**: `lorentz_vector(cusp :: SetCspCliffElt) -> ModTupFldElt`
+- **Intrinsic**: `LorentzVector(cusp :: SetCspCliffElt) -> ModTupFldElt`
   (Yes, the intrinsic name is `LorentzVector` for both — the attribute names differ.)
-- **When populated**: first call to `lorentz_vector(cusp)`.
+- **When populated**: first call to `LorentzVector(cusp)`.
 
 ### `SpcHypCliff::toric_lattice` (A.1, A.2)
 
@@ -67,8 +67,8 @@ declare attributes SpcHypCliff: ..., toric_lattice;
 ```
 
 - **What's cached**: `ToricLattice(d+3)` — the ambient toric lattice for cone rays.
-- **Intrinsic**: `toric_lattice(H :: SpcHypCliff) -> TorLat`
-- **When populated**: first call to `toric_lattice(H)` or `cone_ray(pt)` for a point of H.
+- **Intrinsic**: `ToricLattice(H :: SpcHypCliff) -> TorLat`
+- **When populated**: first call to `ToricLattice(H)` or `ConeRay(pt)` for a point of H.
 
 ### `HypPolt::cone` (A.1.c)
 
@@ -77,9 +77,9 @@ declare attributes HypPolt: ..., cone;
 ```
 
 - **What's cached**: the `TorCon` (Magma toric cone) spanned by the Lorentz rays of the polytope's finite vertices.
-- **Intrinsic**: `hyppolt_cone(P :: HypPolt) -> TorCon`
-- **When populated**: first call to `hyppolt_cone(P)`.
-- **Invalidation**: `HypPolt` has no mutators after construction (vertices are set once in `polytope(pol::HypPol)`). No invalidation logic is needed.
+- **Intrinsic**: `HyppoltCone(P :: HypPolt) -> TorCon`
+- **When populated**: first call to `HyppoltCone(P)`.
+- **Invalidation**: `HypPolt` has no mutators after construction (vertices are set once in `Polytope(pol::HypPol)`). No invalidation logic is needed.
 
 ---
 
@@ -117,7 +117,7 @@ facets := Faces(C, Dimension(C) - 1);
 facets := Facets(C);   // do not use
 ```
 
-### `cone_ray(elt) -> TorLatElt`
+### `ConeRay(elt) -> TorLatElt`
 
 The canonical adapter from Bianchi types to Cone input:
 
@@ -133,7 +133,7 @@ Both are cached on the object's `ConeRay` attribute.
 
 ### Recovering a Bianchi point from a ray
 
-Use `elt(H, u_seq cat [t])`, not `H ! (u_seq cat [t])`. The `!` coercion on `SpcHypCliff` silently produces an empty list in some contexts (discovered in POC-05 debugging).
+Use `Elt(H, u_seq cat [t])`, not `H ! (u_seq cat [t])`. The `!` coercion on `SpcHypCliff` silently produces an empty list in some contexts (discovered in POC-05 debugging).
 
 ```magma
 // CORRECT
@@ -166,12 +166,12 @@ pointed := Dimension(C meet Cneg) eq 0;
 
 ## 4. Known gaps / gotchas
 
-### `vertices(::HypPol):1097` misses non-∞ ideal cusps
+### `Vertices(::HypPol):1097` misses non-∞ ideal cusps
 
-`vertices(pol :: HypPol)` only returns finite Vertices (UHS points). Ideal cusps other than ∞ are not returned. Consequence: `hyppolt_cone(P)` builds a cone from finite vertices only.
+`Vertices(pol :: HypPol)` only returns finite Vertices (UHS points). Ideal cusps other than ∞ are not returned. Consequence: `HyppoltCone(P)` builds a cone from finite vertices only.
 
 - **Sub-issues B and C** (meet, facets) handle all-finite polytopes.
-- **Sub-issue D** added `extremal_rays(P :: HypPol) -> SeqEnum[TorLatElt]` (merged at `375177e`) that includes ideal cusps via the null-ray representation. This closes the gap.
+- **Sub-issue D** added `ExtremalRays(P :: HypPol) -> SeqEnum[TorLatElt]` (merged at `375177e`) that includes ideal cusps via the null-ray representation. This closes the gap.
 - **Workaround (pre-375177e)**: for ideal polytopes, pass `SetCspCliffElt` objects directly to `ConeRay` and construct the cone manually (see §Worked examples below and test-cones-poc-06).
 
 ### `Facets()` can hang on structured R^5 cones
@@ -180,15 +180,15 @@ Cusp's POC-01 found that `Facets(C)` on certain R^5 cones (Hurwitz-ambient dimen
 
 ### Standalone cusps get a fresh `ToricLattice` per call
 
-`cone_ray(cusp :: SetCspCliffElt)` checks whether `Parent(cusp)` has an assigned `HyperbolicSpace`. If not (e.g., a standalone `SetCspCliff` constructed without calling `hyperbolic_space(cl)`), it creates a fresh `ToricLattice(d+3)` for that cusp. Rays from this path and rays from `toric_lattice(H)` are in different lattice objects — `meet` between the resulting cones may behave unexpectedly.
+`ConeRay(cusp :: SetCspCliffElt)` checks whether `Parent(cusp)` has an assigned `HyperbolicSpace`. If not (e.g., a standalone `SetCspCliff` constructed without calling `HyperbolicSpace(cl)`), it creates a fresh `ToricLattice(d+3)` for that cusp. Rays from this path and rays from `ToricLattice(H)` are in different lattice objects — `meet` between the resulting cones may behave unexpectedly.
 
-**Avoidance (via `375177e`)**: prefer `extremal_rays(::HypPol)` over manual `cone_ray(::SetCspCliffElt)` on standalone cusps — `ExtremalRays` goes through `HyppolCone` and consumes a shared `toric_lattice(H)` end-to-end. **Workaround if you must call `ConeRay` directly**: ensure `hyperbolic_space(cl)` was assigned first (then `ConeRay` picks up `toric_lattice(H)` instead of creating a fresh one).
+**Avoidance (via `375177e`)**: prefer `ExtremalRays(::HypPol)` over manual `ConeRay(::SetCspCliffElt)` on standalone cusps — `ExtremalRays` goes through `HyppolCone` and consumes a shared `ToricLattice(H)` end-to-end. **Workaround if you must call `ConeRay` directly**: ensure `HyperbolicSpace(cl)` was assigned first (then `ConeRay` picks up `ToricLattice(H)` instead of creating a fresh one).
 
 ### Test-author gotchas
 
 Small footguns trans hit while writing the POC test suite (`test-cones-poc-03-lorentz-rays.mag`, `test-cones-meet-mre-01.mag`). All have one-line fixes — listed here so the next author doesn't rediscover them.
 
-**`empty_polyhedron(H)` returns "all of H", not the empty set.** The name is a misnomer: `empty_polyhedron(H)` constructs a `HypPol` with zero halfspaces, which Magma treats as the full hyperbolic space. The right predicate for "this `HypPol` is all of H" is `is_full(P)`, not `is_empty(P)`.
+**`EmptyPolyhedron(H)` returns "all of H", not the empty set.** The name is a misnomer: `EmptyPolyhedron(H)` constructs a `HypPol` with zero halfspaces, which Magma treats as the full hyperbolic space. The right predicate for "this `HypPol` is all of H" is `IsFull(P)`, not `IsEmpty(P)`.
 
 ```magma
 P := EmptyPolyhedron(H);
@@ -196,7 +196,7 @@ IsFull(P);    // true  — P is all of H
 IsEmpty(P);   // false — there is no Magma sense in which P is empty
 ```
 
-**`lorentz_vector(pt)` returns `ModTupFldElt`, not `TorLatElt`.** Magma's `Cone()` takes `SeqEnum[TorLatElt]` (or `SeqEnum[SeqEnum[RngIntElt]]`), so passing `lorentz_vector(pt)` directly will fail with "Bad argument types". Use `cone_ray(pt)` instead — it does the LCM-scaling and lattice coercion internally:
+**`LorentzVector(pt)` returns `ModTupFldElt`, not `TorLatElt`.** Magma's `Cone()` takes `SeqEnum[TorLatElt]` (or `SeqEnum[SeqEnum[RngIntElt]]`), so passing `LorentzVector(pt)` directly will fail with "Bad argument types". Use `ConeRay(pt)` instead — it does the LCM-scaling and lattice coercion internally:
 
 ```magma
 v := LorentzVector(pt);    // ModTupFldElt over FldRat
@@ -208,7 +208,7 @@ lcm  := LCM([Denominator(x) : x in Eltseq(v)]);
 r_manual := L ! [Integers() ! (lcm * x) : x in Eltseq(v)];   // same as what cone_ray does
 ```
 
-**`Determinant` on a 2×2 matrix with `CliffAlg` entries returns `AlgClffElt`, not rational.** Even when the determinant is integer-valued (e.g. an SL₂ matrix has determinant 1), the result is wrapped in the Clifford algebra. Note also that Magma's `Matrix` constructor doesn't accept the `CliffAlg` wrapper directly — extract the underlying `AlgClff` via `get_algebra(cl)` first:
+**`Determinant` on a 2×2 matrix with `CliffAlg` entries returns `AlgClffElt`, not rational.** Even when the determinant is integer-valued (e.g. an SL₂ matrix has determinant 1), the result is wrapped in the Clifford algebra. Note also that Magma's `Matrix` constructor doesn't accept the `CliffAlg` wrapper directly — extract the underlying `AlgClff` via `GetAlgebra(cl)` first:
 
 ```magma
 cl     := CliffAlgebra(Q, [-1]);
@@ -235,12 +235,12 @@ Files live under `magma/test/` (paths with `README-tests/` are in `magma/test/RE
 | `test-cones-poc-05-ray-roundtrip.mag` | `pink-poc-05-06` | `ConeRay` ↔ `SpcHypCliffElt`/`SetCspCliffElt` round-trips; Gaussian/Q(√-7)/Hurwitz; reverse-map recovery formulas |
 | `test-cones-poc-06-hyppolt-to-cone.mag` | `pink-poc-05-06` | `HypPolt` → `TorCon` via `HyppoltCone`; ideal-cusp gap documented; `Faces(C, n-1)` for facet count |
 | `test-sub-issue-A1-caching.mag` | `pink-A1` | Attribute caching verification: `assigned` reflection, second-call idempotence, `TorLatElt` type checks |
-| `README-tests/test-hyppol-cone-from-halfspaces.mag` | `master` | `cone(P :: HypPol)`: lazy halfspace-built `TorCon` for FD cells (no `RationalPoints` call); halfspace path vs vertex path agreement on Q(i); Hurwitz cell (irrational heights) via halfspaces alone; `meet`-eager cone cache + `HyppolCone` alias |
-| `README-tests/test-halfspace-to-cone.mag` | `master` | `halfspace_to_cone` (private helper for `cone(::HypHs)`): sign-invariance `cone(f,+1) = Cone(-f,-1)` (#288); direct coefficient extraction `n = sgn·(const+λ, b, λ−const)` agrees with center/radius construction; Möbius pullback consistency under `S = [[0,-1],[1,0]]` including `S^4 = I` |
+| `README-tests/test-hyppol-cone-from-halfspaces.mag` | `master` | `Cone(P :: HypPol)`: lazy halfspace-built `TorCon` for FD cells (no `RationalPoints` call); halfspace path vs vertex path agreement on Q(i); Hurwitz cell (irrational heights) via halfspaces alone; `meet`-eager cone cache + `HyppolCone` alias |
+| `README-tests/test-halfspace-to-cone.mag` | `master` | `halfspace_to_cone` (private helper for `Cone(::HypHs)`): sign-invariance `Cone(f,+1) = Cone(-f,-1)` (#288); direct coefficient extraction `n = sgn·(const+λ, b, λ−const)` agrees with center/radius construction; Möbius pullback consistency under `S = [[0,-1],[1,0]]` including `S^4 = I` |
 | `README-tests/test-hyppolt-cone-meet.mag` | `master` | Cone-primary `meet(::HypPolt, ::HypPolt)` across Q(i), Hurwitz, cl(-1,-3), Q(√-7): eager `Cone` on meet, no `Vertices`; meet cone ⊂ each parent; idempotency; chained meets on cone-only `HypPolt` |
 | `README-tests/test-cone-first-refactor-golden.mag` | `master` | Structural pins of the cone-first refactor across Q(i), Q(√-7), Hurwitz: FD shape, `HyppoltCone` dims/rays, facets ↔ `Faces(C, dim-1)` ↔ `ExtremalRays` oracle, cache invariance, group-action sanity |
-| `README-tests/test-41-facets-on-FD.mag` | `master` | Cone-first `facets(::HypPolt)` on production FDs (Q(i) + Hurwitz) — the algebraic-height path that crashed pre-Reading-D |
-| `README-tests/test-45-lorentz-cones.mag` | `master` | `README.md §Lorentz Cones` examples verbatim: `cone(::HypPol)`, `meet`/`subset`/`IsEmpty` (#109), `ExtremalRays`, cone-first `Facets` (#118, #153) |
+| `README-tests/test-41-facets-on-FD.mag` | `master` | Cone-first `Facets(::HypPolt)` on production FDs (Q(i) + Hurwitz) — the algebraic-height path that crashed pre-Reading-D |
+| `README-tests/test-45-lorentz-cones.mag` | `master` | `README.md §Lorentz Cones` examples verbatim: `Cone(::HypPol)`, `meet`/`subset`/`IsEmpty` (#109), `ExtremalRays`, cone-first `Facets` (#118, #153) |
 
 ---
 

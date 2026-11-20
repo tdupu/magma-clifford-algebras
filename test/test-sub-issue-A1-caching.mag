@@ -2,12 +2,12 @@
 Sub-issue A.1: Attribute caching + cone_ray intrinsics
 ========================================================
 Tests:
-  - lorentz_vector caching on SpcHypCliffElt (pt`lorentz_vector assigned after first call)
-  - lorentz_vector caching on SetCspCliffElt  (cusp`lorentz_ray assigned after first call)
+  - lorentz_vector caching on SpcHypCliffElt (pt`LorentzVector assigned after first call)
+  - lorentz_vector caching on SetCspCliffElt  (cusp`LorentzRay assigned after first call)
   - ConeRay(::SpcHypCliffElt) -> TorLatElt
   - ConeRay(::SetCspCliffElt) -> TorLatElt
-  - ToricLattice(::SpcHypCliff) -> TorLat  (cached on H`toric_lattice)
-  - HyppoltCone(::HypPolt) -> TorCon  (cached on P`cone; uses Faces(C, dim-1))
+  - ToricLattice(::SpcHypCliff) -> TorLat  (cached on H`ToricLattice)
+  - HyppoltCone(::HypPolt) -> TorCon  (cached on P`Cone; uses Faces(C, dim-1))
   - A.3: spc_hyp_cliff_elt_from_cone_ray uses Elt() not H![]
 
 Run from: magma/test/
@@ -38,19 +38,19 @@ printf "--- A.1.a: lorentz_vector cached on SpcHypCliffElt ---\n";
 pt := Elt(H_g, [Q!1, Q!2, Q!1]);   // UHS point (u_0=1, u_1=2, t=1)
 
 // Before first call: attribute should NOT be assigned
-ok1 := not assigned pt`lorentz_vector;
+ok1 := not assigned pt`LorentzVector;
 all_ok and:= ok1;
 printf "  Before first call, lorentz_vector not assigned: %o\n", ok1 select "OK" else "FAIL";
 
 // First call
 v1 := LorentzVector(pt);
-ok2 := assigned pt`lorentz_vector;
+ok2 := assigned pt`LorentzVector;
 all_ok and:= ok2;
 printf "  After first call, lorentz_vector assigned: %o\n", ok2 select "OK" else "FAIL";
 
 // Second call should return the SAME object (pointer equality via eq)
 v2 := LorentzVector(pt);
-ok3 := (v1 eq v2) and (v1 eq pt`lorentz_vector);
+ok3 := (v1 eq v2) and (v1 eq pt`LorentzVector);
 all_ok and:= ok3;
 printf "  Second call returns same value: %o  v=%o\n", ok3 select "OK" else "FAIL", Eltseq(v1);
 
@@ -69,17 +69,17 @@ printf "\n--- A.1.b: lorentz_ray cached on SetCspCliffElt ---\n";
 
 c1 := Cusp(C_g, cl_g!1 + i_g);   // cusp 1+i
 
-ok5 := not assigned c1`lorentz_ray;
+ok5 := not assigned c1`LorentzRay;
 all_ok and:= ok5;
 printf "  Before first call, lorentz_ray not assigned: %o\n", ok5 select "OK" else "FAIL";
 
 r1 := LorentzVector(c1);
-ok6 := assigned c1`lorentz_ray;
+ok6 := assigned c1`LorentzRay;
 all_ok and:= ok6;
 printf "  After first call, lorentz_ray assigned: %o\n", ok6 select "OK" else "FAIL";
 
 r2 := LorentzVector(c1);
-ok7 := (r1 eq r2) and (r1 eq c1`lorentz_ray);
+ok7 := (r1 eq r2) and (r1 eq c1`LorentzRay);
 all_ok and:= ok7;
 printf "  Second call same value: %o  r=%o\n", ok7 select "OK" else "FAIL", Eltseq(r1);
 
@@ -89,12 +89,12 @@ printf "  Second call same value: %o  r=%o\n", ok7 select "OK" else "FAIL", Elts
 printf "\n--- toric_lattice and cone_ray ---\n";
 
 // toric_lattice: cached on H
-ok8 := not assigned H_g`toric_lattice;
+ok8 := not assigned H_g`ToricLattice;
 all_ok and:= ok8;
 printf "  Before toric_lattice call, not assigned: %o\n", ok8 select "OK" else "FAIL";
 
 L := ToricLattice(H_g);
-ok9 := assigned H_g`toric_lattice;
+ok9 := assigned H_g`ToricLattice;
 all_ok and:= ok9;
 printf "  After toric_lattice call, assigned: %o  Rank(L)=%o (expect %o)\n",
     ok9 select "OK" else "FAIL", Dimension(L), d_g+3;
@@ -107,12 +107,12 @@ printf "  Second call same lattice: %o\n", ok10 select "OK" else "FAIL";
 
 // cone_ray on SpcHypCliffElt
 printf "\n  ConeRay(::SpcHypCliffElt):\n";
-ok11 := not assigned pt`cone_ray;
+ok11 := not assigned pt`ConeRay;
 all_ok and:= ok11;
 printf "    Before call, cone_ray not assigned: %o\n", ok11 select "OK" else "FAIL";
 
 cr_pt := ConeRay(pt);
-ok12 := assigned pt`cone_ray;
+ok12 := assigned pt`ConeRay;
 all_ok and:= ok12;
 printf "    After call, cone_ray assigned: %o  Type=%o\n", ok12 select "OK" else "FAIL", Type(cr_pt);
 ok13 := Type(cr_pt) eq TorLatElt;
@@ -154,15 +154,15 @@ pts_test := [
 // The simplest: use the Polytope() intrinsic from package-polyhedra.mag if a HypPol exists.
 // For a test, construct a HypPolt directly.
 polt := New(HypPolt);
-polt`hyperbolic_space := H_g;
-polt`vertices := {@ v : v in pts_test @};   // IndexedSet of SpcHypCliffElt
+polt`HyperbolicSpace := H_g;
+polt`Vertices := {@ v : v in pts_test @};   // IndexedSet of SpcHypCliffElt
 
-ok15 := not assigned polt`cone;
+ok15 := not assigned polt`Cone;
 all_ok and:= ok15;
 printf "  Before hyppolt_cone call, cone not assigned: %o\n", ok15 select "OK" else "FAIL";
 
 C_cone := HyppoltCone(polt);
-ok16 := assigned polt`cone;
+ok16 := assigned polt`Cone;
 all_ok and:= ok16;
 printf "  After hyppolt_cone call, cone assigned: %o\n", ok16 select "OK" else "FAIL";
 

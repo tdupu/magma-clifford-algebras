@@ -34,7 +34,7 @@ M2          := MatrixAlgebra(cl_mag, 2);
 "Loading stored Gamma0 data...";
 t0 := Cputime();
 LoadGamma0Data(SL2O);
-Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`Gamma0fpDict), Cputime(t0));
 
 sl2 := SL2FP(SL2O);
 
@@ -59,12 +59,12 @@ sl2_mat_gens := [FPElementToMatrix(SL2O, sl2.j) : j in [1..Ngens(sl2)]];
 // for Gamma0(D) is {L * t * L^{-1} : t in transversal for Gamma0(alpha)}.
 // ============================================================
 procedure populate_snf_keys(SL2O, sl2, M2, O)
-    for k in Keys(SL2O`gamma0fp_dict) do
+    for k in Keys(SL2O`Gamma0fpDict) do
         alpha := M2 ! k;
         if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
         D, L, R := SmithNormalFormCanonical(alpha, O);
-        if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
-        entry        := SL2O`gamma0fp_dict[k];
+        if IsDefined(SL2O`Gamma0fpDict, D) then continue; end if;
+        entry        := SL2O`Gamma0fpDict[k];
         gens_mats    := entry[3];
         stored_index := entry[4];
         L_inv        := L^(-1);
@@ -77,9 +77,9 @@ procedure populate_snf_keys(SL2O, sl2, M2, O)
         if #entry ge 5 then
             mat_reps_alpha := entry[5];
             mat_reps_D     := [L * t * L_inv : t in mat_reps_alpha];
-            SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens, stored_index, mat_reps_D>;
+            SL2O`Gamma0fpDict[D] := <sg, sgto, conj_gens, stored_index, mat_reps_D>;
         else
-            SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens, stored_index>;
+            SL2O`Gamma0fpDict[D] := <sg, sgto, conj_gens, stored_index>;
         end if;
     end for;
 end procedure;
@@ -212,7 +212,7 @@ end function;
 "Phase 1: populate_snf_keys...";
 t1 := Cputime();
 populate_snf_keys(SL2O, sl2, M2, O);
-Sprintf("Dict now has %o entries (%.2o s).", #Keys(SL2O`gamma0fp_dict), Cputime(t1));
+Sprintf("Dict now has %o entries (%.2o s).", #Keys(SL2O`Gamma0fpDict), Cputime(t1));
 "";
 
 "Computing snf_collision_data...";
@@ -228,17 +228,17 @@ for key in Keys(col_data) do
     L_ab         := t[6];
     n := Z ! Eltseq(Pdet(D_n))[1];
     if n ne 15 then continue; end if;
-    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) then continue; end if;
-    if not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then continue; end if;
-    if #SL2O`gamma0fp_dict[D_alpha] lt 5 then continue; end if;
-    if #SL2O`gamma0fp_dict[D_beta_prime] lt 5 then continue; end if;
+    if not IsDefined(SL2O`Gamma0fpDict, D_alpha) then continue; end if;
+    if not IsDefined(SL2O`Gamma0fpDict, D_beta_prime) then continue; end if;
+    if #SL2O`Gamma0fpDict[D_alpha] lt 5 then continue; end if;
+    if #SL2O`Gamma0fpDict[D_beta_prime] lt 5 then continue; end if;
     found := true;
     break;
 end for;
 assert found, "No level-15 collision with both factors in dict (with transversal in slot [5])";
 
-idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
-idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+idx_alpha    := SL2O`Gamma0fpDict[D_alpha][4];
+idx_beta     := SL2O`Gamma0fpDict[D_beta_prime][4];
 idx_expected := idx_alpha * idx_beta;
 
 Sprintf("Pdet(D_n) = 15,  idx(D_alpha)=%o,  idx(D_beta')=%o,  expected=%o",
@@ -251,16 +251,16 @@ C2_mat := L_ab * L_beta_prime^(-1);
 C1_sl2 := MatrixToSL2FPElement(SL2O, C1_mat);
 C2_sl2 := MatrixToSL2FPElement(SL2O, C2_mat);
 
-sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
-sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+sg_alpha := SL2O`Gamma0fpDict[D_alpha][2](SL2O`Gamma0fpDict[D_alpha][1]);
+sg_beta  := SL2O`Gamma0fpDict[D_beta_prime][2](SL2O`Gamma0fpDict[D_beta_prime][1]);
 H1 := sg_alpha ^ C1_sl2;
 H2 := sg_beta  ^ C2_sl2;
 
 // Matrix transversals for H1 and H2 (conjugated from stored D transversals).
 C1_inv := C1_mat^(-1);
 C2_inv := C2_mat^(-1);
-tv_H1 := [C1_inv * t * C1_mat : t in SL2O`gamma0fp_dict[D_alpha][5]];
-tv_H2 := [C2_inv * t * C2_mat : t in SL2O`gamma0fp_dict[D_beta_prime][5]];
+tv_H1 := [C1_inv * t * C1_mat : t in SL2O`Gamma0fpDict[D_alpha][5]];
+tv_H2 := [C2_inv * t * C2_mat : t in SL2O`Gamma0fpDict[D_beta_prime][5]];
 
 // Membership oracles for H1, H2 (via conjugated Gamma0_mat_test).
 mem_D_alpha := Gamma0MatTest(SL2O, D_alpha);
@@ -386,8 +386,8 @@ try
     // The correct oracle for "tv_H1[i]*g*tv_H1[k]^{-1} in H1" is mem_H1 not mem_D_alpha.
     // Quick fix: pass D_alpha but with tv entries pre-conjugated back so it works out --
     // i.e., pass the original stored tv for D_alpha (not conjugated) with D_alpha oracle.
-    stored_tv_alpha := SL2O`gamma0fp_dict[D_alpha][5];
-    stored_tv_beta  := SL2O`gamma0fp_dict[D_beta_prime][5];
+    stored_tv_alpha := SL2O`Gamma0fpDict[D_alpha][5];
+    stored_tv_beta  := SL2O`Gamma0fpDict[D_beta_prime][5];
 
     t_ct1 := Cputime();
     ct_E1, tv_E1 := build_ct_from_tv(sl2, stored_tv_alpha, D_alpha, SL2O, sl2_mat_gens);

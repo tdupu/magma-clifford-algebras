@@ -28,8 +28,8 @@ PSL2O:=CliffordBianchiGroup(O: word_length:=6);
 SetVerbose("Clifford",4);
 PSL2O_quo:=FPGroup(PSL2O);
 load "count-cusps.mag";
-SL2O_quo:=PSL2O`sl2_fp_group;
-quot_map:=PSL2O`sl2_to_psl2_fp;
+SL2O_quo:=PSL2O`SL2FPGroup;
+quot_map:=PSL2O`SL2ToPSL2FP;
 
 for pair in [[2,1000],[3,4000],[5,8000]] do // I don't have a theory of these numbers
   p := pair[1]; abd := pair[2];
@@ -56,17 +56,17 @@ mat_size := func<x|Max([Height(i): i in Eltseq(s), s in Eltseq(x)])>;
 cusp_size := func<x|Max([Height(i): i in Eltseq(x)])>;
 cusp_size_full := func<x|[Max([Height(i): i in Eltseq(x)]),&+[Height(i): i in Eltseq(x)]]>;
 
-function cusp_closure(cusps,gens,cl,max: known := {@@},limit := Infinity(),deterministic := false)
+function cusp_closure(cusps,gens,cl,max: Known := {@@},Limit := Infinity(),Deterministic := false)
   // size := cusp_size(cusp);
   done := {@@}; todo := cusps;
   ver := GetVerbose("Clifford");
   while #todo gt 0 do
-    ind := (deterministic select #todo else Random(1,#todo));
+    ind := (Deterministic select #todo else Random(1,#todo));
     nc := todo[ind];
     newcusps := {@cl!(x[1,1]*nc+x[1,2])/cl!(x[2,1]*nc+x[2,2]): x in gens|x[2,1]*nc+x[2,2] ne 0@};
     newcusps := {@x: x in newcusps|x ne nc and cusp_size(x) le max@} diff done;
     Include(~done,nc);
-    if exists{c: c in newcusps|c in known} or #(done join todo) ge limit then return done join todo join newcusps; end if;
+    if exists{c: c in newcusps|c in Known} or #(done join todo) ge Limit then return done join todo join newcusps; end if;
     todo := todo[1..ind-1] join todo[ind+1..#todo] join newcusps;
     if #done mod 10^(6-ver) eq 0 then
       #done, "steps done with", #todo, "left to do";
@@ -75,39 +75,39 @@ function cusp_closure(cusps,gens,cl,max: known := {@@},limit := Infinity(),deter
   return done;
 end function;
 
-function cusp_closure_adaptive_old(cusp,gens,cl: start := 1, skip := 4, known := {@@},needed := 10^3, limit := Infinity())
+function cusp_closure_adaptive_old(cusp,gens,cl: Start := 1, Skip := 4, Known := {@@},Needed := 10^3, Limit := Infinity())
   vprint Clifford, 3: "listing cusps in an orbit";
-  max := start;
+  max := Start;
   cc := {@cusp@};
   repeat
-    cc join:= cusp_closure(cc,gens,cl,max: known := known,limit := limit);
-    max +:= skip;
+    cc join:= cusp_closure(cc,gens,cl,max: Known := Known,Limit := Limit);
+    max +:= Skip;
     vprint Clifford, 4: "increasing the bound to", max;
-  until #cc ge needed or #(cc meet known) gt 0;
+  until #cc ge Needed or #(cc meet Known) gt 0;
   return cc;
 end function;
 
-function cusp_closure_adaptive(cusp,gens,cl: start := 1, known := {@@}, needed := 10^3);
+function cusp_closure_adaptive(cusp,gens,cl: Start := 1, Known := {@@}, Needed := 10^3);
   vprint Clifford, 3: "listing cusps in an orbit";
-  max := start;
+  max := Start;
   cc := {@cusp@};
   repeat
     max *:= 2;
     vprint Clifford, 4: "increasing the bound to", max;
-    cca := cusp_closure(cc,gens,cl,max: known := known, limit := needed);
+    cca := cusp_closure(cc,gens,cl,max: Known := Known, Limit := Needed);
     old_cc := cc;
     cc join:= cca;
-    if #(cc meet known) gt 0 then return cca; end if;
-  until #cc ge needed;
+    if #(cc meet Known) gt 0 then return cca; end if;
+  until #cc ge Needed;
   
   range := [max div 2..max];
   while #range gt 1 do
     mid := (range[1]+range[#range]) div 2;
     vprint Clifford, 4: "trying the bound", mid;
-    cc := cusp_closure(old_cc,gens,cl,mid: known := known, limit := needed);
+    cc := cusp_closure(old_cc,gens,cl,mid: Known := Known, Limit := Needed);
     cca join:= cc;
-    if #(cc meet known) gt 0 then return cca; end if; // can't happen
-    if #cc ge needed then
+    if #(cc meet Known) gt 0 then return cca; end if; // can't happen
+    if #cc ge Needed then
       vprintf Clifford, 5: "not too small";
       range := [range[1]..mid];
     else
@@ -148,7 +148,7 @@ function find_stab(to_cusp,mlist,mats,mgen,psl,units_fp,stabinf_fp,PSL2O,us,cl,g
   uc_cusp := [&*([psl.x: x in gen_seq] cat [u] cat [psl.-x: x in Reverse(gen_seq)]): u in units_fp];
   sv_cusp := [&*([psl.x: x in gen_seq] cat [s] cat [psl.-x: x in Reverse(gen_seq)]): s in stabinf_fp];
   vprint Clifford, 4: "testing them";
-  assert forall{u: u in uc_cusp cat sv_cusp|cl!(m[1,1]*cusp+m[1,2])/cl!(m[2,1]*cusp+m[2,2]) eq cusp where m is PSL2O`psl2quo_to_mat_func(u)};
+  assert forall{u: u in uc_cusp cat sv_cusp|cl!(m[1,1]*cusp+m[1,2])/cl!(m[2,1]*cusp+m[2,2]) eq cusp where m is PSL2O`Psl2quoToMatFunc(u)};
 
   vprint Clifford, 4: "finding translations that are in the subgroup";
   inds := [rep{x: x in [1..100]|s^x in g}: s in sv_cusp];
@@ -167,27 +167,27 @@ end function;
 // cusps of different degree.
 // In fact, up to morb_ind it's all the same, which means I should refactor.
 // function cusp_degrees(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound := 10^4, adaptive_bound := 10^3, ratio := 10)
-function cusp_setup(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound := 10^4, adaptive_bound := 10^3, adaptive_limit := Infinity(), ratio := 10)
+function cusp_setup(PSL2O,g,cl,ord: MBound := 10^5, GBound := 10^4, OrbBound := 10^4, AdaptiveBound := 10^3, AdaptiveLimit := Infinity(), Ratio := 10)
   vprint Clifford, 3: "making a list of cusps by degree";
   cusps := [];
-  sl := PSL2O`sl2_fp_group;
-  psl := PSL2O`psl2_fp_group;
+  sl := PSL2O`SL2FPGroup;
+  psl := PSL2O`PSL2FPGroup;
   ind := Index(psl,g);
   vprint Clifford, 4: "using group of index", ind;
   left := ind;
-  vb := ord`vec_basis;
+  vb := ord`VecBasis;
   us := Units(ord);
   // start with the cusp at infinity
   // it is stabilized by diagonal matrices (u,u')
   vprint Clifford, 4: "writing down the stabilizer of infinity";
-  umats := [Matrix(2,2,[cl|u,0,0,cl`prime(Eltseq(u))]): u in us];
+  umats := [Matrix(2,2,[cl|u,0,0,cl`Prime(Eltseq(u))]): u in us];
                                                         
   // these are the translations that stabilize it
-  stabs_inf := [Matrix(2,2,[cl|1,v,0,1]): v in ord`vec_basis];
+  stabs_inf := [Matrix(2,2,[cl|1,v,0,1]): v in ord`VecBasis];
 
   vprint Clifford, 4: "converting to elements of the finitely presented group";
-  units_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in umats];
-  stabinf_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in stabs_inf];
+  units_fp := [PSL2O`SL2ToPSL2FP(PSL2O`MatToSl2quo[i]): i in umats];
+  stabinf_fp := [PSL2O`SL2ToPSL2FP(PSL2O`MatToSl2quo[i]): i in stabs_inf];
 
   // we now find the index of the stabilizer in the subgroup in that of the
   // big group
@@ -205,8 +205,8 @@ function cusp_setup(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound 
   // if left eq 0 then return cusps; end if;
 
   // if not we have to look for more cusps that aren't equivalent to this one.
-  mats := [PSL2O`psl2quo_to_mat_func(psl.i): i in [1..Ngens(psl)]];
-  gmats := {@PSL2O`psl2quo_to_mat_func(g.i): i in [1..Ngens(g)]@};
+  mats := [PSL2O`Psl2quoToMatFunc(psl.i): i in [1..Ngens(psl)]];
+  gmats := {@PSL2O`Psl2quoToMatFunc(g.i): i in [1..Ngens(g)]@};
   mgen := {@x^i: x in mats, i in [0,1,-1]@};
   ggen := {@x^i: x in gmats, i in [0,1,-1]@};
   ggen2 := {@x*y: x,y in ggen@};
@@ -231,10 +231,10 @@ function cusp_setup(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound 
   repeat
     vtime Clifford, 5: melts join:= {@x*y: x in melts, y in mgen@}; mct +:= 1;
     Append(~mlist,melts);
-  until #melts gt m_bound;
+  until #melts gt MBound;
   gelts := ggen; gct := 1;
   vprint Clifford, 3: "making elements of the subgroup";
-  while #gelts le g_bound do
+  while #gelts le GBound do
     vtime Clifford, 5: gelts join:= {@x*y: x in gelts, y in ggen@}; gct +:= 1;
   end while;
 
@@ -245,7 +245,7 @@ function cusp_setup(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound 
   // you miss actual equivalences of cusps.
   acusp := rep{cl!g[1,1]*cl!g[2,1]^-1: g in gelts|g[2,1] ne 0};
   // go := cusp_closure(acusp,ggen,cl,10);
-  go := cusp_closure_adaptive_old(acusp,ggen2,cl: limit := adaptive_limit, needed := adaptive_bound) join {@cl|g[1,1]*g[2,1]^-1: g in gelts|g[2,1] ne 0@};
+  go := cusp_closure_adaptive_old(acusp,ggen2,cl: Limit := AdaptiveLimit, Needed := AdaptiveBound) join {@cl|g[1,1]*g[2,1]^-1: g in gelts|g[2,1] ne 0@};
   gorbs := [go];
   vprint Clifford, 4: "listing elements of the PSL_2-orbit of infinity";
   morb := {@cl|g[1,1]*g[2,1]^-1: g in melts|g[2,1] ne 0@};
@@ -260,8 +260,8 @@ function cusp_setup(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound 
 end function;
 
 //  
-function cusp_degrees(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound := 10^4, adaptive_bound := 10^3, adaptive_limit := 10^4, ratio := 10)
-  cusps,sl,psl,ind,left,vb,us,umats,stabs_inf,units_fp,stabinf_fp,inds,u_ag_in,poss,stabinf_ind,mats,gmats,mgen,ggen,ggen2,max_size,gelts,newgelts,oldgelts,melts,mlist,acusp,go,gorbs,morb,inds_done,morb_ind := cusp_setup(PSL2O,g,cl,ord: m_bound := m_bound, g_bound := g_bound, orb_bound := orb_bound, adaptive_bound := adaptive_bound, ratio := ratio, adaptive_limit := adaptive_limit);
+function cusp_degrees(PSL2O,g,cl,ord: MBound := 10^5, GBound := 10^4, OrbBound := 10^4, AdaptiveBound := 10^3, AdaptiveLimit := 10^4, Ratio := 10)
+  cusps,sl,psl,ind,left,vb,us,umats,stabs_inf,units_fp,stabinf_fp,inds,u_ag_in,poss,stabinf_ind,mats,gmats,mgen,ggen,ggen2,max_size,gelts,newgelts,oldgelts,melts,mlist,acusp,go,gorbs,morb,inds_done,morb_ind := cusp_setup(PSL2O,g,cl,ord: MBound := MBound, GBound := GBound, OrbBound := OrbBound, AdaptiveBound := AdaptiveBound, Ratio := Ratio, AdaptiveLimit := AdaptiveLimit);
   // only one cusp at infinity
   if left eq 0 then return cusps; end if;
   while left gt 0 do
@@ -277,7 +277,7 @@ function cusp_degrees(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_boun
         continue i;
       end if;
       vprint Clifford, 4: "found possible cusp", morb[i], "making a quick orbit";
-      cc := cusp_closure({@morb[i]@},ggen,cl,2*cusp_size(morb[i]):known := go);
+      cc := cusp_closure({@morb[i]@},ggen,cl,2*cusp_size(morb[i]):Known := go);
       go join:= cc;
       if exists{c: c in cc|c in go} then
         vprint Clifford, 4: "found element in previous orbit, excluding this orbit";
@@ -291,7 +291,7 @@ function cusp_degrees(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_boun
         Append(~cusps,<[cl|cusp,1],stab_ind>);
         left -:= stab_ind;
         if left eq 0 then break; end if; //  no point listing the orbit
-        cg := cusp_closure_adaptive_old(morb[i],ggen,cl: start := 2*cusp_size(morb[i]), known := go, needed := adaptive_bound);
+        cg := cusp_closure_adaptive_old(morb[i],ggen,cl: Start := 2*cusp_size(morb[i]), Known := go, Needed := AdaptiveBound);
         inds_done join:= {@Index(morb,c): c in cg@};
         go join:= cg;
         error if left lt 0, "found too many cusps?";
@@ -304,28 +304,28 @@ function cusp_degrees(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_boun
   return cusps;
 end function;
   
-function count_cusps(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound := 10^4, adaptive_bound := 10^3, ratio := 10)
-  cusps,sl,psl,ind,left,vb,us,umats,stabs_inf,units_fp,stabinf_fp,inds,u_ag_in,poss,stabinf_ind,mats,gmats,mgen,ggen,ggen2,max_size,gelts,newgelts,oldgelts,melts,mlist,acusp,go,gorbs,morb,inds_done,morb_ind := cusp_setup(PSL2O,g,cl,ord: m_bound := m_bound, g_bound := g_bound, orb_bound := orb_bound, adaptive_bound := adaptive_bound, ratio := ratio);
+function count_cusps(PSL2O,g,cl,ord: MBound := 10^5, GBound := 10^4, OrbBound := 10^4, AdaptiveBound := 10^3, Ratio := 10)
+  cusps,sl,psl,ind,left,vb,us,umats,stabs_inf,units_fp,stabinf_fp,inds,u_ag_in,poss,stabinf_ind,mats,gmats,mgen,ggen,ggen2,max_size,gelts,newgelts,oldgelts,melts,mlist,acusp,go,gorbs,morb,inds_done,morb_ind := cusp_setup(PSL2O,g,cl,ord: MBound := MBound, GBound := GBound, OrbBound := OrbBound, AdaptiveBound := AdaptiveBound, Ratio := Ratio);
   vprint Clifford, 3: "entering count_cusps, setting up";
   /*cusps := [];
-  sl := PSL2O`sl2_fp_group;
-  psl := PSL2O`psl2_fp_group;
+  sl := PSL2O`SL2FPGroup;
+  psl := PSL2O`PSL2FPGroup;
   ind := Index(psl,g);
   vprint Clifford, 4: "using group of index", ind;
   left := ind;
-  vb := ord`vec_basis;
+  vb := ord`VecBasis;
   us := Units(ord);
   // start with the cusp at infinity
   // it is stabilized by diagonal matrices (u,u')
   vprint Clifford, 4: "writing down the stabilizer of infinity";
-  umats := [Matrix(2,2,[cl|u,0,0,cl`prime(Eltseq(u))]): u in us];
+  umats := [Matrix(2,2,[cl|u,0,0,cl`Prime(Eltseq(u))]): u in us];
     
   // these are the translations that stabilize it
-  stabs_inf := [Matrix(2,2,[cl|1,v,0,1]): v in ord`vec_basis];
+  stabs_inf := [Matrix(2,2,[cl|1,v,0,1]): v in ord`VecBasis];
 
   vprint Clifford, 4: "converting to elements of the finitely presented group";
-  units_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in umats];
-  stabinf_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in stabs_inf];
+  units_fp := [PSL2O`SL2ToPSL2FP(PSL2O`MatToSl2quo[i]): i in umats];
+  stabinf_fp := [PSL2O`SL2ToPSL2FP(PSL2O`MatToSl2quo[i]): i in stabs_inf];
 
   // we now find the index of the stabilizer in the subgroup in that of the
   // big group
@@ -343,8 +343,8 @@ function count_cusps(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound
   if left eq 0 then return cusps; end if;
 
   // if not we have to look for more cusps that aren't equivalent to this one.
-  mats := [PSL2O`psl2quo_to_mat_func(psl.i): i in [1..Ngens(psl)]];
-  gmats := {@PSL2O`psl2quo_to_mat_func(g.i): i in [1..Ngens(g)]@};
+  mats := [PSL2O`Psl2quoToMatFunc(psl.i): i in [1..Ngens(psl)]];
+  gmats := {@PSL2O`Psl2quoToMatFunc(g.i): i in [1..Ngens(g)]@};
   mgen := {@x^i: x in mats, i in [0,1,-1]@};
   ggen := {@x^i: x in gmats, i in [0,1,-1]@};
   ggen2 := {@x*y: x,y in ggen@};
@@ -412,7 +412,7 @@ function count_cusps(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound
         continue i;
       end if;
       vprint Clifford, 4: "found possible cusp", morb[i], "making a quick orbit";
-      cc := cusp_closure({@morb[i]@},ggen,cl,2*cusp_size(morb[i]):known := go);
+      cc := cusp_closure({@morb[i]@},ggen,cl,2*cusp_size(morb[i]):Known := go);
       if exists{c: c in cc|c in go} then
         vprint Clifford, 4: "found element in previous orbit, excluding this orbit";
         go join:= cc;
@@ -423,7 +423,7 @@ function count_cusps(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound
         cims := {@(x[1,1]*morb[i]+x[1,2])/(x[2,1]*morb[i]+x[2,2]): x in ggen@};
         rat := Max([cusp_size(c)/cusp_size(morb[i]): c in cims]);
         // cg := cusp_closure(morb[i],ggen,cl,Max(ratio,Ceiling(rat))*cusp_size(morb[i]): known := go);
-        if #cc gt adaptive_bound then
+        if #cc gt AdaptiveBound then
           cg := cc;
         else
           vprint Clifford, 4: "finding more cusps in the orbit";
@@ -432,10 +432,10 @@ function count_cusps(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound
           stab_ind := find_stab(melt,mlist,mats,mgen,psl,units_fp,stabinf_fp,PSL2O,us,cl,g);
           if forall{x: x in cusps|x[2] ne stab_ind} then
             // must be new, so we don't work as hard to find the right set of cusps
-            cg := cusp_closure_adaptive_old(morb[i],ggen,cl: start := 2*cusp_size(morb[i]), known := go, needed := adaptive_bound);
+            cg := cusp_closure_adaptive_old(morb[i],ggen,cl: Start := 2*cusp_size(morb[i]), Known := go, Needed := AdaptiveBound);
           else
             // we have to be more careful, since it might not be known
-            cg := cusp_closure_adaptive(morb[i],ggen2,cl: start := 1,known := go, needed := adaptive_bound);
+            cg := cusp_closure_adaptive(morb[i],ggen2,cl: Start := 1,Known := go, Needed := AdaptiveBound);
           end if;
         end if;
         if exists{c: c in cg|c in go} then
@@ -460,7 +460,7 @@ function count_cusps(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound
       vprint Clifford, 4: "listing elements in the orbit";
       // corb := {@(x[1,1]*cusp+x[1,2])/(x[2,1]*cusp+x[2,2]): x in gelts|x[2,1]*cusp+x[2,2] ne 0@};
       // corb := cusp_closure(cusp,ggen,cl,5);
-      corb := cusp_closure_adaptive(cusp,ggen,cl: needed := adaptive_bound);
+      corb := cusp_closure_adaptive(cusp,ggen,cl: Needed := AdaptiveBound);
     end if;
     // take infinity to the cusp
     /*vprint Clifford, 4: "finding a matrix taking infinity to something in the orbit";
@@ -477,7 +477,7 @@ function count_cusps(PSL2O,g,cl,ord: m_bound := 10^5, g_bound := 10^4, orb_bound
     uc_cusp := [&*([psl.x: x in gen_seq] cat [u] cat [psl.-x: x in Reverse(gen_seq)]): u in units_fp];
     sv_cusp := [&*([psl.x: x in gen_seq] cat [s] cat [psl.-x: x in Reverse(gen_seq)]): s in stabinf_fp];
     vprint Clifford, 4: "testing them";
-    assert forall{u: u in uc_cusp cat sv_cusp|cl!(m[1,1]*cusp+m[1,2])/cl!(m[2,1]*cusp+m[2,2]) eq cusp where m is PSL2O`psl2quo_to_mat_func(u)};
+    assert forall{u: u in uc_cusp cat sv_cusp|cl!(m[1,1]*cusp+m[1,2])/cl!(m[2,1]*cusp+m[2,2]) eq cusp where m is PSL2O`Psl2quoToMatFunc(u)};
 
     vprint Clifford, 4: "finding translations that are in the subgroup";
     inds := [rep{x: x in [1..100]|s^x in g}: s in sv_cusp];
@@ -513,21 +513,21 @@ O := CliffordOrder(PSL2O);
 cl := CliffAlgebra(O);
 
 PSL2O_quo := FPGroup(PSL2O);
-psl_fp := PSL2O`sl2_fp_group;
-ppsl_fp := PSL2O`psl2_fp_group;
+psl_fp := PSL2O`SL2FPGroup;
+ppsl_fp := PSL2O`PSL2FPGroup;
 
 p2 := [cl|[1,1,0,0],[1,1/2,1/2,0],[1,1/2,-1/2,0]];
 us := Units(O);
 assert forall{x: x,y in p2|x eq y or forall{u: u in us|x ne y*u}};
 
-beta := Matrix(2,2,[cl|p2[1],0,0,cl`prime(Eltseq(p2[1]))]);
+beta := Matrix(2,2,[cl|p2[1],0,0,cl`Prime(Eltseq(p2[1]))]);
 // beta := Matrix(2,2,[cl|2+cl.2,0,0,2-cl.2]);
 Gamma0_p,g0p_map:=Gamma0FP(PSL2O,beta);
-psl_fp := PSL2O`sl2_fp_group;
+psl_fp := PSL2O`SL2FPGroup;
 assert Index(psl_fp,g0p_map(Gamma0_p)) eq 15; // 2^3+2^2+2+1
 
-SL2O_quo:=PSL2O`sl2_fp_group;
-quot_map:=PSL2O`sl2_to_psl2_fp;
+SL2O_quo:=PSL2O`SL2FPGroup;
+quot_map:=PSL2O`SL2ToPSL2FP;
 PGamma0_p:=quot_map(g0p_map(Gamma0_p));
 count_cusps(PSL2O,PGamma0_p,cl,O);
 */

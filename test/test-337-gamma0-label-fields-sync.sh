@@ -42,7 +42,7 @@ for SCRIPT in "${SCRIPTS[@]}"; do
     fail=$((fail+1))
   fi
 
-  for needle in 'WriteLMFDBGamma0(g0 : overwrite := true)' 'VERIFY FAIL (serialized label)' 'VERIFY FAIL (serialized defining_element_label)'; do
+  for needle in 'WriteLMFDBGamma0(g0 : Overwrite := true)' 'VERIFY FAIL (serialized label)' 'VERIFY FAIL (serialized defining_element_label)'; do
     if grep -F "$needle" "$SCRIPT" >/dev/null; then
       echo "PASS: $base found $needle"
     else

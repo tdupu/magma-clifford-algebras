@@ -28,12 +28,12 @@ X := LoadLMFDBGamma0(Split(Read(data_dir * label), "\n")[1]);
 alpha := M2 ! [DejsonifyMatrix(cl_mag, X`defining_element)[i][j]
                 : i in [1..2], j in [1..2]];
 _ := Gamma0FP(SL2O, alpha);
-_, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+_, d_entry := IsDefined(SL2O`Gamma0fpDict, alpha);
 T_mat_raw := d_entry["right_transversal_matrix"];
 T_mat     := [M2 ! Eltseq(M) : M in T_mat_raw];
 Gamma0_grp := d_entry["group"];
 incl       := d_entry["inclusion"];
-PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+PSigma     := SL2O`SL2ToPSL2FP(incl(Gamma0_grp));
 psl2_quo   := FPGroup(SL2O);
 
 target := Index(psl2_quo, PSigma);
@@ -57,19 +57,19 @@ printf "  slow ind_sum = %o   (match target %o? %o)\n\n",
 // --- FAST path (now populates / hits cache)
 printf "=== FAST cusps ===\n";
 // Clear any cached cusps for this alpha
-if assigned SL2O`gamma0fp_dict
-   and alpha in Keys(SL2O`gamma0fp_dict)
-   and "cusps" in Keys(SL2O`gamma0fp_dict[alpha])
+if assigned SL2O`Gamma0fpDict
+   and alpha in Keys(SL2O`Gamma0fpDict)
+   and "cusps" in Keys(SL2O`Gamma0fpDict[alpha])
 then
-    d_clear := SL2O`gamma0fp_dict[alpha];
+    d_clear := SL2O`Gamma0fpDict[alpha];
     Remove(~d_clear, "cusps");
     Remove(~d_clear, "cusp_matrices");
-    SL2O`gamma0fp_dict[alpha] := d_clear;
+    SL2O`Gamma0fpDict[alpha] := d_clear;
 end if;
 
 fast_csps, fast_mats := Cusps(SL2O, PSigma
-    : gamma0_defining_matrix := alpha,
-      right_transversal := T_mat);
+    : Gamma0DefiningMatrix := alpha,
+      CosetReps := T_mat);
 fast_inds := [];
 fast_sum := 0;
 for i in [1..#fast_csps] do

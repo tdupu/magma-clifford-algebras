@@ -13,7 +13,7 @@ pre-generation required).
 ## What it covers
 
 All three invariants are exercised end-to-end through the public
-`jsonify_coset_table(::GrpPSL2Cliff, ::GrpFP)` intrinsic, which is the
+`JsonifyCosetTable(::GrpPSL2Cliff, ::GrpFP)` intrinsic, which is the
 real production callsite:
 
 - **(A) Correctness at index 4.** With 4 subgroups of `PSL2(Z[i])` at
@@ -84,7 +84,7 @@ stabilizers.
 The advantage of PSL2(Z[i]) over the heavier fixture used in
 `magma/test/test-canonical-coset-fix.mag` (SL2O for
 `2.1.m4.1.2.1.1.2.1.1`) is that PSL2(Z[i]) is constructed live from
-`clifford_algebra(Q, [-1])` with no pre-generated `magma/DATA/`
+`CliffAlgebra(Q, [-1])` with no pre-generated `magma/DATA/`
 dependency — the test runs in CI without a multi-minute (or longer)
 `make-sl2-2.mag` regeneration step. The heavier fixture remains the
 canonical regression test for the original failure mode; the README-tier

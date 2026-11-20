@@ -13,8 +13,8 @@
   - Finite vertex height > 0 confirmed via `RealAlgebraicPoint`
 
 - **Sub-test B** — FD cone sweep for cl(Q,[-1,-3]):
-  - `fundamental_domain_infty(O)` produces 2 FD pieces
-  - Each piece: `polyhedron(H, FD[i]) meet bub` → `cone(pol)` → `cone_to_hyppolt(C, H)`
+  - `FundamentalDomainInfty(O)` produces 2 FD pieces
+  - Each piece: `Polyhedron(H, FD[i]) meet bub` → `Cone(pol)` → `ConeToHyppolt(C, H)`
   - Asserts `Vertices` assigned for ALL cones (pre-fix: fails on any cone with an irrational ray)
   - Asserts #finite vertices = #timelike rays (1-to-1 inverse Lorentz lift)
   - Found 10 irrational-height rays total across the 2 FD cones; all reconstructed via Qbar
@@ -29,19 +29,19 @@ The u-coordinates `u_k = r[k+1]/delta` are always rational (integer-over-integer
 
 **Gotchas / known issues:**
 
-- Pre-fix behavior: `all_rational := false` left `polt`Vertices`` unassigned — any caller of `vertices(polt)` on a cone with an irrational ray would hit "Attribute not assigned" at runtime.
+- Pre-fix behavior: `all_rational := false` left `polt`Vertices`` unassigned — any caller of `Vertices(polt)` on a cone with an irrational ray would hit "Attribute not assigned" at runtime.
 - `delta > 0` is an implicit precondition of the inverse lift: the convention that Lorentz rays point into the future cone guarantees `r[1] > r[d+3]`, hence `delta > 0`. A future hardening pass could add an explicit `assert delta gt 0;` guard (noted by cusp in the code review of `1ad553b`).
 - Qbar arithmetic overhead: `AlgebraicClosure(Q)` is called once inside the `else` branch per irrational ray. For FD cones (all degree ≤ 2), Magma's Qbar is fast (<1ms per ray at cl(Q,[-1,-3]) scale). High-dimensional cones with many irrational rays may be slower.
 
 **Relation to test-vertices-cone-shortcircuit.mag:**
 
-The shortcircuit branch in `vertices(pol::HypPol)` calls `ConeToHyppolt` and reads `polt`Vertices`. Pre-fix, `Vertices` was never assigned for FD cones (all have irrational rays), so the shortcircuit silently fell back to the scheme path. Post-fix, `ConeToHyppolt` always populates `Vertices`, allowing the shortcircuit to serve real FD data via the cone path. See `test-vertices-cone-shortcircuit.md` §Gotchas for the pre-fix behavior this unblocks.
+The shortcircuit branch in `Vertices(pol::HypPol)` calls `ConeToHyppolt` and reads `polt`Vertices`. Pre-fix, `Vertices` was never assigned for FD cones (all have irrational rays), so the shortcircuit silently fell back to the scheme path. Post-fix, `ConeToHyppolt` always populates `Vertices`, allowing the shortcircuit to serve real FD data via the cone path. See `test-vertices-cone-shortcircuit.md` §Gotchas for the pre-fix behavior this unblocks.
 
 **Cross-refs:**
 - `magma/package-polyhedra.mag` (`ConeToHyppolt` — the `else` branch at the `IsRationalHeight` check; `polt`Vertices` now always set)
-- `magma/package-cusp.mag:1397` (`is_rational_height(r::TorLatElt, cl::CliffAlg) -> BoolElt`)
+- `magma/package-cusp.mag:1397` (`IsRationalHeight(r::TorLatElt, cl::CliffAlg) -> BoolElt`)
 - `magma/package-cusp.mag:733` (`RealAlgebraicPoint` degree-2 branch via NumberField + positive embedding)
-- `magma/package-cusp.mag:745` (`elt(H, eltseq::SeqEnum[RngElt])` — the overload accepting Qbar elements)
+- `magma/package-cusp.mag:745` (`Elt(H, eltseq::SeqEnum[RngElt])` — the overload accepting Qbar elements)
 - `feat/vertices-irrational-height-fallback` @ `1ad553b`
 - `test-vertices-cone-shortcircuit.md` (the shortcircuit gap this fix closes)
 - `test-322-defect-from-scratch.mag` (regression coverage; pre-existing Test 2 behavior unchanged)

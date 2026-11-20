@@ -38,12 +38,12 @@ The Magma type is `LMFDBGrpSL2Cliff`. Represents SL₂(O) for an order O. Stored
 | relations                 | jsonb   | `[[3,3,3,3], ...]`              | Relations of the FP group as integer sequences (generators indexed ±1, ±2, …) |
 | timing                    | text    | `12.3`                          | CPU time (seconds); stored as string                         |
 | abelian_rank              | integer | `0`                             | Torsion-free rank of abelianization; `Multiplicity(AQInvariants(FPGroup(PSL2O)), 0)` |
-| cusp_representatives      | jsonb   | `[[[0,0],[0,0]], ...]`          | Serialized cusp representatives; encoded via `jsonify_cusp_sequence(Cusps(PSL2O, FPGroup(PSL2O)))` |
+| cusp_representatives      | jsonb   | `[[[0,0],[0,0]], ...]`          | Serialized cusp representatives; encoded via `JsonifyCuspSequence(Cusps(PSL2O, FPGroup(PSL2O)))` |
 | homological_rank          | integer | `0`                             | `manin_rank - (num_cusps - 1)`; equals `abelian_rank` when the rank formula holds |
 | manin_rank                | integer | `0`                             | `TorsionFreeRank` of the torsion-free Manin symbol module; `TorsionFreeRank(ManinSymbolsTf(ModularSymbols(fp_group, PSL2O)))` |
 | num_cusps                 | integer | `1`                             | Number of cusps of PSL₂(O)\Hⁿ |
 | torsion                   | jsonb   | `[6]`                           | Non-zero invariant factors of abelianization; empty list `[]` if torsion-free |
-| fundamental_domain        | jsonb   | `\N`                            | **Deferred (issue #164).** PSL₂(O) fundamental domain cells as HypPolt Lorentz ray lists; each ray is a rational vector of length `dim(H)+1` |
+| fundamental_domain        | jsonb   | `\N`                            | **Deferred (issue #164).** PSL₂(O) fundamental domain cells as HypPolt Lorentz ray lists; each ray is a rational vector of length `Dimension(H)+1` |
 | fundamental_domain_infty  | jsonb | `\N`                            | **Deferred (issue #164).** Stab(∞) fundamental domain cells as TorPol inequality lists |
 | side_pair                 | jsonb | `\N`                            | **Deferred (issue #164).** PSL₂(O) side pairings as `[[matrix_json, [src_facet_idx, tgt_facet_idx]], ...]` over a globally-indexed facet list |
 | side_pair_infty           | jsonb | `\N`                            | **Deferred (issue #164).** Stab(∞) side pairings as `[[cell_json, matrix_json, cell_json], ...]` triples |
@@ -66,7 +66,7 @@ The Magma type is `LMFDBGrpSL2CliffGamma0`. Represents Γ₀(α) ⊂ SL₂(O).
 | defining_element             | jsonb   | `[[[num_list,den], ...]]` | The matrix α defining Γ₀(α), as a 2×2 Clifford-algebra matrix                                         |
 | defining_element_label       | text    | `vtir6`                   | Base-62 hash of the defining matrix                                                                    |
 | fp_coset_representatives     | jsonb   | `[[1,2,-1], ...]`         | Right coset representatives as integer sequences in the ambient SL₂(O) FP group                       |
-| fp_generators                | jsonb   | `[[1,3], ...]`            | **TRASH FIELD — do not use for downstream computation.** Historically: generators of Γ₀(α) as integer sequences in the ambient SL₂(O) FP group. Known to be inconsistent with `MatrixGenerators` for some entries (e.g. composite-pdet Case B under the pre-#189 code path). The field is still written by the bomb for backwards compatibility but should not be trusted. Consumers needing FP-word generators must reconstruct from `MatrixGenerators` via `matrix_to_fp_element(SL2O, m : group := "psl2")`. |
+| fp_generators                | jsonb   | `[[1,3], ...]`            | **TRASH FIELD — do not use for downstream computation.** Historically: generators of Γ₀(α) as integer sequences in the ambient SL₂(O) FP group. Known to be inconsistent with `MatrixGenerators` for some entries (e.g. composite-pdet Case B under the pre-#189 code path). The field is still written by the bomb for backwards compatibility but should not be trusted. Consumers needing FP-word generators must reconstruct from `MatrixGenerators` via `MatrixToFPElement(SL2O, m : Group := "psl2")`. |
 | index                        | integer | 6                         | Index [SL₂(O) : Γ₀(α)]                                                                                |
 | label                        | text    | `2.m1.m4.4.4.1.16.4.1.1.2LXCx` | `<order_label_lmfdb>.<defining_element_hash>` (`CreateLMFDBObject` uses the LMFDB order label) |
 | level_norm                   | integer | 4                         | The pseudodeterminant of α (or its inverse); loosely the "level" |
@@ -92,14 +92,14 @@ The Magma type is `LMFDBPSL2GrpCliffSub`. Unified type replacing `LMFDBGrpSL2Cli
 | abelian_rank                 | integer | `1`                                                    | Free rank of abelianization (`Multiplicity(AQInvariants, 0)`)                                 |
 | coset_table                  | text    | `"1,3,2;1,2,3"`                                        | Canonical minimized coset-action tuple; see `JsonifyCosetTable` in `package-LMFDB.mag`      |
 | cusp_representatives         | jsonb   | `[[[0,0,0,0],1],[[0,1,2,0],2],...]`                   | Serialized cusps via `JsonifyCuspSequence`; ∞ encoded as `[[0...],[0...]]`                  |
-| generators_fp                | jsonb   | `[[1,2,-1],[3]]`                                       | Schreier generators as word lists in `fp_group(PSL2O)`                                        |
+| generators_fp                | jsonb   | `[[1,2,-1],[3]]`                                       | Schreier generators as word lists in `FPGroup(PSL2O)`                                        |
 | generators_matrix            | jsonb   | `[[[...],[...]],...]`                                  | Clifford 2×2 matrices for each generator                                                       |
-| homological_rank             | integer | `1`                                                    | From `relative_h1(PSL2O, Image(incl))`                                                        |
+| homological_rank             | integer | `1`                                                    | From `RelativeH1(PSL2O, Image(incl))`                                                        |
 | index                        | integer | `6`                                                    | `Index(psl2, Image(incl))`                                                                     |
-| involutions                  | jsonb   | `["adj","xy*adj"]`                                     | Names of contravariant involutions preserving this subgroup; subset of `["adj","x*adj","y*adj","z*adj","xy*adj","xz*adj","yz*adj","xyz*adj"]` (x=cartan_involution, y=prime, z=tprime); computed by `get_invariant_involutions(PSL2O, PSigma, gen_mats)` in `package-LMFDB.mag` |
+| involutions                  | jsonb   | `["adj","xy*adj"]`                                     | Names of contravariant involutions preserving this subgroup; subset of `["adj","x*adj","y*adj","z*adj","xy*adj","xz*adj","yz*adj","xyz*adj"]` (x=cartan_involution, y=prime, z=tprime); computed by `GetInvariantInvolutions(PSL2O, PSigma, gen_mats)` in `package-LMFDB.mag` |
 | known_conjugate_intersection | jsonb   | `["2.1.m4.vtir6.2.aB3","[[...]]"]`                    | `[sigma_label, Jsonify(alpha)]` or `[]` if not a known CI                                     |
 | known_gamma0_level           | text    | `"[[...]]"`                                            | `SaveJsonb(JsonifyMatrix(alpha))` or `""` if not a known Gamma0                              |
-| known_level_pdet             | jsonb   | `[2,1]`                                                | `[numerator, denominator]` of `pdet(alpha)`; `[0,1]` if not a Gamma0                          |
+| known_level_pdet             | jsonb   | `[2,1]`                                                | `[numerator, denominator]` of `Pdet(alpha)`; `[0,1]` if not a Gamma0                          |
 | label                        | text    | `2.1.m4.1.2.1.1.2.1.1.6.2e3-1.a`                      | `<order_label>.<index>.<prelabel>.<ordinal>`; see label scheme below                           |
 | low_index_number             | integer | `0`                                                    | Position in `LowIndexSubgroups` output; `0` if unknown                                        |
 | manin_rank                   | integer | `2`                                                    | `TorsionFreeRank(ManinSymbolsTf(MS))`                                                        |
@@ -107,8 +107,8 @@ The Magma type is `LMFDBPSL2GrpCliffSub`. Unified type replacing `LMFDBGrpSL2Cli
 | order                        | text    | `2.1.m4.1.2.1.1.2.1.1`                                | Label of the underlying Clifford order O (LMFDB format)                                        |
 | prelabel                     | text    | `"2e3-1"`                                              | Cycle-structure pre-label; see `GetPrelabel` in `package-LMFDB.mag`                          |
 | provisional_ordinals         | jsonb   | `["a"]`                                                | List of ordinal letters assigned to this subgroup in its (index, prelabel) bucket             |
-| relations                    | jsonb   | `[[1,2,-1,-2]]`                                        | FP relations via `jsonify_relations(pres)`                                                     |
-| right_transversal_fp         | jsonb   | `[[],[1],[-2],...]`                                    | Right transversal as word lists in `fp_group(PSL2O)`                                          |
+| relations                    | jsonb   | `[[1,2,-1,-2]]`                                        | FP relations via `JsonifyRelations(pres)`                                                     |
+| right_transversal_fp         | jsonb   | `[[],[1],[-2],...]`                                    | Right transversal as word lists in `FPGroup(PSL2O)`                                          |
 | right_transversal_matrix     | jsonb   | `[[[...],[...]],...]`                                  | Clifford 2×2 matrices for each transversal element                                             |
 | timing                       | text    | `"12.3s"`                                              | Wall-clock timing; `" "` if not recorded                                                       |
 | torsion                      | jsonb   | `[2,3]`                                                | Torsion invariants of abelianization (integers > 0)                                            |
@@ -211,13 +211,13 @@ the base Γ₀ and for Γ₀(diag(1,p)).
 
 **Status: package-side type + IO + dispatcher integration merged (PR1 @ `3fd580b`, PR2 @ `8c67318`).** Full database wiring (db_schema_staging.sql, db_schema_lmfdb.sql, db_load.py, db_migrate.py) is intentionally deferred to the promotion PR. Dispatcher (`dispatch-enum.mag`) uses this cache layer as of PR2.
 
-The Magma type is `LMFDBOrderSnfs`. It wraps the two `AssociativeArray`s returned by `snfs_up_to(O, pdet_max)` (`snfs_by_det` keyed by pdet, `snf_collisions` keyed by canonical SNF) in a jsonify-based serialization that natively handles half-integer Hurwitz entries (#304). One file per order (latest `pdet_max`).
+The Magma type is `LMFDBOrderSnfs`. It wraps the two `AssociativeArray`s returned by `SNFsUpTo(O, pdet_max)` (`snfs_by_det` keyed by pdet, `snf_collisions` keyed by canonical SNF) in a jsonify-based serialization that natively handles half-integer Hurwitz entries (#304). One file per order (latest `pdet_max`).
 
 **Storage:** `DATA/order_snfs/<order_label>` — single line, `|`-delimited per `LMFDBOrderSnfs_ATTRS`.
 
 | Column          | Type    | Notes                                                                                                                          |
 | --------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| label           | text    | The order's LMFDB label (equal to `get_label(O)`)                                                                              |
+| label           | text    | The order's LMFDB label (equal to `GetLabel(O)`)                                                                              |
 | pdet_max        | integer | Pseudodeterminant bound used to populate this record                                                                            |
 | snf_collisions  | jsonb   | Serialized `snf_collisions` AssocArray (D → SeqEnum<6-tup>); list of `[JsonifyMatrix(D), [[m1,…,m6], …]]` entries              |
 | snfs_by_det     | jsonb   | Serialized `snfs_by_det` AssocArray (pdet → SeqEnum[AlgMatElt]); list of `[pdet_int, [JsonifyMatrix(M), …]]` entries           |
@@ -238,26 +238,26 @@ The Magma type is `LMFDBOrderSnfs`. It wraps the two `AssociativeArray`s returne
 `<dim>.<form_label>` where `form_label` encodes the diagonal entries of the Gram matrix in base 62.
 
 ### Lattice sublabels (helpers used inside order labels)
-`get_label0(L::Lat)` → `<det>.<level>.<class_number>`
-`get_label(L::Lat)`  → `<rank>.<det>.<level>.<class_number>`
+`GetLabel0(L::Lat)` → `<det>.<level>.<class_number>`
+`GetLabel(L::Lat)`  → `<rank>.<det>.<level>.<class_number>`
 
 Both require an integral lattice. Use `lmfdb_make_integral` (private helper in `package-LMFDB.mag`) to scale a rational Gram matrix to integers before calling.
 
 ### Order label
 `<dim>.<form_label>.<disc_prefix><abs_disc>.<vec_det>.<vec_lvl>.<vec_cls>.<ord_det>.<ord_lvl>.<ord_cls>.<N>`
-- `vec_*`: `GetLabel0` of the integral vector lattice `vec(O : integral := true)`
+- `vec_*`: `GetLabel0` of the integral vector lattice `Vec(O : Integral := true)`
 - `ord_*`: `GetLabel0` of `lmfdb_make_integral(Lattice(O))`
 - `N`: 1-based index among maximal orders of the same algebra with the same prefix, sorted lex by basis coordinates
 
 (Legacy hash-form order labels — the old `method := "legacy-01"` scheme — were removed in #252.)
 
 ### SNF matrix label
-`get_label(O::CliffOrd, alpha::AlgMatElt)` → `<pdet>.<index>`
+`GetLabel(O::CliffOrd, alpha::AlgMatElt)` → `<pdet>.<index>`
 - `Pdet` = pseudo-determinant of the diagonal matrix α (positive integer)
 - `index` = 1-based position among `snf_reps(O, pdet)` sorted lex by basis coordinates
 
 ### Gamma0 label (new LMFDB intrinsic)
-`get_label(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt)` → `<order_lmfdb>.<pdet>.<index>`
+`GetLabel(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt)` → `<order_lmfdb>.<pdet>.<index>`
 
 ### Low-index subgroup label
 `<order_label>.<index>.<base62_hash>` (6 dot-components) — see `GetSubgroupLabel`.

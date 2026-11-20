@@ -33,7 +33,7 @@ was the only method previously available but it never populated `matrix_coset_re
 in the on-disk record. Two loud-fail guards now block the corruption from propagating:
 
 - **Dispatch side** (`Gamma0FP` in `package-grpcliff.mag`): calling
-  `Gamma0_fp(SL2O, alpha : method := "random")` now errors immediately, citing GH#169 and
+  `Gamma0FP(SL2O, alpha : Method := "random")` now errors immediately, citing GH#169 and
   directing the caller to `"rs_fp"` (default) or `"rs_mat"`.
 - **Load side** (`LoadGamma0FP` in `package-LMFDB.mag`): if a legacy on-disk record has
   an empty `matrix_coset_representatives` (written by an old `"random"` run), loading it

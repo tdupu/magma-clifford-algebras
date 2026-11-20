@@ -162,7 +162,7 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic LoadLMFDBObject(typename::MonStgElt, line::MonStgElt : version := "v2") -> .
+intrinsic LoadLMFDBObject(typename::MonStgElt, line::MonStgElt : Version := "v2") -> .
 //##########################
 {Parse one pipe-delimited data line into the appropriate LMFDB object.
 Dispatches by typename to the concrete load functions in package-LMFDB.mag.}
@@ -180,17 +180,17 @@ Dispatches by typename to the concrete load functions in package-LMFDB.mag.}
 end intrinsic;
 
 //##########################
-intrinsic GetTextfilePath(typename::MonStgElt : root := "") -> MonStgElt
+intrinsic GetTextfilePath(typename::MonStgElt : Root := "") -> MonStgElt
 //##########################
 {Return the DATA/<subdir>/ base path (with trailing /) for the given typename.
 If root is empty, uses GetDataFolder(); otherwise uses root * "DATA/".}
-    if root eq "" then
+    if Root eq "" then
         base := GetDataFolder();
     else
-        if root[#root] eq "/" then
-            base := root * "DATA/";
+        if Root[#Root] eq "/" then
+            base := Root * "DATA/";
         else
-            base := root * "/DATA/";
+            base := Root * "/DATA/";
         end if;
     end if;
     if typename eq "LMFDBCliffOrd" then
@@ -213,15 +213,15 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic LoadTextfiles(typename::MonStgElt : source_path := "") -> SeqEnum
+intrinsic LoadTextfiles(typename::MonStgElt : SourcePath := "") -> SeqEnum
 //##########################
 {Load every stored object for this typename from DATA/.
 Returns a SeqEnum of LMFDB objects.}
-    if source_path eq "" then
+    if SourcePath eq "" then
         dir := GetTextfilePath(typename);
     else
         // Treat source_path as the base root (same convention as write_textfile's dump_path).
-        base := source_path;
+        base := SourcePath;
         if base[#base] ne "/" then base := base * "/"; end if;
         if typename eq "LMFDBGrpSL2CliffGamma0" then
             dir := base * "gamma0/";
@@ -248,11 +248,11 @@ Returns a SeqEnum of LMFDB objects.}
 end intrinsic;
 
 //##########################
-intrinsic QueryTextfiles(typename::MonStgElt, query::Assoc : source_path := "") -> SeqEnum
+intrinsic QueryTextfiles(typename::MonStgElt, query::Assoc : SourcePath := "") -> SeqEnum
 //##########################
 {Load all objects for typename and return those matching every key/value pair in query.
 Matching uses string comparison via Sprint.}
-    all_objects := LoadTextfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : SourcePath := SourcePath);
     result := [];
     for X in all_objects do
         match := true;
@@ -276,15 +276,15 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic WriteTextfile(typename::MonStgElt, X::. : dump_path := "")
+intrinsic WriteTextfile(typename::MonStgElt, X::. : DumpPath := "")
 //##########################
 {Write one LMFDB object to its canonical DATA/ path.
 If dump_path is non-empty it is used as the base instead of GetDataFolder().}
     SetColumns(0);
-    if dump_path eq "" then
+    if DumpPath eq "" then
         base := GetDataFolder();
     else
-        base := dump_path;
+        base := DumpPath;
         if base[#base] ne "/" then
             base := base * "/";
         end if;
@@ -301,7 +301,7 @@ If dump_path is non-empty it is used as the base instead of GetDataFolder().}
         error Sprintf("write_textfile: unknown typename %o", typename);
     end if;
     data := SaveLMFDBObject(X);
-    PrintFileSafe(file, data : overwrite := true);
+    PrintFileSafe(file, data : Overwrite := true);
 end intrinsic;
 
 //###############
@@ -318,32 +318,32 @@ intrinsic UpdateLMFDBObject(X::., updater::UserProgram) -> .
 end intrinsic;
 
 //##########################
-intrinsic UpdateTextfiles(typename::MonStgElt, updater::UserProgram : source_path := "", dump_path := "")
+intrinsic UpdateTextfiles(typename::MonStgElt, updater::UserProgram : SourcePath := "", DumpPath := "")
 //##########################
 {Load all objects of typename, apply updater to each, and write them back.
 If both source_path and dump_path are empty, writes back to the same DATA/ location.}
-    all_objects := LoadTextfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : SourcePath := SourcePath);
     for X in all_objects do
         Y := UpdateLMFDBObject(X, updater);
-        WriteTextfile(typename, Y : dump_path := dump_path);
+        WriteTextfile(typename, Y : DumpPath := DumpPath);
     end for;
 end intrinsic;
 
 //##########################
-intrinsic UpdateTextfiles(typename::MonStgElt, attrs::SeqEnum, attr_functions::SeqEnum : source_path := "", dump_path := "")
+intrinsic UpdateTextfiles(typename::MonStgElt, attrs::SeqEnum, attr_functions::SeqEnum : SourcePath := "", DumpPath := "")
 //##########################
 {Load all objects of typename.  For each object X, clone it and assign
 Y`attrs[i] := attr_functions[i](X) for each i, then write back.}
     error if #attrs ne #attr_functions,
         "update_textfiles: attrs and attr_functions must have the same length";
-    all_objects := LoadTextfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : SourcePath := SourcePath);
     for X in all_objects do
         Y := Clone(X);
         for i in [1..#attrs] do
             a := attrs[i];
             Y``a := attr_functions[i](X);
         end for;
-        WriteTextfile(typename, Y : dump_path := dump_path);
+        WriteTextfile(typename, Y : DumpPath := DumpPath);
     end for;
 end intrinsic;
 
@@ -354,12 +354,12 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic AssignOrdinals(typename::MonStgElt, group_attr::MonStgElt, sort_func::UserProgram : source_path := "", dump_path := "")
+intrinsic AssignOrdinals(typename::MonStgElt, group_attr::MonStgElt, sort_func::UserProgram : SourcePath := "", DumpPath := "")
 //##########################
 {Group all stored objects by their group_attr value.  Within each group sort
 using sort_func, then replace the last dot-component of each object's label
 with a 1-based integer ordinal and write back.}
-    all_objects := LoadTextfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : SourcePath := SourcePath);
 
     // Partition by group_attr value
     groups := AssociativeArray();
@@ -373,10 +373,10 @@ with a 1-based integer ordinal and write back.}
     end for;
 
     // Resolve base path (same logic as write_textfile)
-    if dump_path eq "" then
+    if DumpPath eq "" then
         base := GetDataFolder();
     else
-        base := dump_path;
+        base := DumpPath;
         if base[#base] ne "/" then base := base * "/"; end if;
     end if;
 
@@ -405,7 +405,7 @@ with a 1-based integer ordinal and write back.}
                 end if;
                 if #old_file gt 0 then System("rm -f " * old_file); end if;
             end if;
-            WriteTextfile(typename, Y : dump_path := dump_path);
+            WriteTextfile(typename, Y : DumpPath := DumpPath);
         end for;
     end for;
 end intrinsic;

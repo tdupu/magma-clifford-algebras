@@ -22,46 +22,46 @@ no DATA/ needed).
   using the live Gaussian fundamental domain.
 - **HypPol vs TorCon cross-check** (§E): builds two overlapping flat-halfspace regions;
   `P_E1 subset P_E2` agrees with `C(P_E1) subset C(P_E2)` at TorCon level.
-- **Scaling stability** (§F): `flat_halfspace(H, f, +1)` and `flat_halfspace(H, k*f, +1)`
+- **Scaling stability** (§F): `FlatHalfspace(H, f, +1)` and `FlatHalfspace(H, k*f, +1)`
   for rational scalars k give the same cone, so subset is an equivalence in both directions.
 - **Idempotency** (§G): `P subset P` for the first three Q(i) FD cells.
 
 **Key invariants documented:**
 
-1. **Representation-stability.** `subset(P1, P2)` delegates to `cone(P1) subset Cone(P2)`.
-   Because `cone(::HypPol)` uses the direct-coefficient path and is sign-flip invariant
+1. **Representation-stability.** `subset(P1, P2)` delegates to `Cone(P1) subset Cone(P2)`.
+   Because `Cone(::HypPol)` uses the direct-coefficient path and is sign-flip invariant
    (the core of issue #288), the subset relation is independent of how the halfspace
    equations are normalized.
 2. **Antimonotonicity.** `meet(P1, P2)` produces a polyhedron whose cone is the TorCon
    intersection; by the toric-cone subset definition, `C(P1 ∩ P2) ⊆ C(P1)` and
    `⊆ C(P2)`. The HypPol-level `subset` thus inherits antimonotonicity from TorCon.
-3. **TorCon agreement.** The `subset` intrinsic calls `cone(::HypPol)` (which lazy-builds
+3. **TorCon agreement.** The `subset` intrinsic calls `Cone(::HypPol)` (which lazy-builds
    via halfspace equations) and then delegates to `TorCon subset`. Any discrepancy
    between HypPol-level and TorCon-level subset is caught here.
 
 **Gotchas / known issues:**
 
 - The test uses `IsFull` to distinguish the "all of H" polyhedron from normal cells.
-  `empty_polyhedron(H)` returns `is_full(P) = true`; `subset(P, P_full)` short-circuits
+  `EmptyPolyhedron(H)` returns `IsFull(P) = true`; `subset(P, P_full)` short-circuits
   to `true` without building a cone. The tests in §C–G always use cells with halfspaces,
   so `IsFull` is never hit on the left argument.
 - `(P_bub subset P_fd_cell)` is NOT tested here because the bubble is a full Halfspace
   (non-pointed cone), and whether it is a subset of a cell depends on the specific cell
   geometry. Subset tests use cells from the same FD to guarantee non-trivial and
   geometrically meaningful results.
-- §D uses `fundamental_domain(O)` live without DATA. For larger orders that need stored
+- §D uses `FundamentalDomain(O)` live without DATA. For larger orders that need stored
   group data, use `test-halfspace-cone-hurwitz-fd-data.mag` instead.
 
 **Cross-refs:**
 
 - `magma/package-polyhedra.mag:651` — `'subset'(P1::HypPol, P2::HypPol)` (intrinsic
-  under test; delegates to `cone(P1) subset Cone(P2)`).
+  under test; delegates to `Cone(P1) subset Cone(P2)`).
 - `magma/package-polyhedra.mag:455` — `'meet'(P1::HypPol, P2::HypPol)` (used in §C–D
   to construct the left argument for subset).
 - `magma/package-polyhedra.mag:1511` — `halfspace_to_cone` private helper (critical
-  path for `cone(::HypPol)` on which subset depends).
+  path for `Cone(::HypPol)` on which subset depends).
 - `magma/test/README-tests/test-hyppol-cone-from-halfspaces.md` — sibling artifact for
-  `cone(::HypPol)` itself; covers ray-count and halfspace-vs-vertex agreement.
+  `Cone(::HypPol)` itself; covers ray-count and halfspace-vs-vertex agreement.
 - `magma/test/README-tests/test-halfspace-to-cone.md` — sign-flip invariance for the
   underlying `halfspace_to_cone` helper; the upstream guarantee this test relies on.
 - `magma/test/test-halfspace-cone-meet-integration.mag` — meet variant of this test

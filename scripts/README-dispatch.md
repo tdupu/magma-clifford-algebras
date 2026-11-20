@@ -43,8 +43,8 @@ normal form representatives. Rank and CBMF consumers should fail loudly if a
 stored record is not canonical, rather than silently loading by a different key.
 
 Gamma0 label consistency is a hard precondition for the stored fast path.
-`load_Gamma0_fp(SL2O, alpha)` derives `DATA/gamma0/<order>/<canonical-gamma0-label>`
-from `get_label(O, SmithNormalFormCanonical(alpha, O))`; if a prior relabel
+`LoadGamma0FP(SL2O, alpha)` derives `DATA/gamma0/<order>/<canonical-gamma0-label>`
+from `GetLabel(O, SmithNormalFormCanonical(alpha, O))`; if a prior relabel
 only renamed files or only rewrote serialized labels, the loader can miss an
 otherwise valid stored record and fall off the intended path. Before releasing
 the Gamma0 rank queue, run `magma -b test-337-gamma0-label-consistency-cache.mag`

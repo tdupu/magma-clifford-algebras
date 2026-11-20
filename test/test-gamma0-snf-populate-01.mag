@@ -33,7 +33,7 @@ M2         := MatrixAlgebra(cl_mag, 2);
 
 "Loading stored Gamma0 data...";
 LoadGamma0Data(SL2O);
-"Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
+"Loaded", #Keys(SL2O`Gamma0fpDict), "entries.";
 
 sl2 := SL2FP(SL2O);
 
@@ -41,12 +41,12 @@ sl2 := SL2FP(SL2O);
 // snf_key -> [<alpha, L, gens_mats>] sorted by ascending #gens_mats
 snf_groups := AssociativeArray();   // Sprint(D) -> [* <D, alpha, L, gens_mats> *]
 
-for k in Keys(SL2O`gamma0fp_dict) do
+for k in Keys(SL2O`Gamma0fpDict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
     D, L, R := SmithNormalFormCanonical(alpha, O);
     sk := Sprint(D);
-    gens_mats := SL2O`gamma0fp_dict[k][3];
+    gens_mats := SL2O`Gamma0fpDict[k][3];
     rec := <D, alpha, L, gens_mats>;
     if IsDefined(snf_groups, sk) then
         Append(~snf_groups[sk], rec);
@@ -64,7 +64,7 @@ for sk in Keys(snf_groups) do
     group := snf_groups[sk];
     D := group[1][1];
 
-    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+    if IsDefined(SL2O`Gamma0fpDict, D) then continue; end if;
 
     // Pick rep with fewest generators (cheapest conjugation, same result either way).
     best := group[1];
@@ -87,12 +87,12 @@ for sk in Keys(snf_groups) do
         sg, sgto := sub<sl2 | sl2_gens>;
     end if;
 
-    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
+    SL2O`Gamma0fpDict[D] := <sg, sgto, conj_gens>;
     new_entries +:= 1;
 end for;
 
 "Added", new_entries, "canonical SNF entries.";
-"Dict now has", #Keys(SL2O`gamma0fp_dict), "entries total.";
+"Dict now has", #Keys(SL2O`Gamma0fpDict), "entries total.";
 "";
 
 // ---- Step 3: verify indices match original stored alphas ----
@@ -102,7 +102,7 @@ pass := 0; fail := 0;
 for sk in Keys(snf_groups) do
     group := snf_groups[sk];
     D := group[1][1];
-    if not IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+    if not IsDefined(SL2O`Gamma0fpDict, D) then continue; end if;
 
     // Use the first stored alpha in the class to compare.
     alpha     := group[1][2];
@@ -114,7 +114,7 @@ for sk in Keys(snf_groups) do
     idx_alpha := Index(sl2, sg_alpha);
 
     // Index from the new D entry.
-    idx_D := Index(sl2, SL2O`gamma0fp_dict[D][1]);
+    idx_D := Index(sl2, SL2O`Gamma0fpDict[D][1]);
 
     if idx_alpha eq idx_D then
         pass +:= 1;

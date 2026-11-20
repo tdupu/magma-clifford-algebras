@@ -24,17 +24,17 @@ M2          := MatrixAlgebra(cl_mag, 2);
 
 "Loading stored Gamma0 data (Phase 1)...";
 LoadGamma0Data(SL2O);
-"  Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
+"  Loaded", #Keys(SL2O`Gamma0fpDict), "entries.";
 
 sl2 := SL2FP(SL2O);
 
 // Phase 1: populate canonical SNF keys.
-for k in Keys(SL2O`gamma0fp_dict) do
+for k in Keys(SL2O`Gamma0fpDict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
     D, L, R := SmithNormalFormCanonical(alpha, O);
-    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
-    gens_mats := SL2O`gamma0fp_dict[k][3];
+    if IsDefined(SL2O`Gamma0fpDict, D) then continue; end if;
+    gens_mats := SL2O`Gamma0fpDict[k][3];
     L_inv     := L^(-1);
     conj_gens := [L * g * L_inv : g in gens_mats];
     if #conj_gens eq 0 then
@@ -42,9 +42,9 @@ for k in Keys(SL2O`gamma0fp_dict) do
     else
         sg, sgto := sub<sl2 | [MatrixToSL2FPElement(SL2O, m) : m in conj_gens]>;
     end if;
-    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
+    SL2O`Gamma0fpDict[D] := <sg, sgto, conj_gens>;
 end for;
-"  After Phase 1:", #Keys(SL2O`gamma0fp_dict), "entries.";
+"  After Phase 1:", #Keys(SL2O`Gamma0fpDict), "entries.";
 "";
 
 "Intersection formula check via collision data...";
@@ -65,13 +65,13 @@ for key in Keys(col_data) do
 
     n := Z ! Eltseq(Pdet(D_n))[1];
 
-    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) or
-       not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then
+    if not IsDefined(SL2O`Gamma0fpDict, D_alpha) or
+       not IsDefined(SL2O`Gamma0fpDict, D_beta_prime) then
         skipped +:= 1; continue;
     end if;
 
-    sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
-    sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+    sg_alpha := SL2O`Gamma0fpDict[D_alpha][2](SL2O`Gamma0fpDict[D_alpha][1]);
+    sg_beta  := SL2O`Gamma0fpDict[D_beta_prime][2](SL2O`Gamma0fpDict[D_beta_prime][1]);
     idx_a    := Index(sl2, sg_alpha);
     idx_b    := Index(sl2, sg_beta);
 
@@ -92,8 +92,8 @@ for key in Keys(col_data) do
     end if;
 
     // (b) Cross-check against stored entry for D_n if available.
-    if IsDefined(SL2O`gamma0fp_dict, D_n) then
-        idx_stored := Index(sl2, SL2O`gamma0fp_dict[D_n][2](SL2O`gamma0fp_dict[D_n][1]));
+    if IsDefined(SL2O`Gamma0fpDict, D_n) then
+        idx_stored := Index(sl2, SL2O`Gamma0fpDict[D_n][2](SL2O`Gamma0fpDict[D_n][1]));
         if idx_meet eq idx_stored then
             pass_cross +:= 1;
             Sprintf("    cross-check PASS: stored index %o matches.", idx_stored);

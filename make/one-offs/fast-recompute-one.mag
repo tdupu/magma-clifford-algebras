@@ -164,10 +164,10 @@ try
     // T17: Skip-clean check — certify the stored matrix presentation.
     // Uses fail_fast for speed.  If clean, print SKIP_CLEAN and exit.
     // ------------------------------------------------------------------
-    g0 := ReadLMFDBGamma0(fpath : single := true)[1];
+    g0 := ReadLMFDBGamma0(fpath : Single := true)[1];
     is_clean_pre, _, _ :=
         CertifyGamma0StoredMatrixPresentation(SL2O, g0
-            : verbose := false, fail_fast := true);
+            : Verbose := false, FailFast := true);
     if is_clean_pre then
         n_stored    := g0`index;
         ng_stored   := #g0`fp_generators;
@@ -340,12 +340,12 @@ try
         // subsequent sl2 / order reads).
         Y    := g0;  Y`timing := g0`timing;
         data := SaveLMFDBObject(Y);
-        PrintFileSafe(scratch_path, data : overwrite := true);
+        PrintFileSafe(scratch_path, data : Overwrite := true);
         printf "WRITTEN_SCRATCH: %o\n", scratch_path;
 
     else
         // Production mode: write to live DATA/gamma0/<order>/<label>.
-        WriteLMFDBGamma0(g0 : overwrite := true, timing := g0`timing);
+        WriteLMFDBGamma0(g0 : Overwrite := true, Timing := g0`timing);
         printf "WRITTEN: %o\n", label;
     end if;
 
@@ -362,27 +362,27 @@ try
     // ------------------------------------------------------------------
     // Certify the mutated in-memory record first (works in all modes).
     ok1, np1, nf1, _ :=
-        CertifyGamma0StoredMatrixPresentation(SL2O, g0 : verbose := false);
+        CertifyGamma0StoredMatrixPresentation(SL2O, g0 : Verbose := false);
     ok2, np2, nf2 :=
-        CertifyGamma0Presentation(SL2O, g0 : verbose := false);
+        CertifyGamma0Presentation(SL2O, g0 : Verbose := false);
     printf "CERT_INMEM: stored_mat=%o fp_pres=%o\n", ok1, ok2;
 
     if use_scratch and not dry_run then
         // Scratch write was performed — read back from scratch to confirm
         // the disk round-trip did not corrupt anything.
-        g0_rb := ReadLMFDBGamma0(scratch_path : single := true)[1];
+        g0_rb := ReadLMFDBGamma0(scratch_path : Single := true)[1];
         ok1rb, _, _, _ :=
-            CertifyGamma0StoredMatrixPresentation(SL2O, g0_rb : verbose := false);
+            CertifyGamma0StoredMatrixPresentation(SL2O, g0_rb : Verbose := false);
         ok2rb, _, _ :=
-            CertifyGamma0Presentation(SL2O, g0_rb : verbose := false);
+            CertifyGamma0Presentation(SL2O, g0_rb : Verbose := false);
         printf "CERT_SCRATCH_ROUNDTRIP: stored_mat=%o fp_pres=%o\n", ok1rb, ok2rb;
         ok1 := ok1 and ok1rb;  ok2 := ok2 and ok2rb;
     elif not dry_run and not use_scratch then
         // Production: also certify the written file by re-reading via label.
         ok1p, _, _, _ :=
-            CertifyGamma0StoredMatrixPresentation(SL2O, label : verbose := false);
+            CertifyGamma0StoredMatrixPresentation(SL2O, label : Verbose := false);
         ok2p, _, _ :=
-            CertifyGamma0Presentation(SL2O, label : verbose := false);
+            CertifyGamma0Presentation(SL2O, label : Verbose := false);
         printf "CERT_ONDISK: stored_mat=%o fp_pres=%o\n", ok1p, ok2p;
         ok1 := ok1 and ok1p;  ok2 := ok2 and ok2p;
     end if;
@@ -396,15 +396,15 @@ try
     // load_Gamma0_fp consumers re-read the repaired file.
     // (Copy of package-certify.mag:2229-2238.)
     // ------------------------------------------------------------------
-    if not assigned SL2O`gamma0fp_dict then
-        SL2O`gamma0fp_dict := AssociativeArray();
+    if not assigned SL2O`Gamma0fpDict then
+        SL2O`Gamma0fpDict := AssociativeArray();
     end if;
     alpha_can, _, _ := SmithNormalFormCanonical(D, O);
-    if IsDefined(SL2O`gamma0fp_dict, alpha_can) then
-        Remove(~SL2O`gamma0fp_dict, alpha_can);
+    if IsDefined(SL2O`Gamma0fpDict, alpha_can) then
+        Remove(~SL2O`Gamma0fpDict, alpha_can);
     end if;
-    if IsDefined(SL2O`gamma0fp_dict, D) then
-        Remove(~SL2O`gamma0fp_dict, D);
+    if IsDefined(SL2O`Gamma0fpDict, D) then
+        Remove(~SL2O`Gamma0fpDict, D);
     end if;
 
     // ------------------------------------------------------------------

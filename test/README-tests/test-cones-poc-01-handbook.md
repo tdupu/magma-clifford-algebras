@@ -15,7 +15,7 @@
 
 **Gotchas / known issues:**
 - **`Facets()` hangs on random R^5 cones.** Convex hull in high dimension has exponential worst case. Always use structured (geometry-motivated) rays, not random rays. For production code, prefer `Faces(C, Dimension(C)-1)` which is equivalent but avoids this issue.
-- **`IsPointed` does not exist on `TorCon`.** Use `dim(C meet -C) = 0` instead. Equivalently: `IsSimplicial(C)` checks that `#Rays = Dimension`, which implies pointedness for simplicial cones.
+- **`IsPointed` does not exist on `TorCon`.** Use `Dimension(C meet -C) = 0` instead. Equivalently: `IsSimplicial(C)` checks that `#Rays = Dimension`, which implies pointedness for simplicial cones.
 - `Cone()` with `TorLatElt` input (Sub-issue A.1 convention) does NOT support `Facets()` — only `Faces(C, dim-1)`. The int-seq format (`SeqEnum[SeqEnum[RngIntElt]]`) supports both.
 
 **Cross-refs:**

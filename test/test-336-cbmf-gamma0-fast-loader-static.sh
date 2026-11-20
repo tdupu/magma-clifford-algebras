@@ -37,9 +37,9 @@ else
              "expected D ne alpha_can guard"
 fi
 
-if printf '%s\n' "$body" | grep -q 'right_transversal := T_mat' \
-   && printf '%s\n' "$body" | grep -q 'gamma0_defining_matrix := alpha_can' \
-   && printf '%s\n' "$body" | grep -q 'homological_rank := hrank'; then
+if printf '%s\n' "$body" | grep -q 'CosetReps := T_mat' \
+   && printf '%s\n' "$body" | grep -q 'Gamma0DefiningMatrix := alpha_can' \
+   && printf '%s\n' "$body" | grep -q 'HomologicalRank := hrank'; then
   check_pass "CBMF ModularSymbols call receives fast-path rank arguments"
 else
   check_fail "CBMF ModularSymbols call receives fast-path rank arguments" \

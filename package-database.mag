@@ -204,7 +204,7 @@ end function;
 //###############
 
 //##########################
-intrinsic OpenDB(dbname::MonStgElt : host := "", port := 0, user := "", password := "", script_path := "") -> DB0
+intrinsic OpenDB(dbname::MonStgElt : Host := "", Port := 0, User := "", Password := "", ScriptPath := "") -> DB0
 //##########################
 {Open a database handle for the given dbname.
 Connection parameters (host, port, user, password) are read from environment
@@ -212,16 +212,16 @@ variables by db_rw.py; they are stored on the handle for reference only.
 If script_path is empty, defaults to GetLMFDBRootFolder() * "/magma/python/db_rw.py".}
     db := New(DB0);
     db`dbname := dbname;
-    db`host := host;
-    db`port := port;
-    db`user := user;
-    db`password := password;
-    if script_path eq "" then
+    db`host := Host;
+    db`port := Port;
+    db`user := User;
+    db`password := Password;
+    if ScriptPath eq "" then
         root := GetLMFDBRootFolder();
         if root[#root] ne "/" then root := root * "/"; end if;
         db`script_path := root * "python/db_rw.py";
     else
-        db`script_path := script_path;
+        db`script_path := ScriptPath;
     end if;
     return db;
 end intrinsic;
@@ -246,7 +246,7 @@ intrinsic Print(db::DB0)
 end intrinsic;
 
 //##########################
-intrinsic Search(db::DB0, table::MonStgElt, query::Assoc : output_attr := [], limit := 0, offset := 0, sort := "") -> SeqEnum
+intrinsic Search(db::DB0, table::MonStgElt, query::Assoc : OutputAttr := [], Limit := 0, Offset := 0, Sorted := "") -> SeqEnum
 //##########################
 {Search the table for rows matching query (an AssociativeArray of col->value pairs).
 Returns a SeqEnum of AssociativeArrays, one per matching row.
@@ -255,17 +255,17 @@ limit: max rows (0 = no limit).
 offset: row offset (0 = no offset).
 sort: column name to sort by (empty = no sort).}
     filter_file := write_filter_file(query);
-    cols_file := write_cols_file(output_attr);
+    cols_file := write_cols_file(OutputAttr);
 
     extra := table * " " * filter_file * " " * cols_file;
-    if limit gt 0 then
-        extra := extra * " --limit " * IntegerToString(limit);
+    if Limit gt 0 then
+        extra := extra * " --limit " * IntegerToString(Limit);
     end if;
-    if offset gt 0 then
-        extra := extra * " --offset " * IntegerToString(offset);
+    if Offset gt 0 then
+        extra := extra * " --offset " * IntegerToString(Offset);
     end if;
-    if #sort gt 0 then
-        extra := extra * " --sort " * sort;
+    if #Sorted gt 0 then
+        extra := extra * " --sort " * Sorted;
     end if;
 
     cmd := build_cmd(db, "search", extra);
@@ -279,15 +279,15 @@ sort: column name to sort by (empty = no sort).}
 end intrinsic;
 
 //##########################
-intrinsic Lucky(db::DB0, table::MonStgElt, query::Assoc : output_attr := [], sort := "") -> Assoc
+intrinsic Lucky(db::DB0, table::MonStgElt, query::Assoc : OutputAttr := [], Sorted := "") -> Assoc
 //##########################
 {Return the first row matching query, or an empty AssociativeArray if none found.}
     filter_file := write_filter_file(query);
-    cols_file := write_cols_file(output_attr);
+    cols_file := write_cols_file(OutputAttr);
 
     extra := table * " " * filter_file * " " * cols_file;
-    if #sort gt 0 then
-        extra := extra * " --sort " * sort;
+    if #Sorted gt 0 then
+        extra := extra * " --sort " * Sorted;
     end if;
 
     cmd := build_cmd(db, "lucky", extra);
@@ -305,12 +305,12 @@ intrinsic Lucky(db::DB0, table::MonStgElt, query::Assoc : output_attr := [], sor
 end intrinsic;
 
 //##########################
-intrinsic LookUp(db::DB0, table::MonStgElt, label::MonStgElt : output_attr := [], label_col := "label") -> Assoc
+intrinsic LookUp(db::DB0, table::MonStgElt, label::MonStgElt : OutputAttr := [], LabelCol := "label") -> Assoc
 //##########################
 {Look up a single row by its label. Returns AssociativeArray (empty if not found).}
-    cols_file := write_cols_file(output_attr);
+    cols_file := write_cols_file(OutputAttr);
 
-    extra := table * " " * label * " " * cols_file * " --label-col " * label_col;
+    extra := table * " " * label * " " * cols_file * " --label-col " * LabelCol;
 
     cmd := build_cmd(db, "lookup", extra);
     output := Pipe(cmd, "");
@@ -365,11 +365,11 @@ intrinsic Count(db::DB0, table::MonStgElt, query::Assoc) -> RngIntElt
 end intrinsic;
 
 //##########################
-intrinsic Random(db::DB0, table::MonStgElt, query::Assoc : output_attr := []) -> Assoc
+intrinsic Random(db::DB0, table::MonStgElt, query::Assoc : OutputAttr := []) -> Assoc
 //##########################
 {Return a random row matching query, or an empty AssociativeArray if none found.}
     filter_file := write_filter_file(query);
-    cols_file := write_cols_file(output_attr);
+    cols_file := write_cols_file(OutputAttr);
 
     extra := table * " " * filter_file * " " * cols_file;
 
@@ -388,10 +388,10 @@ intrinsic Random(db::DB0, table::MonStgElt, query::Assoc : output_attr := []) ->
 end intrinsic;
 
 //##########################
-intrinsic Max(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> Any
+intrinsic Max(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> Any
 //##########################
 {Return the maximum value of col in table matching query. Returns None() if result is null.}
-    filter_file := write_filter_file(query);
+    filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
     cmd := build_cmd(db, "max", extra);
@@ -410,10 +410,10 @@ intrinsic Max(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeAr
 end intrinsic;
 
 //##########################
-intrinsic Min(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> Any
+intrinsic Min(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> Any
 //##########################
 {Return the minimum value of col in table matching query. Returns None() if result is null.}
-    filter_file := write_filter_file(query);
+    filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
     cmd := build_cmd(db, "min", extra);
@@ -432,10 +432,10 @@ intrinsic Min(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeAr
 end intrinsic;
 
 //##########################
-intrinsic Sum(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> Any
+intrinsic Sum(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> Any
 //##########################
 {Return the sum of col in table matching query. Returns None() if result is null.}
-    filter_file := write_filter_file(query);
+    filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
     cmd := build_cmd(db, "sum", extra);
@@ -454,10 +454,10 @@ intrinsic Sum(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeAr
 end intrinsic;
 
 //##########################
-intrinsic Distinct(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> SeqEnum
+intrinsic Distinct(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> SeqEnum
 //##########################
 {Return the distinct values of col in table matching query, as a SeqEnum.}
-    filter_file := write_filter_file(query);
+    filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
     cmd := build_cmd(db, "distinct", extra);
@@ -473,7 +473,7 @@ intrinsic Distinct(db::DB0, table::MonStgElt, col::MonStgElt : query := Associat
 end intrinsic;
 
 //##########################
-intrinsic Add(db::DB0, table::MonStgElt, records::SeqEnum : overwrite := false, label_col := "label")
+intrinsic Add(db::DB0, table::MonStgElt, records::SeqEnum : Overwrite := false, LabelCol := "label")
 //##########################
 {Insert records (a SeqEnum of AssociativeArrays) into table.
 If overwrite is true, upsert on label_col conflict. Otherwise error on duplicates.}
@@ -482,10 +482,10 @@ If overwrite is true, upsert on label_col conflict. Otherwise error on duplicate
     tmpfile := write_tmp_jsonl(records);
 
     extra := table * " " * tmpfile;
-    if overwrite then
+    if Overwrite then
         extra := extra * " --overwrite";
     end if;
-    extra := extra * " --label-col " * label_col;
+    extra := extra * " --label-col " * LabelCol;
 
     cmd := build_cmd(db, "add", extra);
     output := Pipe(cmd, "");
@@ -661,18 +661,18 @@ function db_run_lmfdb(db, typename, filter_file, limit)
 end function;
 
 //##########################
-intrinsic SearchLMFDB(db::DB0, typename::MonStgElt, query::Assoc : output_attr := [], limit := 0) -> SeqEnum
+intrinsic SearchLMFDB(db::DB0, typename::MonStgElt, query::Assoc : OutputAttr := [], Limit := 0) -> SeqEnum
 //##########################
 {Search the table for typename, returning a SeqEnum of LMFDB wrapper objects.
 Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
     filter_file := write_filter_file(query);
-    lines := db_run_lmfdb(db, typename, filter_file, limit);
+    lines := db_run_lmfdb(db, typename, filter_file, Limit);
     if filter_file ne "-" then System("rm -f " * filter_file); end if;
     return [LoadLMFDBObject(typename, L) : L in lines];
 end intrinsic;
 
 //##########################
-intrinsic LuckyLMFDB(db::DB0, typename::MonStgElt, query::Assoc : output_attr := []) -> .
+intrinsic LuckyLMFDB(db::DB0, typename::MonStgElt, query::Assoc : OutputAttr := []) -> .
 //##########################
 {Return the first LMFDB object matching query, or an empty AssociativeArray if none found.
 Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
@@ -684,7 +684,7 @@ Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).
 end intrinsic;
 
 //##########################
-intrinsic LookUpLMFDB(db::DB0, typename::MonStgElt, label::MonStgElt : output_attr := []) -> .
+intrinsic LookUpLMFDB(db::DB0, typename::MonStgElt, label::MonStgElt : OutputAttr := []) -> .
 //##########################
 {Look up a single LMFDB object by label. Returns empty AssociativeArray if not found.
 Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
@@ -697,7 +697,7 @@ Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).
 end intrinsic;
 
 //##########################
-intrinsic AddLMFDB(db::DB0, typename::MonStgElt, objects::SeqEnum : overwrite := false)
+intrinsic AddLMFDB(db::DB0, typename::MonStgElt, objects::SeqEnum : Overwrite := false)
 //##########################
 {Insert LMFDB objects into the database table for typename.
 Each object must have a non-None label attribute.}
@@ -707,21 +707,21 @@ Each object must have a non-None label attribute.}
             Sprintf("AddLMFDB: object has no label set (typename = %o)", typename);
     end for;
     records := [Dictionary(X) : X in objects];
-    Add(db, table, records : overwrite := overwrite);
+    Add(db, table, records : Overwrite := Overwrite);
 end intrinsic;
 
 //##########################
-intrinsic PrintToTextfile(db::DB0, table::MonStgElt : dump_path := "", query := AssociativeArray())
+intrinsic PrintToTextfile(db::DB0, table::MonStgElt : DumpPath := "", Query := AssociativeArray())
 //##########################
 {Export rows from the database table to DATA/ flat files.
 Uses lmfdb_pipe for type-correct deserialization, then write_textfile.
 If dump_path is non-empty, uses it as the base directory instead of the default.}
     typename := table_to_typename(table);
-    filter_file := write_filter_file(query);
+    filter_file := write_filter_file(Query);
     lines := db_run_lmfdb(db, typename, filter_file, 0);
     if filter_file ne "-" then System("rm -f " * filter_file); end if;
     for L in lines do
         X := LoadLMFDBObject(typename, L);
-        WriteTextfile(typename, X : dump_path := dump_path);
+        WriteTextfile(typename, X : DumpPath := DumpPath);
     end for;
 end intrinsic;

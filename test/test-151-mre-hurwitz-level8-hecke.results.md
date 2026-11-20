@@ -18,8 +18,8 @@ Issue: hecke#151. Bug bead: he-531c. Reproduce-polecat: he-iywm.2.
 
 | Stage | What | Wall | CPU | Outcome |
 |---|---|---|---|---|
-| S1 | `clifford_bianchi_group(Hurwitz)` (order label `3.1_1.m64.1.2.1.4.2.1.1`) | 29.59s | 11.28s | OK |
-| S2 | `Gamma0_fp(SL2O, diag(8, 1))` on Hurwitz | >570s | — | **HANG** (no output before SIGALRM) |
+| S1 | `CliffordBianchiGroup(Hurwitz)` (order label `3.1_1.m64.1.2.1.4.2.1.1`) | 29.59s | 11.28s | OK |
+| S2 | `Gamma0FP(SL2O, diag(8, 1))` on Hurwitz | >570s | — | **HANG** (no output before SIGALRM) |
 | S3–S7 | Not reached. | — | — | — |
 
 ## Implication

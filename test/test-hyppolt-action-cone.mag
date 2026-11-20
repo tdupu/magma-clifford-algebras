@@ -39,18 +39,18 @@ v2 := Elt(H, [Q!1, Q!0, Q!1]);
 v3 := Elt(H, [Q!0, Q!1, Q!1]);
 
 P := ConvexHull([v1, v2, v3], H);
-printf "  P: %o rays, vertices assigned: %o\n", #Rays(P`cone), assigned P`vertices;
+printf "  P: %o rays, vertices assigned: %o\n", #Rays(P`Cone), assigned P`Vertices;
 
 P1 := S * P;
 P2 := S * P1;
 
 // S^2*P = P
-ok_A := (P2`cone subset P`cone) and (P`cone subset P2`cone);
+ok_A := (P2`Cone subset P`Cone) and (P`Cone subset P2`Cone);
 printf "  S^2*P cone = P cone: %o\n", ok_A select "OK" else "FAIL";
 all_ok and:= ok_A;
 
 // Output has only cone set (no vertices, no halfspaces)
-ok_A2 := not assigned P1`vertices;
+ok_A2 := not assigned P1`Vertices;
 printf "  Output has no vertices assigned (cone-only): %o\n", ok_A2 select "OK" else "FAIL";
 all_ok and:= ok_A2;
 
@@ -66,12 +66,12 @@ P_A := S * P_with_verts;
 
 // Path B: cone-only polytope (strip vertices)
 P_cone_only := New(HypPolt);
-P_cone_only`hyperbolic_space := H;
-P_cone_only`cone := P_with_verts`cone;
+P_cone_only`HyperbolicSpace := H;
+P_cone_only`Cone := P_with_verts`Cone;
 // vertices deliberately NOT set
 P_B := S * P_cone_only;
 
-ok_B := (P_A`cone subset P_B`cone) and (P_B`cone subset P_A`cone);
+ok_B := (P_A`Cone subset P_B`Cone) and (P_B`Cone subset P_A`Cone);
 printf "  Path A cone = Path B cone: %o\n", ok_B select "OK" else "FAIL";
 all_ok and:= ok_B;
 
@@ -83,12 +83,12 @@ printf "\n--- Test C: polytope with infinity, S^2 trivial ---\n";
 
 cusp_inf := Infinity(cs);
 P_inf := ConvexHull([* v1, Elt(H, [Q!1, Q!0, Q!2]), cusp_inf *], H);
-printf "  P_inf rays: %o\n", #Rays(P_inf`cone);
+printf "  P_inf rays: %o\n", #Rays(P_inf`Cone);
 
 P_inf1 := S * P_inf;
 P_inf2 := S * P_inf1;
 
-ok_C := (P_inf2`cone subset P_inf`cone) and (P_inf`cone subset P_inf2`cone);
+ok_C := (P_inf2`Cone subset P_inf`Cone) and (P_inf`Cone subset P_inf2`Cone);
 printf "  S^2*P_inf cone = P_inf cone: %o\n", ok_C select "OK" else "FAIL";
 all_ok and:= ok_C;
 
@@ -97,9 +97,9 @@ all_ok and:= ok_C;
 // -----------------------------------------------------------------------
 printf "\n--- Test D: ray count preserved under S ---\n";
 
-ok_D := #Rays(P`cone) eq #Rays(P1`cone);
+ok_D := #Rays(P`Cone) eq #Rays(P1`Cone);
 printf "  #Rays(P) = #Rays(S*P): %o (%o vs %o)\n",
-    ok_D select "OK" else "FAIL", #Rays(P`cone), #Rays(P1`cone);
+    ok_D select "OK" else "FAIL", #Rays(P`Cone), #Rays(P1`Cone);
 all_ok and:= ok_D;
 
 // -----------------------------------------------------------------------
@@ -108,7 +108,7 @@ all_ok and:= ok_D;
 printf "\n--- Test E: guard fires on missing cone ---\n";
 
 P_bare := New(HypPolt);
-P_bare`hyperbolic_space := H;
+P_bare`HyperbolicSpace := H;
 try
     _ := S * P_bare;
     printf "  FAIL: no error raised\n"; all_ok := false;
@@ -135,8 +135,8 @@ v4h := Elt(H_h, [Q!0, Q!0, Q!1, Q!1]);
 P_h  := ConvexHull([v1h, v2h, v3h, v4h], H_h);
 P_h2 := S_h * (S_h * P_h);
 
-ok_F := (P_h2`cone subset P_h`cone) and (P_h`cone subset P_h2`cone);
-printf "  Hurwitz S^2*P = P: %o (%o rays)\n", ok_F select "OK" else "FAIL", #Rays(P_h`cone);
+ok_F := (P_h2`Cone subset P_h`Cone) and (P_h`Cone subset P_h2`Cone);
+printf "  Hurwitz S^2*P = P: %o (%o rays)\n", ok_F select "OK" else "FAIL", #Rays(P_h`Cone);
 all_ok and:= ok_F;
 
 // -----------------------------------------------------------------------
@@ -162,8 +162,8 @@ C_g := Cone([r_irr_g, r_inf_g]);
 
 // Cone-only HypPolt — vertices deliberately not set, forcing Path B.
 P_g := New(HypPolt);
-P_g`hyperbolic_space := H_g;
-P_g`cone             := C_g;
+P_g`HyperbolicSpace := H_g;
+P_g`Cone             := C_g;
 
 // Trusted translation matrix [[1,1],[0,1]] — avoids the side_pairing
 // wrapper issue (#327) that produces improper matrices for this algebra.
@@ -173,19 +173,19 @@ T_g      := M2_g ! [cl_g_mag!1, cl_g_mag!1, cl_g_mag!0, cl_g_mag!1];
 
 // Path B must complete without raising the old is_rational_height guard.
 P_g1 := T_g * P_g;
-ok_G := assigned P_g1`cone and #Rays(P_g1`cone) gt 0;
+ok_G := assigned P_g1`Cone and #Rays(P_g1`Cone) gt 0;
 printf "  Path B handled irrational-height ray (#rays out = %o): %o\n",
-    #Rays(P_g1`cone), ok_G select "OK" else "FAIL";
+    #Rays(P_g1`Cone), ok_G select "OK" else "FAIL";
 all_ok and:= ok_G;
 
 // Translation is a bijection on rays; ray count must be preserved.
-ok_G2 := #Rays(P_g1`cone) eq #Rays(P_g`cone);
+ok_G2 := #Rays(P_g1`Cone) eq #Rays(P_g`Cone);
 printf "  Ray count preserved under T (%o vs %o): %o\n",
-    #Rays(P_g`cone), #Rays(P_g1`cone), ok_G2 select "OK" else "FAIL";
+    #Rays(P_g`Cone), #Rays(P_g1`Cone), ok_G2 select "OK" else "FAIL";
 all_ok and:= ok_G2;
 
 // Output is a cone-only HypPolt (Path B contract).
-ok_G3 := not assigned P_g1`vertices;
+ok_G3 := not assigned P_g1`Vertices;
 printf "  Output cone-only (no vertices): %o\n", ok_G3 select "OK" else "FAIL";
 all_ok and:= ok_G3;
 
@@ -211,12 +211,12 @@ for i in [1..#FD_h] do
 
     // Cone-only HypPolt forces Path B.
     P_h := New(HypPolt);
-    P_h`hyperbolic_space := H_g;
-    P_h`cone             := C_h;
+    P_h`HyperbolicSpace := H_g;
+    P_h`Cone             := C_h;
 
     // Translation is well-defined on every FD cell regardless of stabilizer.
     P_h1 := T_g * P_h;
-    if not (assigned P_h1`cone and #Rays(P_h1`cone) eq #Rays(C_h)) then
+    if not (assigned P_h1`Cone and #Rays(P_h1`Cone) eq #Rays(C_h)) then
         printf "  FAIL on FD cell %o\n", i;
         ok_H := false;
     end if;

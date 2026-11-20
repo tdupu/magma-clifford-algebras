@@ -41,12 +41,12 @@ function load_one_prime_gamma0(SL2O)
     M2     := MatrixAlgebra(cl_mag, 2);
     sl2quo := SL2FP(SL2O);
     dir    := GetLMFDBGamma0Path(O);
-    if not assigned SL2O`gamma0fp_dict then
-        SL2O`gamma0fp_dict := AssociativeArray();
+    if not assigned SL2O`Gamma0fpDict then
+        SL2O`Gamma0fpDict := AssociativeArray();
     end if;
     fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
     for fname in fnames do
-        X   := ReadLMFDBGamma0(dir * fname : single := true)[1];
+        X   := ReadLMFDBGamma0(dir * fname : Single := true)[1];
         lvn := Z ! X`level_norm;
         if not IsPrime(lvn) then continue; end if;
         beta_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
@@ -65,7 +65,7 @@ function load_one_prime_gamma0(SL2O)
         d["matrix_generators"]        := gens_mats;
         d["index"]                    := X`index;
         d["right_transversal_matrix"] := mat_reps;
-        SL2O`gamma0fp_dict[beta]      := d;
+        SL2O`Gamma0fpDict[beta]      := d;
         return beta, lvn;
     end for;
     error "No prime-level_norm Gamma0 file found in " * dir;
@@ -81,16 +81,16 @@ end if;
 t0 := Cputime();
 alpha0, target_pdet := load_one_prime_gamma0(SL2O);
 Sprintf("Loaded: pdet = %o  index = %o  (%.2o s)",
-    target_pdet, SL2O`gamma0fp_dict[alpha0]["index"], Cputime(t0));
+    target_pdet, SL2O`Gamma0fpDict[alpha0]["index"], Cputime(t0));
 
 // beta = alpha0: single entry needed; expected degree = pdet + 1.
 beta := alpha0;
 
 // Build PSigma for the subgroup fast track.
-PSigma_fp := SL2O`gamma0fp_dict[alpha0]["group"];
-inc       := SL2O`gamma0fp_dict[alpha0]["inclusion"];
+PSigma_fp := SL2O`Gamma0fpDict[alpha0]["group"];
+inc       := SL2O`Gamma0fpDict[alpha0]["inclusion"];
 PSL2O_quo := FPGroup(SL2O);
-psl_imgs  := [SL2O`sl2_to_psl2_fp(inc(PSigma_fp.i)) : i in [1..Ngens(PSigma_fp)]];
+psl_imgs  := [SL2O`SL2ToPSL2FP(inc(PSigma_fp.i)) : i in [1..Ngens(PSigma_fp)]];
 PSigma    := sub<PSL2O_quo | psl_imgs>;
 
 "";

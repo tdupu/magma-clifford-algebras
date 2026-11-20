@@ -20,7 +20,7 @@ For each corrupt record, the sweep takes ONE route:
 |---|---|---|---|
 | certifies clean | ALREADY_CLEAN | skip | ~0 |
 | solver finds permutation | REORDER | reorder both gen lists in place (no recompute) | ~fast |
-| solver fails & dim 2 (imaginary-quadratic) | RECOMPUTE_IQ | `Gamma0_fp(SL2O, D : redo:=true)` → rewrite | secs–~30 min |
+| solver fails & dim 2 (imaginary-quadratic) | RECOMPUTE_IQ | `Gamma0FP(SL2O, D : Redo:=true)` → rewrite | secs–~30 min |
 | solver fails & dim ≥ 3 (quaternionic) | DEFER_QUATERNIONIC | quarantine; DO NOT recompute inline | up to ~9 days if forced |
 
 **Hard rule:** never inline-recompute a quaternionic (3.x) record during the
@@ -160,7 +160,7 @@ test_items := [
 ];
 for pair in test_items do
   SL2O := CliffordBianchiGroup(pair[1]);
-  ok, np, nf := CertifyGamma0StoredMatrixPresentation(SL2O, pair[2] : verbose := false);
+  ok, np, nf := CertifyGamma0StoredMatrixPresentation(SL2O, pair[2] : Verbose := false);
   printf "VERIFY %o: %o (%o/%o)\n", pair[2], ok, np, np + nf;
   if not ok then
     printf "  ERROR: certify failed after sweep!\n";
@@ -182,7 +182,7 @@ EOF
 #       AttachSpec("../../hecke.spec");
 #       SetLMFDBRootFolder("../../");
 #       SL2O := CliffordBianchiGroup(ORDER_LABEL);
-#       Gamma0FP(SL2O, ITEM_LABEL : redo := true);
+#       Gamma0FP(SL2O, ITEM_LABEL : Redo := true);
 #       EOF
 
 # f2. DEFER_QUATERNIONIC list (dim>=3, up to ~9 days per item).
@@ -198,7 +198,7 @@ EOF
 #       AttachSpec("../../hecke.spec");
 #       SetLMFDBRootFolder("../../");
 #       SL2O := CliffordBianchiGroup(ORDER_LABEL);
-#       Gamma0FP(SL2O, ITEM_LABEL : redo := true);
+#       Gamma0FP(SL2O, ITEM_LABEL : Redo := true);
 #       EOF
 ```
 

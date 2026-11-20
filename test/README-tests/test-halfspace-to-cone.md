@@ -6,19 +6,19 @@ direct coefficient extraction from the polynomial form of a curved halfspace,
 and sign-invariance under simultaneous flip of equation and sign datum
 (`(f, +1)` ≡ `(-f, -1)`). The sign-invariance lift is the substantive content
 of issue #288 — without it, Möbius pullbacks that introduce a leading-
-coefficient sign flip break `cone(::HypHs)` and surface as the FD-assert.
+coefficient sign flip break `Cone(::HypHs)` and surface as the FD-assert.
 
 **Runtime:** ~1s wall (no `DATA/` needed; all halfspaces are constructed live).
 
 **What it covers:**
 - Sign-invariance, exterior and interior:
-  - `cone(CurvedHalfspace(H, f, +1)) eq Cone(CurvedHalfspace(H, -f, -1))`
-  - `cone(CurvedHalfspace(H, f, -1)) eq Cone(CurvedHalfspace(H, -f, +1))`
+  - `Cone(CurvedHalfspace(H, f, +1)) eq Cone(CurvedHalfspace(H, -f, -1))`
+  - `Cone(CurvedHalfspace(H, f, -1)) eq Cone(CurvedHalfspace(H, -f, +1))`
   - Exterior ≠ interior for the same sphere (sign-invariance must not collapse
     geometrically distinct halfspaces).
 - Direct extraction agrees with center/radius construction:
-  - Unit sphere at the origin, `curved_halfspace(cen, ρ)` vs.
-    `curved_halfspace(H, eqn, +1)`.
+  - Unit sphere at the origin, `CurvedHalfspace(cen, ρ)` vs.
+    `CurvedHalfspace(H, eqn, +1)`.
   - Sphere at `c0 = 1+0i`, same comparison.
   - Sphere at `c0 = (1/2, 0)`, sign-flip lift.
 - Closed-form formula `n = sgn·(const+λ, b₀, ..., bₐ, λ−const)`:
@@ -30,7 +30,7 @@ coefficient sign flip break `cone(::HypHs)` and surface as the FD-assert.
   - `S^4 = I` in PSL₂ acts trivially on the Cone (composition of pullbacks
     does not accumulate sign drift).
 - Geometric correctness via the public constructors:
-  - `bubble(H)` and `flip(Bubble(H))` are opposite halfspaces; their cones
+  - `Bubble(H)` and `Flip(Bubble(H))` are opposite halfspaces; their cones
     must differ.
   - `S · Bubble(H)` remains a non-trivial halfspace cone.
 
@@ -54,7 +54,7 @@ coefficient sign flip break `cone(::HypHs)` and surface as the FD-assert.
 **Why this matters (the production motivation):**
 
 `halfspace_to_cone` is a private helper, but it sits on the critical path for
-`cone(::HypPol)` (package-polyhedra.mag:1554) and `meet(::HypPol, ::HypPol)`
+`Cone(::HypPol)` (package-polyhedra.mag:1554) and `meet(::HypPol, ::HypPol)`
 (the eager-cone path). Both are entered during fundamental-domain construction
 and during the group action on FD cells. Before the direct-extraction fix the
 curved branch went through `curved_halfspace_center_radius` to recover `c0, ρ`
@@ -96,13 +96,13 @@ coverage into one canonical positive-path test on `master`.
 **Cross-refs:**
 - `magma/package-polyhedra.mag:1506` — `halfspace_to_cone` (private helper
   under test).
-- `magma/package-polyhedra.mag:1554` — `cone(P :: HypPol)` (caller; meets the
+- `magma/package-polyhedra.mag:1554` — `Cone(P :: HypPol)` (caller; meets the
   per-halfspace lifts).
-- `magma/package-polyhedra.mag:1575` — `hyppol_cone(P :: HypPol)` (backward-
+- `magma/package-polyhedra.mag:1575` — `HyppolCone(P :: HypPol)` (backward-
   compatible alias).
 - `magma/README-cones.md` §5 — index of cone-architecture worked examples.
 - `magma/test/README-tests/test-hyppol-cone-from-halfspaces.md` — sibling
-  artifact for `cone(::HypPol)`; verifies halfspace-path vs. vertex-path
+  artifact for `Cone(::HypPol)`; verifies halfspace-path vs. vertex-path
   agreement on Q(i) FD cells and the Hurwitz cell.
 - `magma/test/README-tests/test-cones-poc-06-hyppolt-to-cone.md` — vertex
   path on `HypPolt` (the dual lane to the halfspace lift exercised here).

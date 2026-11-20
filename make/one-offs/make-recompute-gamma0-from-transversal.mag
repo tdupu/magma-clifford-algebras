@@ -197,7 +197,7 @@ for order_label in order_list do
         fpath_tmp := gamma0_dir * order_label * "/" * item;
         idx_val := 0;
         try
-            g0tmp := ReadLMFDBGamma0(fpath_tmp : single := true)[1];
+            g0tmp := ReadLMFDBGamma0(fpath_tmp : Single := true)[1];
             idx_val := g0tmp`index;
         catch e
             tee("  WARNING: could not read index for " * item * ": " * e`Object);
@@ -234,7 +234,7 @@ for order_label in order_list do
         // (T17 / design §9) SKIP_CLEAN: if stored matrix_generators already
         // satisfy stored relations, no recompute needed.
         is_clean_pre, _, _, _ := CertifyGamma0StoredMatrixPresentation(
-            SL2O, item_label : verbose := false, fail_fast := true);
+            SL2O, item_label : Verbose := false, FailFast := true);
         if is_clean_pre then
             tee("  " * item_label * ": SKIP_CLEAN (stored matrices already satisfy relations)");
             n_skip_clean +:= 1;
@@ -243,7 +243,7 @@ for order_label in order_list do
         end if;
 
         // (a) READ — exact file path, no label re-resolution (avoids T2/T3).
-        g0 := ReadLMFDBGamma0(fpath : single := true)[1];
+        g0 := ReadLMFDBGamma0(fpath : Single := true)[1];
         n  := g0`index;
 
         // Deserialize D and T.
@@ -357,9 +357,9 @@ for order_label in order_list do
         if dry_run then
             // §6-style in-memory certify, no write.
             ok1, np1, nf1, _ := CertifyGamma0StoredMatrixPresentation(
-                SL2O, g0 : verbose := false);
-            ok2, np2, nf2 := CertifyGamma0Presentation(SL2O, g0 : verbose := false);
-            ok3 := CertifyDefiningElementCanonical(SL2O, g0 : verbose := false);
+                SL2O, g0 : Verbose := false);
+            ok2, np2, nf2 := CertifyGamma0Presentation(SL2O, g0 : Verbose := false);
+            ok3 := CertifyDefiningElementCanonical(SL2O, g0 : Verbose := false);
             t_end := Realtime();
             tee(Sprintf("  %o: [DRY_RUN] n=%o ng_old=%o ng_new=%o secs=%.3o mat_pres_ok=%o fp_pres_ok=%o snf_ok=%o",
                 item_label, n, ng_old, ng_new, t_end - t_start, ok1, ok2, ok3));
@@ -381,27 +381,27 @@ for order_label in order_list do
         end if;
 
         // (§4) WRITE — overwrite=true; pass timing to preserve stored compute-time.
-        WriteLMFDBGamma0(g0 : overwrite := true, timing := g0`timing);
+        WriteLMFDBGamma0(g0 : Overwrite := true, Timing := g0`timing);
 
         // (§6) CERTIFY x2 from disk — must both pass, hard-abort otherwise.
         ok1, np1, nf1, _ := CertifyGamma0StoredMatrixPresentation(
-            SL2O, item_label : verbose := false);
+            SL2O, item_label : Verbose := false);
         error if not ok1,
             Sprintf("SWEEP ABORT: certify_gamma0_stored_matrix_presentation FAILED for %o (%o/%o relators fail).",
                 item_label, nf1, np1 + nf1);
 
-        ok2, np2, nf2 := CertifyGamma0Presentation(SL2O, item_label : verbose := false);
+        ok2, np2, nf2 := CertifyGamma0Presentation(SL2O, item_label : Verbose := false);
         error if not ok2,
             Sprintf("SWEEP ABORT: certify_gamma0_presentation FAILED for %o (%o/%o relators fail).",
                 item_label, nf2, np2 + nf2);
 
         // (§4) Cache eviction — evict both canonical and raw keys.
         alpha_can, _, _ := SmithNormalFormCanonical(D, O);
-        if not assigned SL2O`gamma0fp_dict then
-            SL2O`gamma0fp_dict := AssociativeArray();
+        if not assigned SL2O`Gamma0fpDict then
+            SL2O`Gamma0fpDict := AssociativeArray();
         end if;
-        if IsDefined(SL2O`gamma0fp_dict, alpha_can) then Remove(~SL2O`gamma0fp_dict, alpha_can); end if;
-        if IsDefined(SL2O`gamma0fp_dict, D)         then Remove(~SL2O`gamma0fp_dict, D);         end if;
+        if IsDefined(SL2O`Gamma0fpDict, alpha_can) then Remove(~SL2O`Gamma0fpDict, alpha_can); end if;
+        if IsDefined(SL2O`Gamma0fpDict, D)         then Remove(~SL2O`Gamma0fpDict, D);         end if;
 
         t_end := Realtime();
         tee(Sprintf("  RECOMPUTED label=%o n=%o ng_old=%o ng_new=%o secs=%.3o",

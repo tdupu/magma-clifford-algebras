@@ -32,19 +32,19 @@ procedure run_entry(SL2O, M2, cl_mag, data_dir, label, ~n_pass, ~n_fail)
     alpha := M2 ! [DejsonifyMatrix(cl_mag, X`defining_element)[i][j]
                     : i in [1..2], j in [1..2]];
     _ := Gamma0FP(SL2O, alpha);
-    _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+    _, d_entry := IsDefined(SL2O`Gamma0fpDict, alpha);
     T_mat := d_entry["right_transversal_matrix"];
     Gamma0_grp := d_entry["group"];
     incl       := d_entry["inclusion"];
-    PSigma := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+    PSigma := SL2O`SL2ToPSL2FP(incl(Gamma0_grp));
 
     printf "=== %o  index=%o ===\n", label, X`index;
 
     // Step 1: cusps fast path (populates cache for alpha).
     t := Cputime();
     cusps_seq, _ := Cusps(SL2O, PSigma
-        : gamma0_defining_matrix := alpha,
-          right_transversal := T_mat);
+        : Gamma0DefiningMatrix := alpha,
+          CosetReps := T_mat);
     num_cusps := #cusps_seq;
     printf "  cusps fast: %o cusps  (%o s)\n", num_cusps, Cputime(t);
 
@@ -57,9 +57,9 @@ procedure run_entry(SL2O, M2, cl_mag, data_dir, label, ~n_pass, ~n_fail)
     // cusps + relative_h1 should hit the cache populated above.
     t := Cputime();
     ms := ModularSymbols(PSigma, SL2O
-        : method := "farey_cycles_v2",
-          gamma0_defining_matrix := alpha,
-          right_transversal := T_mat);
+        : Method := "farey_cycles_v2",
+          Gamma0DefiningMatrix := alpha,
+          CosetReps := T_mat);
     ms_rank := Ngens(ManinSymbolsTf(ms));
     printf "  modular_symbols fast: ms_rank=%o  (%o s)\n", ms_rank, Cputime(t);
 
@@ -67,8 +67,8 @@ procedure run_entry(SL2O, M2, cl_mag, data_dir, label, ~n_pass, ~n_fail)
     // (CORRECT formula; the ab_rank version is wrong because cusp-link classes
     // don't all survive in H_1(X)).  homological_rank comes from relative_h1.
     _, homological_rank := RelativeH1(SL2O, PSigma
-        : gamma0_defining_matrix := alpha,
-          right_transversal := T_mat);
+        : Gamma0DefiningMatrix := alpha,
+          CosetReps := T_mat);
     expected := homological_rank + num_cusps - 1;
     formula_ok := ms_rank eq expected;
     printf "  rank formula: ms_rank=%o  homological_rank=%o  #cusps=%o  expected=%o  ok=%o\n",

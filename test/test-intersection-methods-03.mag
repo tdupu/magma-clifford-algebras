@@ -25,7 +25,7 @@ M2          := MatrixAlgebra(cl_mag, 2);
 "Loading stored Gamma0 data...";
 t0 := Cputime();
 LoadGamma0Data(SL2O);
-Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`Gamma0fpDict), Cputime(t0));
 
 sl2 := SL2FP(SL2O);
 
@@ -42,7 +42,7 @@ Adds an entry to gamma0fp_dict for every smith normal form available.
     
     for part in parts do
         alpha:=part[2][1];
-        Sigma,to_sl2,map_mats,idx,T:=Explode(SL2O`gamma0fp_dict[alpha]);
+        Sigma,to_sl2,map_mats,idx,T:=Explode(SL2O`Gamma0fpDict[alpha]);
         D,L,R:=SmithNormalFormCanonical(alpha,O);
         sl2:=Codomain(to_sl2);
         L_fp:=MatrixToSL2FPElement(SL2O,L);
@@ -50,7 +50,7 @@ Adds an entry to gamma0fp_dict for every smith normal form available.
         to_sl2_new:=conj*to_sl2;
         map_mats_new:=[(L^-1)*M*L : M in map_mats];
         T_new:=[(L^-1)*M*L : M in T];
-        SL2O`gamma0fp_dict[D]:=<Sigma,to_sl2_new,map_mats_new,idx,T>;
+        SL2O`Gamma0fpDict[D]:=<Sigma,to_sl2_new,map_mats_new,idx,T>;
     end for;
 end procedure;
 
@@ -172,7 +172,7 @@ end function;
 "Phase 1: populate_snf_keys...";
 t1 := Cputime();
 add_snfs_to_gamma0(~SL2O);
-Sprintf("Dict now has %o entries (%.2o s).", #Keys(SL2O`gamma0fp_dict), Cputime(t1));
+Sprintf("Dict now has %o entries (%.2o s).", #Keys(SL2O`Gamma0fpDict), Cputime(t1));
 "";
 
 // Fast level-15 coprime pair: find D_alpha (pdet=3) and D_beta_prime (pdet=5)
@@ -184,8 +184,8 @@ t_find := Cputime();
 id2 := M2 ! [cl_mag!1, cl_mag!0, cl_mag!0, cl_mag!1];
 
 keys_by_pdet := AssociativeArray();
-for k in Keys(SL2O`gamma0fp_dict) do
-    if #SL2O`gamma0fp_dict[k] lt 5 then continue; end if;
+for k in Keys(SL2O`Gamma0fpDict) do
+    if #SL2O`Gamma0fpDict[k] lt 5 then continue; end if;
     kmat := M2 ! k;
     if not &and[kmat[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
     pd := Z ! Eltseq(Pdet(kmat))[1];
@@ -204,8 +204,8 @@ D_n, L_ab, _ := SmithNormalFormCanonical(D_alpha * D_beta_prime, O);
 L_alpha      := id2;
 L_beta_prime := id2;
 
-idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
-idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+idx_alpha    := SL2O`Gamma0fpDict[D_alpha][4];
+idx_beta     := SL2O`Gamma0fpDict[D_beta_prime][4];
 idx_expected := idx_alpha * idx_beta;
 
 Sprintf("D_alpha pdet=%o  D_beta_prime pdet=%o  D_n pdet=%o",
@@ -222,8 +222,8 @@ C2_mat := L_ab * L_beta_prime^(-1);
 C1_sl2 := MatrixToSL2FPElement(SL2O, C1_mat);
 C2_sl2 := MatrixToSL2FPElement(SL2O, C2_mat);
 
-sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
-sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+sg_alpha := SL2O`Gamma0fpDict[D_alpha][2](SL2O`Gamma0fpDict[D_alpha][1]);
+sg_beta  := SL2O`Gamma0fpDict[D_beta_prime][2](SL2O`Gamma0fpDict[D_beta_prime][1]);
 H1 := sg_alpha ^ C1_sl2;
 H2 := sg_beta  ^ C2_sl2;
 
@@ -327,8 +327,8 @@ end try;
 "=== Method E: build_ct_from_tv x2 + fiber product BFS (no TC) ===";
 tE := Cputime();
 try
-    stored_tv_alpha := SL2O`gamma0fp_dict[D_alpha][5];
-    stored_tv_beta  := SL2O`gamma0fp_dict[D_beta_prime][5];
+    stored_tv_alpha := SL2O`Gamma0fpDict[D_alpha][5];
+    stored_tv_beta  := SL2O`Gamma0fpDict[D_beta_prime][5];
 
     t_ct1 := Cputime();
     ct_E1, tv_E1 := build_ct_from_tv(sl2, stored_tv_alpha, D_alpha, SL2O, sl2_mat_gens);

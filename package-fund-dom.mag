@@ -13,17 +13,17 @@ Load order: after package-polyhedra.mag (uses HypPol, HypPolt, SpcHypCliff).
 declare type HypFundDom;
 
 declare attributes HypFundDom:
-    order_label,                    // MonStgElt — e.g. "2.1" (Gaussian)
-    hyperbolic_space,               // SpcHypCliff
+    OrderLabel,                    // MonStgElt — e.g. "2.1" (Gaussian)
+    HyperbolicSpace,               // SpcHypCliff
     fundamental_domain,             // HypPol — whole-space fundamental domain
-    fundamental_domain_stab_infty,  // HypPol — stab(infty) variant
-    side_pairing,                   // SeqEnum[Tup<HypPol, AlgMatElt>]
-    side_pairing_stab_infty,        // SeqEnum[Tup<HypPol, AlgMatElt>]
-    face_poset,                     // placeholder for Sub-issue G
+    FundamentalDomainStabInfty,  // HypPol — stab(Infty) variant
+    SidePairing,                   // SeqEnum[Tup<HypPol, AlgMatElt>]
+    SidePairingStabInfty,        // SeqEnum[Tup<HypPol, AlgMatElt>]
+    FacePoset,                     // placeholder for Sub-issue G
     betti_numbers,                  // SeqEnum[RngIntElt] — placeholder for Sub-issue H
     volume,                         // FldReElt — placeholder for Sub-issue E
-    volume_prec,                    // RngIntElt — precision in bits
-    homology_torsion_invariants;    // SeqEnum[SeqEnum[RngIntElt]] — placeholder
+    VolumePrec,                    // RngIntElt — precision in bits
+    HomologyTorsionInvariants;    // SeqEnum[SeqEnum[RngIntElt]] — placeholder
 
 ///////////////////////////////////////////////////////////////////
 // Constructor
@@ -38,8 +38,8 @@ Named fund_dom per the package convention for type constructors (compare
 clifford_algebra → CliffAlg, hyperbolic_space → SpcHypCliff, modular_symbols
 → ModSymCliff); HypFundDom-the-type is constructed only via New(...).}
     fd := New(HypFundDom);
-    fd`order_label     := order_label;
-    fd`hyperbolic_space := H;
+    fd`OrderLabel     := order_label;
+    fd`HyperbolicSpace := H;
     // All other attrs left unassigned — populate after computation.
     return fd;
 end intrinsic;
@@ -75,13 +75,13 @@ end function;
 function hyppol_to_json(P)
     // Serialize flat and curved halfspaces as JSON.
     flat_strs := [];
-    for pair in P`flat_halfspaces do
+    for pair in P`FlatHalfspaces do
         eqn := pair[1]; sgn := pair[2];
         cfs := Coefficients(eqn);
         Append(~flat_strs, Sprintf("[%o,%o]", coeff_seq_to_json(cfs), sgn));
     end for;
     curved_strs := [];
-    for pair in P`curved_halfspaces do
+    for pair in P`CurvedHalfspaces do
         eqn := pair[1]; sgn := pair[2];
         cfs := Coefficients(eqn);
         Append(~curved_strs, Sprintf("[%o,%o]", coeff_seq_to_json(cfs), sgn));
@@ -114,9 +114,9 @@ intrinsic Jsonify(fd :: HypFundDom) -> MonStgElt
 {Serialize a HypFundDom to a JSON string.  Attributes that are not yet assigned
 are recorded as null.  Halfspaces are serialized as coefficient lists.}
     Q := Rationals();
-    parts := [Sprintf("\"order_label\":\"%o\"", fd`order_label)];
+    parts := [Sprintf("\"order_label\":\"%o\"", fd`OrderLabel)];
     // hyperbolic_space: serialize as the clifford_algebra squares
-    cl := CliffAlgebra(fd`hyperbolic_space);
+    cl := CliffAlgebra(fd`HyperbolicSpace);
     sqs := Squares(cl);
     Append(~parts, Sprintf("\"squares\":[%o]",
         join_strings([Sprintf("%o", s) : s in sqs], ",")));
@@ -127,15 +127,15 @@ are recorded as null.  Halfspaces are serialized as coefficient lists.}
     else
         Append(~parts, "\"fundamental_domain\":null");
     end if;
-    if assigned fd`fundamental_domain_stab_infty then
+    if assigned fd`FundamentalDomainStabInfty then
         Append(~parts, Sprintf("\"fundamental_domain_stab_infty\":%o",
-            hyppol_to_json(fd`fundamental_domain_stab_infty)));
+            hyppol_to_json(fd`FundamentalDomainStabInfty)));
     else
         Append(~parts, "\"fundamental_domain_stab_infty\":null");
     end if;
     // side_pairing: number of pairs, serialized
-    if assigned fd`side_pairing then
-        Append(~parts, Sprintf("\"side_pairing_count\":%o", #fd`side_pairing));
+    if assigned fd`SidePairing then
+        Append(~parts, Sprintf("\"side_pairing_count\":%o", #fd`SidePairing));
     else
         Append(~parts, "\"side_pairing_count\":null");
     end if;
@@ -143,7 +143,7 @@ are recorded as null.  Halfspaces are serialized as coefficient lists.}
     if assigned fd`volume then
         Append(~parts, Sprintf("\"volume\":\"%o\"", fd`volume));
         Append(~parts, Sprintf("\"volume_prec\":%o",
-            assigned fd`volume_prec select fd`volume_prec else 0));
+            assigned fd`VolumePrec select fd`VolumePrec else 0));
     else
         Append(~parts, "\"volume\":null");
         Append(~parts, "\"volume_prec\":null");
@@ -207,23 +207,23 @@ end function;
 
 //#############################
 intrinsic SaveHypFundDom(label :: MonStgElt, fd :: HypFundDom
-                             : lmfdb_root := GetLMFDBRootFolder())
+                             : LMFDBRoot := GetLMFDBRootFolder())
 //#############################
 {Serialize fd and write atomically to DATA/fund_domains/<label>/fund_dom.json.
 Delegates to print_file (package-LMFDB.mag) which handles mkdir, absolute paths,
 and the #276 atomic-rename pattern.}
-    fname := fund_dom_path(label, lmfdb_root);
+    fname := fund_dom_path(label, LMFDBRoot);
     data  := Jsonify(fd);
-    PrintFileSafe(fname, data : overwrite := true);
+    PrintFileSafe(fname, data : Overwrite := true);
 end intrinsic;
 
 //#############################
 intrinsic LoadHypFundDom(label :: MonStgElt, H :: SpcHypCliff
-                             : lmfdb_root := GetLMFDBRootFolder()) -> HypFundDom
+                             : LMFDBRoot := GetLMFDBRootFolder()) -> HypFundDom
 //#############################
 {Load and reconstruct a HypFundDom from DATA/fund_domains/<label>/fund_dom.json.
 H must match the hyperbolic space used when saving.}
-    fname := fund_dom_path(label, lmfdb_root);
+    fname := fund_dom_path(label, LMFDBRoot);
     ok, _ := OpenTest(fname, "r");
     require ok : "load_hyp_fund_dom: file not found: " * fname;
     s := Read(fname);

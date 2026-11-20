@@ -39,7 +39,7 @@ procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, n)
     order_label  := ORDER_LABEL;
     gamma0_label := order_label * "." * IntegerToString(n) * ".1";
     fpath        := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
-    X            := ReadLMFDBGamma0(fpath : single := true)[1];
+    X            := ReadLMFDBGamma0(fpath : Single := true)[1];
     beta_grp     := DejsonifyMatrix(cl_mag, X`defining_element);
     beta         := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
     sl2quo       := SL2FP(SL2O);
@@ -51,14 +51,14 @@ procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, n)
     gens_mats    := [M2 ! Eltseq(m) : m in raw_gens];
     raw_reps     := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
     mat_reps     := [M2 ! Eltseq(m) : m in raw_reps];
-    if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray(); end if;
+    if not assigned SL2O`Gamma0fpDict then SL2O`Gamma0fpDict := AssociativeArray(); end if;
     d := AssociativeArray();
     d["group"]                    := gamma0;
     d["inclusion"]                := inclusion;
     d["matrix_generators"]        := gens_mats;
     d["index"]                    := X`index;
     d["right_transversal_matrix"] := mat_reps;
-    SL2O`gamma0fp_dict[beta] := d;
+    SL2O`Gamma0fpDict[beta] := d;
 end procedure;
 
 // ── Matrix-space coset table BFS ───────────────────────────────────────────
@@ -117,9 +117,9 @@ end function;
 // Hecke matrix H (r×r over Q): H = V * U^T * (U * U^T)^{-1}
 //   where U = [u_1|...|u_7] (r×7), V = [v_1|...|v_7] (r×7)
 //
-function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
+function hecke_tf_ab_fast(SL2O, D, alpha : Verbose := true)
     O_ord    := CliffordOrder(SL2O);
-    d        := SL2O`gamma0fp_dict[D];
+    d        := SL2O`Gamma0fpDict[D];
     G_sig    := d["group"];
     gens_mats := d["matrix_generators"];
     sg_inv   := [g^(-1) : g in gens_mats];
@@ -129,20 +129,20 @@ function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
     ng_gsig  := #gens_mats;
 
     // ── Step 1: Coset table via matrix BFS ───────────────────────────────
-    if verbose then printf "  matrix_ct_bfs ..."; end if;
+    if Verbose then printf "  matrix_ct_bfs ..."; end if;
     ct, tv := matrix_ct_bfs(SL2O, mem0);
-    if verbose then printf " %o cosets. CPU=%.2os\n", #tv, Cputime(T0); end if;
+    if Verbose then printf " %o cosets. CPU=%.2os\n", #tv, Cputime(T0); end if;
 
     // ── Step 2: Schreier presentation ─────────────────────────────────────
-    if verbose then printf "  presentation ..."; end if;
+    if Verbose then printf "  presentation ..."; end if;
     pres, pres_to_h, rewrite := Presentation(G, ct, tv, test_mem);
-    if verbose then printf " %o gens. CPU=%.2os\n", Ngens(pres), Cputime(T0); end if;
+    if Verbose then printf " %o gens. CPU=%.2os\n", Ngens(pres), Cputime(T0); end if;
 
     // ── Step 3: Abelianize pres ───────────────────────────────────────────
-    if verbose then printf "  AbelianQuotient(pres) ..."; end if;
+    if Verbose then printf "  AbelianQuotient(pres) ..."; end if;
     pres_ab, to_pres_ab := AbelianQuotient(pres);
     r := TorsionFreeRank(pres_ab);
-    if verbose then printf " tf_rank=%o. CPU=%.2os\n", r, Cputime(T0); end if;
+    if Verbose then printf " tf_rank=%o. CPU=%.2os\n", r, Cputime(T0); end if;
     if r eq 0 then
         return Matrix(Q, 0, 0, []), pres_ab;
     end if;
@@ -167,7 +167,7 @@ function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
     G1_test   := func<m | IsIntegral(O_ord, m) and mem0(m) and mem_inv(m)>;
     T         := RightTransversalMatrices(gens_mats, sg_inv, G1_test);
     T_inv     := [t^(-1) : t in T];
-    if verbose then printf "  G1 transversal: %o cosets. CPU=%.2os\n",
+    if Verbose then printf "  G1 transversal: %o cosets. CPU=%.2os\n",
         #T, Cputime(T0); end if;
 
     // ── Step 6: Compute U and V matrices ─────────────────────────────────
@@ -190,7 +190,7 @@ function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
         Append(~U_cols, Eltseq(Btf ! u_j));
         Append(~V_cols, Eltseq(Btf ! v_j));
     end for;
-    if verbose then printf "  U, V built (%ox%o). CPU=%.2os\n",
+    if Verbose then printf "  U, V built (%ox%o). CPU=%.2os\n",
         r, ng_gsig, Cputime(T0); end if;
 
     // ── Step 7: H = V * U^T * (U * U^T)^{-1} over Q ────────────────────
@@ -204,7 +204,7 @@ function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
         error "hecke_tf_ab_fast: G_sig generators do not span Q^r; try more generators";
     end if;
     H := V * Ut * UUt^(-1);  // H * U = V, i.e., H is the Hecke matrix
-    if verbose then printf "  H = V*U^T*(U*U^T)^{-1} computed. CPU=%.2os\n", Cputime(T0); end if;
+    if Verbose then printf "  H = V*U^T*(U*U^T)^{-1} computed. CPU=%.2os\n", Cputime(T0); end if;
 
     return H, pres_ab;
 end function;
@@ -236,7 +236,7 @@ for n in LEVELS do
     printf "Level .%o\n", n;
     D := M2 ! [cl_mag | -n, 0, 0, -1];
     load_one_gamma0(SL2O, ~M2, ~cl_mag, n);
-    printf "  Loaded. index=%o  CPU=%.2os\n", SL2O`gamma0fp_dict[D]["index"], Cputime(T0);
+    printf "  Loaded. index=%o  CPU=%.2os\n", SL2O`Gamma0fpDict[D]["index"], Cputime(T0);
 
     for p in TEST_PS do
         if (n mod p) eq 0 then continue; end if;

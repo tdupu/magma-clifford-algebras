@@ -48,9 +48,9 @@ I'm not sure if this is implementable.
 //###############################################
 //###############################################
 
-declare attributes CliffOrd: all_units, arity, basis, cliff_lat, clifford_algebra, clifford_lattice, clifford_order, clifford_units, closest_vector, cob_matrix, covering_radius, dim, disc, euclidean_algorithm, get_change_of_basis_matrix, get_order_coordinates, get_order_coordinates_fast, get_units_easy, index, is_euclidean, is_maximal, is_norm_euclidean, label, magma_algebra, magma_basis, magma_order, order_lattice, psl2, Qn, repn_units, units_fp_group, units_fp_map, units_gens, units_matrix_group, vec, vec_basis, vec_covering_radius, vec_spc, vec_units, vector_space, Zn, vec_basis, lattice, unit_to_matn, matn_to_unit, vec_to_matn, matn_to_vec, fundamental_domain, fundamental_domain_infty, stabilizer_of_infinity, side_pair, generators_of_stabilizer, side_pair_infty, stab_to_sl2, torsion_cache, snfs, snfs_by_det, snf_collisions, cg_by_size, cg_of_size, alpha_elts;
+declare attributes CliffOrd: AllUnits, Arity, basis, CliffLat, clifford_algebra, CliffordLattice, CliffordOrder, CliffordUnits, ClosestVector, CobMatrix, CoveringRadius, Dim, Disc, EuclideanAlgorithm, GetChangeOfBasisMatrix, GetOrderCoordinates, GetOrderCoordinatesFast, GetUnitsEasy, index, IsEuclidean, is_maximal, is_norm_euclidean, label, MagmaAlgebra, MagmaBasis, MagmaOrder, OrderLattice, PSL2, Qn, RepnUnits, UnitsFPGroup, UnitsFPMap, UnitsGens, UnitsMatrixGroup, Vec, VecBasis, VecCoveringRadius, VecSpc, VecUnits, VectorSpace, Zn, VecBasis, Lattice, UnitToMatn, MatnToUnit, VecToMatn, MatnToVec, fundamental_domain, fundamental_domain_infty, StabilizerOfInfinity, side_pair, GeneratorsOfStabilizer, side_pair_infty, StabToSL2, TorsionCache, SNFs, snfs_by_det, snf_collisions, CgBySize, CgOfSize, AlphaElts;
 
-declare attributes CliffOrdElt: elt,seq,magma_algebra,magma_order, parent;
+declare attributes CliffOrdElt: Elt,Seq,MagmaAlgebra,MagmaOrder, Parent;
 
 //deprecate cliff_alg,ord,alg,cliff_lat,vec_spc for clifford_algebra,magma_order, magma_algebra,clifford_lattice,vector_space
 
@@ -91,14 +91,14 @@ Clifford order from basis
     //Type(b[1]);
     cl:=GetMagmaAlgebra(example_elt); //magma AlgClff
     cl_alg:=Parent(example_elt); //our CliffAlg
-    d:=cl_alg`arity;
-    O:= Order(r,[x`elt: x in b]);
+    d:=cl_alg`Arity;
+    O:= Order(r,[x`Elt: x in b]);
 
     dim:=#Eltseq(example_elt);
-    cliff_lat := cl_alg`cliff_lat; //cliff_lat
-    vec_spc := cl_alg`vec_spc; //vec_spc
-    order`cliff_lat:=cliff_lat;
-    order`vec_spc:=vec_spc;
+    cliff_lat := cl_alg`CliffLat; //cliff_lat
+    vec_spc := cl_alg`VecSpc; //vec_spc
+    order`CliffLat:=cliff_lat;
+    order`VecSpc:=vec_spc;
     Qn:=vec_spc;
     Zn:=cliff_lat;
     
@@ -183,10 +183,10 @@ Clifford order from basis
     
     
     //%%%%%%%%%%%%%%%%%%%%%%%%
-    function get_units_easy( : verbose:=false,bound := 3,find_all := true);
+    function get_units_easy( : Verbose:=false,Bound := 3,FindAll := true);
     //%%%%%%%%%%%%%%%%%%%%%%%%
         //These need to be turned into optional parameters
-        is_cg:=cl_alg`is_cliff_unit;
+        is_cg:=cl_alg`IsCliffUnit;
         ord:=O;
         den := LCM([Denominator(i): i in Eltseq(b), b in Basis(ord)]);
         //dim := 2^d; //already defined
@@ -200,13 +200,13 @@ Clifford order from basis
         latamb := LatticeWithGram(DiagonalMatrix([Z!ReducedNorm(cl!i): i in Basis(cl)]));
         lat := sub<latamb|Rows(BasisMatrix(sd))>;
         // lat := LatticeWithBasis(BasisMatrix(sd));
-        smelts := {@&+[c[i]*lat.(Setseq(s)[i]): i in [1..#s]]: c in CartesianPower({-1,1},#s), s in &join [Subsets({1..dim},i): i in [1..bound]]@};
+        smelts := {@&+[c[i]*lat.(Setseq(s)[i]): i in [1..#s]]: c in CartesianPower({-1,1},#s), s in &join [Subsets({1..dim},i): i in [1..Bound]]@};
         sv := {@x: x in smelts|(x,x) eq den^2@};
         cv := {@cl!Eltseq(v)/den: v in sv@};
         cunits := {@x: x in cv|Norm(x) ne 0 and is_cg(x)@};
         repn:=func<x|Matrix([Solution(Matrix(Basis(ord)),Vector(x*y)): y in Basis(ord)])>;
         matgp := sub<GL(dim,Z)|[repn(x): x in cunits]>;
-        if find_all then
+        if FindAll then
             i1 := ChangeRing(Solution(Matrix(Basis(ord)),Vector(Q,[i eq 1 select 1 else 0: i in [1..dim]])),Z);
             assert MinimalPolynomial(ord!Eltseq(i1)) eq Polynomial([-1,1]);
             all_units := {@&+[v[i]*Basis(ord)[i]: i in [1..dim]] where v is i1*m: m in matgp@};
@@ -216,25 +216,25 @@ Clifford order from basis
         return all_units,cunits,matgp,repn;
     end function;
   
-    order`magma_order:=O; //deprecated
+    order`MagmaOrder:=O; //deprecated
     //order`basis := Basis(O); //shouldn't be precomputed, also this should return clifford order elements
-    order`magma_algebra:=cl;
+    order`MagmaAlgebra:=cl;
     order`clifford_algebra:=Parent(example_elt);
-    order`get_order_coordinates:=get_order_coordinates;
-    order`get_order_coordinates_fast:=get_order_coordinates_fast;
-    order`get_change_of_basis_matrix:=GetChangeOfBasisMatrix;
-    order`cliff_lat:=cliff_lat; //deprecated
-    order`clifford_lattice:=cliff_lat;
-    order`vec_spc:=vec_spc; // deprecated
-    order`vector_space:=vec_spc;
-    order`arity:=d;
-    order`get_units_easy:=get_units_easy;
-    order`closest_vector:=closest_vector;
+    order`GetOrderCoordinates:=get_order_coordinates;
+    order`GetOrderCoordinatesFast:=get_order_coordinates_fast;
+    order`GetChangeOfBasisMatrix:=GetChangeOfBasisMatrix;
+    order`CliffLat:=cliff_lat; //deprecated
+    order`CliffordLattice:=cliff_lat;
+    order`VecSpc:=vec_spc; // deprecated
+    order`VectorSpace:=vec_spc;
+    order`Arity:=d;
+    order`GetUnitsEasy:=get_units_easy;
+    order`ClosestVector:=closest_vector;
     
-    order`unit_to_matn:=AssociativeArray();
-    order`matn_to_unit:=AssociativeArray();
-    order`vec_to_matn:=AssociativeArray();
-    order`matn_to_vec:=AssociativeArray();
+    order`UnitToMatn:=AssociativeArray();
+    order`MatnToUnit:=AssociativeArray();
+    order`VecToMatn:=AssociativeArray();
+    order`MatnToVec:=AssociativeArray();
    
     return order;
 end intrinsic;
@@ -252,8 +252,8 @@ For certain special clifford algebras like the Hurwitz order we are writing spec
         O3:= CliffordOrder(Integers(),mygens);
         O3`label:="hurwitz";
         O3`is_norm_euclidean:=true;
-        O3`is_euclidean:=false;
-        O3`euclidean_algorithm:=NormEuclideanAlgorithm;
+        O3`IsEuclidean:=false;
+        O3`EuclideanAlgorithm:=NormEuclideanAlgorithm;
         //I forget what the covering radius is.
         return O3;
     else
@@ -301,9 +301,9 @@ of matvs and mati lie in Z.  Reference: R. L. Miller, rlmiller.org/de_codes.
     n := Dimension(code);
 
     CL := CliffAlgebra(d+1, Q);
-    cl := CL`alg;
+    cl := CL`Alg;
 
-    vs := [cl.j : j in CL`vec_inds];
+    vs := [cl.j : j in CL`VecInds];
 
     basis := Basis(code);
 
@@ -361,7 +361,7 @@ Get the underlying Q-vector space of the Clifford algebra.
 
 }
 
-    return c`vec_spc;
+    return c`VecSpc;
 
 end intrinsic;
 
@@ -399,7 +399,7 @@ intrinsic GetMagmaAlgebra(O::CliffOrd) -> AlgClff
 {
 Get underlying clifford algebra [CliffAlg].
 }
-    return O`magma_algebra;
+    return O`MagmaAlgebra;
 end intrinsic;
 
 //#################
@@ -408,10 +408,10 @@ intrinsic GetMagmaAlgebra(O::CliffOrdElt) -> AlgClff
 {
 Get underlying clifford algebra [CliffAlg].
 }
-    if not assigned O`magma_algebra then
-        O`magma_algebra:=O`clifford_algebra`magma_algebra;
+    if not assigned O`MagmaAlgebra then
+        O`MagmaAlgebra:=O`clifford_algebra`MagmaAlgebra;
     end if;
-    return O`magma_algebra;
+    return O`MagmaAlgebra;
 end intrinsic;
 
 
@@ -421,7 +421,7 @@ intrinsic GetCliffLattice(c::CliffOrd) -> Lat
 {
 Get underlying integer lattice of the Clifford order [Lat].
 }
-    return c`cliff_lat;
+    return c`CliffLat;
 end intrinsic;
 
 //#################
@@ -430,7 +430,7 @@ intrinsic MagmaOrder(c::CliffOrd) -> AlgAssVOrd
 {
 Get underlying magma order
 }
-    return c`magma_order;
+    return c`MagmaOrder;
 end intrinsic;
 
 //#################
@@ -470,15 +470,15 @@ Return the change of basis matrix for between the order and the clifford algebra
         >Eltseq(GetAlgebraElt(a) eq Eltseq(a)*cob;
     
 }
-    if not assigned order`cob_matrix then
+    if not assigned order`CobMatrix then
         O_mag:=GetMagmaOrder(order);
         cl:=GetCliffordAlgebra(order);
         d:=GetArity(cl);
         new_basis:=[O_mag.i : i in [1..2^d]];
-        order`cob_matrix:=Matrix([ Eltseq(b) : b in new_basis ])^(-1);
+        order`CobMatrix:=Matrix([ Eltseq(b) : b in new_basis ])^(-1);
     end if;
     
-    return order`cob_matrix;
+    return order`CobMatrix;
 end intrinsic;
 
 
@@ -549,10 +549,10 @@ end intrinsic;
 
 intrinsic Discriminant(c::CliffOrd) -> RngElt
 {discriminant}
-  if not assigned c`disc then
-    c`disc := Discriminant(GetMagmaOrder(c));
+  if not assigned c`Disc then
+    c`Disc := Discriminant(GetMagmaOrder(c));
   end if;
-  return c`disc;
+  return c`Disc;
 end intrinsic;
 
 //#################
@@ -570,14 +570,14 @@ end intrinsic;
 intrinsic GetMagmaOrder(O::CliffOrd) -> Ord
 //#################
 {get magma order}
-    return O`magma_order;
+    return O`MagmaOrder;
 end intrinsic;
 
 //#################
 intrinsic GetAlgebra(O::CliffOrd) -> AlgCliff
 //#################
 {get the underlying magma AlgCliff type}
-    return O`magma_algebra;
+    return O`MagmaAlgebra;
 end intrinsic;
 
 //#################
@@ -607,12 +607,12 @@ end intrinsic;
 intrinsic Dimension(O::CliffOrd) -> AlgCliff
 //#################
 {dimension of the order}
-    if assigned O`dim then
-        return O`dim;
+    if assigned O`Dim then
+        return O`Dim;
     else
-        dim:=#Eltseq(O`magma_algebra.1);
-        O`dim:=dim;
-        return O`dim;
+        dim:=#Eltseq(O`MagmaAlgebra.1);
+        O`Dim:=dim;
+        return O`Dim;
     end if;
 end intrinsic;
 
@@ -630,7 +630,7 @@ intrinsic GetCliffAlgebraElt(a:CliffOrdElt) -> CliffAlgElt
 Given an element of a clifford order, return the clifford algebra element.
 This is necessary for inverting sometimes.
 }
-    return GetCliffordAlgebra(a)!a`elt;
+    return GetCliffordAlgebra(a)!a`Elt;
 end intrinsic;
 
 //#################
@@ -639,35 +639,35 @@ intrinsic GetCliffordAlgebraElt(a:CliffOrdElt) -> CliffAlgElt
 {
 Given an element of a clifford order, return the clifford algebra element.
 This is necessary for inverting sometimes. }
-    return GetCliffordAlgebra(a)!a`elt;
+    return GetCliffordAlgebra(a)!a`Elt;
 end intrinsic;
 
 //#################
 intrinsic GetAlgebraElt(x::CliffOrdElt) -> AlgClffElt
 //#################
 {Convert and CliffOrdElt into an AlgClffElt}
-    return x`elt;
+    return x`Elt;
 end intrinsic;
 
 //#################
 intrinsic GetMagmaElt(x::CliffOrdElt) -> AlgClffElt
 //#################
 {Convert and CliffOrdElt into an AlgClffElt}
-    return x`elt; //alias of previous
+    return x`Elt; //alias of previous
 end intrinsic;
 
 //#################
 intrinsic Parent(c::CliffOrdElt)->CliffOrd
 //#################
 {Parent CliffOrd associated to CliffOrdElt}
-    return c`parent;
+    return c`Parent;
 end intrinsic;
 
 //#################
 intrinsic Print(c::CliffOrdElt)
 //#################
 {print}
-  printf "%o",c`elt; //I removed some formatting
+  printf "%o",c`Elt; //I removed some formatting
 end intrinsic;
 
 //#################
@@ -682,9 +682,9 @@ intrinsic OrdElt(O::CliffOrd, x::AlgClffElt) -> CliffOrdElt
     O_mag:=GetMagmaOrder(O);
     if x in O_mag then
         y := New(CliffOrdElt);
-        y`parent := O;
-        y`elt := x;
-        y`seq := Eltseq(x); //right now this sequence is the magma sequence in the algebra coordinates not the order coordinates. This maybe should be changed.
+        y`Parent := O;
+        y`Elt := x;
+        y`Seq := Eltseq(x); //right now this sequence is the magma sequence in the algebra coordinates not the order coordinates. This maybe should be changed.
         return y;
     else
         error "AlgClffElt %o is not in the magma order. If you are trying to fix this note that all type handling coercion goes through IsCoercible and this intrinsic is only for AlgClffElt types.", x;
@@ -775,7 +775,7 @@ intrinsic '-'(b::CliffOrdElt) -> CliffOrdElt
 {
 negation of an order element.
 }
-  return OrdElt(Parent(b),-b`elt);
+  return OrdElt(Parent(b),-b`Elt);
 end intrinsic;
 
 
@@ -784,7 +784,7 @@ intrinsic '*'(a::CliffOrdElt, b::CliffOrdElt) -> CliffOrdElt
 //#################
 {product of order elements}
   require GetMagmaOrder(a) eq GetMagmaOrder(b): "elements must belong to the same order";
-  return OrdElt(Parent(a),a`elt*b`elt);
+  return OrdElt(Parent(a),a`Elt*b`Elt);
 end intrinsic;
 
 
@@ -832,7 +832,7 @@ intrinsic '/'(a::CliffOrdElt, b::CliffOrdElt) -> CliffAlgElt
     cla:=GetCliffordAlgebra(Parent(a));
     clb:=GetCliffordAlgebra(Parent(b));
     require cla eq clb: "elements must belong to orders in the same algebra";
-    return CliffElt(cla,a`elt*(b`elt)^-1);
+    return CliffElt(cla,a`Elt*(b`Elt)^-1);
 end intrinsic;
 
 
@@ -841,12 +841,12 @@ intrinsic '^'(a::CliffOrdElt, n::RngIntElt) -> CliffOrdElt
 //#################
 {power of order element}
     if n ge 0 then
-        return OrdElt(Parent(a),(a`elt)^n);
+        return OrdElt(Parent(a),(a`Elt)^n);
     elif n lt 0 then
         cl:=GetCliffordAlgebra(Parent(a));
         aa:=GetAlgebraElt(a);
         require InCliffordGroup(cl!aa): "a must be invertible in its clifford algebra";
-        return GetCliffordAlgebra(a)!a`elt^n;
+        return GetCliffordAlgebra(a)!a`Elt^n;
     end if;
 end intrinsic;
 
@@ -1079,7 +1079,7 @@ Given an order in a clifford algebra, the basis for the Clifford algebra and the
     OUTPUT:
         --seqx, a sequence of elements of the base ring of the clifford algebra
 }
-  return O`get_order_coordinates_fast(x); //this seems wrong
+  return O`GetOrderCoordinatesFast(x); //this seems wrong
 end intrinsic;
 
 
@@ -1091,7 +1091,7 @@ end intrinsic;
 
 
 //#############################
-intrinsic GetMaximalOrdersOld(gens::SeqEnum, p::RngIntElt: rand := false, seek := false, stop := Infinity()) -> SeqEnum, BoolElt
+intrinsic GetMaximalOrdersOld(gens::SeqEnum, p::RngIntElt: Rand := false, Seek := false, Stop := Infinity()) -> SeqEnum, BoolElt
 //#############################
 {
 
@@ -1193,7 +1193,7 @@ The function returns a list of all the maximal orders found, and a list of all t
     max := {@@};
     left := {@ ord @};
         while #left gt 0 do
-            ind := (rand select Random(1,#left) else (seek select random{x: x in [1..#left]|Discriminant(left[x]) eq m} where m is Min([Discriminant(i): i in left]) else #left));
+            ind := (Rand select Random(1,#left) else (Seek select random{x: x in [1..#left]|Discriminant(left[x]) eq m} where m is Min([Discriminant(i): i in left]) else #left));
             no := left[ind];
             left := left[1..ind-1] join left[ind+1..#left];
             if no in done then
@@ -1213,7 +1213,7 @@ The function returns a list of all the maximal orders found, and a list of all t
             vprintf Clifford,3: "%o %o %o\n", #done, #max, #left;
            
             
-            if #max eq stop then
+            if #max eq Stop then
                 return max, done;
             end if;
         end while;
@@ -1222,7 +1222,7 @@ end intrinsic;
 
 //AML: I removed the BoolElt because I wasn't sure what it meant here
 //#############################
-intrinsic GetMaximalOrders(gens::SeqEnum, ps::Setq[RngIntElt]: rand := false, seek := false, stop := Infinity(), total := Infinity()) -> SeqEnum
+intrinsic GetMaximalOrders(gens::SeqEnum, ps::Setq[RngIntElt]: Rand := false, Seek := false, Stop := Infinity(), Total := Infinity()) -> SeqEnum
 //#############################
 {
 Given generators for an order and a set of primes ps, return all orders that are
@@ -1234,12 +1234,12 @@ The total parameter caps the number of orders returned.
   if #ps eq 0 then return [gens]; end if;
   ord := Universe(gens);
   cl := (Type(ord) eq CliffOrd select ord`clifford_algebra else ord);
-  max_ps := [GetMaximalOrdersOld(gens,p: rand := rand, seek := seek, stop := stop): p in ps];
+  max_ps := [GetMaximalOrdersOld(gens,p: Rand := Rand, Seek := Seek, Stop := Stop): p in ps];
   cp := CartesianProduct([{1..#i}: i in max_ps]);
   maxs := [];
   Zn := RSpace(Z,#Eltseq(gens[1]));
   for i in cp do
-    if #maxs eq Min(total,#cp) then break i; end if;
+    if #maxs eq Min(Total,#cp) then break i; end if;
     gen_list := &cat [ChangeUniverse(Basis(max_ps[j,i[j]]),cl): j in [1..#ps]];
     denom := LCM([Denominator(i): i in Eltseq(j), j in gen_list]);
     szn := sub<Zn|[Eltseq(denom*i): i in gen_list]>;
@@ -1250,17 +1250,17 @@ The total parameter caps the number of orders returned.
 end intrinsic;
 
 //#############################
-intrinsic GetMaximalOrders(gens::SeqEnum, p::RngIntElt: rand := false, seek := false, stop := Infinity(), total := Infinity()) -> SeqEnum
+intrinsic GetMaximalOrders(gens::SeqEnum, p::RngIntElt: Rand := false, Seek := false, Stop := Infinity(), Total := Infinity()) -> SeqEnum
 //#############################
 {
 Convenience wrapper: returns all p-maximal orders containing the given generators.
 Equivalent to calling get_maximal_orders with a singleton prime set.
 }
-  return GetMaximalOrders(gens,[p]: rand := rand, seek := seek, stop := stop, total := total);
+  return GetMaximalOrders(gens,[p]: Rand := Rand, Seek := Seek, Stop := Stop, Total := Total);
 end intrinsic;
 
 //#############################
-intrinsic GetMaximalOrders(gens::SeqEnum: rand := false, seek := false, stop := Infinity(), total := Infinity()) -> SeqEnum
+intrinsic GetMaximalOrders(gens::SeqEnum: Rand := false, Seek := false, Stop := Infinity(), Total := Infinity()) -> SeqEnum
 //#############################
 {
 Return all genuinely maximal orders containing the given generators.
@@ -1279,7 +1279,7 @@ which was hardcoded to p=2.
   ord := CliffordOrder(Z,gens);
   disc := Discriminant(ord);
   ps := PrimeDivisors(disc);
-  return GetMaximalOrders(gens,ps: rand := rand, seek := seek, stop:= stop, total := total);
+  return GetMaximalOrders(gens,ps: Rand := Rand, Seek := Seek, Stop:= Stop, Total := Total);
 end intrinsic;
 
 intrinsic IsPMaximal(gens::SeqEnum, p::RngIntElt) -> BoolElt
@@ -1342,15 +1342,15 @@ intrinsic MaximalOrders(cl::CliffAlg) -> SeqEnum
 The default output for getting maximal orders in a Clifford algebra.
 It returns all the clifford orders containing the basis elements.
 }
-    if not assigned cl`maximal_orders then
+    if not assigned cl`MaximalOrders then
         gens := GetBasis(cl);
-        cl`maximal_orders := GetMaximalOrders(gens);  // pass CliffAlgElt directly
-        for i in [1..#cl`maximal_orders] do
-            cl`maximal_orders[i]`is_maximal := true;
+        cl`MaximalOrders := GetMaximalOrders(gens);  // pass CliffAlgElt directly
+        for i in [1..#cl`MaximalOrders] do
+            cl`MaximalOrders[i]`is_maximal := true;
         end for;
     end if;
     
-    return cl`maximal_orders;
+    return cl`MaximalOrders;
 
 end intrinsic;
 
@@ -1373,21 +1373,21 @@ OUTPUT:\n
 }
     //This flag trick is bugged on this one for some reason.
     
-    flag1:=(assigned O`clifford_units);
-    flag2:=(assigned O`all_units);
-    flag3:=(assigned O`units_matrix_group);
-    flag4:=(assigned O`repn_units);
+    flag1:=(assigned O`CliffordUnits);
+    flag2:=(assigned O`AllUnits);
+    flag3:=(assigned O`UnitsMatrixGroup);
+    flag4:=(assigned O`RepnUnits);
     
     if not flag1 or not flag2 or not flag3 or not flag4 then
-        clifford_units,all_units,matrix_group,repn:=O`get_units_easy();
-        O`clifford_units:=[O!x:x in clifford_units];
-        O`all_units:=[O!x :x in all_units];
-        O`units_matrix_group:=matrix_group;
-        repn_on_order_elements:=func<x|repn(x`elt)>;
-        O`repn_units:=repn_on_order_elements; //this should be defined on the units but currently we need to go to the algebra
+        clifford_units,all_units,matrix_group,repn:=O`GetUnitsEasy();
+        O`CliffordUnits:=[O!x:x in clifford_units];
+        O`AllUnits:=[O!x :x in all_units];
+        O`UnitsMatrixGroup:=matrix_group;
+        repn_on_order_elements:=func<x|repn(x`Elt)>;
+        O`RepnUnits:=repn_on_order_elements; //this should be defined on the units but currently we need to go to the algebra
     end if;
         
-    return [O!x: x in O`clifford_units],[O! x: x in O`all_units],O`units_matrix_group,O`repn_units;
+    return [O!x: x in O`CliffordUnits],[O! x: x in O`AllUnits],O`UnitsMatrixGroup,O`RepnUnits;
 
 end intrinsic;
 
@@ -1406,13 +1406,13 @@ intrinsic GetUnitVectors(O::CliffOrd)->SeqEnum
 {
     Get the elements of the clifford group which are vectors.
 }
-    if not assigned O`vec_units then
+    if not assigned O`VecUnits then
         Ogrp:=Units(O);
         vec_units:=[v : v in Ogrp | IsVec(GetAlgebraElt(v))];
-        O`vec_units:=vec_units;
+        O`VecUnits:=vec_units;
     end if;
     
-    return O`vec_units;
+    return O`VecUnits;
 
 end intrinsic;
 
@@ -1422,11 +1422,11 @@ intrinsic VecBasis(O::CliffOrd)->SeqEnum
 {
     Get the elements of the clifford group which are vectors.
 }
-    if not assigned O`vec_basis then
+    if not assigned O`VecBasis then
         cl:=GetCliffordAlgebra(O);
-        O`vec_basis:=[O!&+[(cl!b[i])*cl.i : i in [1..Dimension(O)]] : b in Basis(Vec(O))];
+        O`VecBasis:=[O!&+[(cl!b[i])*cl.i : i in [1..Dimension(O)]] : b in Basis(Vec(O))];
     end if;
-        return O`vec_basis;
+        return O`VecBasis;
 end intrinsic;
 
 
@@ -1445,9 +1445,9 @@ intrinsic UnitsFP(O::CliffOrd)->SeqEnum,GrpFP,UserProgram
         --fp_map, a map from the units to the finitely presented group\n
 }
 
-    flag1:=(assigned O`units_gens);
-    flag2:=(assigned O`units_fp_group);
-    flag3:=(assigned O`units_fp_map);
+    flag1:=(assigned O`UnitsGens);
+    flag2:=(assigned O`UnitsFPGroup);
+    flag3:=(assigned O`UnitsFPMap);
     
     if not flag1 or not flag2 or not flag3 then
         Ogrp,Ounits,Omat,repn:=Units(O);
@@ -1462,17 +1462,17 @@ intrinsic UnitsFP(O::CliffOrd)->SeqEnum,GrpFP,UserProgram
             end if;
         end for;
         
-        O`units_gens:=ugens;
-        O`units_fp_group:=Uquo1;
-        O`units_fp_map:=func<x|(f2(h1(O`repn_units(x))))>;
+        O`UnitsGens:=ugens;
+        O`UnitsFPGroup:=Uquo1;
+        O`UnitsFPMap:=func<x|(f2(h1(O`RepnUnits(x))))>;
     end if;
     
-    return O`units_gens,O`units_fp_group,O`units_fp_map;
+    return O`UnitsGens,O`UnitsFPGroup,O`UnitsFPMap;
 end intrinsic;
 
 
 //################################
-intrinsic NormEuclideanAlgorithm(b::CliffOrdElt,a::CliffOrdElt : side:="right")->CliffOrdElt,CliffOrdElt
+intrinsic NormEuclideanAlgorithm(b::CliffOrdElt,a::CliffOrdElt : Side:="right")->CliffOrdElt,CliffOrdElt
 //################################
 {
 Find the closest vector to a^(-1)*b get q the closest vector so that
@@ -1484,7 +1484,7 @@ The norm of r is guaranteed to be less than the norm of a if the covering radius
     //side:="right" is the default option currently.
     //right division is undone by left multiplication.
     
-    if side eq "right" then
+    if Side eq "right" then
         require Parent(a) eq Parent(b): "a and b are not elements of the same order";
         require IsVec(a*Star(b)): "The result of a * Star(b) is not a vector.";
 
@@ -1492,7 +1492,7 @@ The norm of r is guaranteed to be less than the norm of a if the covering radius
         q:=ClosestVector(a^(-1)*b);
         r:=b-a*q;
         return q,r;
-    elif side eq "left" then
+    elif Side eq "left" then
         require Parent(a) eq Parent(b): "a and b are not elements of the same order";
         require IsVec(Star(b)*a): "The result of a * Star(b) is not a vector.";
 
@@ -1516,8 +1516,8 @@ If it is, set its euclidean algorithm and euclidean norm attributes.
         r:=GetVecCoveringRadius(c);
         if r le 1 then //TAD: I changed this from lt 1. This may cause problems later.
             c`is_norm_euclidean:=true;
-            c`is_euclidean:=true;
-            c`euclidean_algorithm:=NormEuclideanAlgorithm;
+            c`IsEuclidean:=true;
+            c`EuclideanAlgorithm:=NormEuclideanAlgorithm;
             return true;
         else
             c`is_norm_euclidean:=false;
@@ -1542,14 +1542,14 @@ intrinsic AddEuclidean(c::CliffOrd, e::UserProgram)
     
 }
 
-    c`is_euclidean := true;
-    c`euclidean_algorithm := e;
+    c`IsEuclidean := true;
+    c`EuclideanAlgorithm := e;
 end intrinsic;
 
 
 
 //####################################
-intrinsic CliffGCD(a::CliffOrdElt,b::CliffOrdElt : verbose:=false, side:="right")->CliffOrdElt,CliffOrdElt,CliffOrdElt
+intrinsic CliffGCD(a::CliffOrdElt,b::CliffOrdElt : Verbose:=false, Side:="right")->CliffOrdElt,CliffOrdElt,CliffOrdElt
 //###################################
 {
 Computes the gcd of a and b in a norm Clifford-Euclidean, star-invariant order.
@@ -1561,10 +1561,10 @@ When side is "left": returns g, A, B such that A*a + B*b = g,
 where g generates the left ideal Oa + Ob = Og. This is computed by applying
 the right gcd to Star(a) and Star(b), then taking star of the result.
 }
-  error if side notin {"left","right"}, "side must be \"left\" or \"right\"";
+  error if Side notin {"left","right"}, "side must be \"left\" or \"right\"";
 
-  if side eq "left" then
-    g0, T0, S0 := CliffGCD(Star(a), Star(b) : verbose:=verbose, side:="right");
+  if Side eq "left" then
+    g0, T0, S0 := CliffGCD(Star(a), Star(b) : Verbose:=Verbose, Side:="right");
     return Star(g0), Star(T0), Star(S0);
   end if;
 
@@ -1713,7 +1713,7 @@ We take the standard lattice for the clifford algebra which is also an order.
 Then given the order, we scale it to 1/(LCM) to get another ZZ-module.
 Then we place our order inside of this lattice.
 */
-    if not assigned ord`lattice then
+    if not assigned ord`Lattice then
         
         //Create sublattice of 1/N*(previous lattice) so that the basis can be embedded inside of it. Here we need to be careful about "order coordinates" vs "clifford coordinates". We want all of our basis vectors to be computed with respect to the standard basis in the clifford algebra.
         cl:=CliffAlgebra(ord);
@@ -1724,12 +1724,12 @@ Then we place our order inside of this lattice.
         lat_scaled:=(1/scale)*lat_basic;
         lat_order:=sub<lat_scaled|[Eltseq(cl!b): b in bb]>;
         
-        ord`lattice:=lat_order;
+        ord`Lattice:=lat_order;
         
         lat_vec_big:=sub<lat_scaled|[Eltseq((1/scale)*cl.i) : i in GetVectorIndices(cl)]>;
         lat_vec:=lat_order meet lat_vec_big;
         
-        ord`vec:=lat_vec;
+        ord`Vec:=lat_vec;
         
         /*
         There is another way to compute this with order coordinates which is slightly faster for some things which I'm including in case we need it later. This approach has the downside that you can't coerce element sequences directly into the clifford algebra.
@@ -1745,11 +1745,11 @@ Then we place our order inside of this lattice.
         */
     end if;
     
-    return ord`lattice;
+    return ord`Lattice;
 end intrinsic;
 
 //######################
-intrinsic Vec(O::CliffOrd:small:=false,integral:=false)->Lat,.
+intrinsic Vec(O::CliffOrd:Small:=false,Integral:=false)->Lat,.
 //######################
 {
 Given a clifford order return the lattice of clifford vectors.
@@ -1767,23 +1767,23 @@ O:=GetMaximalOrders(cl)[1];
 lat,den:=Vec(O:small:=true,integral:=true);
 
 */
-    if not small and not integral then
-        if not assigned O`vec then
+    if not Small and not Integral then
+        if not assigned O`Vec then
             order_lattice:=Lattice(O); //this computes the clifford vectors in the process
         end if;
         
-        return O`vec;
+        return O`Vec;
     
-    elif integral then
+    elif Integral then
         den:=LCM([Denominator(v): v in Basis(Vec(O))]);
         
-        if small then
+        if Small then
             cl:=CliffAlgebra(O);
             vecs:=[cl!Eltseq(v) : v in Basis(Vec(O))];
             // this is wrong because it forgets the inner product
             // M:=Matrix([MagmaVector(w) : w in vecs]);
             // return den*LatticeWithBasis(M),den;
-            lat_sub := LatticeWithGram(Matrix([[g[i,j]: j in cl`vec_inds]: i in cl`vec_inds])) where g is InnerProductMatrix(Lattice(O));
+            lat_sub := LatticeWithGram(Matrix([[g[i,j]: j in cl`VecInds]: i in cl`VecInds])) where g is InnerProductMatrix(Lattice(O));
             return sub<lat_sub|[den*MagmaVector(w): w in vecs]>,den;
         else
             return den*Vec(O),den;
@@ -1791,7 +1791,7 @@ lat,den:=Vec(O:small:=true,integral:=true);
     else
             cl:=CliffAlgebra(O);
             vecs:=[cl!Eltseq(v) : v in Basis(Vec(O))];
-            gr_mat := Matrix(Q,[[g[i,j]: j in cl`vec_inds]: i in cl`vec_inds]) where g is InnerProductMatrix(Lattice(O));
+            gr_mat := Matrix(Q,[[g[i,j]: j in cl`VecInds]: i in cl`VecInds]) where g is InnerProductMatrix(Lattice(O));
             M:=Matrix([MagmaVector(w) : w in vecs]);
             // return LatticeWithBasis(M);
             return LatticeWithBasis(M,gr_mat);
@@ -1839,15 +1839,15 @@ intrinsic GetVecCoveringRadius(c::CliffOrd) -> FldRatElt
 Get the covering radius of the lattice of clifford vectors.
 
 }
-    if not assigned c`vec_covering_radius then
+    if not assigned c`VecCoveringRadius then
         L:=Vec(c);
         //we should make a covering_radius attribute...
         //maybe the lattice Type already has it?
         r:=CoveringRadius(L);
-        c`vec_covering_radius:=r;
+        c`VecCoveringRadius:=r;
         return r;
     else
-        return c`vec_covering_radius;
+        return c`VecCoveringRadius;
     end if;
     
 end intrinsic;
@@ -1922,12 +1922,12 @@ end intrinsic;
 
 
 //##########
-intrinsic ManyCf(O::CliffOrd,r::CliffAlgElt:bound:=1)->SeqEnum[SeqEnum[CliffAlgElt]]
+intrinsic ManyCf(O::CliffOrd,r::CliffAlgElt:Bound:=1)->SeqEnum[SeqEnum[CliffAlgElt]]
 //##########
 {Give and element in a Clifford algebra and an norm-Clifford-Euclidean order which is star-invariant compute a sequence of continued fractions using close integral elements at each stage. The output are the rational clifford vector approximations to the original elements r.}
   cfs := [[[r]]];
   repeat
-    next_cfs := [Append(c,(r-c[#c])^(-1)): r in CloseVectors(O,c[#c],bound), c in cfs[#cfs]|not (c[#c] in O) and Eltseq(ReducedNorm(c[#c]-r))[1] lt 1];
+    next_cfs := [Append(c,(r-c[#c])^(-1)): r in CloseVectors(O,c[#c],Bound), c in cfs[#cfs]|not (c[#c] in O) and Eltseq(ReducedNorm(c[#c]-r))[1] lt 1];
     Append(~cfs,next_cfs);
   until #next_cfs eq 0;
   final_cfs := [x: x in &cat cfs| x[#x] in O]; // infinity is understood
@@ -1963,7 +1963,7 @@ intrinsic GetCliffLattice(c::CliffOrd) -> Lat
 Get underlying integer lattice of the Clifford order.\n
 This intrinsic is deprecated.\n
 }
-    return c`cliff_lat;
+    return c`CliffLat;
 end intrinsic;
 
 //#########################################
@@ -2029,25 +2029,25 @@ intrinsic CgUpTo(ord::CliffOrd,a::RngIntElt,b::RngIntElt)->SeqEnum
 {Return elements of the clifford monoid (element of the rational clifford group that are in the order)}
     cl:=CliffAlgebra(ord);
     
-    if not assigned ord`cg_by_size then
-        ord`cg_by_size:=AssociativeArray();
+    if not assigned ord`CgBySize then
+        ord`CgBySize:=AssociativeArray();
     end if;
     
-    missing := [k : k in [a..b] | not IsDefined(ord`cg_by_size, k)];
+    missing := [k : k in [a..b] | not IsDefined(ord`CgBySize, k)];
     if #missing gt 0 then
         lo := missing[1]; hi := missing[#missing];
         lat := Lattice(ord);
         shorts := ShortVectors(lat, lo, hi);
         for k in missing do
-            if not IsDefined(ord`cg_by_size, k) then
-                ord`cg_by_size[k] := [];
+            if not IsDefined(ord`CgBySize, k) then
+                ord`CgBySize[k] := [];
             end if;
         end for;
         for s in shorts do
             x := cl!Eltseq(s[1]);
             len := s[2];
             if len in Z and InCliffordGroup(x) then
-                Append(~ord`cg_by_size[len], x);
+                Append(~ord`CgBySize[len], x);
             end if;
         end for;
     end if;
@@ -2055,8 +2055,8 @@ intrinsic CgUpTo(ord::CliffOrd,a::RngIntElt,b::RngIntElt)->SeqEnum
     shorts_ord:=[];
     
     for i in [k : k in [a..b]] do
-        if IsDefined(ord`cg_by_size, i) then
-            for x in ord`cg_by_size[i] do
+        if IsDefined(ord`CgBySize, i) then
+            for x in ord`CgBySize[i] do
                 Append(~shorts_ord, <x, i>);
             end for;
         end if;
@@ -2201,7 +2201,7 @@ intrinsic PiRepn(u1::CliffOrdElt)->AlgMatElt
 {This is a representation given by the left action x -> u x Star(u) where x is a clifford vector.
 The representation is with respect to the standard basis.}
     O:=Parent(u1);
-    if not u1 in Keys(O`unit_to_matn) then
+    if not u1 in Keys(O`UnitToMatn) then
         cl:=CliffAlgebra(Parent(u1));
         I:=GetI(cl);
         vs:=[cl!1] cat I;
@@ -2209,10 +2209,10 @@ The representation is with respect to the standard basis.}
         Qcl := VectorSpace(Q, Dimension(cl));
         A   := Matrix([Qcl | Eltseq(v) : v in vs]);
         M   := Matrix([Solution(A, Qcl!Eltseq(cl!(u1*v*Star(u1)))) : v in vs]);
-        O`unit_to_matn[u1]:=M;
-        O`matn_to_unit[M]:=u1;
+        O`UnitToMatn[u1]:=M;
+        O`MatnToUnit[M]:=u1;
     end if;
-        return O`unit_to_matn[u1];
+        return O`UnitToMatn[u1];
 end intrinsic;
 
 ////////////////////
@@ -2223,7 +2223,7 @@ intrinsic VecCoordinates(v1:CliffOrdElt)->SeqEnum
     O:=Parent(v1);
     cl:=CliffAlgebra(O);
     require IsVec(cl!v1): "input is not a clifford vector";
-    lat:=Vec(O:small:=true);
+    lat:=Vec(O:Small:=true);
     cob:=Matrix([ Eltseq(b) : b in Basis(lat) ])^(-1);
     return Eltseq(MagmaVector(cl!v1)*cob);
 end intrinsic;
@@ -2241,14 +2241,14 @@ intrinsic tau_repn(v1::CliffOrdElt)->AlgMatElt
     cl:=CliffAlgebra(O);
     n:=GetArity(cl)+1;
     if v1 in VecBasis(O) then
-        if not v1 in Keys(O`vec_to_matn) then
+        if not v1 in Keys(O`VecToMatn) then
             I:=GetI(cl);
             vs:=[cl!1] cat I;
             M:=Transpose(Matrix(n,n,[MagmaVector(cl!v+cl!v1) : v in vs]));
-            O`vec_to_matn[v1]:=M;
-            O`matn_to_vec[M]:=v1;
+            O`VecToMatn[v1]:=M;
+            O`MatnToVec[M]:=v1;
         end if;
-        return O`vec_to_matn[v1];
+        return O`VecToMatn[v1];
     else
         c:=VecCoordinates(v1); //get_vec_coordinates
         return &*[c[i]*tau_repn(VecBasis(O)[i]) : i in [1..n]];
@@ -2283,7 +2283,7 @@ intrinsic InvMatrix(cl::CliffAlg)->MatAlgElt
 end intrinsic;
 
 ////////////////////
-intrinsic UnitsMatrixGroup(O::CliffOrd:action:="left",include_inv:=false)->GrpMat,SeqEnum
+intrinsic UnitsMatrixGroup(O::CliffOrd:Action:="left",IncludeInv:=false)->GrpMat,SeqEnum
 ////////////////////
 {
 For each unit we can define u*x*u^* and consider the matrix associated to this linear map which acts on column vectors on the left.
@@ -2304,16 +2304,16 @@ If the option include_inv is set to true, then the matrix group will include the
 
     //start with matrices for the right action
     mat_gens:=[PiRepnRight(u1) : u1 in c_units];
-    if include_inv then
+    if IncludeInv then
         mat_gens:=mat_gens cat [InvMatrix(cl)];
     end if;
     
-    if action eq "left" then
+    if Action eq "left" then
         mat_gens:=[Transpose(M) : M in mat_gens];
-    elif action eq "right" then
+    elif Action eq "right" then
         //do nothing
     else
-        assert action in {"left","right"};
+        assert Action in {"left","right"};
     end if;
     
     return sub<GL(n,Q)|mat_gens>,c_units;
@@ -2403,20 +2403,20 @@ intrinsic AlphasOfPdet(O::CliffOrd, n::RngIntElt) -> SetIndx
     zero := cl!0;
     one  := cl!1;
 
-    if not assigned O`alpha_elts then
-        O`alpha_elts := AssociativeArray();
+    if not assigned O`AlphaElts then
+        O`AlphaElts := AssociativeArray();
     end if;
 
-    if not IsDefined(O`alpha_elts, n) then
+    if not IsDefined(O`AlphaElts, n) then
         if IsPrime(n) then
             alpha_diag := [Matrix(2, 2, [cl | cl!(pi), zero, zero, cl!(Prime(pi))]) : pi in PrimesOfSize(O, n)];
             upper_p    := Matrix(2, 2, [cl | cl!n, zero, zero, one]);
             lower_p    := Matrix(2, 2, [cl | one, zero, zero, cl!n]);
-            O`alpha_elts[n] := {@ a : a in alpha_diag @} join {@ upper_p @} join {@ lower_p @};
+            O`AlphaElts[n] := {@ a : a in alpha_diag @} join {@ upper_p @} join {@ lower_p @};
         elif IsPrimePower(n) then
             p  := PrimeFactors(n)[1];
             n0 := Z!(n/p);
-            O`alpha_elts[n] := {@ x * y : x in AlphasOfPdet(O, n0), y in AlphasOfPdet(O, p) @};
+            O`AlphaElts[n] := {@ x * y : x in AlphasOfPdet(O, n0), y in AlphasOfPdet(O, p) @};
         else
             output := {@ @};
             for p in PrimeFactors(n) do
@@ -2424,11 +2424,11 @@ intrinsic AlphasOfPdet(O::CliffOrd, n::RngIntElt) -> SetIndx
                 output := output join {@ x * y : x in AlphasOfPdet(O, n0), y in AlphasOfPdet(O, p) @}
                                join {@ y * x : x in AlphasOfPdet(O, n0), y in AlphasOfPdet(O, p) @};
             end for;
-            O`alpha_elts[n] := output;
+            O`AlphaElts[n] := output;
         end if;
     end if;
 
-    return O`alpha_elts[n];
+    return O`AlphaElts[n];
 end intrinsic;
 
 
@@ -2713,11 +2713,11 @@ further reduces it (e.g. to diag(-6,-1)).  Convergence always occurs within a
 small constant number of iterations because norms strictly decrease.
 Fixes issue #191.
 }
-    if not assigned O`snfs then
-        O`snfs := AssociativeArray();
+    if not assigned O`SNFs then
+        O`SNFs := AssociativeArray();
     end if;
 
-    if not A in Keys(O`snfs) then
+    if not A in Keys(O`SNFs) then
         require IsNormEuclidean(O) : "Order O must be norm-Clifford-euclidean.";
         require IsStarInvariant(O) : "Order O must be closed under the star involution.";
 
@@ -2737,14 +2737,14 @@ Fixes issue #191.
             D_can := D_next;
         end for;
 
-        O`snfs[A] := [D_can, L_acc, R_acc];
+        O`SNFs[A] := [D_can, L_acc, R_acc];
     end if;
 
-    return Explode(O`snfs[A]);
+    return Explode(O`SNFs[A]);
 end intrinsic;
 
 ////////////////////
-intrinsic EquivalentSNFs(alpha::AlgMatElt, beta::AlgMatElt, O::CliffOrd : method:="lazy") -> BoolElt
+intrinsic EquivalentSNFs(alpha::AlgMatElt, beta::AlgMatElt, O::CliffOrd : Method:="lazy") -> BoolElt
 ////////////////////
 {
 Decide whether alpha and beta have Smith-equivalent normal forms under the unit action
@@ -2757,9 +2757,9 @@ Methods: "canonical" (compare canonical forms), "full" (build full orbit of SNF(
     D1, _, _ := SmithNormalForm(alpha, O);
     D2, _, _ := SmithNormalForm(beta, O);
     clifford_units, _, _, _ := Units(O);
-    if method eq "canonical" then
+    if Method eq "canonical" then
         return CanonicalSNFOfDiagonal(D1, O) eq CanonicalSNFOfDiagonal(D2, O);
-    elif method eq "full" then
+    elif Method eq "full" then
         orb := {};
         for u in clifford_units do
             for v in clifford_units do
@@ -2767,7 +2767,7 @@ Methods: "canonical" (compare canonical forms), "full" (build full orbit of SNF(
             end for;
         end for;
         return D2 in orb;
-    elif method eq "lazy" then
+    elif Method eq "lazy" then
         for u in clifford_units do
             for v in clifford_units do
                 if RotationMatrix(u) * D1 * RotationMatrix(v) eq D2 then
@@ -2777,12 +2777,12 @@ Methods: "canonical" (compare canonical forms), "full" (build full orbit of SNF(
         end for;
         return false;
     else
-        error "Unknown method '" * method * "'. Use \"canonical\", \"full\", or \"lazy\".";
+        error "Unknown method '" * Method * "'. Use \"canonical\", \"full\", or \"lazy\".";
     end if;
 end intrinsic;
 
 ////////////////////
-intrinsic SmithNormalFormPartitions(alphas::SeqEnum, O::CliffOrd : method:="batch") -> SeqEnum
+intrinsic SmithNormalFormPartitions(alphas::SeqEnum, O::CliffOrd : Method:="batch") -> SeqEnum
 ////////////////////
 {
 Partition a sequence of matrices into SNF equivalence classes under the unit action.
@@ -2796,7 +2796,7 @@ exit early when all candidates are classified).
     require IsStarInvariant(O) : "Order O must be closed under the star involution.";
     n := #alphas;
     if n eq 0 then return []; end if;
-    if method eq "canonical" then
+    if Method eq "canonical" then
         key_to_rep := AssociativeArray();
         key_to_members := AssociativeArray();
         for i in [1..n] do
@@ -2819,7 +2819,7 @@ exit early when all candidates are classified).
     end for;
     clifford_units, _, _, _ := Units(O);
 
-    if method eq "batch" then
+    if Method eq "batch" then
         class_of := [0 : i in [1..n]];
         class_id := 0;
         class_reps := [];
@@ -2841,7 +2841,7 @@ exit early when all candidates are classified).
             end for;
         end for;
         return [<class_reps[c], [alphas[i] : i in [1..n] | class_of[i] eq c]> : c in [1..class_id]];
-    elif method eq "lazy" then
+    elif Method eq "lazy" then
         class_of := [0 : i in [1..n]];
         class_id := 0;
         class_reps := [];
@@ -2871,7 +2871,7 @@ exit early when all candidates are classified).
         end for;
         return [<class_reps[c], [alphas[i] : i in [1..n] | class_of[i] eq c]> : c in [1..class_id]];
     else
-        error "Unknown method '" * method * "'. Use \"canonical\", \"batch\", or \"lazy\".";
+        error "Unknown method '" * Method * "'. Use \"canonical\", \"batch\", or \"lazy\".";
     end if;
 end intrinsic;
 
@@ -2952,9 +2952,9 @@ Requires O to be norm-Clifford-euclidean and closed under the star involution.
                 p := fac[1][1]; k := fac[1][2];
                 elts := AlphasOfPdet(O, p^k);
                 elts := [e : e in elts | Z ! Eltseq(Pdet(e))[1] eq n];
-                O`alpha_elts[n] := elts;
+                O`AlphaElts[n] := elts;
                 if #elts gt 0 then
-                    parts := SmithNormalFormPartitions(elts, O : method := "canonical");
+                    parts := SmithNormalFormPartitions(elts, O : Method := "canonical");
                     O`snfs_by_det[n] := [part[1] : part in parts];
                 end if;
 

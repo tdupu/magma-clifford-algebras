@@ -54,7 +54,7 @@ NOTE:
 // (v,x) >= c.  For example, ([1,1],1) means the half-space x+y >= 1.
 
 ////////////////////
-function bisect(p,q: gram := IdentityMatrix(Q,#Eltseq(p)))
+function bisect(p,q: Gram := IdentityMatrix(Q,#Eltseq(p)))
 ////////////////////
 /*
 Given two points, write the half-space bounded by points equidistant
@@ -62,7 +62,7 @@ from the two and containing the second one.  Optional argument: the Gram
 matrix of the ambient.
 */
   error if p eq q, "can't find a half-space containing and not containing the same point";
-  vs := VectorSpace(Q,#Eltseq(p),gram);
+  vs := VectorSpace(Q,#Eltseq(p),Gram);
   // p := Eltseq(p); q := Eltseq(q);
   p := vs!Eltseq(p); q := vs!Eltseq(q);
   // n := #p;
@@ -83,7 +83,7 @@ matrix of the ambient.
   // assert &+[vec[i]*p[i]: i in [1..n]] lt c;
   // assert &+[vec[i]*q[i]: i in [1..n]] gt c;
   assert (vec,p) lt c and (vec,q) gt c;
-  hs := HalfspaceToPolyhedron(Eltseq(vec*gram),c);
+  hs := HalfspaceToPolyhedron(Eltseq(vec*Gram),c);
   tl := Universe(Vertices(hs));
   assert tl!p notin hs and tl!q in hs;
   return hs, vec, c;
@@ -151,7 +151,7 @@ end function;
 
 
 ////////////////////
-function fund_domain(lat,gp: gram := IdentityMatrix(Q,#Eltseq(lat.1)))
+function fund_domain(lat,gp: Gram := IdentityMatrix(Q,#Eltseq(lat.1)))
 ////////////////////
 /*
 lat is a lattice as above and gp is a group of matrices that acts on it.
@@ -176,7 +176,7 @@ This works for crystallographic groups which are a semidirect product of gp and 
     lps := [lat|];
     
     for f in facets do
-        ker := Kernel(Transpose(Matrix(Q,[Eltseq(x-y): x,y in Vertices(f)])*ChangeRing(gram,Q)));
+        ker := Kernel(Transpose(Matrix(Q,[Eltseq(x-y): x,y in Vertices(f)])*ChangeRing(Gram,Q)));
         assert Dimension(ker) eq 1;
         l1 := LatticeWithBasis(Matrix([LCM([Denominator(i): i in Eltseq(ker.1)])*ker.1])/bd,ChangeRing(InnerProductMatrix(lat),Q));
         lp := l1 meet lat;
@@ -634,7 +634,7 @@ end function;
 // AML: I should modify this code so that it returns S = (0,1;-1,0) as
 // one of the generators
 ////////////////////
-function pres_psl2(lat,gp,new_fd,pairing_table,fd,lps,cl: unit_list := false, gram := IdentityMatrix(Q,#Eltseq(lat.1)))
+function pres_psl2(lat,gp,new_fd,pairing_table,fd,lps,cl: UnitList := false, Gram := IdentityMatrix(Q,#Eltseq(lat.1)))
 ////////////////////
 /*
 // And now, analogously to the above, we should be able to find the
@@ -684,9 +684,9 @@ OUTPUT:
   // sphere := Scheme(Ad1,&+[sqs[i]*Ad1.i^2: i in [1..d+1]]-1);
   // we are assuming that the Gram matrix is diagonal; in general I guess
   // we'd use the inverse
-  sphere := Scheme(Ad1,&+[Ad1.i^2/(i eq d+1 select 1 else gram[i,i]): i in [1..d+1]]-1);
+  sphere := Scheme(Ad1,&+[Ad1.i^2/(i eq d+1 select 1 else Gram[i,i]): i in [1..d+1]]-1);
   // invert_sphere := map<Ad1->Ad1|[(i eq 1 select -1 else 1)*Ad1.i/&+[sqs[i]*Ad1.i^2: i in [1..d+1]]: i in [1..d+1]]>;
-  invert_sphere := map<Ad1->Ad1|[(i eq 1 select -1 else 1)*Ad1.i/&+[(i eq d+1 select 1 else 1/gram[i,i])*Ad1.i^2: i in [1..d+1]]: i in [1..d+1]]>;
+  invert_sphere := map<Ad1->Ad1|[(i eq 1 select -1 else 1)*Ad1.i/&+[(i eq d+1 select 1 else 1/Gram[i,i])*Ad1.i^2: i in [1..d+1]]: i in [1..d+1]]>;
   assert invert_sphere(sphere) eq sphere;
   // apologies for what I'm about to do
   inv_maps := [old_tr_to_map(Ad1,i)*invert_sphere: i in inv_trs];
@@ -703,9 +703,9 @@ OUTPUT:
 
   Qbar := AlgebraicClosure(Q);
   
-  v_to_acpt := func<v,gram|Ad1(Qbar)!Append(ChangeUniverse(Eltseq(v),Qbar),x) where _,x is IsSquare(Qbar!1-&+[Eltseq(v)[i]^2/gram[i,i]: i in [1..#Eltseq(v)]])>;
-  flat_faces := [<pol_to_lin(Ad1,i),{v_to_acpt(v,gram): v in Vertices(i)}>: i in outer_facets]; // same order as before
-  curved_faces := [<sphere,{v_to_acpt(v,gram): v in Vertices(i)}>: i in new_fd];
+  v_to_acpt := func<v,Gram|Ad1(Qbar)!Append(ChangeUniverse(Eltseq(v),Qbar),x) where _,x is IsSquare(Qbar!1-&+[Eltseq(v)[i]^2/Gram[i,i]: i in [1..#Eltseq(v)]])>;
+  flat_faces := [<pol_to_lin(Ad1,i),{v_to_acpt(v,Gram): v in Vertices(i)}>: i in outer_facets]; // same order as before
+  curved_faces := [<sphere,{v_to_acpt(v,Gram): v in Vertices(i)}>: i in new_fd];
   assert forall{f: f in i[2], i in flat_faces cat curved_faces|Evaluate(DefiningPolynomial(sphere),Eltseq(f)) eq 0};
   
   flat_cd2 := [];
@@ -713,13 +713,13 @@ OUTPUT:
 
   new_pairing_table := AssociativeArray();
   for i in outer_facets do
-    key := <pol_to_lin(Ad1,i),{v_to_acpt(v,gram): v in Vertices(i)}>;
+    key := <pol_to_lin(Ad1,i),{v_to_acpt(v,Gram): v in Vertices(i)}>;
     Append(~flat_cd2,key);
     new_pairing_table[key] := tr_to_map(Ad1,pairing_table[i]);
   end for;
 
   for i in new_fd do
-    key := <sphere,{v_to_acpt(v,gram): v in Vertices(i)}>;
+    key := <sphere,{v_to_acpt(v,Gram): v in Vertices(i)}>;
     Append(~curved_cd2,key);
     new_pairing_table[key] := inv_maps[Index(new_fd,i)];
     Append(~gen_maps,inv_maps[Index(new_fd,i)]);
@@ -777,13 +777,13 @@ OUTPUT:
   // pairs, representing translation followed by multiplication, and
   // inv_trs is the same, except preceded by (0,1;1,0).
 
-  if unit_list cmpne false then
-    ord := Universe(unit_list);
+  if UnitList cmpne false then
+    ord := Universe(UnitList);
     cl := ord`clifford_algebra;
     // this took me an embarrassingly long time to get right
-    ufl := func<x|rep{u: u in unit_list|PiRepn(u) eq x[2]}>;
+    ufl := func<x|rep{u: u in UnitList|PiRepn(u) eq x[2]}>;
     cv := func<x|CliffordVector(cl,x[1])>;
-    cp := cl`prime;
+    cp := cl`Prime;
     to_ord := func<x|Matrix(2,2,[cl|u,cv(x)*cp(u),0,cp(u)]) where u is ufl(x)>;
     inv_mat := Matrix(2,2,[cl|0,1,-1,0]);
     mats := [to_ord(i): i in gens] cat [inv_mat*to_ord(i): i in inv_trs];
@@ -958,42 +958,42 @@ Taylor:
 --I just wanted to make a note that in modsym_function.mag there is a function lift_relations which converts a PSL2 presentation to an SL2 presentation.
 
 EASY THINGS:
-    PSL2O`gl2:=GL2;
-    PSL2O`matrix_group:=SL2O_mat;
-    PSL2O`matrix_algebra:=MatrixAlgebra(cl_magma,2);
-    PSL2O`clifford_order:=O;
+    PSL2O`GL2:=GL2;
+    PSL2O`MatrixGroup:=SL2O_mat;
+    PSL2O`MatrixAlgebra:=MatrixAlgebra(cl_magma,2);
+    PSL2O`CliffordOrder:=O;
     PSL2O`clifford_algebra:=cl;
 
 
 LESS EASY THINGS:
 
-    PSL2O`psl2_fp_group:=PSL2Oquo; //duplicate
-    PSL2O`sl2_to_psl2_fp:=quot_map; //duplicate
-    PSL2O`fp_group:=PSL2Oquo;
+    PSL2O`PSL2FPGroup:=PSL2Oquo; //duplicate
+    PSL2O`SL2ToPSL2FP:=quot_map; //duplicate
+    PSL2O`FPGroup:=PSL2Oquo;
     
     PSL2O`relations:=relations; //from lifted_relations
-    PSL2O`sl2_fp_group:=SL2Oquo;
+    PSL2O`SL2FPGroup:=SL2Oquo;
     
-    PSL2O`sl2_to_psl2_map:=quot3*quot4; //from lifted_relations
+    PSL2O`SL2ToPSL2Map:=quot3*quot4; //from lifted_relations
     
     //For the ones below we need a way of converting our generators into 2x2 matrices.
     //Maybe we want to work with our group elements and then define the intrinsic '*' to act through the desired n\times n representation on Clifford vectors converted to magma vectors.
-    PSL2O`sl2quo_to_mat:=sl2quo_to_mat;
-    PSL2O`mat_to_sl2quo:=mat_to_sl2quo;
-    PSL2O`psl2quo_to_mat:=psl2quo_to_mat; //not implemented
-    PSL2O`mat_to_psl2quo:=mat_to_psl2quo;
+    PSL2O`Sl2quoToMat:=sl2quo_to_mat;
+    PSL2O`MatToSl2quo:=mat_to_sl2quo;
+    PSL2O`Psl2quoToMat:=psl2quo_to_mat; //not implemented
+    PSL2O`MatToPsl2quo:=mat_to_psl2quo;
     
     //MAIN CONVERSIONS
     PSL2O`matrix_generators:=matrix_generators;
-    PSL2O`psl2_fp_generators:=Generators(PSL2Oquo); //kill?
-    PSL2O`sl2_fp_generators:=Generators(SL2Oquo); //kill?
+    PSL2O`PSL2FPGenerators:=Generators(PSL2Oquo); //kill?
+    PSL2O`SL2FPGenerators:=Generators(SL2Oquo); //kill?
     
     //This can be done at the time of creating the lattice and units.
     //This is all done before any fundamental domains are computed.
-    PSL2O`mat_to_unit:=mat_to_unit;
-    PSL2O`unit_to_mat:=unit_to_mat;
-    PSL2O`vec_to_mat:=vec_to_mat;
-    PSL2O`mat_to_vec:=mat_to_vec;
+    PSL2O`MatToUnit:=mat_to_unit;
+    PSL2O`UnitToMat:=unit_to_mat;
+    PSL2O`VecToMat:=vec_to_mat;
+    PSL2O`MatToVec:=mat_to_vec;
     
     //MAIN CONVERSIONS:
     It looks like we will have
@@ -1009,20 +1009,20 @@ LESS EASY THINGS:
     matn_to_sl2quo
     sl2quo_to_matn
     
-    PSL2O`unit_to_sl2quo:=unit_to_sl2quo; //not implemented
-    PSL2O`sl2quo_to_unit:=sl2quo_to_unit;
-    PSL2O`vec_to_sl2quo:=vec_to_sl2quo; //not implemented
-    PSL2O`sl2quo_to_vec:=sl2quo_to_vec;
-    PSL2O`unit_to_psl2quo:=unit_to_psl2quo; //not implemented
-    PSL2O`psl2quo_to_unit:=psl2quo_to_unit;
-    PSL2O`vec_to_psl2quo:=vec_to_psl2quo; //not implemented
-    PSL2O`psl2quo_to_vec:=psl2quo_to_vec;
+    PSL2O`UnitToSl2quo:=unit_to_sl2quo; //not implemented
+    PSL2O`Sl2quoToUnit:=sl2quo_to_unit;
+    PSL2O`VecToSl2quo:=vec_to_sl2quo; //not implemented
+    PSL2O`Sl2quoToVec:=sl2quo_to_vec;
+    PSL2O`UnitToPsl2quo:=unit_to_psl2quo; //not implemented
+    PSL2O`Psl2quoToUnit:=psl2quo_to_unit;
+    PSL2O`VecToPsl2quo:=vec_to_psl2quo; //not implemented
+    PSL2O`Psl2quoToVec:=psl2quo_to_vec;
     
-    PSL2O`cusps:=cusp_set;
+    PSL2O`Cusps:=cusp_set;
 
     //need to look these up.
-    PSL2O`sl2quo_to_mat_func := sl2quo_to_mat_func;
-    PSL2O`psl2quo_to_mat_func := psl2quo_to_mat_func;
+    PSL2O`Sl2quoToMatFunc := sl2quo_to_mat_func;
+    PSL2O`Psl2quoToMatFunc := psl2quo_to_mat_func;
    
 
 */

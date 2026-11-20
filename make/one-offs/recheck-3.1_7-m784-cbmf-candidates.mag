@@ -41,47 +41,47 @@ printf "SL2O loaded. CPU=%.2os\n\n", Cputime(T0);
 for label in items do
     printf "=== %o ===\n", label;
     fpath := GetDataFolder() * "gamma0/" * order_label * "/" * label;
-    X     := ReadLMFDBGamma0(fpath : single := true)[1];
+    X     := ReadLMFDBGamma0(fpath : Single := true)[1];
     printf "Before: hom_rank=%o  num_cusps=%o  manin_rank=%o\n",
         X`homological_rank, X`num_cusps, X`manin_rank;
 
     D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
     _     := Gamma0FP(SL2O, D);
-    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+    ok, d_entry := IsDefined(SL2O`Gamma0fpDict, D);
     error if not ok, Sprintf("Gamma0_fp dict miss for %o", label);
 
-    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    PSigma := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
     T_mat  := d_entry["right_transversal_matrix"];
 
     // Cusps (live)
     cusps_seq, _ := Cusps(SL2O, PSigma
-        : gamma0_defining_matrix := D, right_transversal := T_mat);
+        : Gamma0DefiningMatrix := D, CosetReps := T_mat);
     nc := #cusps_seq;
     printf "Live num_cusps = %o\n", nc;
 
     // Evict cached modular_symbols (he-czep #170 cache trap)
-    ok2, d2 := IsDefined(SL2O`gamma0fp_dict, D);
+    ok2, d2 := IsDefined(SL2O`Gamma0fpDict, D);
     if ok2 and IsDefined(d2, "modular_symbols") then
         Remove(~d2, "modular_symbols");
-        SL2O`gamma0fp_dict[D] := d2;
+        SL2O`Gamma0fpDict[D] := d2;
         printf "Cache evict: removed stale modular_symbols entry.\n";
     end if;
 
     printf "Computing modular_symbols (farey_cycles_v2, depth=%o)...\n", FAREY_DEPTH;
     T1 := Cputime();
     MS := ModularSymbols(PSigma, SL2O
-        : method := "farey_cycles_v2",
-          farey_depth := FAREY_DEPTH,
-          gamma0_defining_matrix := D,
-          right_transversal := T_mat);
+        : Method := "farey_cycles_v2",
+          FareyDepth := FAREY_DEPTH,
+          Gamma0DefiningMatrix := D,
+          CosetReps := T_mat);
     n  := TorsionFreeRank(ManinSymbolsTf(MS));
     printf "Live manin_rank = %o  CPU=%.2os\n", n, Cputime(T1);
 
     printf "Computing relative_h1...\n";
     T2 := Cputime();
     _, hrank := RelativeH1(SL2O, PSigma
-        : gamma0_defining_matrix := D, right_transversal := T_mat);
+        : Gamma0DefiningMatrix := D, CosetReps := T_mat);
     printf "Live hom_rank = %o  CPU=%.2os\n", hrank, Cputime(T2);
 
     pred       := hrank + nc - 1;
@@ -93,7 +93,7 @@ for label in items do
         X`homological_rank := hrank;
         X`manin_rank       := n;
         X`num_cusps        := nc;
-        WriteLMFDBGamma0(X : overwrite := true);
+        WriteLMFDBGamma0(X : Overwrite := true);
         printf "Written to disk.\n";
     else
         printf "NOT written. Depth-8 or he-3309 protocol needed.\n";

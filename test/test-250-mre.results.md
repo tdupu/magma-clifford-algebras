@@ -28,8 +28,8 @@ straightforward continuation if a stronger conclusion is required.
 | Stage | What | Outcome |
 |---|---|---|
 | S1 | `AttachSpec("../hecke.spec")` + `SetLMFDBRootFolder(...)` | OK (subsecond, .sig already cached) |
-| S2 | `clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1")` | OK (~0.3s) |
-| S3 | Per-entry `Gamma0_fp(SL2O, D)` + `is_right_transversal(SL2O, mem, T)`. Sorted by pdet ascending. | 22 entries (pdets 2-10) → all **OK**; pdet 11.1 interrupted |
+| S2 | `CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1")` | OK (~0.3s) |
+| S3 | Per-entry `Gamma0FP(SL2O, D)` + `IsRightTransversal(SL2O, mem, T)`. Sorted by pdet ascending. | 22 entries (pdets 2-10) → all **OK**; pdet 11.1 interrupted |
 
 ## Per-entry results (pdets 2-10, all OK)
 
@@ -115,6 +115,6 @@ data**.
 - (Optional) Run a sweep with `redo := true` to exercise FRESH `Gamma0FP`
   construction across the stored α set — this would test the random branch,
   which is the suspected dynamic trigger.
-- (Optional) Run `make_gamma0_composite(SL2O, 1000)` to push pdet near 840
+- (Optional) Run `MakeGamma0Composite(SL2O, 1000)` to push pdet near 840
   (the originally-failing input) and see if the failure recurs. Wall budget
   likely > 1 hour on a quiet host.

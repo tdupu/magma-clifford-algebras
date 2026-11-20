@@ -50,7 +50,7 @@ fnames := [f : f in Split(Pipe("ls " * g0_dir * " 2>/dev/null || true", ""), "\n
 alpha0 := M2 ! 0;
 found  := false;
 for fname in fnames do
-    X   := ReadLMFDBGamma0(g0_dir * fname : single := true)[1];
+    X   := ReadLMFDBGamma0(g0_dir * fname : Single := true)[1];
     if IsPrime(Integers() ! X`level_norm) then
         beta_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
         alpha0    := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
@@ -63,8 +63,8 @@ for fname in fnames do
         gens_mats := [M2 ! Eltseq(m) : m in raw_gens];
         raw_reps  := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
         mat_reps  := [M2 ! Eltseq(m) : m in raw_reps];
-        if not assigned SL2O`gamma0fp_dict then
-            SL2O`gamma0fp_dict := AssociativeArray();
+        if not assigned SL2O`Gamma0fpDict then
+            SL2O`Gamma0fpDict := AssociativeArray();
         end if;
         d := AssociativeArray();
         d["group"]                    := gamma0;
@@ -72,7 +72,7 @@ for fname in fnames do
         d["matrix_generators"]        := gens_mats;
         d["index"]                    := X`index;
         d["right_transversal_matrix"] := mat_reps;
-        SL2O`gamma0fp_dict[alpha0]    := d;
+        SL2O`Gamma0fpDict[alpha0]    := d;
         found := true;
         break;
     end if;
@@ -95,7 +95,7 @@ printf "test-27: all gamma0_fast reps have correct pdet. OK\n";
 
 // --- hecke_double_cosets_subgroup_fast ---
 PSL2O_quo := FPGroup(SL2O);
-mat_gens  := SL2O`gamma0fp_dict[alpha0]["matrix_generators"];
+mat_gens  := SL2O`Gamma0fpDict[alpha0]["matrix_generators"];
 fp_gens   := [MatrixToFPElement(SL2O, m) : m in mat_gens];
 PSigma    := sub<PSL2O_quo | fp_gens>;
 
@@ -108,7 +108,7 @@ printf "test-27: subgroup_fast count and pdet agree. OK\n";
 
 // --- right_transversal_matrices used inside gamma0_fast ---
 // Check directly: build transversal using Gamma0_mat_test and verify size.
-sg      := SL2O`gamma0fp_dict[alpha0]["matrix_generators"];
+sg      := SL2O`Gamma0fpDict[alpha0]["matrix_generators"];
 mem_test := Gamma0MatTest(SL2O, alpha0);
 O_ord   := CliffordOrder(SL2O);
 sigma_mem := func<m | IsIntegral(O_ord, m) and mem_test(m)>;
@@ -127,7 +127,7 @@ test_fp   := func<x | mem0_bfs(FPElementToMatrix(SL2O, x))>;
 t_bfs     := Cputime();
 ct_bfs, tv_bfs := MatrixCtBFS(SL2O, mem0_bfs);
 printf "test-27: matrix_ct_bfs: %o cosets in %.2os\n", #tv_bfs, Cputime(t_bfs);
-assert #tv_bfs eq SL2O`gamma0fp_dict[alpha0]["index"];  // coset count matches stored index
+assert #tv_bfs eq SL2O`Gamma0fpDict[alpha0]["index"];  // coset count matches stored index
 
 pres_bfs, _ := Presentation(FPGroup(SL2O), ct_bfs, tv_bfs, test_fp);
 tf_rank := TorsionFreeRank(AbelianQuotient(pres_bfs));

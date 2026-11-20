@@ -15,8 +15,8 @@ M2      := MatrixAlgebra(cl_mag, 2);
 // Prime pdet 2 — alpha = diag(1+i, 1-i); Gamma0(alpha) has index 3.
 alpha   := M2 ! [cl_mag | 1 + cl_mag.2, 0, 0, 1 - cl_mag.2];
 _       := Gamma0FP(SL2O, alpha);
-d_entry := SL2O`gamma0fp_dict[alpha];
-PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+d_entry := SL2O`Gamma0fpDict[alpha];
+PSigma  := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
 
 MS      := ModularSymbols(PSigma, SL2O);
 rk      := Ngens(ManinSymbolsTf(MS));
@@ -24,24 +24,24 @@ rk      := Ngens(ManinSymbolsTf(MS));
 // --- Modular Symbols: fast transversal-driven path ---
 T_mat   := d_entry["right_transversal_matrix"];
 MS_fast := ModularSymbols(PSigma, SL2O
-    : gamma0_defining_matrix := alpha,
-      right_transversal := T_mat);
+    : Gamma0DefiningMatrix := alpha,
+      CosetReps := T_mat);
 assert Ngens(ManinSymbolsTf(MS_fast)) eq rk;
 
 // --- Modular Symbols: cache hit on a second alpha call ---
 MS_cached := ModularSymbols(PSigma, SL2O
-    : gamma0_defining_matrix := alpha,
-      right_transversal := T_mat);
+    : Gamma0DefiningMatrix := alpha,
+      CosetReps := T_mat);
 assert MS_cached cmpeq MS_fast;
 
 // --- relative_h1 with optional params; rank formula verification ---
 // rk MS = homological_rank + #cusps - 1  (correct formula, NOT ab_rank).
 csps_seq, _ := Cusps(SL2O, PSigma
-    : gamma0_defining_matrix := alpha,
-      right_transversal := T_mat);
+    : Gamma0DefiningMatrix := alpha,
+      CosetReps := T_mat);
 _, homological_rank := RelativeH1(SL2O, PSigma
-    : gamma0_defining_matrix := alpha,
-      right_transversal := T_mat);
+    : Gamma0DefiningMatrix := alpha,
+      CosetReps := T_mat);
 assert rk eq homological_rank + #csps_seq - 1;
 
 // --- principal_symbol convention: {A*0, A*infty} ---
@@ -49,7 +49,7 @@ assert rk eq homological_rank + #csps_seq - 1;
 //   {Ri(0), Ri(infty)} == {sigma(Ri(0)), sigma(Ri(infty))}
 // must hold in ManinSymbols(MS_fast) — PSigma-action invariance.
 // This is the {a,b}-{sigma(a),sigma(b)} completeness certificate (#322).
-rep_mats := MS_fast`right_transversal_matrices;
+rep_mats := MS_fast`RightTransversalMatrices;
 sig_mats := SubgroupMatrixGenerators(MS_fast);
 manin    := ManinSymbols(MS_fast);
 for i in [1..#rep_mats] do
@@ -65,17 +65,17 @@ end for;
 // --- Farey graph cache on GrpPSL2Cliff (#323) ---
 // Every call above went through method "farey_cycles_v2", which caches the
 // Farey graph on SL2O keyed by expansion depth.  Fails if nothing was written.
-assert assigned SL2O`farey_graph_cache;
-farey_depths := [k : k in Keys(SL2O`farey_graph_cache)];
+assert assigned SL2O`FareyGraphCache;
+farey_depths := [k : k in Keys(SL2O`FareyGraphCache)];
 assert #farey_depths ge 1;
 // <cusp_set_f, matrix_dict_f, G_f, T_f, cusp_dict_f, mesh>
-assert forall{k : k in farey_depths | #SL2O`farey_graph_cache[k] eq 6};
+assert forall{k : k in farey_depths | #SL2O`FareyGraphCache[k] eq 6};
 
 // The cache must not change the answer.  A from-scratch rebuild has to agree
 // with the cached runs above.  This fails if the restored cycle basis is
 // re-expressed in the subgroup's free module incorrectly, or if the depth
 // bookkeeping lets the cached path stop short of the depth it needs.
-MS_nocache := ModularSymbols(PSigma, SL2O : use_farey_cache := false);
+MS_nocache := ModularSymbols(PSigma, SL2O : UseFareyCache := false);
 assert Ngens(ManinSymbolsTf(MS_nocache)) eq rk;
 
 // ...and the cached path, run again against a now-warm cache, agrees too.
@@ -89,10 +89,10 @@ assert Ngens(ManinSymbolsTf(MS_warm)) eq rk;
 // graph.  Mixed depths, ascending then descending, one session:
 for d in [1, 2, 3, 4, 3, 2, 1] do
     r_warm := Ngens(ManinSymbolsTf(
-        ModularSymbols(PSigma, SL2O : farey_depth := d)));
+        ModularSymbols(PSigma, SL2O : FareyDepth := d)));
     r_cold := Ngens(ManinSymbolsTf(
-        ModularSymbols(PSigma, SL2O : farey_depth := d,
-                                       use_farey_cache := false)));
+        ModularSymbols(PSigma, SL2O : FareyDepth := d,
+                                       UseFareyCache := false)));
     assert r_warm eq r_cold;
 end for;
 // (See test-323-farey-cache-depth-bound.mag for the same invariant on a level

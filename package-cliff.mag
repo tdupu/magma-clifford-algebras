@@ -17,7 +17,7 @@ declare verbose Clifford, 6;
 
 declare type CliffAlg[CliffAlgElt];
 declare type Cliff2x2[CliffAlgElt];
-declare attributes CliffAlg: alg, base_ring, consts, vecs, vec_inds, is_vec, star_v, star,star_cl,gens, gfix, left_to_vec, right_to_vec, get_d, prods_n, size_cl, size_mat, cusp_univ, prime, bar,dim, nm,infty,Zn,Qn,arity,label, is_cliff_unit, cliff_lat, vec_spc, maximal_orders, variable_names, cusp_set;
+declare attributes CliffAlg: Alg, BaseRing, Consts, Vecs, VecInds, IsVec, StarV, Star,StarCl,Gens, Gfix, LeftToVec, RightToVec, GetD, ProdsN, SizeCl, SizeMat, CuspUniv, Prime, Bar,Dim, Nm,Infty,Zn,Qn,Arity,label, IsCliffUnit, CliffLat, VecSpc, MaximalOrders, VariableNames, CuspSet;
 //star and star_cl and star_v are too many
 
 //MORE DESCRIPTIVE NAMES
@@ -29,9 +29,9 @@ declare attributes CliffAlg: alg, base_ring, consts, vecs, vec_inds, is_vec, sta
 //const needs a new name, it is the structure constants of the quadratic form
 //cusp_univ is not needed anymore
 
-declare attributes CliffAlgElt: Parent, elt, seq, alg, is_vec,left_unimodular_pairs, right_unimodular_pairs,in_clifford_group,is_scalar; //seq should be changed to eltseq
+declare attributes CliffAlgElt: Parent, Elt, Seq, Alg, IsVec,LeftUnimodularPairs, RightUnimodularPairs,InCliffordGroup,IsScalar; //seq should be changed to eltseq
 
-declare attributes Cliff2x2: alg, mat;
+declare attributes Cliff2x2: Alg, Mat;
 
 Z:=Integers();
 Q:=RationalField();
@@ -95,80 +95,80 @@ intrinsic CliffAlgebra(sqs::SeqEnum[RngElt], r::Rng) -> CliffAlg
 {Define a Clifford algebra over the given ring with the given imaginary units.}
     cl := New(CliffAlg);
     d := #sqs;
-    cl`arity:=d;
-    cl`dim:=2^d;
-    cl`base_ring := r; //I had to change this to base ring
-    cl`consts := sqs;
-    cl`alg := CliffordAlgebra(DiagonalMatrix([r|r!i: i in sqs]));
-    cl`vec_inds := [1] cat [2^i+1: i in [0..d-1]];
-    cl`vecs := [cl`alg.i: i in cl`vec_inds];
-    cl`is_vec := func<x|forall{r: r in [1..2^d]|r in cl`vec_inds or Eltseq(x)[r] eq 0}>;
+    cl`Arity:=d;
+    cl`Dim:=2^d;
+    cl`BaseRing := r; //I had to change this to base ring
+    cl`Consts := sqs;
+    cl`Alg := CliffordAlgebra(DiagonalMatrix([r|r!i: i in sqs]));
+    cl`VecInds := [1] cat [2^i+1: i in [0..d-1]];
+    cl`Vecs := [cl`Alg.i: i in cl`VecInds];
+    cl`IsVec := func<x|forall{r: r in [1..2^d]|r in cl`VecInds or Eltseq(x)[r] eq 0}>;
 
     //the Type here should be the built-in Magma type Infty.
     //this will make the arithmetic run better
-    //cl`cusp_univ := cop<cl,{"infinity"}>;
+    //cl`CuspUniv := cop<cl,{"infinity"}>;
 
     //https://magma.maths.usyd.edu.au/magma/handbook/coproducts
     infty:=Infinity();
-    cl`infty:=infty;
-    cl`cusp_univ := cop<cl,{infty}>;
+    cl`Infty:=infty;
+    cl`CuspUniv := cop<cl,{infty}>;
 
     //this isn't quite right either because this should be Clifford vectors only
 
     cp := CartesianPower({0,1},d);
-    prods := [[cl`alg|cl`vecs[i+1]: i in [1..d]|c[d+1-i] eq 1]: c in cp];
-    assert [cl`alg|&*i: i in prods] eq [cl`alg.i: i in [1..2^d]];
+    prods := [[cl`Alg|cl`Vecs[i+1]: i in [1..d]|c[d+1-i] eq 1]: c in cp];
+    assert [cl`Alg|&*i: i in prods] eq [cl`Alg.i: i in [1..2^d]];
     revs := [Reverse(i): i in prods];
     revprods := [&*i: i in revs];
 
     r2d := RModule(r,2^d);
-    cl`prime := func<x|cl`alg![(-1)^#([x: x in [0..d-1]|((i-1) div 2^x) mod 2 eq 1])*Eltseq(x)[i]: i in [1..2^d]]>;
+    cl`Prime := func<x|cl`Alg![(-1)^#([x: x in [0..d-1]|((i-1) div 2^x) mod 2 eq 1])*Eltseq(x)[i]: i in [1..2^d]]>;
     cliff_lat := RSpace(Z,2^d);
     Z2d := cliff_lat; //
     Zn := RSpace(Integers(),#Eltseq(cl.1)); //
     Qn := RSpace(RationalField(),#Eltseq(cl.1)); //this is a bit of a mess
-    cl`cliff_lat:=Zn;
-    cl`vec_spc:=Qn;
+    cl`CliffLat:=Zn;
+    cl`VecSpc:=Qn;
 
     
     
-    cl`cliff_lat:=cliff_lat;
-    cl`star_v := hom<r2d->r2d|[Eltseq(i): i in revprods]>;
-    cl`star_cl := func<x|cl`alg!Eltseq(cl`star_v(r2d!Eltseq(x)))>;
-    cl`bar := func<x|cl`star_cl(cl`prime(x))>;
-    cl`nm := func<x|x*cl`bar(x)>;
-    cl`gens := [Matrix(2,2,i): i in [[0,v,v,0],[1,v,v,0]], v in cl`vecs[2..d+1]];
-    cl`gens cat:= [Matrix(2,2,i): i in [[0,1,-1,0],[1,1,-1,0]]];
+    cl`CliffLat:=cliff_lat;
+    cl`StarV := hom<r2d->r2d|[Eltseq(i): i in revprods]>;
+    cl`StarCl := func<x|cl`Alg!Eltseq(cl`StarV(r2d!Eltseq(x)))>;
+    cl`Bar := func<x|cl`StarCl(cl`Prime(x))>;
+    cl`Nm := func<x|x*cl`Bar(x)>;
+    cl`Gens := [Matrix(2,2,i): i in [[0,v,v,0],[1,v,v,0]], v in cl`Vecs[2..d+1]];
+    cl`Gens cat:= [Matrix(2,2,i): i in [[0,1,-1,0],[1,1,-1,0]]];
 
-    // cl`gfix := {@Matrix(2,2,[cl`alg.i,0,0,s*cl`alg.i]): i in [1..2^d], s in [1,-1]|cl`alg.i*cl`star_cl(s*cl`alg.i) eq 1@};
-    //cl`gfix join:= {@Matrix(2,2,[cl|0,1,-1,0])*i: i in cl`gfix@};
+    // cl`Gfix := {@Matrix(2,2,[cl`Alg.i,0,0,s*cl`Alg.i]): i in [1..2^d], s in [1,-1]|cl`Alg.i*cl`StarCl(s*cl`Alg.i) eq 1@};
+    //cl`Gfix join:= {@Matrix(2,2,[cl|0,1,-1,0])*i: i in cl`Gfix@};
 
-    cl`size_cl := func<x|&+[i^2: i in Eltseq(x)]>;
-    cl`size_mat := func<x|&+[cl`size_cl(i): i in Eltseq(x)]>;
+    cl`SizeCl := func<x|&+[i^2: i in Eltseq(x)]>;
+    cl`SizeMat := func<x|&+[cl`SizeCl(i): i in Eltseq(x)]>;
 
-    rn := sub<r2d|[r2d.i: i in cl`vec_inds]>;
+    rn := sub<r2d|[r2d.i: i in cl`VecInds]>;
 
     //%%%%%%%%%%%%%%%%%%%%%
     function left_to_vec(v)
     //%%%%%%%%%%%%%%%%%%%%%
     //x such that x*v is a vector
-        rm := hom<r2d->r2d|[Eltseq(cl`alg.i*v): i in [1..2^d]]>;
+        rm := hom<r2d->r2d|[Eltseq(cl`Alg.i*v): i in [1..2^d]]>;
         sp := (Image(rm) meet rn)@@rm;
         return sp;
     end function;
     
-    cl`left_to_vec :=left_to_vec;
+    cl`LeftToVec :=left_to_vec;
     
     //%%%%%%%%%%%%%%%%%%%%%
     function right_to_vec(v)
     //%%%%%%%%%%%%%%%%%%%%%
         // x such that v*x is a vector
-        rm := hom<r2d->r2d|[Eltseq(v*cl`alg.i): i in [1..2^d]]>;
+        rm := hom<r2d->r2d|[Eltseq(v*cl`Alg.i): i in [1..2^d]]>;
         sp := (Image(rm) meet rn)@@rm;
         return sp;
     end function;
     
-    cl`right_to_vec := right_to_vec;
+    cl`RightToVec := right_to_vec;
 
     //%%%%%%%%%%%%%%%%%%%%
     function get_d(a,b,c)
@@ -176,13 +176,13 @@ intrinsic CliffAlgebra(sqs::SeqEnum[RngElt], r::Rng) -> CliffAlg
     /*
     This function returns the dimension of the subspace of the Clifford algebra that is generated by the elements a, b, and c. The function also returns a basis for the subspace if the dimension is greater than zero.
     */
-        rm := hom<r2d->r2d|[a*cl`star_cl(cl`alg.i): i in [1..2^d]]>;
-        im := r2d!(1+b*cl`star_cl(c));
+        rm := hom<r2d->r2d|[a*cl`StarCl(cl`Alg.i): i in [1..2^d]]>;
+        im := r2d!(1+b*cl`StarCl(c));
         ker := Kernel(rm);
         
         if im in Image(rm) then
             d0 := im@@rm;
-            assert a*cl`star_cl(d0)-b*cl`star_cl(c) eq 1;
+            assert a*cl`StarCl(d0)-b*cl`StarCl(c) eq 1;
             found := true;
         else
             d0 := r2d!0;
@@ -191,7 +191,7 @@ intrinsic CliffAlgebra(sqs::SeqEnum[RngElt], r::Rng) -> CliffAlg
         
         return found, d0, ker;
     end function;
-    cl`get_d:=get_d;
+    cl`GetD:=get_d;
 
 
     //%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -212,26 +212,26 @@ intrinsic CliffAlgebra(sqs::SeqEnum[RngElt], r::Rng) -> CliffAlg
         end for;
         return prods;
     end function;
-    cl`prods_n:=prods_n;
+    cl`ProdsN:=prods_n;
     
     
     //need to define some things for the is_cliff_grp_elt
-    vs:=cl`vecs;
-    star:=cl`star_cl;
-    cl`star:=star;
-    cl`nm:=ReducedNorm;
-    is_vec:=cl`is_vec;
+    vs:=cl`Vecs;
+    star:=cl`StarCl;
+    cl`Star:=star;
+    cl`Nm:=ReducedNorm;
+    is_vec:=cl`IsVec;
     
     //%%%%%%%%%%%%%%%%%%%%%%%
     function is_cliff_grp_elt(x)
     //%%%%%%%%%%%%%%%%%%%%%%%
         A:=forall{r: r in vs|is_vec(x*r*star(x))}; //preserves clifford vectors
-        B:=forall{i: i in [2..cl`dim]| ReducedNorm(x)[i] eq 0}; //norm is scalar
+        B:=forall{i: i in [2..cl`Dim]| ReducedNorm(x)[i] eq 0}; //norm is scalar
         return A and B;
     end function;
 
 
-    cl`is_cliff_unit:=is_cliff_grp_elt;
+    cl`IsCliffUnit:=is_cliff_grp_elt;
 
   return cl;
 end intrinsic;
@@ -243,7 +243,7 @@ intrinsic CliffAlgebra(cl_mag::AlgClff)->CliffAlg
     sqs:=Squares(cl_mag);
     R:=BaseRing(cl_mag);
     cl:=CliffAlgebra(R,sqs);
-    cl`alg:=cl_mag;
+    cl`Alg:=cl_mag;
     return cl;
 
 end intrinsic;
@@ -253,7 +253,7 @@ end intrinsic;
 intrinsic MagmaAlgebra(C::CliffAlg)->AlgClff
 //#############################
 {Returns the magma algebra AlgCliff. This is the same as get_magma_algebra.}
-    return C`alg;
+    return C`Alg;
 end intrinsic;
 
 //#############################
@@ -285,7 +285,7 @@ intrinsic GetVectorSpace(C::CliffAlg)->VecSpc
 Returns the underlying vector space of CliffAlg.
 This was called Q2d previously.
 }
-    return C`vec_spc;
+    return C`VecSpc;
 end intrinsic;
 
 //#############################
@@ -295,14 +295,14 @@ intrinsic GetCliffordLattice(C::CliffAlg)->VecSpc
 Returns the underlying clifford lattice of CliffAlg.
 This was called Z2d previously.
 }
-    return C`cliff_lat;
+    return C`CliffLat;
 end intrinsic;
 
 //#############################
 intrinsic GetVectorIndices(X::CliffAlg)->Seq
 //#############################
 {Get the indices of vector space generators which correspond to clifford algebra generators. These are the basis elements of the quadratic space together with 1.}
-    return X`vec_inds;
+    return X`VecInds;
 end intrinsic;
 
 
@@ -310,21 +310,21 @@ end intrinsic;
 intrinsic Print(X::CliffAlg)
 //#############################
 {Print a Clifford algebra object}
-  printf "Clifford algebra over %o with structure constants %o", X`base_ring, X`consts;
+  printf "Clifford algebra over %o with structure constants %o", X`BaseRing, X`Consts;
 end intrinsic;
 
 //#############################
 intrinsic Print(X::CliffAlgElt)
 //#############################
 {Print a Clifford algebra element object}
-  printf "%o", X`elt; //should be copy-pastable
+  printf "%o", X`Elt; //should be copy-pastable
 end intrinsic;
 
 //#############################
 intrinsic '.'(X::CliffAlg, n::RngIntElt) -> CliffAlgElt
 //#############################
 {nth generator}
-  return CliffElt(X,X`alg.n);
+  return CliffElt(X,X`Alg.n);
 end intrinsic;
 
 //#############################
@@ -334,7 +334,7 @@ intrinsic 'eq'(cl1::CliffAlg, cl2::CliffAlg) -> BoolElt
     B1:=BaseRing(cl1);
     B2:=BaseRing(cl2);
     if Type(B1) eq Type(B2) then
-        return B1 eq B2 and cl1`consts eq cl2`consts;
+        return B1 eq B2 and cl1`Consts eq cl2`Consts;
     else
         return false;
     end if;
@@ -346,9 +346,9 @@ intrinsic CliffElt(X::CliffAlg, x::.) -> CliffAlgElt
 {Make a Clifford algebra element}
   ce := New(CliffAlgElt);
   ce`Parent:=X;
-  ce`elt := X`alg!Eltseq(x);
-  ce`seq := Eltseq(x);
-  ce`alg:=X`alg; //In the future we should have a get_algebra intrinsic that checks if this has been defined and then only does this declaration when it is needed.
+  ce`Elt := X`Alg!Eltseq(x);
+  ce`Seq := Eltseq(x);
+  ce`Alg:=X`Alg; //In the future we should have a get_algebra intrinsic that checks if this has been defined and then only does this declaration when it is needed.
   return ce;
 end intrinsic;
 
@@ -369,7 +369,7 @@ intrinsic GetMagmaElt(x::CliffAlgElt) -> AlgClffElt
     INPUT: x, a CliffAlgElt
     OUTPUT: y, a AlgClffElt
 }
-    return x`elt;
+    return x`Elt;
 end intrinsic;
 
 
@@ -393,7 +393,7 @@ end intrinsic;
 intrinsic Eltseq(x::CliffAlgElt) -> SeqEnum[RngElt]
 //#############################
 {sequence}
-  return Eltseq(x`elt);
+  return Eltseq(x`Elt);
 end intrinsic;
 
 ////////////////
@@ -415,7 +415,7 @@ end intrinsic;
 
 
 //#############################
-intrinsic IsCoercible(cl::CliffAlg, x::. : verbose:=false) -> BoolElt, .
+intrinsic IsCoercible(cl::CliffAlg, x::. : Verbose:=false) -> BoolElt, .
 //#############################
 {
 Coercion for Clifford algebras.
@@ -443,9 +443,9 @@ Coercion for Clifford algebras.
         vprintf Clifford, 6:"detected CliffOrdElt in coercion to CliffAlgElt...\n";
 
         // Convert via coordinates so cross-instance coercion works correctly.
-        // x`elt belongs to a possibly different AlgClff instance; using it
+        // x`Elt belongs to a possibly different AlgClff instance; using it
         // directly in cliff_elt causes a segfault when the instances differ.
-        return IsCoercible(cl, Eltseq(x`elt));
+        return IsCoercible(cl, Eltseq(x`Elt));
         
     elif Type(x) eq SetCspCliffElt then
     
@@ -527,7 +527,7 @@ intrinsic '+'(x:: CliffAlgElt, y::CliffAlgElt) -> CliffAlgElt
     clx:=Parent(x);
     cly:=Parent(y);
     if clx eq cly then
-        return CliffElt(Parent(x),x`elt+y`elt);
+        return CliffElt(Parent(x),x`Elt+y`Elt);
     elif IsExtension(clx,cly) then
         return x+(clx!y);
     elif IsExtension(cly,clx) then
@@ -541,8 +541,8 @@ end intrinsic;
 intrinsic '+'(x:: RngElt, y::CliffAlgElt) -> CliffAlgElt
 //#############################
 {Add elements of Clifford algebra}
-    if x in Parent(y)`base_ring then
-        return CliffElt(Parent(y),x+y`elt);
+    if x in Parent(y)`BaseRing then
+        return CliffElt(Parent(y),x+y`Elt);
     end if;
 end intrinsic;
 
@@ -550,8 +550,8 @@ end intrinsic;
 intrinsic '+'(y::CliffAlgElt, x:: RngElt) -> CliffAlgElt
 //#############################
 {Add elements of Clifford algebra}
-    if x in Parent(y)`base_ring then
-        return CliffElt(Parent(y),x+y`elt);
+    if x in Parent(y)`BaseRing then
+        return CliffElt(Parent(y),x+y`Elt);
     end if;
 end intrinsic;
 
@@ -559,24 +559,24 @@ end intrinsic;
 intrinsic '+'(x:: AlgClffElt, y::CliffAlgElt) -> CliffAlgElt
 //#############################
 {}
-  require Parent(x) eq Parent(y`elt): "must be in the same algebra";
-return CliffElt(Parent(y),x+y`elt);
+  require Parent(x) eq Parent(y`Elt): "must be in the same algebra";
+return CliffElt(Parent(y),x+y`Elt);
 end intrinsic;
 
 //#############################
 intrinsic '+'(x:: CliffAlgElt, y::AlgClffElt) -> CliffAlgElt
 //#############################
 {}
-  require Parent(x`elt) eq Parent(y): "must be in the same algebra";
-return CliffElt(Parent(x),x`elt+y);
+  require Parent(x`Elt) eq Parent(y): "must be in the same algebra";
+return CliffElt(Parent(x),x`Elt+y);
 end intrinsic;
 
 //#############################
 intrinsic '-'(x::CliffAlgElt, y::RngElt) -> CliffAlgElt
 //#############################
 {Subtract elements of Clifford algebra}
-    if y in Parent(x)`base_ring then
-        return CliffElt(Parent(x),x`elt-y);
+    if y in Parent(x)`BaseRing then
+        return CliffElt(Parent(x),x`Elt-y);
     end if;
 end intrinsic;
 
@@ -587,7 +587,7 @@ intrinsic '*'(x:: CliffAlgElt, y::CliffAlgElt) -> CliffAlgElt
     clx:=Parent(x);
     cly:=Parent(y);
     if clx eq cly then
-        return CliffElt(Parent(x),x`elt*y`elt);
+        return CliffElt(Parent(x),x`Elt*y`Elt);
     elif IsExtension(clx,cly) then
         return x*(clx!y);
     elif IsExtension(cly,clx) then
@@ -610,7 +610,7 @@ end intrinsic;
 intrinsic '*'(y::CliffAlgElt,n:: RngIntElt) -> CliffAlgElt
 //#############################
 {Multiply elements of Clifford algebra}
-  return CliffElt(Parent(y),n*y`elt);
+  return CliffElt(Parent(y),n*y`Elt);
 end intrinsic;
 
 /*
@@ -618,23 +618,23 @@ end intrinsic;
 intrinsic '*'(x:: AlgClffElt, y::CliffAlgElt) -> CliffAlgElt
 //#############################
 {Multiply elements of Clifford algebra}
-  require Parent(x) eq Parent(y`elt): "must be in the same algebra";
-  return CliffElt(Parent(y),x*y`elt);
+  require Parent(x) eq Parent(y`Elt): "must be in the same algebra";
+  return CliffElt(Parent(y),x*y`Elt);
 end intrinsic;
 
 //#############################
 intrinsic '*'(x:: CliffAlgElt, y::AlgClffElt) -> CliffAlgElt
 //#############################
 {Multiply elements of Clifford algebra}
-      require Parent(x`elt) eq Parent(y): "must be in the same algebra";
-      return CliffElt(Parent(x),x`elt*y);
+      require Parent(x`Elt) eq Parent(y): "must be in the same algebra";
+      return CliffElt(Parent(x),x`Elt*y);
 end intrinsic;
 */
 
 intrinsic '*'(a1::AlgClffElt,a2::CliffAlgElt)->CliffAlgElt
 {}
-    if Parent(a1) eq Parent(a2`elt) then
-        return CliffElt(Parent(a2),a1*a2`elt);
+    if Parent(a1) eq Parent(a2`Elt) then
+        return CliffElt(Parent(a2),a1*a2`Elt);
     else
         cl1:=CliffAlgebra(Parent(a1));
         b1:=cl1!a1;
@@ -644,8 +644,8 @@ end intrinsic;
 
 intrinsic '*'(a2::CliffAlgElt,a1::AlgClffElt)->CliffAlgElt
 {}
-    if Parent(a2`elt) eq Parent(a1) then
-        return CliffElt(Parent(a2),a2`elt*a1);
+    if Parent(a2`Elt) eq Parent(a1) then
+        return CliffElt(Parent(a2),a2`Elt*a1);
     else
         cl1:=CliffAlgebra(Parent(a1));
         b1:=cl1!a1;
@@ -658,7 +658,7 @@ end intrinsic;
 intrinsic '-'(x:: CliffAlgElt) -> CliffAlgElt
 //#############################
 {Negate element of Clifford algebra}
-  return CliffElt(Parent(x),-x`elt);
+  return CliffElt(Parent(x),-x`Elt);
 end intrinsic;
 
 //#############################
@@ -702,8 +702,8 @@ end intrinsic;
 intrinsic '-'(x:: RngElt, y::CliffAlgElt) -> CliffAlgElt
 //#############################
 {Subtract elements of Clifford algebra}
-    if x in Parent(y)`base_ring then
-        return CliffElt(Parent(y),x-y`elt);
+    if x in Parent(y)`BaseRing then
+        return CliffElt(Parent(y),x-y`Elt);
     end if;
 end intrinsic;
 
@@ -711,8 +711,8 @@ end intrinsic;
 intrinsic '-'(x::CliffAlgElt, y::RngElt) -> CliffAlgElt
 //#############################
 {Subtract elements of Clifford algebra}
-    if y in Parent(x)`base_ring then
-        return CliffElt(Parent(x),x`elt-y);
+    if y in Parent(x)`BaseRing then
+        return CliffElt(Parent(x),x`Elt-y);
     end if;
 end intrinsic;
 
@@ -722,7 +722,7 @@ intrinsic '/'(x:: CliffAlgElt, y::CliffAlgElt) -> CliffAlgElt
 {Divide elements of Clifford algebra}
   cls := [Parent(i): i in [x,y]];
   require cls[1] eq cls[2]: "cannot divide elements of different algebras";
-  return CliffElt(Parent(x),(x`elt)*(y`elt)^-1);
+  return CliffElt(Parent(x),(x`Elt)*(y`Elt)^-1);
 end intrinsic;
 
 //#############################
@@ -739,15 +739,15 @@ end intrinsic;
 intrinsic '/'(x:: CliffAlgElt, y::RngElt) -> CliffAlgElt
 //#############################
 {Divide elements of Clifford algebra}
-    require y in Parent(x)`base_ring: "denominator must be in the base ring";
-    return CliffElt(Parent(x),(x`elt)*y^-1);
+    require y in Parent(x)`BaseRing: "denominator must be in the base ring";
+    return CliffElt(Parent(x),(x`Elt)*y^-1);
 end intrinsic;
 
 //#############################
 intrinsic '/'(x:: CliffOrdElt, y::CliffAlgElt) -> CliffAlgElt
 //#############################
 {Divide elements of Clifford algebra}
-  return CliffElt(x`clifford_algebra,(x`clifford_algebra!x`elt)*(y`elt)^-1);
+  return CliffElt(x`clifford_algebra,(x`clifford_algebra!x`Elt)*(y`Elt)^-1);
 end intrinsic;
 
 // this actually duplicates an intrinsic in package-order.mag, though I (AML)
@@ -770,7 +770,7 @@ intrinsic '/'(x:: CliffOrdElt, y::RngElt) -> CliffAlgElt
 //#############################
 {Divide elements of Clifford algebra}
     cl := Parent(x)`clifford_algebra;
-    require y in cl`base_ring: "denominator must be in the base ring";
+    require y in cl`BaseRing: "denominator must be in the base ring";
     return cl!x/cl!y;
 end intrinsic;
 
@@ -791,14 +791,14 @@ end intrinsic;
 intrinsic '^'(x:: CliffAlgElt, y::RngIntElt) -> CliffAlgElt
 //#############################
 {Raise Clifford algebra element to power}
-    return CliffElt(Parent(x),(x`elt)^y);
+    return CliffElt(Parent(x),(x`Elt)^y);
 end intrinsic;
 
 //#############################
 intrinsic 'eq'(x::CliffAlgElt, y::CliffAlgElt) -> BoolElt
 //#############################
 {equality}
-  return Parent(x) eq Parent(y) and x`seq eq y`seq;
+  return Parent(x) eq Parent(y) and x`Seq eq y`Seq;
 end intrinsic;
 
 //#############################
@@ -954,7 +954,7 @@ intrinsic Star(x:: CliffAlgElt) -> CliffAlgElt
 //#############################
 {the star conjugation}
     C:=Parent(x);
-    return CliffElt(C,C`star_cl(x`elt));
+    return CliffElt(C,C`StarCl(x`Elt));
 end intrinsic;
 
 //#############################
@@ -991,7 +991,7 @@ intrinsic Prime(x:: CliffAlgElt) -> CliffAlgElt
 //#############################
 {The parity involution for CliffAlgElt}
     C:=Parent(x);
-    return CliffElt(C,C`prime(x`elt));
+    return CliffElt(C,C`Prime(x`Elt));
 end intrinsic;
 
 //#############################
@@ -1040,7 +1040,7 @@ intrinsic GetI(X::CliffAlg) -> SeqEnum[CliffAlgElt]
 Returns the algebra-generators of the Clifford algebra.
 This is used in `cl<[I]>:=CliffAlgebra(...)` calls.
 }
-    d:=#(X`vec_inds)-1;
+    d:=#(X`VecInds)-1;
     inds:=[ 2^(n)+1 : n in [0..d-1]];
     I:=[X.j : j in inds];
     return I;
@@ -1079,11 +1079,11 @@ intrinsic IsVec(x:: CliffAlgElt) -> BoolElt
 Returns true if x is a clifford vector and false otherwise.
 }
     C:=Parent(x);
-    if not assigned x`is_vec then
-        x`is_vec:=C`is_vec(x`elt);
+    if not assigned x`IsVec then
+        x`IsVec:=C`IsVec(x`Elt);
     end if;
 
-    return x`is_vec;
+    return x`IsVec;
 end intrinsic;
 
 //#############################
@@ -1101,7 +1101,7 @@ intrinsic InCliffordGroup(x:: CliffAlgElt) -> Bool
 Returns `true` if an x is an element of the Clifford group.
 }
   C:=Parent(x);
-  return C`is_cliff_unit(x`elt);
+  return C`IsCliffUnit(x`Elt);
 end intrinsic;
 
 
@@ -1116,19 +1116,19 @@ end intrinsic;
 intrinsic Matrix(x::RngIntElt,y::RngIntElt,seq::SeqEnum[CliffAlgElt]) -> AlgMatElt
 //#############################
 {Make a matrix}
-  return Matrix(x,y,[i`elt: i in seq]);
+  return Matrix(x,y,[i`Elt: i in seq]);
 end intrinsic;
 
 intrinsic Matrix(x::RngIntElt,y::RngIntElt,seq::SeqEnum[CliffOrdElt]) -> AlgMatElt
 //#############################
 {Make a matrix}
-  return Matrix(x,y,[i`elt: i in seq]);
+  return Matrix(x,y,[i`Elt: i in seq]);
 end intrinsic;
 
 intrinsic Matrix(seq::SeqEnum[SeqEnum[CliffAlgElt]]) -> AlgMatElt
 //#############################
 {Make a matrix}
-  return Matrix([[i`elt: i in s]: s in seq]);
+  return Matrix([[i`Elt: i in s]: s in seq]);
 end intrinsic;
 
 intrinsic DiagonalMatrix(seq::SeqEnum[CliffAlgElt]) -> AlgMatElt
@@ -1645,10 +1645,10 @@ The optional arguments ngens := 10, bd := 1 needs to be implemented.
     Z2d:=GetCliffordLattice(C);
     cl:=GetAlgebra(C);
     d := Valuation(Dimension(cl),2);
-    right_to_vec:=C`right_to_vec;
-    left_to_vec:=C`left_to_vec;
-    get_d:=C`get_d;
-    prods_n:=C`prods_n;
+    right_to_vec:=C`RightToVec;
+    left_to_vec:=C`LeftToVec;
+    get_d:=C`GetD;
+    prods_n:=C`ProdsN;
     ngens:=8;
     bd := 1;
     
@@ -1712,8 +1712,8 @@ intrinsic CliffMatrix(x:: SeqEnum[CliffAlgElt]) -> Cliff2x2
 {Make a matrix}
   require #x eq 4: "need 4 entries for 2 x 2 matrix";
   m := New(Cliff2x2);
-  m`alg := Parent(x[1]);
-  m`mat := Matrix(2,2,x);
+  m`Alg := Parent(x[1]);
+  m`Mat := Matrix(2,2,x);
   return m;
 end intrinsic;
 
@@ -1723,8 +1723,8 @@ intrinsic CliffMatrix(x:: SeqEnum[CliffOrdElt]) -> Cliff2x2
 {Make a matrix}
   require #x eq 4: "need 4 entries for 2 x 2 matrix";
   m := New(Cliff2x2);
-  m`alg := CliffAlgebra(Parent(x[1]));
-  m`mat := Matrix(2,2,x);
+  m`Alg := CliffAlgebra(Parent(x[1]));
+  m`Mat := Matrix(2,2,x);
   return m;
 end intrinsic;
 
@@ -1756,7 +1756,7 @@ end intrinsic;
 intrinsic '[]'(X::Cliff2x2,n::RngIntElt) -> ModTupRngElt
 //#######################
 {row of a matrix}
-  return X`mat[n];
+  return X`Mat[n];
 end intrinsic;
 */
 
@@ -1764,82 +1764,82 @@ end intrinsic;
 intrinsic Print(x::Cliff2x2)
 //#######################
 {print}
-  printf "%o", x`mat;
+  printf "%o", x`Mat;
 end intrinsic;
 
 //#######################
 intrinsic Eltseq(x::Cliff2x2) -> SeqEnum
 //#######################
 {}
-  return Eltseq(x`mat);
+  return Eltseq(x`Mat);
 end intrinsic;
 
 //#######################
 intrinsic IsMat(m::Cliff2x2) -> BoolElt
 //#######################
 {Decide whether a matrix is a valid Clifford matrix}
-  cl := m`alg;
-  return forall{r: r in [cl!m`mat[1,1]*cl`star_cl(m`mat[1,2]),cl!m`mat[2,1]*cl`star_cl(m`mat[2,2]),cl`star_cl(m`mat[1,1])*cl!m`mat[2,1],cl`star_cl(m`mat[1,2])*cl!m`mat[2,2]]|cl`is_vec(r)};
+  cl := m`Alg;
+  return forall{r: r in [cl!m`Mat[1,1]*cl`StarCl(m`Mat[1,2]),cl!m`Mat[2,1]*cl`StarCl(m`Mat[2,2]),cl`StarCl(m`Mat[1,1])*cl!m`Mat[2,1],cl`StarCl(m`Mat[1,2])*cl!m`Mat[2,2]]|cl`IsVec(r)};
 end intrinsic;
 
 //#######################
 intrinsic Determinant(m::Cliff2x2) -> CliffAlgElt
 //#######################
 {Determinant of a matrix}
-  cl := m`alg;
-  return m`mat[1,1]*cl`star_cl(m`mat[2,2])-m`mat[1,2]*cl`star_cl(m`mat[2,1]);
+  cl := m`Alg;
+  return m`Mat[1,1]*cl`StarCl(m`Mat[2,2])-m`Mat[1,2]*cl`StarCl(m`Mat[2,1]);
 end intrinsic;
 
 //#######################
 intrinsic 'eq'(m::Cliff2x2, n::Cliff2x2) -> BoolElt
 //#######################
 {equality}
-  return forall{i: i,j in [1,2]|m`mat[i,j] eq n`mat[i,j]};
+  return forall{i: i,j in [1,2]|m`Mat[i,j] eq n`Mat[i,j]};
 end intrinsic;
 
 //#######################
 intrinsic '+'(m::Cliff2x2, n::Cliff2x2) -> Cliff2x2
 //#######################
 {Sum of matrices}
-  cl := m`alg;
-  return CliffMatrix(cl,m`mat+n`mat);
+  cl := m`Alg;
+  return CliffMatrix(cl,m`Mat+n`Mat);
 end intrinsic;
 
 //#######################
 intrinsic '-'(m::Cliff2x2, n::Cliff2x2) -> Cliff2x2
 //#######################
 {Difference of matrices}
-  cl := m`alg;
-  return CliffMatrix(cl,m`mat-n`mat);
+  cl := m`Alg;
+  return CliffMatrix(cl,m`Mat-n`Mat);
 end intrinsic;
 
 //#######################
 intrinsic '-'(m::Cliff2x2) -> Cliff2x2
 //#######################
 {Negative of a matrix}
-  cl := m`alg;
-  return CliffMatrix(cl,-m`mat);
+  cl := m`Alg;
+  return CliffMatrix(cl,-m`Mat);
 end intrinsic;
 
 //#######################
 intrinsic '*'(m::Cliff2x2, n::Cliff2x2) -> Cliff2x2
 //#######################
 {Product of matrices}
-  cl := m`alg;
-  return CliffMatrix(cl,m`mat*n`mat);
+  cl := m`Alg;
+  return CliffMatrix(cl,m`Mat*n`Mat);
 end intrinsic;
 
 //#######################
 intrinsic '^'(m::Cliff2x2, n::RngIntElt) -> Cliff2x2
 //#######################
 {Power of matrices}
-  cl := m`alg;
+  cl := m`Alg;
   if n lt 0 then
-    return CliffMatrix(cl,(m`mat^-1)^(-n));
+    return CliffMatrix(cl,(m`Mat^-1)^(-n));
   elif n eq 0 then
-    return CliffMatrix([m`alg|1,0,0,1]);
+    return CliffMatrix([m`Alg|1,0,0,1]);
   else
-    return CliffMatrix(cl,m`mat^n);
+    return CliffMatrix(cl,m`Mat^n);
   end if;
 end intrinsic;
 
@@ -1856,22 +1856,22 @@ assert IsMat(m1) and IsMat(m2);
 */
 
 //#######################################
-intrinsic RandomRational( :bound:=1000)->RngElt
+intrinsic RandomRational( :Bound:=1000)->RngElt
 //#######################################
 {}
-    num:=Random([1..bound]);
-    den:=Random([1..bound]);
+    num:=Random([1..Bound]);
+    den:=Random([1..Bound]);
     rand:=num/den;
     return rand;
 end intrinsic;
 
 //#######################################
-intrinsic RandomCliffordVector(cl::CliffAlg:bound:=1000)->CliffAlgElt
+intrinsic RandomCliffordVector(cl::CliffAlg:Bound:=1000)->CliffAlgElt
 //#######################################
 {}
-    require cl`base_ring eq Q: "this is only implemented for rational clifford algebras";
+    require cl`BaseRing eq Q: "this is only implemented for rational clifford algebras";
     I:=GetI(cl);
-    rand:=cl!RandomRational(:bound:=bound) + &+[RandomRational(:bound:=bound)*I[i] : i in [1..#I]];
+    rand:=cl!RandomRational(:Bound:=Bound) + &+[RandomRational(:Bound:=Bound)*I[i] : i in [1..#I]];
     return rand;
 end intrinsic;
 
@@ -1880,21 +1880,21 @@ end intrinsic;
 intrinsic BaseRing(cl::CliffAlg)->Rng
 //#######################################
 {}
-   return cl`base_ring;
+   return cl`BaseRing;
 end intrinsic;
 
 //#######################################
 intrinsic Dimension(cl::CliffAlg)->RngIntElt
 //#######################################
 {}
-  return Dimension(cl`alg);
+  return Dimension(cl`Alg);
 end intrinsic;
 
 //#############################
 intrinsic Hash(X::CliffAlg) -> RngIntElt
 //#############################
 {Return a hash}
-  return Hash(<X`base_ring,X`consts>);
+  return Hash(<X`BaseRing,X`Consts>);
 end intrinsic;
 
 //#############################
@@ -1910,11 +1910,11 @@ end intrinsic;
 
 intrinsic VariableNames(cl::CliffAlg) -> SeqEnum
 {Return the variable names.}
-    if not assigned R`variable_names then
-        cl`variable_names:=[ Sprintf("a%o",i) : i in [1..Nvariables(cl)]];
+    if not assigned R`VariableNames then
+        cl`VariableNames:=[ Sprintf("a%o",i) : i in [1..Nvariables(cl)]];
     end if;
     
-    return cl`variable_names;
+    return cl`VariableNames;
 end intrinsic;
 
 intrinsic Name(R::CliffAlg,i::RngIntElt)->CliffAlgElt
@@ -1925,7 +1925,7 @@ end intrinsic;
 
 intrinsic AssignNames(~R::CliffAlg,s::SeqEnum)
 {Give the generators a name.}
-    R`variable_names := s;
+    R`VariableNames := s;
 end intrinsic;
 
 intrinsic NumberOfNames(cl::CliffAlg)->RngIntElt
@@ -1937,7 +1937,7 @@ end intrinsic;
 intrinsic Nvariables(cl::CliffAlg)->RngIntElt
 /////////////////////////////
 {}
-    return cl`arity;
+    return cl`Arity;
 end intrinsic;
 
 ////////////////////
@@ -2050,14 +2050,14 @@ end intrinsic;
 intrinsic Norm(x::CliffOrdElt)->RngElt
 ////////////////////
 {Take the norm of a clifford order element.}
-  return x`parent`clifford_algebra`nm(x);
+  return x`Parent`clifford_algebra`Nm(x);
 end intrinsic;
 
 ////////////////////
 intrinsic Norm(x::CliffAlgElt)->RngElt
 ////////////////////
 {Take the norm of a clifford order element.}
-  return x`parent`nm(x);
+  return x`Parent`Nm(x);
 end intrinsic;
 
 ////////////////////
@@ -2092,10 +2092,10 @@ Extend the clifford algebra to a larger clifford algebra with an extra unit j su
 }
     sqs:=Squares(cl) cat [-1];
     F:=BaseRing(cl);
-    if not assigned cl`variable_names then
+    if not assigned cl`VariableNames then
         names:= ["J"];
     else
-        names:= cl`variable_names cat ["J"];
+        names:= cl`VariableNames cat ["J"];
     end if;
     cl_big:=CliffAlgebra(F,sqs);
     AssignNames(~cl_big,names);

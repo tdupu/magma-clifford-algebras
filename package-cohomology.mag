@@ -30,34 +30,34 @@ construct or certify the underlying arithmetic correspondence.
 
 declare type RatChainComplex;
 declare attributes RatChainComplex:
-    coefficient_field,
-    dimensions,
-    boundary1,
-    boundary2,
-    boundary3,
-    chain_identities_verified;
+    CoefficientField,
+    Dimensions,
+    Boundary1,
+    Boundary2,
+    Boundary3,
+    ChainIdentitiesVerified;
 
 declare type RatCohQuot;
 declare attributes RatCohQuot:
-    coefficient_field,
-    chain_complex,
-    degree,
-    cocycles,
-    coboundaries,
-    representatives,
-    coordinate_basis,
+    CoefficientField,
+    ChainComplex,
+    Degree,
+    Cocycles,
+    Coboundaries,
+    Representatives,
+    CoordinateBasis,
     dimension;
 
 declare type RatCohMap;
 declare attributes RatCohMap:
-    source,
-    target,
-    chain_map1,
-    chain_map2,
-    chain_map3,
-    matrix,
-    coboundary_correction,
-    descent_verified;
+    Source,
+    Target,
+    ChainMap1,
+    ChainMap2,
+    ChainMap3,
+    Matrix,
+    CoboundaryCorrection,
+    DescentVerified;
 
 function zero_matrix(Q, nrows, ncols)
     return Matrix(Q, nrows, ncols, [Q | 0 : i in [1..nrows*ncols]]);
@@ -72,19 +72,19 @@ function row_matrix(Q, rows, ncols)
 end function;
 
 function full_cocycle_coordinates(H, z)
-    Q := H`coefficient_field;
-    n2 := H`chain_complex`dimensions[3];
+    Q := H`CoefficientField;
+    n2 := H`ChainComplex`Dimensions[3];
     zz := Vector(Q, n2, [Q!x : x in Eltseq(z)]);
-    if zz notin H`cocycles then
+    if zz notin H`Cocycles then
         error "full_cocycle_coordinates: vector is not a degree-two cocycle";
     end if;
 
-    dz := Dimension(H`cocycles);
+    dz := Dimension(H`Cocycles);
     if dz eq 0 then
         return VectorSpace(Q, 0)![];
     end if;
-    coords := Solution(H`coordinate_basis, zz);
-    if coords * H`coordinate_basis ne zz then
+    coords := Solution(H`CoordinateBasis, zz);
+    if coords * H`CoordinateBasis ne zz then
         error "full_cocycle_coordinates: internal coordinate reconstruction failed";
     end if;
     return coords;
@@ -115,12 +115,12 @@ nonzero composite D1*D2 or D2*D3.}
         "RationalChainComplex: D2*D3 is nonzero";
 
     C := New(RatChainComplex);
-    C`coefficient_field := Q;
-    C`dimensions := [Nrows(E1), Ncols(E1), Ncols(E2), Ncols(E3)];
-    C`boundary1 := E1;
-    C`boundary2 := E2;
-    C`boundary3 := E3;
-    C`chain_identities_verified := true;
+    C`CoefficientField := Q;
+    C`Dimensions := [Nrows(E1), Ncols(E1), Ncols(E2), Ncols(E3)];
+    C`Boundary1 := E1;
+    C`Boundary2 := E2;
+    C`Boundary3 := E3;
+    C`ChainIdentitiesVerified := true;
     return C;
 end intrinsic;
 
@@ -128,7 +128,7 @@ end intrinsic;
 intrinsic Print(C::RatChainComplex)
 //#############################
 {Print a compact description of a rational chain complex.}
-    printf "Rational chain complex C0..C3 of dimensions %o", C`dimensions;
+    printf "Rational chain complex C0..C3 of dimensions %o", C`Dimensions;
 end intrinsic;
 
 //#############################
@@ -136,16 +136,16 @@ intrinsic BoundaryMatrix(C::RatChainComplex, k::RngIntElt) -> Mtrx
 //#############################
 {Return D_k for k equal to 1, 2, or 3.}
     require k in {1, 2, 3} : "BoundaryMatrix: degree must be 1, 2, or 3";
-    if k eq 1 then return C`boundary1; end if;
-    if k eq 2 then return C`boundary2; end if;
-    return C`boundary3;
+    if k eq 1 then return C`Boundary1; end if;
+    if k eq 2 then return C`Boundary2; end if;
+    return C`Boundary3;
 end intrinsic;
 
 //#############################
 intrinsic ChainDimensions(C::RatChainComplex) -> SeqEnum
 //#############################
 {Return [dim C0, dim C1, dim C2, dim C3].}
-    return C`dimensions;
+    return C`Dimensions;
 end intrinsic;
 
 //#############################
@@ -159,14 +159,14 @@ deterministic complement of the coboundaries inside the cocycles supplies
 explicit class representatives and exact coordinate reduction.}
     require k eq 2 :
         "CohomologyQuotient: only degree two is currently implemented";
-    require C`chain_identities_verified :
+    require C`ChainIdentitiesVerified :
         "CohomologyQuotient: chain identities were not verified";
 
-    Q := C`coefficient_field;
-    n2 := C`dimensions[3];
+    Q := C`CoefficientField;
+    n2 := C`Dimensions[3];
     V := VectorSpace(Q, n2);
-    Z2 := Kernel(C`boundary3);
-    B2 := RowSpace(C`boundary2);
+    Z2 := Kernel(C`Boundary3);
+    B2 := RowSpace(C`Boundary2);
     require B2 subset Z2 :
         "CohomologyQuotient: coboundaries are not contained in cocycles";
 
@@ -187,13 +187,13 @@ explicit class representatives and exact coordinate reduction.}
         "CohomologyQuotient: coordinate basis is not independent";
 
     H := New(RatCohQuot);
-    H`coefficient_field := Q;
-    H`chain_complex := C;
-    H`degree := 2;
-    H`cocycles := Z2;
-    H`coboundaries := B2;
-    H`representatives := row_matrix(Q, reps, n2);
-    H`coordinate_basis := coord_basis;
+    H`CoefficientField := Q;
+    H`ChainComplex := C;
+    H`Degree := 2;
+    H`Cocycles := Z2;
+    H`Coboundaries := B2;
+    H`Representatives := row_matrix(Q, reps, n2);
+    H`CoordinateBasis := coord_basis;
     H`dimension := #reps;
     return H;
 end intrinsic;
@@ -202,7 +202,7 @@ end intrinsic;
 intrinsic Print(H::RatCohQuot)
 //#############################
 {Print a compact description of an exact rational cohomology quotient.}
-    printf "Rational H^%o of dimension %o", H`degree, H`dimension;
+    printf "Rational H^%o of dimension %o", H`Degree, H`dimension;
 end intrinsic;
 
 //#############################
@@ -216,21 +216,21 @@ end intrinsic;
 intrinsic CocycleSpace(H::RatCohQuot) -> ModTupFld
 //#############################
 {Return the row-vector space representing degree-two cocycles.}
-    return H`cocycles;
+    return H`Cocycles;
 end intrinsic;
 
 //#############################
 intrinsic CoboundarySpace(H::RatCohQuot) -> ModTupFld
 //#############################
 {Return the row-vector space representing degree-two coboundaries.}
-    return H`coboundaries;
+    return H`Coboundaries;
 end intrinsic;
 
 //#############################
 intrinsic CohomologyRepresentatives(H::RatCohQuot) -> Mtrx
 //#############################
 {Return one row cocycle representative for each selected H^2 basis class.}
-    return H`representatives;
+    return H`Representatives;
 end intrinsic;
 
 //#############################
@@ -239,9 +239,9 @@ intrinsic CohomologyCoordinates(H::RatCohQuot, z::ModTupFldElt)
 //#############################
 {Reduce a degree-two cocycle modulo coboundaries and return H^2 coordinates.}
     coords := full_cocycle_coordinates(H, z);
-    b := Dimension(H`coboundaries);
+    b := Dimension(H`Coboundaries);
     h := H`dimension;
-    return Vector(H`coefficient_field, h,
+    return Vector(H`CoefficientField, h,
         [coords[b+i] : i in [1..h]]);
 end intrinsic;
 
@@ -252,17 +252,17 @@ intrinsic CohomologyRepresentative(H::RatCohQuot, coords::ModTupFldElt)
 {Lift H^2 coordinates to the selected explicit cocycle representative.}
     require Degree(Parent(coords)) eq H`dimension :
         "CohomologyRepresentative: coordinate vector has the wrong degree";
-    Q := H`coefficient_field;
+    Q := H`CoefficientField;
     cc := Vector(Q, H`dimension, [Q!x : x in Eltseq(coords)]);
-    return cc * H`representatives;
+    return cc * H`Representatives;
 end intrinsic;
 
 function induced_h2_map(H, F1_in, F2_in, F3_in)
-    Q := H`coefficient_field;
-    C := H`chain_complex;
-    n1 := C`dimensions[2];
-    n2 := C`dimensions[3];
-    n3 := C`dimensions[4];
+    Q := H`CoefficientField;
+    C := H`ChainComplex;
+    n1 := C`Dimensions[2];
+    n2 := C`Dimensions[3];
+    n3 := C`Dimensions[4];
 
     if Nrows(F1_in) ne n1 or Ncols(F1_in) ne n1 then
         error "InducedH2Map: F1 has the wrong dimensions";
@@ -277,15 +277,15 @@ function induced_h2_map(H, F1_in, F2_in, F3_in)
     F1 := ChangeRing(F1_in, Q);
     F2 := ChangeRing(F2_in, Q);
     F3 := ChangeRing(F3_in, Q);
-    if C`boundary2*F2 ne F1*C`boundary2 then
+    if C`Boundary2*F2 ne F1*C`Boundary2 then
         error "InducedH2Map: D2*F2 is not F1*D2";
     end if;
-    if C`boundary3*F3 ne F2*C`boundary3 then
+    if C`Boundary3*F3 ne F2*C`Boundary3 then
         error "InducedH2Map: D3*F3 is not F2*D3";
     end if;
 
-    Z2 := H`cocycles;
-    B2 := H`coboundaries;
+    Z2 := H`Cocycles;
+    B2 := H`Coboundaries;
     if not forall{z : z in Basis(Z2) | z*F2 in Z2} then
         error "InducedH2Map: F2 does not preserve cocycles";
     end if;
@@ -297,7 +297,7 @@ function induced_h2_map(H, F1_in, F2_in, F3_in)
     b := Dimension(B2);
     h_rows := [];
     b_rows := [];
-    for u in Rows(H`representatives) do
+    for u in Rows(H`Representatives) do
         full := full_cocycle_coordinates(H, u*F2);
         Append(~b_rows, Vector(Q, b, [full[i] : i in [1..b]]));
         Append(~h_rows, Vector(Q, h, [full[b+i] : i in [1..h]]));
@@ -306,19 +306,19 @@ function induced_h2_map(H, F1_in, F2_in, F3_in)
     T := row_matrix(Q, h_rows, h);
     R := row_matrix(Q, b_rows, b);
     Bmat := row_matrix(Q, [VectorSpace(Q,n2)!v : v in Basis(B2)], n2);
-    if H`representatives*F2 ne R*Bmat + T*H`representatives then
+    if H`Representatives*F2 ne R*Bmat + T*H`Representatives then
         error "InducedH2Map: exact quotient descent witness failed";
     end if;
 
     A := New(RatCohMap);
-    A`source := H;
-    A`target := H;
-    A`chain_map1 := F1;
-    A`chain_map2 := F2;
-    A`chain_map3 := F3;
-    A`matrix := T;
-    A`coboundary_correction := R;
-    A`descent_verified := true;
+    A`Source := H;
+    A`Target := H;
+    A`ChainMap1 := F1;
+    A`ChainMap2 := F2;
+    A`ChainMap3 := F3;
+    A`Matrix := T;
+    A`CoboundaryCorrection := R;
+    A`DescentVerified := true;
     return A;
 end function;
 
@@ -351,15 +351,15 @@ end intrinsic;
 intrinsic CohomologyMatrix(A::RatCohMap) -> Mtrx
 //#############################
 {Return the induced matrix on the selected rational H^2 basis.}
-    require A`descent_verified : "CohomologyMatrix: descent was not verified";
-    return A`matrix;
+    require A`DescentVerified : "CohomologyMatrix: descent was not verified";
+    return A`Matrix;
 end intrinsic;
 
 //#############################
 intrinsic CoboundaryCorrection(A::RatCohMap) -> Mtrx
 //#############################
 {Return R in U*F2 = R*B + T*U for the selected row bases.}
-    require A`descent_verified :
+    require A`DescentVerified :
         "CoboundaryCorrection: descent was not verified";
-    return A`coboundary_correction;
+    return A`CoboundaryCorrection;
 end intrinsic;

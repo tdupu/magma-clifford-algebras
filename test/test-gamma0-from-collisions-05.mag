@@ -20,7 +20,7 @@ O           := GetCliffordOrder(SL2O);
 t0 := Cputime();
 "Loading stored Gamma0 data...";
 LoadGamma0Data(SL2O);
-Sprintf("Loaded %o entries in %o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+Sprintf("Loaded %o entries in %o s.", #Keys(SL2O`Gamma0fpDict), Cputime(t0));
 
 sl2 := SL2FP(SL2O);
 
@@ -31,12 +31,12 @@ cl_obj := GetCliffordAlgebra(O);
 cl_mag := GetAlgebra(cl_obj);
 M2     := MatrixAlgebra(cl_mag, 2);
 
-for k in Keys(SL2O`gamma0fp_dict) do
+for k in Keys(SL2O`Gamma0fpDict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
     D, L, R := SmithNormalFormCanonical(alpha, O);
-    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
-    gens_mats := SL2O`gamma0fp_dict[k][3];
+    if IsDefined(SL2O`Gamma0fpDict, D) then continue; end if;
+    gens_mats := SL2O`Gamma0fpDict[k][3];
     L_inv     := L^(-1);
     conj_gens := [L * g * L_inv : g in gens_mats];
     if #conj_gens eq 0 then
@@ -45,9 +45,9 @@ for k in Keys(SL2O`gamma0fp_dict) do
         sl2_gens := [MatrixToSL2FPElement(SL2O, m) : m in conj_gens];
         sg, sgto := sub<sl2 | sl2_gens>;
     end if;
-    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
+    SL2O`Gamma0fpDict[D] := <sg, sgto, conj_gens>;
 end for;
-Sprintf("Phase 1 done in %o s. Dict has %o entries.", Cputime(t1), #Keys(SL2O`gamma0fp_dict));
+Sprintf("Phase 1 done in %o s. Dict has %o entries.", Cputime(t1), #Keys(SL2O`Gamma0fpDict));
 "";
 
 // ---- Phase 2: collision-based intersection with timing ----
@@ -69,8 +69,8 @@ for key in Keys(col_data) do
 
     n := Z ! Eltseq(Pdet(D_n))[1];
 
-    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) or
-       not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then
+    if not IsDefined(SL2O`Gamma0fpDict, D_alpha) or
+       not IsDefined(SL2O`Gamma0fpDict, D_beta_prime) then
         n_skipped +:= 1; continue;
     end if;
 
@@ -79,8 +79,8 @@ for key in Keys(col_data) do
 
     // (a) Extract embedded sl2 subgroups.
     ta := Cputime();
-    sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
-    sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+    sg_alpha := SL2O`Gamma0fpDict[D_alpha][2](SL2O`Gamma0fpDict[D_alpha][1]);
+    sg_beta  := SL2O`Gamma0fpDict[D_beta_prime][2](SL2O`Gamma0fpDict[D_beta_prime][1]);
     idx_alpha := Index(sl2, sg_alpha);
     idx_beta  := Index(sl2, sg_beta);
     Sprintf("  (a) Index(sg_alpha)=%o, Index(sg_beta)=%o  [%o s]",

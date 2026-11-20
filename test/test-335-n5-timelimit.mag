@@ -46,10 +46,10 @@ end function;
 // Returns: (sigma, found, timed_out)
 // ----------------------------------------------------------
 
-function look_here_perm_local(rels, ng : time_limit := 0)
+function look_here_perm_local(rels, ng : TimeLimit := 0)
     Sym := SymmetricGroup(ng);
     F   := FreeGroup(ng);
-    t0  := (time_limit gt 0) select Cputime() else 0;
+    t0  := (TimeLimit gt 0) select Cputime() else 0;
     fp_words := [];
     for ri in [1..#rels] do
         w   := [Z ! x : x in rels[ri]];
@@ -60,11 +60,11 @@ function look_here_perm_local(rels, ng : time_limit := 0)
         end for;
         Append(~fp_words, wfp);
     end for;
-    if time_limit gt 0 and Cputime(t0) ge time_limit then
+    if TimeLimit gt 0 and Cputime(t0) ge TimeLimit then
         return Sym ! 1, false, true;
     end if;
     G := quo< F | fp_words >;
-    if time_limit gt 0 and Cputime(t0) ge time_limit then
+    if TimeLimit gt 0 and Cputime(t0) ge TimeLimit then
         return Sym ! 1, false, true;
     end if;
     sigma := [Z | ];
@@ -85,14 +85,14 @@ end function;
 // Local copy of find_cyclic_fix with time_limit (he-uovqr)
 // ----------------------------------------------------------
 
-function find_cyclic_fix_local(mat_gens, rels, perm, one, minus_one : time_limit := 0)
+function find_cyclic_fix_local(mat_gens, rels, perm, one, minus_one : TimeLimit := 0)
     ng    := #mat_gens;
     Sym   := Parent(perm);
     ord_p := Order(perm);
     curr  := Sym ! 1;
-    t0    := (time_limit gt 0) select Cputime() else 0;
+    t0    := (TimeLimit gt 0) select Cputime() else 0;
     for k in [0..ord_p-1] do
-        if time_limit gt 0 and Cputime(t0) ge time_limit then
+        if TimeLimit gt 0 and Cputime(t0) ge TimeLimit then
             return false, -1, Sym ! 1;
         end if;
         mat_k := [mat_gens[i^curr] : i in [1..ng]];
@@ -128,7 +128,7 @@ Sym2        := SymmetricGroup(2);
 swap12      := Sym2 ! [2, 1];
 
 found_A, k_A, sigma_A := find_cyclic_fix_local(mat_wrong_A, rels_A, swap12,
-    one_Q, minus_one_Q : time_limit := 0);
+    one_Q, minus_one_Q : TimeLimit := 0);
 
 error if not found_A, "Test A: expected fix to be found";
 error if k_A ne 1, "Test A: expected fix at k=1";
@@ -169,7 +169,7 @@ swap_B     := Sym2B ! [2, 1];
 
 T_B := Cputime();
 found_B, k_B, sigma_B := find_cyclic_fix_local(mat_B, [heavy_relB], swap_B,
-    one_Z, minus_one_Z : time_limit := 1);
+    one_Z, minus_one_Z : TimeLimit := 1);
 elapsed_B := Cputime(T_B);
 
 error if found_B, "Test B: no fix should be found";
@@ -193,7 +193,7 @@ printf "=== Test C: look_here_perm normal path (time_limit=0) ===\n";
 
 rels_C := [[1, 2, -1, -2]];   // commutator: a*b*a^-1*b^-1
 
-lh_C, found_C, tout_C := look_here_perm_local(rels_C, 2 : time_limit := 0);
+lh_C, found_C, tout_C := look_here_perm_local(rels_C, 2 : TimeLimit := 0);
 
 error if not found_C, "Test C: expected perm_found=true for abelian presentation";
 error if tout_C, "Test C: expected timed_out=false";
@@ -214,7 +214,7 @@ printf "=== Test D: look_here_perm time_limit accepted (fast input) ===\n";
 rels_D := [[1, 1]];   // a^2 = identity
 
 T_D := Cputime();
-lh_D, found_D, tout_D := look_here_perm_local(rels_D, 2 : time_limit := 1);
+lh_D, found_D, tout_D := look_here_perm_local(rels_D, 2 : TimeLimit := 1);
 elapsed_D := Cputime(T_D);
 
 error if tout_D, "Test D: fast quo should not timeout";
@@ -238,7 +238,7 @@ SetLMFDBRootFolder("../");
 try
     SL2O_E := CliffordBianchiGroup("2.1.m4.1.2.1.1");
     _ := RepairGamma0Generators(SL2O_E, "2.1.m4.1.2.1.1.2.1.1"
-        : time_limit := 0, verbose := false);
+        : TimeLimit := 0, Verbose := false);
     printf "Test E PASS (data present; time_limit param accepted)\n";
 catch e;
     msg := e`Object;
@@ -284,7 +284,7 @@ if #tb_env_F gt 0 then
         Sprintf("Test F FAIL: REPAIR_TIMEB='%o' did not parse as positive integer", tb_env_F);
     try
         SL2O_F := CliffordBianchiGroup("2.1.m4.1.2.1.1");
-        _ := RepairGamma0Generators(SL2O_F, "2.1.m4.1.2.1.1.2.1.1" : verbose := false);
+        _ := RepairGamma0Generators(SL2O_F, "2.1.m4.1.2.1.1.2.1.1" : Verbose := false);
         printf "Test F-env PASS (data present; REPAIR_TIMEB=%o accepted)\n", tb_env_F;
     catch e;
         msg := e`Object;

@@ -45,18 +45,18 @@ _ := Pipe("cp '" * fpath * "' '" * bak * "'", "");
 printf "Backed up %o\n", label;
 
 // Precondition: the record must be clean to start.
-is_clean0 := CertifyGamma0Presentation(SL2O, label : verbose := false);
+is_clean0 := CertifyGamma0Presentation(SL2O, label : Verbose := false);
 if not is_clean0 then
     printf "NOTE: record is already corrupt on disk; repairing first.\n";
-    _ := RepairGamma0Generators(SL2O, label : verbose := false);
-    is_clean0 := CertifyGamma0Presentation(SL2O, label : verbose := false);
+    _ := RepairGamma0Generators(SL2O, label : Verbose := false);
+    is_clean0 := CertifyGamma0Presentation(SL2O, label : Verbose := false);
 end if;
 assert is_clean0;
 printf "Base record is clean.\n\n";
 
 try
     // ---- Step 2: manufacture a corrupt record via known permutation pi. --
-    g0 := ReadLMFDBGamma0(fpath : single := true)[1];
+    g0 := ReadLMFDBGamma0(fpath : Single := true)[1];
     ng := #g0`fp_generators;
 
     clean_fp  := g0`fp_generators;
@@ -69,19 +69,19 @@ try
     sigma := [ (i mod ng) + 1 : i in [3..ng+2] ];
     g0`fp_generators     := [clean_fp[sigma[k]]  : k in [1..ng]];
     g0`matrix_generators := JsonifyMatrixList(cl_mag, [clean_mat[sigma[k]] : k in [1..ng]]);
-    WriteLMFDBGamma0(g0 : overwrite := true);
+    WriteLMFDBGamma0(g0 : Overwrite := true);
 
     // Evict cache so certify re-reads the corrupted disk file.
     D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
     D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
     alpha_can, _, _ := SmithNormalFormCanonical(D, O);
-    if assigned SL2O`gamma0fp_dict and IsDefined(SL2O`gamma0fp_dict, alpha_can) then
-        Remove(~SL2O`gamma0fp_dict, alpha_can);
+    if assigned SL2O`Gamma0fpDict and IsDefined(SL2O`Gamma0fpDict, alpha_can) then
+        Remove(~SL2O`Gamma0fpDict, alpha_can);
     end if;
     printf "Manufactured corrupt record: ng=%o sigma=%o\n", ng, sigma;
 
     // ---- Step 3: certify must report CORRUPT. ----------------------------
-    is_c1, np1, nf1 := CertifyGamma0Presentation(SL2O, label : verbose := false);
+    is_c1, np1, nf1 := CertifyGamma0Presentation(SL2O, label : Verbose := false);
     printf "Post-corruption certify: is_clean=%o (%o/%o fail)\n", is_c1, nf1, np1 + nf1;
     assert not is_c1;
     assert nf1 gt 0;
@@ -89,13 +89,13 @@ try
     // ---- Step 4: repair (solver-only, no recompute). ---------------------
     // Measured CPU for this case: ~12.2s on the development machine.
     T0 := Cputime();
-    repaired := RepairGamma0Generators(SL2O, label : verbose := true);
+    repaired := RepairGamma0Generators(SL2O, label : Verbose := true);
     dt := Cputime(T0);
     printf "repair returned %o in %.2os CPU\n", repaired, dt;
     assert repaired;
 
     // ---- Step 5: certify must report CLEAN. ------------------------------
-    is_c2, np2, nf2 := CertifyGamma0Presentation(SL2O, label : verbose := false);
+    is_c2, np2, nf2 := CertifyGamma0Presentation(SL2O, label : Verbose := false);
     printf "Post-repair certify: is_clean=%o (%o/%o pass)\n", is_c2, np2, np2 + nf2;
     assert is_c2;
     printf "\n=== ROUND-TRIP PASS: ng=%o corrupt->repair->clean in %.2os ===\n", ng, dt;

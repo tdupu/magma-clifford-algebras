@@ -29,7 +29,7 @@ cl   := CliffAlgebra(Q, [-1]);
 O    := GetMaximalOrders(cl)[1];
 SL2O := CliffordBianchiGroup(GetLabel(O));
 LoadGamma0Data(SL2O);
-n := #Keys(SL2O`gamma0fp_dict);
+n := #Keys(SL2O`Gamma0fpDict);
 "Gamma0 subgroups loaded:", n;
 
 // Build AlgMatElt coercion ring from initial SL2O
@@ -38,7 +38,7 @@ cl_init := CliffAlgebra(O_init);
 M2_init := MatrixAlgebra(MagmaAlgebra(cl_init), 2);
 
 // Sort defining-element labels for deterministic, restart-safe batching
-all_def_labels := Sort([GetLabel(M2_init!alpha) : alpha in Keys(SL2O`gamma0fp_dict)]);
+all_def_labels := Sort([GetLabel(M2_init!alpha) : alpha in Keys(SL2O`Gamma0fpDict)]);
 n_batches := (n + batch_size - 1) div batch_size;
 
 // ---- Main loop: rebuild SL2O fresh for each batch ----
@@ -60,14 +60,14 @@ for batch_start in [1..n by batch_size] do
     // Build defining-element label -> alpha (GrpMatElt) mapping for this fresh SL2O
     M2_loc := MatrixAlgebra(MagmaAlgebra(cl), 2);
     label_to_alpha := AssociativeArray();
-    for alpha in Keys(SL2O`gamma0fp_dict) do
+    for alpha in Keys(SL2O`Gamma0fpDict) do
         label_to_alpha[GetLabel(M2_loc!alpha)] := alpha;
     end for;
 
     for i in [batch_start..batch_end] do
         def_label := all_def_labels[i];
         alpha     := label_to_alpha[def_label];
-        tup       := SL2O`gamma0fp_dict[alpha];
+        tup       := SL2O`Gamma0fpDict[alpha];
         gamma0    := tup[1];
         inclusion := tup[2];
 
@@ -90,8 +90,8 @@ for batch_start in [1..n by batch_size] do
         printf "Computing: %o\n", sub_label;
         T0 := Cputime();
         X  := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl, alpha
-              : timing := Sprintf("%o", Cputime(T0)));
-        WriteLMFDBPSL2GrpCliffSub(X : overwrite := do_over);
+              : Timing := Sprintf("%o", Cputime(T0)));
+        WriteLMFDBPSL2GrpCliffSub(X : Overwrite := do_over);
         printf "  -> written (%o s)\n", Cputime(T0);
     end for;
 end for;

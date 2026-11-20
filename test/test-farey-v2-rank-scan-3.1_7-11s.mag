@@ -80,7 +80,7 @@ for rec in cases do
         gamma0_label, expected_h, expected_cusps, expected_manin;
 
     fpath := GetLMFDBGamma0Path(O) * gamma0_label;
-    X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
+    X_stored := ReadLMFDBGamma0(fpath : Single := true)[1];
     D_stored_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
     D_stored := M2 ! [D_stored_grp[i][j] : i in [1..2], j in [1..2]];
     D_can, _, _ := SmithNormalFormCanonical(D_stored, O);
@@ -90,7 +90,7 @@ for rec in cases do
     tick(Sprintf("%o loading Gamma0_fp from exact label", gamma0_label));
     _, _, _ := LoadGamma0FPFromLabel(SL2O, gamma0_label);
 
-    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
+    ok, d_entry := IsDefined(SL2O`Gamma0fpDict, D_can);
     error if not ok, Sprintf("%o Gamma0_fp dict miss", gamma0_label);
 
     error if X_stored`homological_rank ne expected_h,
@@ -108,7 +108,7 @@ for rec in cases do
 
     scan_T_mat := [M2 ! Eltseq(M) : M in d_entry["right_transversal_matrix"]];
     d_entry["right_transversal_matrix"] := scan_T_mat;
-    SL2O`gamma0fp_dict[D_can] := d_entry;
+    SL2O`Gamma0fpDict[D_can] := d_entry;
 
     error if #scan_T_mat ne X_stored`index,
         Sprintf("%o stored index=%o but right_transversal length=%o",
@@ -120,21 +120,21 @@ for rec in cases do
     scan_T_inv := [M^-1 : M in scan_T_mat];
     scan_mem_D := Gamma0MatTest(SL2O, D_can);
 
-    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    PSigma := SL2O`SL2ToPSL2FP(d_entry["inclusion"](d_entry["group"]));
 
-    ok_cache, d_cache := IsDefined(SL2O`gamma0fp_dict, D_can);
+    ok_cache, d_cache := IsDefined(SL2O`Gamma0fpDict, D_can);
     if ok_cache and IsDefined(d_cache, "modular_symbols") then
         Remove(~d_cache, "modular_symbols");
-        SL2O`gamma0fp_dict[D_can] := d_cache;
+        SL2O`Gamma0fpDict[D_can] := d_cache;
         printf "[cache] evicted pre-existing modular_symbols cache entry\n";
     end if;
 
     tick(Sprintf("%o computing farey_cycles_v2 rank only via gamma0_coset_data get_rep", gamma0_label));
     MS := ModularSymbols(PSigma, SL2O
-        : method := "farey_cycles_v2",
-          gamma0_defining_matrix := D_can,
-          right_transversal := scan_T_mat,
-          homological_rank := expected_h);
+        : Method := "farey_cycles_v2",
+          Gamma0DefiningMatrix := D_can,
+          CosetReps := scan_T_mat,
+          HomologicalRank := expected_h);
 
     TF, _ := ManinSymbolsTf(MS);
     actual_manin := TorsionFreeRank(TF);

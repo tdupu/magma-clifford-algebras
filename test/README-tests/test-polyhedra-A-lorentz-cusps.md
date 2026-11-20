@@ -1,6 +1,6 @@
 # test-polyhedra-A-lorentz-cusps.mag
 
-**Purpose:** Tests `lorentz_vector(cusp :: SetCspCliffElt) -> ModTupFldElt` — null-ray lift for Cusps (Sub-issue A).
+**Purpose:** Tests `LorentzVector(cusp :: SetCspCliffElt) -> ModTupFldElt` — null-ray lift for Cusps (Sub-issue A).
 
 **Runtime:** 0.05s (17 cases + 2 infinity sentinels)
 
@@ -12,7 +12,7 @@
 - Printed rays match the step-5 FINAL values used in all downstream cone work
 
 **Gotchas / known issues:**
-- Output is `ModTupFldElt[FldRat]` (rational vector), NOT `TorLatElt`. Magma's `Cone()` does not accept this type directly — use `cone_ray(::SetCspCliffElt)` (Sub-issue A.1) for `TorLatElt` output.
+- Output is `ModTupFldElt[FldRat]` (rational vector), NOT `TorLatElt`. Magma's `Cone()` does not accept this type directly — use `ConeRay(::SetCspCliffElt)` (Sub-issue A.1) for `TorLatElt` output.
 - Cusp rays for integer cusps have all-integer entries (LCM=1), but `r(-1/2 + 3/2i)` has fractional entries: `(7/2, -1, 3, 3/2)`. Scale by 2 before passing to `Cone`.
 
 **Cross-refs:**

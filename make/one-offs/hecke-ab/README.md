@@ -5,9 +5,9 @@ abelianization Hecke path.
 
 ## Standard Route
 
-Use `hecke_operator_gamma0_fast_stored_delta(SL2O, D, p)` for each good rational
+Use `HeckeOperatorGamma0FastStoredDelta(SL2O, D, p)` for each good rational
 prime `p`, where `D` is the canonical Gamma0 defining matrix and `p` does not
-divide `pdet(D)`.
+divide `Pdet(D)`.
 
 The intrinsic uses:
 
@@ -18,7 +18,7 @@ The intrinsic uses:
 - direct transfer on the torsion-free abelianization.
 
 It avoids Manin symbols, Magma `meet`, formal-subgroup Todd-Coxeter
-enumeration, and `right_transversal_matrices(..., G1_test)` for the relative
+enumeration, and `RightTransversalMatrices(..., G1_test)` for the relative
 intersection.
 
 For routine queue work, use the dispatch step:
