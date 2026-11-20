@@ -14,11 +14,11 @@
 **Gotchas / known issues:**
 - This file's `hyppolt_to_cone` helper is superseded by `hyppolt_cone(::HypPolt)` from Sub-issue A.1 (`test-sub-issue-A1-caching.mag`), which uses `cone_ray(::SpcHypCliffElt)` and caches the result. Use A.1's intrinsic in new code.
 - The inline Lorentz norm check at line 72 uses a hardcoded formula for Gaussian (d=1) — not a general `lorentz_norm_sq` helper.
-- `Facets` vs `Faces(C, dim-1)`: this POC confirms `Facets` works for int-seq input. Sub-issue A.1 uses `TorLatElt` input (via `cone_ray`) which requires `Faces(C, dim-1)`. Don't mix.
+- `Facets` vs `Faces(C, dim-1)`: this POC confirms `Facets` works for int-seq input. Sub-issue A.1 uses `TorLatElt` input (via `ConeRay`) which requires `Faces(C, dim-1)`. Don't mix.
 - Ideal cusps: the step-5 FINAL ideal tetrahedron `{∞,0,1,i}` is built in Test 4 by calling `lorentz_vector(::SetCspCliffElt)` on each cusp directly — not via `vertices(polt)`.
 
 **Cross-refs:**
-- `test-sub-issue-A1-caching.mag` (`hyppolt_cone` production intrinsic, supersedes this POC's helper)
+- `test-sub-issue-A1-caching.mag` (`HyppoltCone` production intrinsic, supersedes this POC's helper)
 - `test-cones-poc-05-ray-roundtrip.mag` (ray ↔ cusp round-trip)
 - `magma/package-polyhedra.mag` line 1097 (`vertices(::HypPol)` — the ideal-cusp gap)
 - `latex/notes/hyperboloid.tex` §Triangulation (step 6), §Dihedral Angles (step 7)

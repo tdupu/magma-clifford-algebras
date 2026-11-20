@@ -47,13 +47,13 @@ procedure skip(msg)  printf "  SKIP: %o (no DATA)\n", msg; end procedure;
 printf "\n--- try_clifford_bianchi_group ---\n";
 
 // Missing label returns false.
-ok, _ := try_clifford_bianchi_group(FAKE_ORD);
+ok, _ := TryCliffordBianchiGroup(FAKE_ORD);
 assert not ok;
 pass("fake label → false");
 n_pass +:= 1;
 
 // Real label returns true (only if sl2 data exists).
-ok2, SL2O_g := try_clifford_bianchi_group(GAUSS_ORD);
+ok2, SL2O_g := TryCliffordBianchiGroup(GAUSS_ORD);
 if ok2 then
     assert Type(SL2O_g) eq GrpPSL2Cliff;
     pass("gaussian label → true, GrpPSL2Cliff");
@@ -69,12 +69,12 @@ data_ok := ok2;  // gate for DATA-dependent tests below
 //------------------------------------------------------------
 printf "\n--- sl2_exists ---\n";
 
-assert not sl2_exists(FAKE_ORD);
+assert not SL2Exists(FAKE_ORD);
 pass("fake label → false");
 n_pass +:= 1;
 
 if data_ok then
-    assert sl2_exists(GAUSS_ORD);
+    assert SL2Exists(GAUSS_ORD);
     pass("gaussian label → true");
     n_pass +:= 1;
 else
@@ -89,14 +89,14 @@ printf "\n--- gamma0_fp_exists ---\n";
 
 if data_ok then
     SL2O := SL2O_g;
-    O    := clifford_order(SL2O);
-    cl   := get_clifford_algebra(O);
-    cl_m := get_magma_algebra(cl);
+    O    := CliffordOrder(SL2O);
+    cl   := GetCliffordAlgebra(O);
+    cl_m := GetMagmaAlgebra(cl);
     M2   := MatrixAlgebra(cl_m, 2);
     alpha_2_raw := M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!2];
-    alpha_2, _, _ := smith_normal_form_canonical(alpha_2_raw, O);
+    alpha_2, _, _ := SmithNormalFormCanonical(alpha_2_raw, O);
 
-    exists_2 := gamma0_fp_exists(SL2O, alpha_2);
+    exists_2 := Gamma0FPExists(SL2O, alpha_2);
     // Just verify the call completes and returns BoolElt.
     assert Type(exists_2) eq BoolElt;
     pass(Sprintf("gamma0_fp_exists returns BoolElt for pdet=2 (exists=%o)", exists_2));
@@ -113,25 +113,25 @@ printf "\n--- gamma0_prerequisites_met ---\n";
 
 if data_ok then
     SL2O := SL2O_g;
-    O    := clifford_order(SL2O);
-    cl_m := get_magma_algebra(get_clifford_algebra(O));
+    O    := CliffordOrder(SL2O);
+    cl_m := GetMagmaAlgebra(GetCliffordAlgebra(O));
     M2   := MatrixAlgebra(cl_m, 2);
 
     // pdet=2 is prime-power → prerequisites always met.
     alpha_2 := M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!2];
-    assert gamma0_prerequisites_met(SL2O, alpha_2);
+    assert Gamma0PrerequisitesMet(SL2O, alpha_2);
     pass("prime-power pdet=2 → prerequisites met");
     n_pass +:= 1;
 
     // pdet=5 is prime-power → prerequisites always met.
     alpha_5 := M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!5];
-    assert gamma0_prerequisites_met(SL2O, alpha_5);
+    assert Gamma0PrerequisitesMet(SL2O, alpha_5);
     pass("prime-power pdet=5 → prerequisites met");
     n_pass +:= 1;
 
     // pdet=4 = 2^2 is prime-power → prerequisites always met.
     alpha_4 := M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!4];
-    assert gamma0_prerequisites_met(SL2O, alpha_4);
+    assert Gamma0PrerequisitesMet(SL2O, alpha_4);
     pass("prime-power pdet=4 → prerequisites met");
     n_pass +:= 1;
 else
@@ -146,14 +146,14 @@ printf "\n--- make_gamma0_single (skip behavior) ---\n";
 
 if data_ok then
     SL2O := SL2O_g;
-    O_tmp := clifford_order(SL2O);
-    cl_m := get_magma_algebra(get_clifford_algebra(O_tmp));
+    O_tmp := CliffordOrder(SL2O);
+    cl_m := GetMagmaAlgebra(GetCliffordAlgebra(O_tmp));
     M2   := MatrixAlgebra(cl_m, 2);
-    alpha_2, _, _ := smith_normal_form_canonical(M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!2], O_tmp);
+    alpha_2, _, _ := SmithNormalFormCanonical(M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!2], O_tmp);
 
-    if gamma0_fp_exists(SL2O, alpha_2) then
+    if Gamma0FPExists(SL2O, alpha_2) then
         // File exists and do_over=false → should return 0 (skipped).
-        r := make_gamma0_single(SL2O, alpha_2 : do_over := false);
+        r := MakeGamma0Single(SL2O, alpha_2 : do_over := false);
         assert r eq 0;
         pass("make_gamma0_single skip when exists (pdet=2)");
         n_pass +:= 1;
@@ -174,8 +174,8 @@ g0_test_label := "";
 g0_test_entry := false;
 if data_ok then
     SL2O := SL2O_g;
-    O_g  := clifford_order(SL2O);
-    ef_dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+    O_g  := CliffordOrder(SL2O);
+    ef_dir := GetLMFDBCBMFGamma0EigenformDir(SL2O);
     // Pick the first stored eigenform file (e.g. 2.1.....10.1-a) and strip the suffix.
     ef_list := Pipe("ls " * ef_dir * " 2>/dev/null | head -1", "");
     ef_first := &cat [c : c in Eltseq(ef_list) | c ne "\n"];
@@ -183,12 +183,12 @@ if data_ok then
         dash_idx := Index(ef_first, "-");
         g0_test_label := dash_idx gt 0 select ef_first[1..dash_idx-1] else ef_first;
         // Read just that one gamma0 entry directly from its per-file (v2 layout).
-        g0_dir  := get_lmfdb_gamma0_path(O_g : method := "v2");
+        g0_dir  := GetLMFDBGamma0Path(O_g : method := "v2");
         g0_path := g0_dir * g0_test_label;
         ok_g0, fh_g0 := OpenTest(g0_path, "r");
         if ok_g0 then
             delete fh_g0;
-            g0_test_entry := read_lmfdb_gamma0(g0_path : single := true)[1];
+            g0_test_entry := ReadLMFDBGamma0(g0_path : single := true)[1];
         end if;
     end if;
 end if;
@@ -200,7 +200,7 @@ printf "\n--- make_gamma0_ranks_single (type check) ---\n";
 
 if Type(g0_test_entry) ne BoolElt then
     if Type(g0_test_entry`manin_rank) ne NoneType then
-        make_gamma0_ranks_single(SL2O_g, g0_test_entry : do_over := false);
+        MakeGamma0RanksSingle(SL2O_g, g0_test_entry : do_over := false);
         pass(Sprintf("make_gamma0_ranks_single no-op when already ranked: %o", g0_test_label));
         n_pass +:= 1;
     else
@@ -219,7 +219,7 @@ printf "\n--- make_sub_ranks_single (type check) ---\n";
 
 if data_ok then
     SL2O := SL2O_g;
-    sub_dir := get_lmfdb_psl2_grp_cliff_sub_dir(SL2O);
+    sub_dir := GetLMFDBPSL2GrpCliffSubDir(SL2O);
     sub_first_s := Pipe("ls " * sub_dir * " 2>/dev/null | head -1", "");
     sub_first := &cat [c : c in Eltseq(sub_first_s) | c ne "\n"];
     if #sub_first gt 0 then
@@ -229,9 +229,9 @@ if data_ok then
             delete fh_sub;
             // v2 per-file layout: load directly from the single line.
             sub_lines := [l : l in Split(Read(sub_path), "\n") | #l gt 0];
-            sub_entry := load_lmfdb_psl2_grp_cliff_sub(sub_lines[1]);
+            sub_entry := LoadLMFDBPSL2GrpCliffSub(sub_lines[1]);
             if Type(sub_entry`manin_rank) ne NoneType then
-                make_sub_ranks_single(SL2O, sub_entry : do_over := false);
+                MakeSubRanksSingle(SL2O, sub_entry : do_over := false);
                 pass(Sprintf("make_sub_ranks_single no-op when already ranked: %o", sub_first));
                 n_pass +:= 1;
             else
@@ -259,7 +259,7 @@ printf "\n--- make_cbmf_gamma0_eigenforms_single (skip behavior) ---\n";
 if Type(g0_test_entry) ne BoolElt
    and Type(g0_test_entry`homological_rank) ne NoneType
    and g0_test_entry`homological_rank gt 0 then
-    r := make_cbmf_gamma0_eigenforms_single(SL2O_g, g0_test_entry);
+    r := MakeCBMFGamma0EigenformsSingle(SL2O_g, g0_test_entry);
     assert r eq 0;
     pass(Sprintf("make_cbmf_gamma0_eigenforms_single skip when exists: %o", g0_test_label));
     n_pass +:= 1;
@@ -288,9 +288,9 @@ printf "\n--- make_subs_single (write goes to LMFDB-form directory) ---\n";
 
 if data_ok then
     SL2O := SL2O_g;
-    expected_dir := get_lmfdb_psl2_grp_cliff_sub_dir(SL2O);
-    O_check := clifford_order(SL2O);
-    lmfdb_lbl := get_label(O_check : method := "lmfdb");
+    expected_dir := GetLMFDBPSL2GrpCliffSubDir(SL2O);
+    O_check := CliffordOrder(SL2O);
+    lmfdb_lbl := GetLabel(O_check : method := "lmfdb");
     // The directory path must end in the LMFDB order label, not a legacy hash.
     parts := Split(expected_dir, "/");
     last  := parts[#parts];
@@ -308,7 +308,7 @@ end if;
 printf "\n--- make_sl2_single ---\n";
 
 if data_ok then
-    make_sl2_single(GAUSS_ORD : do_over := false);
+    MakeSL2Single(GAUSS_ORD : do_over := false);
     pass("make_sl2_single no-op when already stored");
     n_pass +:= 1;
 else
@@ -321,7 +321,7 @@ end if;
 //------------------------------------------------------------
 printf "\n--- make_orders_single ---\n";
 
-make_orders_single(GAUSS_ALG : do_over := false);
+MakeOrdersSingle(GAUSS_ALG : do_over := false);
 pass("make_orders_single gaussian integers no-op (skip_over=true)");
 n_pass +:= 1;
 
@@ -331,27 +331,27 @@ n_pass +:= 1;
 printf "\n--- try_parse_dispatch_matrix ---\n";
 
 // Need a CliffAlg to build M2.
-cl_gauss := clifford_algebra(Q, [-1]);
-cl_gauss_m := get_magma_algebra(cl_gauss);
+cl_gauss := CliffAlgebra(Q, [-1]);
+cl_gauss_m := GetMagmaAlgebra(cl_gauss);
 M2_gauss  := MatrixAlgebra(cl_gauss_m, 2);
 
 // Scalar entries: diag(1,5)
-ok, alpha := try_parse_dispatch_matrix(M2_gauss, "[[1,0],[0,5]]");
+ok, alpha := TryParseDispatchMatrix(M2_gauss, "[[1,0],[0,5]]");
 assert ok;
-assert Eltseq(pdet(alpha))[1] eq 5;
+assert Eltseq(Pdet(alpha))[1] eq 5;
 pass("[[1,0],[0,5]] → pdet=5");
 n_pass +:= 1;
 
 // Clifford entry [3,0] = scalar 3.
-ok2, alpha2 := try_parse_dispatch_matrix(M2_gauss, "[[1,0],[0,[3,0]]]");
+ok2, alpha2 := TryParseDispatchMatrix(M2_gauss, "[[1,0],[0,[3,0]]]");
 assert ok2;
-assert Eltseq(pdet(alpha2))[1] eq 3;
+assert Eltseq(Pdet(alpha2))[1] eq 3;
 pass("[[1,0],[0,[3,0]]] → pdet=3");
 n_pass +:= 1;
 
 // Curly-brace notation {3,2} → element 3+2i in Z[i].
-// pdet(diag(1, 3+2i)) = star(3+2i) = 3-2i; scalar part = 3.
-ok3, alpha3 := try_parse_dispatch_matrix(M2_gauss, "[[1,0],[0,{3,2}]]");
+// Pdet(diag(1, 3+2i)) = Star(3+2i) = 3-2i; scalar part = 3.
+ok3, alpha3 := TryParseDispatchMatrix(M2_gauss, "[[1,0],[0,{3,2}]]");
 if ok3 then
     e22 := alpha3[2][2];
     e22_seq := Eltseq(e22);
@@ -365,19 +365,19 @@ else
 end if;
 
 // Identity matrix: diag(1,1) = identity-like
-ok4, alpha4 := try_parse_dispatch_matrix(M2_gauss, "[[1,0],[0,1]]");
+ok4, alpha4 := TryParseDispatchMatrix(M2_gauss, "[[1,0],[0,1]]");
 assert ok4;
 pass("[[1,0],[0,1]] parses ok");
 n_pass +:= 1;
 
 // Bad format → false.
-ok5, _ := try_parse_dispatch_matrix(M2_gauss, "not_a_matrix");
+ok5, _ := TryParseDispatchMatrix(M2_gauss, "not_a_matrix");
 assert not ok5;
 pass("bad format → false");
 n_pass +:= 1;
 
 // Wrong shape → false.
-ok6, _ := try_parse_dispatch_matrix(M2_gauss, "[[1,2,3],[4,5,6]]");
+ok6, _ := TryParseDispatchMatrix(M2_gauss, "[[1,2,3],[4,5,6]]");
 assert not ok6;
 pass("3-entry row → false");
 n_pass +:= 1;
@@ -394,7 +394,7 @@ prev := GetEnv("DISPATCH_DIR");
 System("export DISPATCH_DIR=" * tmp_dir);  // can't actually set env in Magma
 
 // dispatch_request with no DISPATCH_DIR set → should silently no-op.
-dispatch_request("ranks-gamma0", GAUSS_ORD, "2.1.m4.1.2.1.1.2.1.1.5.1");
+DispatchRequest("ranks-gamma0", GAUSS_ORD, "2.1.m4.1.2.1.1.2.1.1.5.1");
 pass("dispatch_request no-op with no DISPATCH_DIR");
 n_pass +:= 1;
 

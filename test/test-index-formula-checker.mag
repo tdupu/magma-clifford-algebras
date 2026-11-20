@@ -34,12 +34,12 @@ DATA_DIR := "/tmp/test-index-formula-data/gamma0/2.1.m4.1.2.1.1.2.1.1/";
 // --- The function under test ---
 check_index_formula := function(SL2O, alpha)
     // Returns: ok, M_sum, F_sum, expected_index, info_string
-    psl2 := fp_group(SL2O);
-    O    := clifford_order(SL2O);
-    cl   := clifford_algebra(O);
+    psl2 := FPGroup(SL2O);
+    O    := CliffordOrder(SL2O);
+    cl   := CliffAlgebra(O);
 
     // Build / fetch Gamma0_fp entry
-    _ := Gamma0_fp(SL2O, alpha);
+    _ := Gamma0FP(SL2O, alpha);
     _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
     T_mat := d_entry["right_transversal_matrix"];
     M2    := Parent(T_mat[1]);
@@ -50,16 +50,16 @@ check_index_formula := function(SL2O, alpha)
     assert expected_index eq n;
 
     // --- Matrix-side K orbits via Gamma0_mat_test coset table ---
-    ct := coset_table(SL2O, alpha, T_mat);
+    ct := CosetTablePerms(SL2O, alpha, T_mat);
     Sn := SymmetricGroup(n);
-    uns       := units(O);
-    trans_inf := [translation_matrix(b) : b in vec_basis(O)];
+    uns       := Units(O);
+    trans_inf := [TranslationMatrix(b) : b in VecBasis(O)];
     unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`star(u)^-1])
                   : u in uns | u ne -(cl ! 1)];
     stab_mats := trans_inf cat unit_inf;
     infty_perms_M := [];
     for g in stab_mats do
-        word := Eltseq(matrix_to_sl2_fp_element(SL2O, g));
+        word := Eltseq(MatrixToSL2FPElement(SL2O, g));
         p := Sn ! [1..n];
         for i in word do
             if i gt 0 then p := p * ct[i];
@@ -72,7 +72,7 @@ check_index_formula := function(SL2O, alpha)
     K_M_orbits := Orbits(K_M);
 
     // --- FP-side K_fp orbits via CosetAction(psl2, PSigma) ---
-    sl2_infty, stab_to_psl2, _ := stabilizer_infty(SL2O);
+    sl2_infty, stab_to_psl2, _ := StabilizerInfty(SL2O);
     psl2_infty := stab_to_psl2(sl2_infty);
     act_to, act := CosetAction(psl2, PSigma);
     psl2_infty_imgs := [act_to(psl2_infty.i) : i in [1..Ngens(psl2_infty)]];
@@ -82,10 +82,10 @@ check_index_formula := function(SL2O, alpha)
     // --- (M) Σ ind_c: cusp_stabilizer over matrix-K orbit reps ---
     M_reps_min  := Sort([Min({Z | j : j in orb}) : orb in K_M_orbits]);
     M_cusp_mats := [T_mat[i] : i in M_reps_min];
-    M_csps      := [g(infinity(cusps(cl))) : g in M_cusp_mats];
+    M_csps      := [g(Infinity(Cusps(cl))) : g in M_cusp_mats];
     M_inds := [];
     for c in M_csps do
-        _, ind := cusp_stabilizer(SL2O, PSigma, c);
+        _, ind := CuspStabilizer(SL2O, PSigma, c);
         Append(~M_inds, ind);
     end for;
     M_sum := &+M_inds;
@@ -94,7 +94,7 @@ check_index_formula := function(SL2O, alpha)
     // For each FP-orbit, find SOME T_mat[i] whose matrix_to_fp_element image
     // lands in that orbit; use T_mat[i](∞) as the cusp.  If no T_mat covers
     // the orbit, fall back to using fp_element_to_matrix on Magma's orbit rep.
-    T_psl2_fps    := [matrix_to_fp_element(SL2O, T_mat[i]) : i in [1..n]];
+    T_psl2_fps    := [MatrixToFPElement(SL2O, T_mat[i]) : i in [1..n]];
     T_coset_pos   := [1^act_to(g) : g in T_psl2_fps];
     pos_to_T_idx  := AssociativeArray();
     for i in [1..n] do
@@ -118,8 +118,8 @@ check_index_formula := function(SL2O, alpha)
             Append(~F_inds, -1);
             continue;
         end if;
-        c := c_mat(infinity(cusps(cl)));
-        _, ind := cusp_stabilizer(SL2O, PSigma, c);
+        c := c_mat(Infinity(Cusps(cl)));
+        _, ind := CuspStabilizer(SL2O, PSigma, c);
         Append(~F_inds, ind);
     end for;
     F_sum := &+[i : i in F_inds | i ge 0];
@@ -139,10 +139,10 @@ end function;
 printf "=== test-index-formula-checker.mag ===\n";
 printf "Function: check_index_formula(SL2O, alpha)\n\n";
 
-SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O      := clifford_order(SL2O);
-cl     := clifford_algebra(O);
-clmag  := get_algebra(cl);
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O      := CliffordOrder(SL2O);
+cl     := CliffAlgebra(O);
+clmag  := GetAlgebra(cl);
 M2     := MatrixAlgebra(clmag, 2);
 
 labels := ["2.1.m4.1.2.1.1.2.1.1.4.1", "2.1.m4.1.2.1.1.2.1.1.12.4"];
@@ -154,8 +154,8 @@ for k in [1..#labels] do
     printf "--- %o : expected %o ---\n", label, expected_results[k];
 
     path := DATA_DIR * label;
-    X := load_lmfdb_gamma0(Split(Read(path), "\n")[1]);
-    alpha := M2 ! [dejsonify_matrix(clmag, X`defining_element)[i][j]
+    X := LoadLMFDBGamma0(Split(Read(path), "\n")[1]);
+    alpha := M2 ! [DejsonifyMatrix(clmag, X`defining_element)[i][j]
                    : i, j in [1..2]];
 
     T0 := Cputime();

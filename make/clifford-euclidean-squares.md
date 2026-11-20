@@ -26,7 +26,7 @@ All 5 confirmed in `DATA/orders/` as norm-Euclidean and `*`-invariant.
 [-2,-14], [-2,-26]
 ```
 
-`[-2,-2]` added: `maximal_orders(Q,[-2,-2])` returns 1 order, confirmed eucl+star (0.05s).
+`[-2,-2]` added: `maximal_orders(Q,[-2,-2])` returns 1 order, confirmed eucl+Star (0.05s).
 All 11 confirmed via `test/test-order-euclidean-survey.mag`.
 
 ### Dim 3 — rank-8 Clifford algebras (21 entries, verified)
@@ -46,8 +46,8 @@ eucl+not-star — all maximal orders are stored in `DATA/orders/`.
 
 `[-1,-3,-6]` and `[-3,-3,-3]` added 2026-06-11 from ALERT.log `NEW-EUCLIDEAN-DIM3`
 entries during the daemon run. Verified via `test/test-new-euclidean-dim3-squares.mag`:
-- `sq=[-1,-3,-6]`: 6 maximal orders confirmed eucl+star (`4.1_3_6.1048576.839808.144.1.16.2.1.{1..6}`)
-- `sq=[-3,-3,-3]`: 12 maximal orders confirmed eucl+star (`4.3_3_3.5308416.1259712.216.1.81.3.2.{1..12}`)
+- `sq=[-1,-3,-6]`: 6 maximal orders confirmed eucl+Star (`4.1_3_6.1048576.839808.144.1.16.2.1.{1..6}`)
+- `sq=[-3,-3,-3]`: 12 maximal orders confirmed eucl+Star (`4.3_3_3.5308416.1259712.216.1.81.3.2.{1..12}`)
 
 Both signatures also have maximal orders that are star-invariant but NOT norm-Euclidean
 (2 + 8 orders respectively) — stored in `DATA/orders/` for reference but excluded from SQUARES_DIM3.

@@ -28,7 +28,7 @@ def main():
 
     # The reduction exists and is reached from the packet builder.
     require(
-        "intrinsic hecke_eigenvalue_block_field(" in source,
+        "intrinsic HeckeEigenvalueBlockField(" in source,
         "block-field reduction intrinsic is missing",
     )
     require(
@@ -50,7 +50,7 @@ def main():
     # number-field encoder rather than the bare rational one.
     require('ep["field"]' in source, "block field is not recorded in the packet")
     require(
-        "gamma0_hecke_packet_json_eigenvalue(lam" in source,
+        "Gamma0HeckePacketJSONEigenvalue(lam" in source,
         "eigenvalues do not go through the number-field encoder",
     )
 

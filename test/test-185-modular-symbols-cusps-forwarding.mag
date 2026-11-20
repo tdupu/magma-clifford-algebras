@@ -1,7 +1,7 @@
 // test-185-modular-symbols-cusps-forwarding.mag
 //
-// Issue #185 regression: modular_symbols() internally calls cusps() and
-// relative_h1(), both of which previously did not forward the
+// Issue #185 regression: ModularSymbols() internally calls Cusps() and
+// RelativeH1(), both of which previously did not forward the
 // gamma0_defining_matrix / right_transversal optional params.  On a fresh
 // large composite-pdet entry (e.g. 2.1.m4...12.4) this triggered the slow
 // Transversal path at package-cusp.mag:1072 and Magma crashed with a
@@ -20,18 +20,18 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O      := clifford_order(SL2O);
-cl     := clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O      := CliffordOrder(SL2O);
+cl     := CliffAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
-data_dir := get_lmfdb_gamma0_path(O);
+data_dir := GetLMFDBGamma0Path(O);
 
 procedure run_entry(SL2O, M2, cl_mag, data_dir, label, ~n_pass, ~n_fail)
-    X := load_lmfdb_gamma0(Split(Read(data_dir * label), "\n")[1]);
-    alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+    X := LoadLMFDBGamma0(Split(Read(data_dir * label), "\n")[1]);
+    alpha := M2 ! [DejsonifyMatrix(cl_mag, X`defining_element)[i][j]
                     : i in [1..2], j in [1..2]];
-    _ := Gamma0_fp(SL2O, alpha);
+    _ := Gamma0FP(SL2O, alpha);
     _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
     T_mat := d_entry["right_transversal_matrix"];
     Gamma0_grp := d_entry["group"];
@@ -42,7 +42,7 @@ procedure run_entry(SL2O, M2, cl_mag, data_dir, label, ~n_pass, ~n_fail)
 
     // Step 1: cusps fast path (populates cache for alpha).
     t := Cputime();
-    cusps_seq, _ := cusps(SL2O, PSigma
+    cusps_seq, _ := Cusps(SL2O, PSigma
         : gamma0_defining_matrix := alpha,
           right_transversal := T_mat);
     num_cusps := #cusps_seq;
@@ -53,20 +53,20 @@ procedure run_entry(SL2O, M2, cl_mag, data_dir, label, ~n_pass, ~n_fail)
     printf "  ab_rank=%o\n", ab_rank;
 
     // Step 3: modular_symbols with optional params; this is the path that
-    // previously crashed in cusps() internal call.  Post-fix: internal
+    // previously crashed in Cusps() internal call.  Post-fix: internal
     // cusps + relative_h1 should hit the cache populated above.
     t := Cputime();
-    ms := modular_symbols(PSigma, SL2O
+    ms := ModularSymbols(PSigma, SL2O
         : method := "farey_cycles_v2",
           gamma0_defining_matrix := alpha,
           right_transversal := T_mat);
-    ms_rank := Ngens(manin_symbols_tf(ms));
+    ms_rank := Ngens(ManinSymbolsTf(ms));
     printf "  modular_symbols fast: ms_rank=%o  (%o s)\n", ms_rank, Cputime(t);
 
     // Step 4: correctness check — manin_rank = homological_rank + #cusps - 1
     // (CORRECT formula; the ab_rank version is wrong because cusp-link classes
     // don't all survive in H_1(X)).  homological_rank comes from relative_h1.
-    _, homological_rank := relative_h1(SL2O, PSigma
+    _, homological_rank := RelativeH1(SL2O, PSigma
         : gamma0_defining_matrix := alpha,
           right_transversal := T_mat);
     expected := homological_rank + num_cusps - 1;
@@ -86,9 +86,9 @@ n_pass := 0; n_fail := 0;
 
 // Local composite-pdet entries (post-#176 regen on UPF, pulled locally).
 // 8.1 is the key test case — ab_rank=2 (nonzero) means modular_symbols
-// actually runs the relations machinery end-to-end, exercising the cusps()
-// and relative_h1() internal calls that #185 was crashing in.  Without my
-// patch, the internal cusps(PSL2O, Gammaquo) at modular_symbols.mag:1015
+// actually runs the relations machinery end-to-end, exercising the Cusps()
+// and RelativeH1() internal calls that #185 was crashing in.  Without my
+// patch, the internal Cusps(PSL2O, Gammaquo) at modular_symbols.mag:1015
 // would have hit the slow Transversal path; with my patch it cache-hits.
 //
 // Entry 9.1 (ab_rank=4, index=90) was tested manually but takes 15+ min

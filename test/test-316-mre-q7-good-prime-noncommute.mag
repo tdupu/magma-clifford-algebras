@@ -43,38 +43,38 @@ printf "=== test-q7-good-prime-noncommute-mre started: CPU=%os wall=%os ===\n",
 order_label  := "2.7.m7.28.14.1.7.7.1.1";
 gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";  // hrank=2, faster than .12.3
 
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
 // Print prime analysis for self-documentation.
-// conductor = pdet(α) only (he-2zv / project_hecke_commute_conjecture); |disc(O)|
+// conductor = Pdet(α) only (he-2zv / project_hecke_commute_conjecture); |disc(O)|
 // is logged informational only and no longer enters the bad-prime set.
-disc_abs := AbsoluteValue(Integers() ! discriminant(O));
+disc_abs := AbsoluteValue(Integers() ! Discriminant(O));
 level_norm := 12;
 conductor  := level_norm;
 printf "Order: %o\n", order_label;
 printf "  |disc(O)| = %o  (primes: %o; informational only, not in conductor)\n", disc_abs, Factorization(disc_abs);
 printf "  level_norm = %o  (= %o)\n", level_norm, Factorization(level_norm);
-printf "  conductor  = pdet(α) = level_norm = %o  (= %o)\n",
+printf "  conductor  = Pdet(α) = level_norm = %o  (= %o)\n",
     conductor, Factorization(conductor);
 printf "  Good primes (coprime to %o): 5, 7, 11, 13, 17, ... (verified: gcd(5,%o)=%o, gcd(11,%o)=%o, gcd(13,%o)=%o)\n",
     conductor, conductor, GCD(5,conductor), conductor, GCD(11,conductor), conductor, GCD(13,conductor);
 printf "CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
 // Load gamma0 entry and build PSigma.
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
 
-D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_     := Gamma0_fp(SL2O, D);
+_     := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 assert ok;
 PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "Hecke space built. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
 // Build Hecke matrices at good primes 5, 11, 13.
@@ -83,16 +83,16 @@ a11 := M2 ! [cl_mag | 11, 0, 0, 1];
 a13 := M2 ! [cl_mag | 13, 0, 0, 1];
 
 printf "Building T_5  (p=5,  gcd(5,%o)=1  -> good prime)...\n", conductor;
-T5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+T5  := ChangeRing(HeckeMatrixTf(MS, a5),  Q);
 printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
     Nrows(T5), Ncols(T5), Cputime(T0_cpu), Realtime() - T0_wall;
 
 printf "Building T_11 (p=11, gcd(11,%o)=1 -> good prime)...\n", conductor;
-T11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+T11 := ChangeRing(HeckeMatrixTf(MS, a11), Q);
 printf "  done: CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
 printf "Building T_13 (p=13, gcd(13,%o)=1 -> good prime)...\n", conductor;
-T13 := ChangeRing(hecke_matrix_tf(MS, a13), Q);
+T13 := ChangeRing(HeckeMatrixTf(MS, a13), Q);
 printf "  done: CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
 n := Nrows(T5);

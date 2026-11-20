@@ -39,12 +39,12 @@ printf "=== OOM MRE: %o ===\n", ITEM_LBL;
 printf "CHECKPOINT start: mem=%o MB\n", GetMemoryUsage() div (1024*1024);
 
 // Step 1: Load SL2O
-ok, SL2O := try_clifford_bianchi_group(ORDER_LBL);
+ok, SL2O := TryCliffordBianchiGroup(ORDER_LBL);
 assert ok;
 checkpoint("sl2_loaded", T_global);
 
 // Step 2: Load gamma0 entries, find item
-g0_entries := read_lmfdb_gamma0(SL2O);
+g0_entries := ReadLMFDBGamma0(SL2O);
 g0 := false;
 for e in g0_entries do
     if e`label eq ITEM_LBL then g0 := e; break; end if;
@@ -54,12 +54,12 @@ printf "Found gamma0 entry: label=%o index=%o\n", g0`label, g0`index;
 checkpoint("gamma0_loaded", T_global);
 
 // Step 3: Load Gamma0_fp (disk hit + fp group construction)
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-D_grp  := dejsonify_matrix(cl_mag, g0`defining_element);
+D_grp  := DejsonifyMatrix(cl_mag, g0`defining_element);
 D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_      := Gamma0_fp(SL2O, D);
+_      := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 assert ok;
 checkpoint("gamma0fp_loaded", T_global);
@@ -81,7 +81,7 @@ end if;
 // Step 5: modular_symbols (dominant cost for large index)
 T_mat_ms := d_entry["right_transversal_matrix"];
 printf "Calling modular_symbols (index=%o)...\n", g0`index;
-ms := modular_symbols(PSigma, SL2O
+ms := ModularSymbols(PSigma, SL2O
     : method := "farey_cycles_v2",
       gamma0_defining_matrix := D,
       right_transversal := T_mat_ms);
@@ -89,7 +89,7 @@ checkpoint("modular_symbols_done", T_global);
 
 // Step 6: manin_symbols_tf
 printf "Calling manin_symbols_tf...\n";
-ms_tf := manin_symbols_tf(ms);
+ms_tf := ManinSymbolsTf(ms);
 manin_rank := Ngens(ms_tf);
 printf "manin_rank=%o\n", manin_rank;
 checkpoint("manin_symbols_tf_done", T_global);

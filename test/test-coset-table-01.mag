@@ -1,7 +1,7 @@
 // test-coset-table-01.mag
 //
 // Verify that coset_table computed two ways agrees:
-//   Method 1: jsonify_coset_table(PSL2O, PSigma)  [calls CosetAction + minimize_perms]
+//   Method 1: JsonifyCosetTable(PSL2O, PSigma)  [calls CosetAction + minimize_perms]
 //   Method 2: built manually from right_transversal_matrix
 //              For each ambient generator g_j and transversal element t_i:
 //              find k s.t.  t_k^{-1} * t_i * g_j  in PSigma  -> sigma_j(i) = k
@@ -16,12 +16,12 @@ SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
 order_lbl := "2.1.m4.1.2.1.1.2.1.1";
-PSL2O  := clifford_bianchi_group(order_lbl);
-psl2   := fp_group(PSL2O);
-cl_mag := get_algebra(get_clifford_algebra(PSL2O));
+PSL2O  := CliffordBianchiGroup(order_lbl);
+psl2   := FPGroup(PSL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(PSL2O));
 
 // Ambient generator matrices (one per Ngens(psl2))
-amb_gen_mats := [fp_element_to_matrix(PSL2O, psl2.i) : i in [1..Ngens(psl2)]];
+amb_gen_mats := [FPElementToMatrix(PSL2O, psl2.i) : i in [1..Ngens(psl2)]];
 
 // Split on "|" preserving empty fields
 function pipe_split(line)
@@ -74,7 +74,7 @@ for fname in test_files do
     line := [H : H in Split(Read(src), "\n") | #H gt 0][1];
 
     // Current 22-field format (involutions not yet stored):
-    //  1=abelian_rank  2=coset_table(\N)  3=cusp_reps  4=gen_fp  5=gen_mat
+    //  1=abelian_rank  2=CosetTablePerms(\N)  3=cusp_reps  4=gen_fp  5=gen_mat
     //  6=hom_rank  7=index  8=known_ci  9=known_gl  10=known_lp
     //  11=label  12=low_idx_num  13=manin_rank  14=num_cusps  15=order
     //  16=prelabel  17=provisional_ordinals  18=relations
@@ -100,17 +100,17 @@ for fname in test_files do
     // --- Reconstruct PSigma from generators_matrix ---
     mat_inner    := LoadJsonb(fields[f_gen_mat]);
     gen_mats_raw := LoadJsonb(mat_inner);
-    gen_mats     := [Matrix(m) : m in dejsonify_matrix_list(cl_mag, gen_mats_raw)];
-    psl2_gens    := [matrix_to_fp_element(PSL2O, m : group := "psl2") : m in gen_mats];
+    gen_mats     := [Matrix(m) : m in DejsonifyMatrixList(cl_mag, gen_mats_raw)];
+    psl2_gens    := [MatrixToFPElement(PSL2O, m : group := "psl2") : m in gen_mats];
     PSigma       := sub<psl2 | psl2_gens>;
 
     // --- Method 1: via jsonify_coset_table ---
-    ct1 := jsonify_coset_table(PSL2O, PSigma);
+    ct1 := JsonifyCosetTable(PSL2O, PSigma);
 
     // --- Method 2: manual from right_transversal_matrix ---
     rt_inner  := LoadJsonb(fields[f_rt_mat]);
     rt_raw    := LoadJsonb(rt_inner);
-    rt_mats   := [Matrix(m) : m in dejsonify_matrix_list(cl_mag, rt_raw)];
+    rt_mats   := [Matrix(m) : m in DejsonifyMatrixList(cl_mag, rt_raw)];
 
     require #rt_mats eq index_n :
         Sprintf("right_transversal_matrix has %o entries but index=%o", #rt_mats, index_n);
@@ -126,7 +126,7 @@ for fname in test_files do
             for k := 1 to index_n do
                 // Check t_i * g * t_k^{-1} in PSigma  (right cosets: H*t_i)
                 candidate := prod * rt_mats[k]^-1;
-                if matrix_to_fp_element(PSL2O, candidate : group := "psl2") in PSigma then
+                if MatrixToFPElement(PSL2O, candidate : group := "psl2") in PSigma then
                     Append(~sigma_seq, k);
                     found := true;
                     break;
@@ -148,8 +148,8 @@ for fname in test_files do
         continue;
     end if;
 
-    p_out := minimize_perm_tuple(perms2);
-    ct2 := canonical_tuple_string(p_out);
+    p_out := MinimizePermTuple(perms2);
+    ct2 := CanonicalTupleString(p_out);
 
     if ct1 eq ct2 then
         printf "  OK  (index=%o)  coset_table length=%o\n\n", index_n, #ct1;

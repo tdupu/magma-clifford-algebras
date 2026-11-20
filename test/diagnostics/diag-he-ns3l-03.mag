@@ -17,12 +17,12 @@ SetLMFDBRootFolder("../../");
 ord_lbl := "2.2.m8.2.4.1.2.4.1.1";
 printf "=== Order: %o ===\n", ord_lbl;
 
-SL2O := clifford_bianchi_group(ord_lbl);
-O    := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(ord_lbl);
+O    := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2   := MatrixAlgebra(cl_mag, 2);
 
-gamma0_dir := get_data_folder() * "gamma0/" * ord_lbl * "/";
+gamma0_dir := GetDataFolder() * "gamma0/" * ord_lbl * "/";
 files := [f : f in Split(Pipe("ls " * gamma0_dir, ""), "\n") | #f gt 0];
 printf "Found %o records\n", #files;
 
@@ -38,31 +38,31 @@ for file_label in files do
     def_elt_str := Pipe("cut -d'|' -f2 < " * fpath, "");
     def_elt_str := &*[c : c in Eltseq(def_elt_str) | c ne "\n"];
 
-    D_grp := dejsonify_matrix(cl_mag, def_elt_str);
+    D_grp := DejsonifyMatrix(cl_mag, def_elt_str);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
     // First pass: D -> alpha_can
-    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    alpha_can, _, _ := SmithNormalFormCanonical(D, O);
 
     // Idempotency check
-    alpha_can2, _, _ := smith_normal_form_canonical(alpha_can, O);
+    alpha_can2, _, _ := SmithNormalFormCanonical(alpha_can, O);
 
     idem  := alpha_can eq alpha_can2;
     match := alpha_can eq D;
 
     if not idem then
         n_nonidem +:= 1;
-        d11_can  := Eltseq(get_order_coordinates(O ! (cl_mag ! alpha_can[1][1])));
-        d11_can2 := Eltseq(get_order_coordinates(O ! (cl_mag ! alpha_can2[1][1])));
+        d11_can  := Eltseq(GetOrderCoordinates(O ! (cl_mag ! alpha_can[1][1])));
+        d11_can2 := Eltseq(GetOrderCoordinates(O ! (cl_mag ! alpha_can2[1][1])));
         printf "  NON-IDEM: file=%o\n    alpha_can=[%o]  alpha_can2=[%o]\n",
             file_label, d11_can, d11_can2;
     end if;
     if not match then
         n_drift +:= 1;
-        d11_orig := Eltseq(get_order_coordinates(O ! (cl_mag ! D[1][1])));
-        d22_orig := Eltseq(get_order_coordinates(O ! (cl_mag ! D[2][2])));
-        d11_can  := Eltseq(get_order_coordinates(O ! (cl_mag ! alpha_can[1][1])));
-        d22_can  := Eltseq(get_order_coordinates(O ! (cl_mag ! alpha_can[2][2])));
+        d11_orig := Eltseq(GetOrderCoordinates(O ! (cl_mag ! D[1][1])));
+        d22_orig := Eltseq(GetOrderCoordinates(O ! (cl_mag ! D[2][2])));
+        d11_can  := Eltseq(GetOrderCoordinates(O ! (cl_mag ! alpha_can[1][1])));
+        d22_can  := Eltseq(GetOrderCoordinates(O ! (cl_mag ! alpha_can[2][2])));
         printf "  DRIFT: file=%o\n    D=diag%o,%o  alpha_can=diag%o,%o\n",
             file_label, d11_orig, d22_orig, d11_can, d22_can;
     end if;

@@ -10,9 +10,9 @@ AttachSpec("../../hecke.spec"); SetVerbose("Clifford",0); SetLMFDBRootFolder("..
 order_lbl := GetEnv("RT_ORDER");
 if order_lbl eq "" then order_lbl := "3.1_1.m64.1.2.1.4.2.1.1"; end if;
 only := GetEnv("RT_ONLY");   // optional comma-separated item filter
-SL2O := clifford_bianchi_group(order_lbl);
-O := clifford_order(SL2O); cl_mag := get_algebra(get_clifford_algebra(O));
-path := get_lmfdb_gamma0_path(O);
+SL2O := CliffordBianchiGroup(order_lbl);
+O := CliffordOrder(SL2O); cl_mag := GetAlgebra(GetCliffordAlgebra(O));
+path := GetLMFDBGamma0Path(O);
 items := [it : it in Split(Pipe("ls " * path, ""), "\n") | #it gt 0];
 if only ne "" then
     keep := Split(only, ",");
@@ -22,7 +22,7 @@ printf "%o items\n", #items;
 
 nrep := 0; nfailed := 0;
 for item_lbl in items do
-    g0 := read_lmfdb_gamma0(path*item_lbl : single:=true)[1];
+    g0 := ReadLMFDBGamma0(path*item_lbl : single:=true)[1];
     ng := #g0`fp_generators;
     if ng le 1 then
         printf "%o: ng=%o SKIP (trivial)\n", item_lbl, ng;
@@ -30,22 +30,22 @@ for item_lbl in items do
     end if;
     // synthetic sigma: shift by 2 (a full-support cycle, no fixed points for ng>2)
     sigma := [ (i mod ng) + 1 : i in [3..ng+2] ];
-    mats := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+    mats := DejsonifyMatrixList(cl_mag, g0`matrix_generators);
     g0`fp_generators     := [ g0`fp_generators[sigma[j]] : j in [1..ng] ];
-    g0`matrix_generators := jsonify_matrix_list(cl_mag, [ mats[sigma[j]] : j in [1..ng] ]);
-    write_lmfdb_gamma0(g0 : overwrite := true);
+    g0`matrix_generators := JsonifyMatrixList(cl_mag, [ mats[sigma[j]] : j in [1..ng] ]);
+    WriteLMFDBGamma0(g0 : overwrite := true);
 
     T0 := Cputime();
     ok_rep := false;
     try
-        ok_rep := repair_gamma0_generators(SL2O, item_lbl : verbose := false);
+        ok_rep := RepairGamma0Generators(SL2O, item_lbl : verbose := false);
     catch e
         printf "%o: ng=%o REPAIR-ERROR: %o\n", item_lbl, ng, e`Object;
         nfailed +:= 1;
         continue;
     end try;
     t_rep := Cputime(T0);
-    okc, np, nf := certify_gamma0_presentation(SL2O, item_lbl : verbose := false);
+    okc, np, nf := CertifyGamma0Presentation(SL2O, item_lbl : verbose := false);
     if ok_rep and okc then
         nrep +:= 1;
         printf "%o: ng=%o repaired=true certify=true repairCPU=%.1os\n", item_lbl, ng, t_rep;

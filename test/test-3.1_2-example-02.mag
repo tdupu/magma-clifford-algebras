@@ -5,30 +5,30 @@ order_label := "3.1_2.m64.32.16.1.4.2.1.1";
 gamma0_label := order_label*".12.6";
 gamma0_label;
 
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-time load_Gamma0_fp_from_label(SL2O,gamma0_label);
+time LoadGamma0FPFromLabel(SL2O,gamma0_label);
 
 //LONG PATH
 /*
-fpath := get_lmfdb_gamma0_path(clifford_order(SL2O)) * gamma0_label;
-X     := read_lmfdb_gamma0(fpath : single := true)[1];
-M2    := MatrixAlgebra(get_algebra(get_clifford_algebra(clifford_order(SL2O))), 2);
-D_grp := dejsonify_matrix(get_algebra(get_clifford_algebra(clifford_order(SL2O))), X`defining_element);
+fpath := GetLMFDBGamma0Path(CliffordOrder(SL2O)) * gamma0_label;
+X     := ReadLMFDBGamma0(fpath : single := true)[1];
+M2    := MatrixAlgebra(GetAlgebra(GetCliffordAlgebra(CliffordOrder(SL2O))), 2);
+D_grp := DejsonifyMatrix(GetAlgebra(GetCliffordAlgebra(CliffordOrder(SL2O))), X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-gamma0, map, gens := load_Gamma0_fp(SL2O, D);
+gamma0, map, gens := LoadGamma0FP(SL2O, D);
 */
 
 //The keys of this are all the smith normal forms that are stalled
 D:=Rep(Keys(SL2O`gamma0fp_dict));
-assert D eq smith_normal_form_canonical(D,O); // for ordinal .5 this wasn't a canonical smith normal form and it was equivalent to the .5 one
+assert D eq SmithNormalFormCanonical(D,O); // for ordinal .5 this wasn't a canonical smith normal form and it was equivalent to the .5 one
 mat_gens:=SL2O`gamma0fp_dict[D]["matrix_generators"];
 //rels:=SL2O`gamma0fp_dict["relations"]; //this would be nice to have when we load from file
-PSigma:=PGamma0_fp(SL2O,[D]); //we need another signature for this that just takes D
-Sigma:=Gamma0_fp(SL2O,D);
+PSigma:=PGamma0FP(SL2O,[D]); //we need another signature for this that just takes D
+Sigma:=Gamma0FP(SL2O,D);
 //rels:=Relations(PSigma); //this would be nice to have
 rels:=Relations(Sigma);
 
@@ -37,20 +37,20 @@ T:=SL2O`gamma0fp_dict[D]["right_transversal_matrix"];
 //This is the bug about the permuted mat_gens, the fix
 rel:=rels[1];
 rel_seq:=Eltseq(rel[1]*rel[2]^-1);
-evaluate_relation(mat_gens,rel_seq);
+EvaluateRelation(mat_gens,rel_seq);
 
 //before computing modular symbols we need to compute the homological rank! 
 
 //homological rank (and the farey graph) should really be inputs into this. 
-time MS:=modular_symbols(PSigma, SL2O : gamma0_defining_matrix := D, right_transversal := T);
+time MS:=ModularSymbols(PSigma, SL2O : gamma0_defining_matrix := D, right_transversal := T);
 
 // OK, so how do we load the subgroup with label gamma0_label?
 // there must be a better way
 // this is a LMFDBGrpSL2CliffGamma0
 PSL2O := SL2O; // they are the same, right?
-psl2_gp := fp_group(PSL2O);
+psl2_gp := FPGroup(PSL2O);
 fp_gp := sub<psl2_gp|gp`fp_generators>;
 assert Index(psl2_gp,fp_gp) eq 400;
 assert AQInvariants(fp_gp) eq [6,0,0,0];
-modsym := modular_symbols(fp_gp,PSL2O);
-mansym := manin_symbols(modsym);
+modsym := ModularSymbols(fp_gp,PSL2O);
+mansym := ManinSymbols(modsym);

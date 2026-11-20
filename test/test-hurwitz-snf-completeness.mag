@@ -13,7 +13,7 @@ PURPOSE:
     For each entry on disk, check whether homological_rank is computed.
 
     Fast path: reads DATA/order_snfs/3.1_1.m64.1.2.1.4.2.1.1
-    (LMFDBOrderSnfs) rather than calling snf_collision_data(O, 25),
+    (LMFDBOrderSnfs) rather than calling SNFCollisionData(O, 25),
     which takes ~5+ min.
 
 Key findings (2026-07-29 local data):
@@ -41,23 +41,23 @@ HURWITZ_LABEL := "3.1_1.m64.1.2.1.4.2.1.1";
 PDET_MAX      := 25;
 
 // ── Read authoritative order_snfs data ───────────────────────────────────────
-O := clifford_order(HURWITZ_LABEL);
+O := CliffordOrder(HURWITZ_LABEL);
 O`is_norm_euclidean := true;
-order_snfs_path := get_lmfdb_order_snfs_path(O);
+order_snfs_path := GetLMFDBOrderSNFsPath(O);
 printf "Reading order_snfs cache: %o\n", order_snfs_path;
 ok_cache, _ := OpenTest(order_snfs_path, "r");
 if not ok_cache then
     error "order_snfs file missing: " * order_snfs_path;
 end if;
 
-X := read_lmfdb_order_snfs(order_snfs_path);
+X := ReadLMFDBOrderSNFs(order_snfs_path);
 error if X`label ne HURWITZ_LABEL,
     Sprintf("order_snfs label mismatch: file=%o stored=%o expected=%o",
         order_snfs_path, X`label, HURWITZ_LABEL);
 error if X`pdet_max lt PDET_MAX,
     Sprintf("order_snfs pdet_max too small: file=%o stored=%o required=%o",
         order_snfs_path, X`pdet_max, PDET_MAX);
-attach_lmfdb_order_snfs(O, X);
+AttachLMFDBOrderSNFs(O, X);
 
 cache_by_pdet := AssociativeArray();
 cache_total := 0;
@@ -65,7 +65,7 @@ for pdet_val in Sort([k : k in Keys(O`snfs_by_det)]) do
     if pdet_val lt 2 or pdet_val gt PDET_MAX then continue; end if;
     labels := [];
     for D in O`snfs_by_det[pdet_val] do
-        Append(~labels, HURWITZ_LABEL * "." * get_label(O, D));
+        Append(~labels, HURWITZ_LABEL * "." * GetLabel(O, D));
     end for;
     Sort(~labels);
     cache_by_pdet[pdet_val] := labels;
@@ -78,7 +78,7 @@ printf "  Elapsed: CPU=%.2os wall=%.2os\n", Cputime(T0_cpu), Realtime()-T0_wall;
 
 // ── On-disk inventory from DATA/gamma0/<order>/ ──────────────────────────────
 printf "\nReading on-disk gamma0 files ...\n";
-g0_dir := get_data_folder() * "gamma0/" * HURWITZ_LABEL;
+g0_dir := GetDataFolder() * "gamma0/" * HURWITZ_LABEL;
 
 disk_labels   := AssociativeArray();   // label → hrank_str
 disk_by_pdet  := AssociativeArray();   // pdet → [label]

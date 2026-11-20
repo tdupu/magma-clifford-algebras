@@ -44,11 +44,11 @@ cases := [
 ];
 
 tick("start rank-only 11.* scan");
-SL2O  := clifford_bianchi_group(order_label);
-O     := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O  := CliffordBianchiGroup(order_label);
+O     := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2    := MatrixAlgebra(cl_mag, 2);
-PSL2Oquo := fp_group(SL2O);
+PSL2Oquo := FPGroup(SL2O);
 tick("loaded SL2O");
 
 scan_T_mat := [M2 | ];
@@ -58,7 +58,7 @@ scan_mem_D := func<M | false>;
 
 function scan_stored_get_rep(g)
     gg := PSL2Oquo ! g;
-    g_mat := M2 ! fp_element_to_matrix(SL2O, gg);
+    g_mat := M2 ! FPElementToMatrix(SL2O, gg);
     for i in [1..#scan_T_mat] do
         if scan_mem_D(g_mat * scan_T_inv[i]) then
             return scan_R_stored[i];
@@ -79,16 +79,16 @@ for rec in cases do
     printf "\n[case] %o expected_h=%o expected_cusps=%o expected_manin=%o\n",
         gamma0_label, expected_h, expected_cusps, expected_manin;
 
-    fpath := get_lmfdb_gamma0_path(O) * gamma0_label;
-    X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_stored_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+    fpath := GetLMFDBGamma0Path(O) * gamma0_label;
+    X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_stored_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
     D_stored := M2 ! [D_stored_grp[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D_stored, O);
+    D_can, _, _ := SmithNormalFormCanonical(D_stored, O);
     error if D_stored ne D_can,
         Sprintf("%o defining_element is not canonical in stored row", gamma0_label);
 
     tick(Sprintf("%o loading Gamma0_fp from exact label", gamma0_label));
-    _, _, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+    _, _, _ := LoadGamma0FPFromLabel(SL2O, gamma0_label);
 
     ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
     error if not ok, Sprintf("%o Gamma0_fp dict miss", gamma0_label);
@@ -102,8 +102,8 @@ for rec in cases do
 
     d_entry["homological_rank"] := expected_h;
     d_entry["num_cusps"] := expected_cusps;
-    csp_set_for_cache := cusps(get_clifford_algebra(SL2O));
-    d_entry["cusps"] := [infinity(csp_set_for_cache) : i in [1..expected_cusps]];
+    csp_set_for_cache := Cusps(GetCliffordAlgebra(SL2O));
+    d_entry["cusps"] := [Infinity(csp_set_for_cache) : i in [1..expected_cusps]];
     d_entry["cusp_matrices"] := [D_can^0 : i in [1..expected_cusps]];
 
     scan_T_mat := [M2 ! Eltseq(M) : M in d_entry["right_transversal_matrix"]];
@@ -116,9 +116,9 @@ for rec in cases do
     printf "[gamma0] index=%o right_transversal=%o\n",
         X_stored`index, #scan_T_mat;
 
-    scan_R_stored := [matrix_to_fp_element(SL2O, M) : M in scan_T_mat];
+    scan_R_stored := [MatrixToFPElement(SL2O, M) : M in scan_T_mat];
     scan_T_inv := [M^-1 : M in scan_T_mat];
-    scan_mem_D := Gamma0_mat_test(SL2O, D_can);
+    scan_mem_D := Gamma0MatTest(SL2O, D_can);
 
     PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 
@@ -130,13 +130,13 @@ for rec in cases do
     end if;
 
     tick(Sprintf("%o computing farey_cycles_v2 rank only via gamma0_coset_data get_rep", gamma0_label));
-    MS := modular_symbols(PSigma, SL2O
+    MS := ModularSymbols(PSigma, SL2O
         : method := "farey_cycles_v2",
           gamma0_defining_matrix := D_can,
           right_transversal := scan_T_mat,
           homological_rank := expected_h);
 
-    TF, _ := manin_symbols_tf(MS);
+    TF, _ := ManinSymbolsTf(MS);
     actual_manin := TorsionFreeRank(TF);
     gap := actual_manin - expected_manin;
     printf "[rank-result] %o actual=%o expected=%o gap=%o\n",

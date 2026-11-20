@@ -9,7 +9,7 @@ Coordinate layout (matching creek):
   r[2]       = u_0  (scalar Clifford part, weight 1)
   r[3..d+2]  = u_1..u_d  (non-scalar, weights a_k = -sqs[k])
   r[d+3]     = bot
-where d = #squares(cl).
+where d = #Squares(cl).
 
 Run from: magma/test/
 */
@@ -23,11 +23,11 @@ Q := Rationals();
 // -----------------------------------------------------------------------
 // Lorentz inner product: <r1, r2>_Q = -r1[1]*r2[1] + r1[2]*r2[2]
 //   + sum_{k=1}^d (-sqs[k]) * r1[k+2]*r2[k+2]  + r1[d+3]*r2[d+3]
-// where sqs = squares(cl), d = #sqs.
+// where sqs = Squares(cl), d = #sqs.
 // Matches creek's lorentz_norm convention in test-polyhedra-A-lorentz-cusps.mag.
 // -----------------------------------------------------------------------
 function lorentz_inner_product(r1, r2, cl)
-    sqs := squares(cl);
+    sqs := Squares(cl);
     d   := #sqs;
     val := -r1[1]*r2[1] + r1[2]*r2[2];
     for k in [1..d] do
@@ -45,16 +45,16 @@ end function;
 // Forward maps: delegate to Sub-issue A intrinsics (merged @ 5180d53)
 // -----------------------------------------------------------------------
 
-// Null ray for a cusp: lorentz_vector(::SetCspCliffElt) from Sub-issue A.
+// Null ray for a cusp: LorentzVector(::SetCspCliffElt) from Sub-issue A.
 function cone_ray_from_set_csp_cliff_elt(c)
-    return lorentz_vector(c);   // (Q+1, 2*u_seq, Q-1) or (1,0,..,0,1) for infinity
+    return LorentzVector(c);   // (Q+1, 2*u_seq, Q-1) or (1,0,..,0,1) for infinity
 end function;
 
-// Timelike unit vector for a finite UHS point: lorentz_vector(::SpcHypCliffElt).
+// Timelike unit vector for a finite UHS point: LorentzVector(::SpcHypCliffElt).
 // Callers must pass a finite point (lorentz_vector errors on infinity).
 function cone_ray_from_spc_hyp_cliff_elt(pt)
-    error if is_infinite(pt), "Infinity is a cusp, not a finite UHS point.";
-    return lorentz_vector(pt);  // normalized: <v,v>_Q = -1
+    error if IsInfinite(pt), "Infinity is a cusp, not a finite UHS point.";
+    return LorentzVector(pt);  // normalized: <v,v>_Q = -1
 end function;
 
 // -----------------------------------------------------------------------
@@ -65,19 +65,19 @@ end function;
 // Detect ∞ by r[1] - r[d+3] = 0 (equivalently, Q_u = 1 and r_bot = 0).
 // Finite: u_seq[k] = r[k+1] / (r[1] - r[d+3]) for k=1..d+1.
 function set_csp_cliff_elt_from_cone_ray(r, cusp_set)
-    cl  := clifford_algebra(cusp_set);
-    d   := #squares(cl);
+    cl  := CliffAlgebra(cusp_set);
+    d   := #Squares(cl);
     delta := r[1] - r[d+3];  // = 2 for un-normalized null rays (Q_u+1 - (Q_u-1) = 2)
     if delta eq 0 then
-        return infinity(cusp_set);
+        return Infinity(cusp_set);
     end if;
     // u_seq = [u_0, u_1, ..., u_d] where u_k = r[k+1] / delta
     u_seq := [r[k+1] / delta : k in [1..d+1]];
     // Build Clifford vector: pad u_seq to 2^d entries (zero-fill non-vector slots)
-    // then coerce via cl ! padded to get a CliffAlgElt, then cusp().
-    cl := clifford_algebra(cusp_set);
+    // then coerce via cl ! padded to get a CliffAlgElt, then Cusp().
+    cl := CliffAlgebra(cusp_set);
     padded := u_seq cat [Q!0 : _ in [1..(2^d - (d+1))]];
-    return cusp(cusp_set, cl ! padded);
+    return Cusp(cusp_set, cl ! padded);
 end function;
 
 // Timelike ray -> UHS point.
@@ -85,8 +85,8 @@ end function;
 // Recover: delta := r[1] - r[d+3] = 2λ/t → cancels in u_k = r[k+1]/delta.
 // Height: t = sqrt(-⟨r,r⟩_Q) / delta (rational if -⟨r,r⟩_Q is a perfect square).
 function spc_hyp_cliff_elt_from_cone_ray(r, H)
-    cl  := clifford_algebra(H);
-    d   := #squares(cl);
+    cl  := CliffAlgebra(H);
+    d   := #Squares(cl);
     delta := r[1] - r[d+3];
     error if delta le 0, "r[top] - r[bot] <= 0; ray not timelike-future.";
     // Clifford vector coordinates: u_k = r[k+1] / delta
@@ -98,7 +98,7 @@ function spc_hyp_cliff_elt_from_cone_ray(r, H)
     error if norm_sq le 0, "Ray is not timelike.";
     // If norm_sq = 1 (normalized), t = 1/delta (rational). Otherwise use Sqrt.
     t := (norm_sq eq 1) select Q!(1)/delta else Sqrt(norm_sq)/delta;
-    return elt(H, u_seq cat [t]);   // A.3: use elt() not H![] (coercion path differs)
+    return Elt(H, u_seq cat [t]);   // A.3: use Elt() not H![] (coercion path differs)
 end function;
 
 // -----------------------------------------------------------------------
@@ -108,24 +108,24 @@ printf "=== POC-05: cone ray <-> Bianchi round-trip ===\n\n";
 all_ok := true;
 
 // --- Gaussian: d=1, a_1=1, ambient R^4 ---
-printf "--- Gaussian (cl = clifford_algebra(Q,[-1]), d=1) ---\n";
-cl_g := clifford_algebra(Q, [-1]);
-H_g  := hyperbolic_space(cl_g);
-C_g  := cusps(cl_g);
-d_g  := #squares(cl_g);       // 1
-i_g  := get_I(cl_g)[1];       // generator i with i^2 = -1
+printf "--- Gaussian (cl = CliffAlgebra(Q,[-1]), d=1) ---\n";
+cl_g := CliffAlgebra(Q, [-1]);
+H_g  := HyperbolicSpace(cl_g);
+C_g  := Cusps(cl_g);
+d_g  := #Squares(cl_g);       // 1
+i_g  := GetI(cl_g)[1];       // generator i with i^2 = -1
 
 printf "Ambient ray space: R^%o\n\n", d_g + 3;
 
 // Cusp round-trips
 cusp_tests := [
-    <"infinity",        infinity(C_g)>,
-    <"cusp(0)",         cusp(C_g, cl_g!0)>,
-    <"cusp(1)",         cusp(C_g, cl_g!1)>,
-    <"cusp(i)",         cusp(C_g, i_g)>,
-    <"cusp(1+i)",       cusp(C_g, cl_g!1 + i_g)>,
-    <"cusp(3+4i)",      cusp(C_g, 3*(cl_g!1) + 4*i_g)>,
-    <"cusp(-1/2+3/2*i)", cusp(C_g, (-1/2)*(cl_g!1) + (3/2)*i_g)>
+    <"infinity",        Infinity(C_g)>,
+    <"Cusp(0)",         Cusp(C_g, cl_g!0)>,
+    <"Cusp(1)",         Cusp(C_g, cl_g!1)>,
+    <"Cusp(i)",         Cusp(C_g, i_g)>,
+    <"Cusp(1+i)",       Cusp(C_g, cl_g!1 + i_g)>,
+    <"Cusp(3+4i)",      Cusp(C_g, 3*(cl_g!1) + 4*i_g)>,
+    <"Cusp(-1/2+3/2*i)", Cusp(C_g, (-1/2)*(cl_g!1) + (3/2)*i_g)>
 ];
 
 printf "  Cusp round-trips:\n";
@@ -141,15 +141,15 @@ for pair in cusp_tests do
 end for;
 
 printf "\n  UHS point round-trips:\n";
-// lorentz_vector(pt) is normalized: <v,v>_Q = -1, so norm_sq = 1.
+// LorentzVector(pt) is normalized: <v,v>_Q = -1, so norm_sq = 1.
 // Therefore t = sqrt(1)/delta = 1/delta (rational). No Sqrt needed.
 for coords_g in [[Q!0,Q!0,Q!1],[Q!1,Q!0,Q!1],[Q!0,Q!1,Q!2],[Q!(-1),Q!0,Q!3]] do
-    pt_g    := elt(H_g, coords_g);
-    r_g     := lorentz_vector(pt_g);       // normalized, <r,r>=-1
+    pt_g    := Elt(H_g, coords_g);
+    r_g     := LorentzVector(pt_g);       // normalized, <r,r>=-1
     delta_g := r_g[1] - r_g[d_g+3];       // = 1/t (rational, > 0)
     u_rec   := [r_g[k+1] / delta_g : k in [1..d_g+1]];  // rational
     t_rec   := Q!(1) / delta_g;            // rational: t = 1/delta
-    pt2_g   := elt(H_g, u_rec cat [t_rec]);
+    pt2_g   := Elt(H_g, u_rec cat [t_rec]);
     nrm_g   := lorentz_norm_sq(r_g, cl_g);
     ok_g    := (pt_g eq pt2_g) and (nrm_g lt 0);
     all_ok and:= ok_g;
@@ -161,17 +161,17 @@ end for;
 // Expected: r_∞=(1,0,0,1), r_0=(1,0,0,-1), r_1=(2,2,0,0) -- wait that's for d=2 (Hurwitz)?
 // For Gaussian d=1: ambient R^4.  r_∞=(1,0,0,1), r_0=(1,0,0,-1), r_1=(2,2,0,0)?
 // Actually step-5 FINAL used Gaussian Z[i] with ambient R^4 (n=2 spatial = scalar+i).
-// But clifford_algebra(Q,[-1]) has d=1 → R^4 ambient ✓.
+// But CliffAlgebra(Q,[-1]) has d=1 → R^4 ambient ✓.
 // r_1: u = cl_g!1 = 1 (scalar), so vec = [1, 0], Q_u = 1.
 //      r = (1+1, 2*1, 2*0, 1-1) = (2, 2, 0, 0) ✓
 // r_i: u = i_g, vec = [0, 1], Q_u = 1.
 //      r = (2, 0, 2, 0) ✓
 printf "\n  Verify step-5 FINAL null rays (Gaussian H^3, d=1):\n";
 step5_cases := [
-    <"∞",  infinity(C_g),             [Q!1,Q!0,Q!0,Q!1]>,
-    <"0",  cusp(C_g, cl_g!0),         [Q!1,Q!0,Q!0,Q!(-1)]>,
-    <"1",  cusp(C_g, cl_g!1),         [Q!2,Q!2,Q!0,Q!0]>,
-    <"i",  cusp(C_g, i_g),            [Q!2,Q!0,Q!2,Q!0]>
+    <"∞",  Infinity(C_g),             [Q!1,Q!0,Q!0,Q!1]>,
+    <"0",  Cusp(C_g, cl_g!0),         [Q!1,Q!0,Q!0,Q!(-1)]>,
+    <"1",  Cusp(C_g, cl_g!1),         [Q!2,Q!2,Q!0,Q!0]>,
+    <"i",  Cusp(C_g, i_g),            [Q!2,Q!0,Q!2,Q!0]>
 ];
 for t3 in step5_cases do
     lbl := t3[1]; c := t3[2]; expected := t3[3];
@@ -183,18 +183,18 @@ for t3 in step5_cases do
 end for;
 
 // --- Q(sqrt(-7)): d=1, a_1=7, ambient R^4 ---
-printf "\n--- Q(sqrt(-7)) (cl = clifford_algebra(Q,[-7]), d=1) ---\n";
-cl_7 := clifford_algebra(Q, [-7]);
-H_7  := hyperbolic_space(cl_7);
-C_7  := cusps(cl_7);
-i_7  := get_I(cl_7)[1];   // generator with i_7^2 = -7, a_1 = 7
+printf "\n--- Q(sqrt(-7)) (cl = CliffAlgebra(Q,[-7]), d=1) ---\n";
+cl_7 := CliffAlgebra(Q, [-7]);
+H_7  := HyperbolicSpace(cl_7);
+C_7  := Cusps(cl_7);
+i_7  := GetI(cl_7)[1];   // generator with i_7^2 = -7, a_1 = 7
 
 cusp_tests_7 := [
-    <"∞",            infinity(C_7)>,
-    <"0",            cusp(C_7, cl_7!0)>,
-    <"1",            cusp(C_7, cl_7!1)>,
-    <"sqrt(-7)",     cusp(C_7, i_7)>,
-    <"2+3*sqrt(-7)", cusp(C_7, 2*(cl_7!1) + 3*i_7)>
+    <"∞",            Infinity(C_7)>,
+    <"0",            Cusp(C_7, cl_7!0)>,
+    <"1",            Cusp(C_7, cl_7!1)>,
+    <"sqrt(-7)",     Cusp(C_7, i_7)>,
+    <"2+3*sqrt(-7)", Cusp(C_7, 2*(cl_7!1) + 3*i_7)>
 ];
 
 printf "  Cusp round-trips:\n";
@@ -210,22 +210,22 @@ for pair in cusp_tests_7 do
 end for;
 
 // --- Hurwitz: d=2, a_1=a_2=1, ambient R^5 ---
-printf "\n--- Hurwitz (cl = clifford_algebra(3,Q), d=2) ---\n";
-cl_h := clifford_algebra(3, Q);   // two generators i,j each squaring to -1
-H_h  := hyperbolic_space(cl_h);
-C_h  := cusps(cl_h);
-d_h  := #squares(cl_h);
+printf "\n--- Hurwitz (cl = CliffAlgebra(3,Q), d=2) ---\n";
+cl_h := CliffAlgebra(3, Q);   // two generators i,j each squaring to -1
+H_h  := HyperbolicSpace(cl_h);
+C_h  := Cusps(cl_h);
+d_h  := #Squares(cl_h);
 printf "  d = %o, ambient R^%o\n", d_h, d_h + 3;
-i_h  := get_I(cl_h)[1];
-j_h  := get_I(cl_h)[2];
+i_h  := GetI(cl_h)[1];
+j_h  := GetI(cl_h)[2];
 
 cusp_tests_h := [
-    <"∞",      infinity(C_h)>,
-    <"0",      cusp(C_h, cl_h!0)>,
-    <"1",      cusp(C_h, cl_h!1)>,
-    <"i",      cusp(C_h, i_h)>,
-    <"j",      cusp(C_h, j_h)>,
-    <"1+i+j",  cusp(C_h, cl_h!1 + i_h + j_h)>
+    <"∞",      Infinity(C_h)>,
+    <"0",      Cusp(C_h, cl_h!0)>,
+    <"1",      Cusp(C_h, cl_h!1)>,
+    <"i",      Cusp(C_h, i_h)>,
+    <"j",      Cusp(C_h, j_h)>,
+    <"1+i+j",  Cusp(C_h, cl_h!1 + i_h + j_h)>
 ];
 
 printf "  Cusp round-trips:\n";

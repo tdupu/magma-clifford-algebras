@@ -17,8 +17,8 @@ printf "[issue#176-diagnostic] Gamma0(D)^C = Gamma0(C^(-1) * D) check\n";
 
 procedure check_one(SL2O, D, C, name)
     T_D   := SL2O`gamma0fp_dict[D]["right_transversal_matrix"];
-    mem_D := Gamma0_mat_test(SL2O, D);
-    if not is_right_transversal(SL2O, mem_D, T_D) then
+    mem_D := Gamma0MatTest(SL2O, D);
+    if not IsRightTransversal(SL2O, mem_D, T_D) then
         printf "  [%o] BAD INPUT: T_D not a transversal for Gamma0(D); skipping\n", name;
         return;
     end if;
@@ -26,22 +26,22 @@ procedure check_one(SL2O, D, C, name)
     C_inv := C^(-1);
     M      := C_inv * D;
     T_conj := [C_inv * t * C : t in T_D];
-    mem_M  := Gamma0_mat_test(SL2O, M);
+    mem_M  := Gamma0MatTest(SL2O, M);
 
-    ok_T := is_right_transversal(SL2O, mem_M, T_conj);
-    printf "  [%o] |T|=%o, is_right_transversal(Gamma0(C^(-1)*D), T_conj) = %o\n",
+    ok_T := IsRightTransversal(SL2O, mem_M, T_conj);
+    printf "  [%o] |T|=%o, IsRightTransversal(Gamma0(C^(-1)*D), T_conj) = %o\n",
         name, #T_D, ok_T;
 end procedure;
 
 // Use Gaussian order (loads fast, ~57 entries).
-SL2O := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O    := get_clifford_order(SL2O);
-load_gamma0_data(SL2O : method := "v2");
+SL2O := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O    := GetCliffordOrder(SL2O);
+LoadGamma0Data(SL2O : method := "v2");
 
 // Pick a prime-power D from the loaded dict with non-trivial |T|.
 prime_power_Ds := [];
 for D in Keys(SL2O`gamma0fp_dict) do
-    n := Z ! Eltseq(pdet(D))[1];
+    n := Z ! Eltseq(Pdet(D))[1];
     if n ge 2 and IsPrimePower(n) and #SL2O`gamma0fp_dict[D]["right_transversal_matrix"] gt 1 then
         Append(~prime_power_Ds, D);
     end if;
@@ -49,17 +49,17 @@ end for;
 assert #prime_power_Ds ge 1;
 
 D := prime_power_Ds[1];
-printf "  Using D with pdet=%o\n", Z ! Eltseq(pdet(D))[1];
+printf "  Using D with pdet=%o\n", Z ! Eltseq(Pdet(D))[1];
 
 // Test 1: C = identity (trivial check; should always pass).
-check_one(SL2O, D, matrix_generators(SL2O)[1]^0, "C=I");
+check_one(SL2O, D, MatrixGenerators(SL2O)[1]^0, "C=I");
 
 // Test 2: C = a matrix generator of SL2O.
-for i in [1 .. Min(3, #matrix_generators(SL2O))] do
-    check_one(SL2O, D, matrix_generators(SL2O)[i], "C=gen_" cat IntegerToString(i));
+for i in [1 .. Min(3, #MatrixGenerators(SL2O))] do
+    check_one(SL2O, D, MatrixGenerators(SL2O)[i], "C=gen_" cat IntegerToString(i));
 end for;
 
 // Test 3: C = product of two generators.
-check_one(SL2O, D, matrix_generators(SL2O)[1] * matrix_generators(SL2O)[2], "C=g1*g2");
+check_one(SL2O, D, MatrixGenerators(SL2O)[1] * MatrixGenerators(SL2O)[2], "C=g1*g2");
 
 printf "test-conjugation-formula.mag: done\n";

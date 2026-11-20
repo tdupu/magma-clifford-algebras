@@ -14,7 +14,7 @@ function mat_to_free(S, g_mat, aa, SL2O_arg, R_arg, get_rep_arg, PSigma)
     if g_mat in Keys(aa) then
         i := aa[g_mat];
     else
-        g_fp := matrix_to_fp_element(SL2O_arg, g_mat);
+        g_fp := MatrixToFPElement(SL2O_arg, g_mat);
         psl2 := SL2O_arg`fp_group;
         // Magma is being annoying here
         // r_g  := get_rep_arg(g_fp);
@@ -82,7 +82,7 @@ end function;
 // SL2O_arg is passed explicitly for use inside manin_symbols_farey.
 
 function matrix_for_v(SL2O_arg, v)
-    mats := get_convergents(SL2O_arg, clifford_vector(v));
+    mats := GetConvergents(SL2O_arg, CliffordVector(v));
     return &*Reverse(mats);
 end function;
 
@@ -93,17 +93,17 @@ end function;
 // Adam: I don't think we want to consider a vector as Farey-adjacent to itself
 function farey_adjacent_to(O_arg, SL2O_arg, v, ws)
     vprint Clifford, 5: "checking Farey adjacency for new vertices";
-    if is_infinite(v) then
-        return [w : w in ws | not is_infinite(w) and clifford_vector(w) in O_arg];
+    if IsInfinite(v) then
+        return [w : w in ws | not IsInfinite(w) and CliffordVector(w) in O_arg];
     else
         Mv   := matrix_for_v(SL2O_arg, v);
-        assert is_infinite(Mv(v));
+        assert IsInfinite(Mv(v));
         // Adam: also I don't understand why not to use a list comprehension
-        nbrs := [w: w in ws|(not is_infinite(u) and clifford_vector(u) in O_arg) where u is Mv(w)];
+        nbrs := [w: w in ws|(not IsInfinite(u) and CliffordVector(u) in O_arg) where u is Mv(w)];
         /*nbrs := [];
         for w in ws do
             u := Mv(w);
-            if not is_infinite(u) and clifford_vector(u) in O_arg then
+            if not IsInfinite(u) and CliffordVector(u) in O_arg then
                 Append(~nbrs, w);
             end if;
         end for;*/
@@ -124,10 +124,10 @@ end function;
 // pairs are of the form <cusp,matrix to infinity>
 // note that the convention is somewhat different: we now maintain a sequence
 // of pairs consisting of a cusp and a matrix for it
-init_mesh := [[<infinity(cusps(cl)),IdentityMatrix(cl,2)>]];
+init_mesh := [[<Infinity(Cusps(cl)),IdentityMatrix(cl,2)>]];
 function next_mesh(mesh,I,cl,SL2O)
   vprint Clifford, 5: "increasing the range of cusps to search over";
-  cs := cusps(cl);
+  cs := Cusps(cl);
   n := #mesh;
   vec_gens := [cl|1] cat I;
   new_cusps := {@@};
@@ -275,14 +275,14 @@ function unit_act(cl,u,vs)
 end function;
 
 function relative_h1(PSigma,SL2O_arg,I_arg,cusp_reps,O)
-  // num_cusps  := #cusps(SL2O_arg, PSigma);
+  // num_cusps  := #Cusps(SL2O_arg, PSigma);
   // cusp_reps,cset := guess_cusp_orbits(SL2O_arg,cset,PSigma: nc := num_cusps);
   vprint Clifford, 5: "entering relative_h1";
   vprint Clifford, 5: "rewriting the subgroup to find a presentation for later";
   // rw,rwto := Rewrite(psl2,PSigma);
   // rwfrom := hom<rw->PSigma|[PSigma!psl2!rw.i: i in [1..Ngens(rw)]]>;
-  ct, tv := coset_table(psl2,func<x|x in PSigma>);
-  rw0, rw0_from := presentation(psl2,ct,tv,func<x|x in PSigma>);
+  ct, tv := CosetTablePerms(CliffordBianchiGroup,func<x|x in PSigma>);
+  rw0, rw0_from := Presentation(CliffordBianchiGroup,ct,tv,func<x|x in PSigma>);
   rw1, rw1_to_0 := ReduceGenerators(rw0);
   sub_psl_1 := sub<psl2|[rw0_from(rw1_to_0(rw1.i)): i in [1..Ngens(rw1)]]>;
   fg := FreeGroup(Ngens(rw1));
@@ -297,7 +297,7 @@ function relative_h1(PSigma,SL2O_arg,I_arg,cusp_reps,O)
   // rw := PSigma;
   
   cusp_nbhd_hom := [];
-  uns := units(O);
+  uns := Units(O);
   ind_sum := 0;
   ker_list := [];
   for c in cusp_reps do
@@ -316,7 +316,7 @@ function relative_h1(PSigma,SL2O_arg,I_arg,cusp_reps,O)
     trans_lat, mult_part, pure_mult, stab_to_ugp := add_mult_part(SL2O_arg,O,PSigma,cusp_stab,mat);
     unit_mats := [unit_act(cl,u,[cl!1] cat I_arg): u in mult_part];
     b1 := Basis(&meet [Eigenspace(i,1): i in unit_mats]);
-    e1 := [&+[b[i]*vec(O).i: i in [1..Rank(vec(O))]]: b in b1];
+    e1 := [&+[b[i]*Vec(O).i: i in [1..Rank(Vec(O))]]: b in b1];
     for b in e1 do
       nb := rep{i*b: i in [1..1000]|IsCoercible(trans_lat,Eltseq(i*b))};
       // this is a bit lazy
@@ -326,7 +326,7 @@ function relative_h1(PSigma,SL2O_arg,I_arg,cusp_reps,O)
       tr_mat := mat^-1*Matrix(2,2,[cl|1,Eltseq(nb),0,1])*mat;
       assert tr_mat(c) eq c;
       // why does matrix_to_fp_element not put it in psl2?
-      tr_fp := psl2!matrix_to_fp_element(SL2O_arg,tr_mat);
+      tr_fp := psl2!MatrixToFPElement(SL2O_arg,tr_mat);
       assert tr_fp in PSigma; // no longer rw
       // assert tr_fp in rw;
       vprint Clifford, 6: "adding a trivial loop";
@@ -359,28 +359,28 @@ end function;
 // Manin symbol quotient, assuming n>2.
 function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: use_torsion := true, require_farey := false)
     vprint Clifford, 4: "entering manin_symbols_farey: setting up";
-    psl2_arg := fp_group(SL2O_arg);
-    O_arg    := clifford_order(SL2O_arg);
-    cl_arg   := clifford_algebra(O_arg);
-    I_arg    := get_I(cl_arg);
-    my_cusps := cusps(cl_arg);
-    infty_c  := infinity(my_cusps);
+    psl2_arg := FPGroup(SL2O_arg);
+    O_arg    := CliffordOrder(SL2O_arg);
+    cl_arg   := CliffAlgebra(O_arg);
+    I_arg    := GetI(cl_arg);
+    my_cusps := Cusps(cl_arg);
+    infty_c  := Infinity(my_cusps);
     vprint Clifford, 5: "getting transversal";
     // R_transv, get_rep := RightTransversal(psl2_arg, PSigma);
     // The Magma built-in seems to cause problems so let's use our
     // version instead.
     ind := Index(psl2_arg,PSigma);
-    _,tv := coset_table(psl2_arg,func<x|x in PSigma>);
+    _,tv := CosetTablePerms(psl2_arg,func<x|x in PSigma>);
     R_transv := [x[1]: x in tv];
-    get_rep := func<x|rep{y: y in R_transv|psl2!y*psl2!x^-1 in PSigma}>;
+    get_rep := func<x|rep{y: y in R_transv|CliffordBianchiGroup!y*CliffordBianchiGroup!x^-1 in PSigma}>;
     // I am not sure that this will actually give us the correct
     // coset action, so let's do that by hand.
-    cato, ca := CosetAction(psl2,PSigma);
+    cato, ca := CosetAction(CliffordBianchiGroup,PSigma);
     ims := [1^cato(i): i in R_transv];
     assert Set(ims) eq {1..#R_transv};
     perm := SymmetricGroup(ind)!ims;
     cap := ca^perm;
-    catop := hom<psl2->cap|[cato(psl2.i)^perm: i in [1..Ngens(psl2)]]>;
+    catop := hom<CliffordBianchiGroup->cap|[cato(CliffordBianchiGroup.i)^perm: i in [1..Ngens(CliffordBianchiGroup)]]>;
     assert forall{i: i in [1..ind]|1^catop(R_transv[i]) eq i};
     
     S  := FreeAbelianGroup(#R_transv);
@@ -389,7 +389,7 @@ function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: u
     // We need not only the rank of the abelianization but that of the
     // appropriate quotient.
     vprint Clifford, 5: "computing cusp data";
-    cusp_reps := cusps(SL2O_arg,PSigma);
+    cusp_reps := Cusps(SL2O_arg,PSigma);
     num_cusps := #cusp_reps;
     vprint Clifford, 5: "found cusps";
     H1X,homology_rank,rw := relative_h1(PSigma,SL2O_arg,I_arg,cusp_reps,O);
@@ -398,7 +398,7 @@ function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: u
     vprint Clifford, 5: manin_rank;
     
     // Torsion relations
-    R_mat_t    := [fp_element_to_matrix(SL2O_arg, r) : r in R_transv];
+    R_mat_t    := [FPElementToMatrix(SL2O_arg, r) : r in R_transv];
     // they should all be in the array now
     // AML: this ugly code is suggested by the fact that checking whether 
     // a matrix is in Keys(SL2O_arg`mat_to_psl2quo) is slow, whereas
@@ -462,7 +462,7 @@ function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: u
 
             for w_c in nbrs do
                 Mv := matrix_for_v(SL2O_arg, x_c);
-                u  := clifford_vector(Mv(w_c));
+                u  := CliffordVector(Mv(w_c));
                 B  := Matrix(2, 2, [cl_arg | cl_arg!u, -(cl_arg!1), cl_arg!1, cl_arg!0]);
                 A  := Mv^(-1) * B;
                 update_data(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
@@ -484,9 +484,9 @@ function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: u
     end while;
 
     vprint Clifford, 4: "converting modular symbols to Manin symbols";
-    ps_mats := [fp_element_to_matrix(SL2O,PSigma.i): i in [1..Ngens(PSigma)]];
+    ps_mats := [FPElementToMatrix(SL2O,PSigma.i): i in [1..Ngens(PSigma)]];
     im_inf := [m*infty_c: m in ps_mats];
-    paths := [get_convergents(SL2O,clifford_vector(i)): i in im_inf|i ne infty_c];
+    paths := [GetConvergents(SL2O,CliffordVector(i)): i in im_inf|i ne infty_c];
     paths_S := [&+[S|mat_to_free(S,&*[p[l]^-1: l in [1..k]],aa,SL2O_arg,R_transv,get_rep,PSigma): k in [1..#p]]: p in paths];
     q,toq := quo<S|tor_rels_t join farey_rels>;
     im_gamma := toq(sub<S|paths_S>);

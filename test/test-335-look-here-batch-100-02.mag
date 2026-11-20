@@ -55,7 +55,7 @@ legacy_attrs := Sort(["abelianization", "defining_element", "defining_element_la
     "fp_coset_representatives", "fp_generators", "index", "label",
     "level_norm", "matrix_coset_representatives", "matrix_generators",
     "order", "rank", "relations", "timing"]);
-new_attrs    := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+new_attrs    := GetTypenameAttrs("LMFDBGrpSL2CliffGamma0");
 
 // ============================================================
 // PASS 1  — fast raw-line reader, break on first relator failure.
@@ -75,7 +75,7 @@ for e in entries do
 
     if not IsDefined(sl2o_cache, order_lbl) then
         try
-            sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+            sl2o_cache[order_lbl] := CliffordBianchiGroup(order_lbl);
         catch err
             printf "[P1-ERROR] %o reason=order_load error=%o\n", item_lbl, err`Object;
             n_p1_err +:= 1;
@@ -83,13 +83,13 @@ for e in entries do
         end try;
     end if;
     SL2O   := sl2o_cache[order_lbl];
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 
     // Raw-line read: same as _stored_gamma0_matrix_data_from_label in package-certify.
     mat_gens := []; rels := [];
     try
-        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        fpath    := GetLMFDBGamma0Path(O) * item_lbl;
         raw_line := Split(Read(fpath), "\n")[1];
         data     := Split(raw_line, "|" : IncludeEmpty := true);
         if #data eq 14 then
@@ -99,7 +99,7 @@ for e in entries do
         end if;
         mat_idx  := Index(attrs, "matrix_generators");
         rel_idx  := Index(attrs, "relations");
-        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        mat_gens := DejsonifyMatrixList(cl_mag, LoadJsonb(data[mat_idx]));
         rels     := LoadJsonb(data[rel_idx]);
     catch err
         printf "[P1-ERROR] %o reason=read_error error=%o\n", item_lbl, err`Object;
@@ -120,7 +120,7 @@ for e in entries do
     fail_ri := 0;
     for ri in [1..#rels] do
         w := [Integers() ! x : x in rels[ri]];
-        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        m := (#w eq 0) select one else EvaluateRelation(mat_gens, w);
         if not (m eq one or m eq minus_one) then
             is_ok   := false;
             fail_ri := ri;
@@ -165,19 +165,19 @@ for e in corrupt_list do
     item_lbl  := e[2];
 
     SL2O   := sl2o_cache[order_lbl];
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 
     // Re-read file (fast: single raw line, no coset reps).
     mat_gens := []; rels := [];
     try
-        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        fpath    := GetLMFDBGamma0Path(O) * item_lbl;
         raw_line := Split(Read(fpath), "\n")[1];
         data     := Split(raw_line, "|" : IncludeEmpty := true);
         if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
         mat_idx  := Index(attrs, "matrix_generators");
         rel_idx  := Index(attrs, "relations");
-        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        mat_gens := DejsonifyMatrixList(cl_mag, LoadJsonb(data[mat_idx]));
         rels     := LoadJsonb(data[rel_idx]);
     catch err
         printf "[P2-SKIP] %o reason=read_error error=%o\n", item_lbl, err`Object;
@@ -222,7 +222,7 @@ for e in corrupt_list do
     fail_ri  := 0;
     for ri in [1..#rels] do
         w := [Integers() ! x : x in rels[ri]];
-        m := (#w eq 0) select one else evaluate_relation(mat_gens1, w);
+        m := (#w eq 0) select one else EvaluateRelation(mat_gens1, w);
         if not (m eq one or m eq minus_one) then
             is_fixed := false;
             fail_ri  := ri;

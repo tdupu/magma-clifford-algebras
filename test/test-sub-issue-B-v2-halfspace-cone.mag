@@ -1,4 +1,4 @@
-// Sub-issue B v2: cone(::HypPol) via halfspaces produces correct ray sets.
+// Sub-issue B v2: Cone(::HypPol) via halfspaces produces correct ray sets.
 // Verifies that the meet of k halfspace cones gives the same rays as the
 // vertex-based hyppolt_cone, using known Q(i) FD cell ray sets.
 // Note: individual halfspace cones are non-pointed (Rays=[]) and live in
@@ -11,27 +11,27 @@ SetLMFDBRootFolder("../");
 printf "=== Sub-issue B v2: halfspace cone ray validation ===\n";
 
 // ── Q(i) setup ────────────────────────────────────────────────────────
-cl := clifford_algebra(Q, [-1]);   // d=1, sqs=[-1], Z^4 toric lattice
-O  := maximal_orders(cl)[1];
-H  := hyperbolic_space(cl);
-C  := cusps(cl);
-L  := toric_lattice(H);   // Z^4: [top, u0, u1, bot]
-AN := affine_space(H);
+cl := CliffAlgebra(Q, [-1]);   // d=1, sqs=[-1], Z^4 toric lattice
+O  := MaximalOrders(cl)[1];
+H  := HyperbolicSpace(cl);
+C  := Cusps(cl);
+L  := ToricLattice(H);   // Z^4: [top, u0, u1, bot]
+AN := AffineSpace(H);
 R  := CoordinateRing(AN);
-i1 := get_I(cl)[1];
+i1 := GetI(cl)[1];
 
 // ── Individual halfspace cones: non-pointed, full ambient dim ─────────
 // (Dimension = d+3, Rays = {} — they're half-spaces, not pointed cones.)
 
-bub := bubble(H);
-C_bub := cone(bub);
+bub := Bubble(H);
+C_bub := Cone(bub);
 printf "bubble cone: Dim=%o, #Rays=%o (expected: 4, 0)\n",
     Dimension(C_bub), #Rays(C_bub);
 require Dimension(C_bub) eq 4 : "bubble cone should have full ambient dim 4";
 require #Rays(C_bub) eq 0 : "halfspace cone should be non-pointed (#Rays=0)";
 
-hs_flat := flat_halfspace(H, R.1, 1);   // u0 >= 0
-C_flat := cone(hs_flat);
+hs_flat := FlatHalfspace(H, R.1, 1);   // u0 >= 0
+C_flat := Cone(hs_flat);
 printf "flat u0>=0 cone: Dim=%o, #Rays=%o (expected: 4, 0)\n",
     Dimension(C_flat), #Rays(C_flat);
 require Dimension(C_flat) eq 4 and #Rays(C_flat) eq 0 :
@@ -41,12 +41,12 @@ printf "Individual halfspace geometry check: PASS\n";
 
 // ── Meet of all FD halfspaces gives expected pointed cone ─────────────
 // Q(i) FD cell: 5 halfspaces (1 bubble + 4 flat). Expected: Dim=4, 5 rays.
-FD := fundamental_domain(O);
+FD := FundamentalDomain(O);
 require #FD gt 0 : "FD should be nonempty";
 pol1 := FD[1];
-require #halfspaces(pol1) eq 5 : "Q(i) FD cell should have 5 halfspaces";
+require #Halfspaces(pol1) eq 5 : "Q(i) FD cell should have 5 halfspaces";
 
-C1 := cone(pol1);
+C1 := Cone(pol1);
 printf "Q(i) FD cell 1 (halfspace path): Dim=%o, #Rays=%o\n",
     Dimension(C1), #Rays(C1);
 require Dimension(C1) eq 4 : "FD cone should have dim 4 (ambient dim for H^3)";
@@ -77,9 +77,9 @@ hs_rays := {normalize_ray(r) : r in Rays(C1)};
 printf "Q(i) FD cell 1 ray set (halfspace path): %o\n", hs_rays;
 
 // Compare against vertex-based cone on the same cell.
-// polytope() calls RationalPoints — only works if vertices are rational. Try it.
-polt1 := polytope(pol1);   // may use vertices
-C1_verts := hyppolt_cone(polt1);  // HypPolt cone in L (primal)
+// Polytope() calls RationalPoints — only works if vertices are rational. Try it.
+polt1 := Polytope(pol1);   // may use vertices
+C1_verts := HyppoltCone(polt1);  // HypPolt cone in L (primal)
 verts_rays := {normalize_ray(r) : r in Rays(C1_verts)};
 printf "Q(i) FD cell 1 ray set (vertex path):    %o\n", verts_rays;
 
@@ -90,9 +90,9 @@ printf "Q(i) halfspace vs vertex ray comparison: PASS (%o rays)\n", #hs_rays;
 // ── Second FD cell ────────────────────────────────────────────────────
 if #FD ge 2 then
     pol2 := FD[2];
-    C2 := cone(pol2);
-    polt2 := polytope(pol2);
-    C2_verts := hyppolt_cone(polt2);
+    C2 := Cone(pol2);
+    polt2 := Polytope(pol2);
+    C2_verts := HyppoltCone(polt2);
     hs2_rays := {normalize_ray(r) : r in Rays(C2)};
     v2_rays  := {normalize_ray(r) : r in Rays(C2_verts)};
     require hs2_rays eq v2_rays :
@@ -118,12 +118,12 @@ end for;
 printf "All Q(i) FD rays satisfy bubble (r[4]>=0): PASS\n";
 
 // ── Hurwitz: 6 halfspaces → 6 rays ───────────────────────────────────
-cl_h := clifford_algebra(3, Q);
-O_h  := maximal_orders(cl_h)[1];
-FD_h := fundamental_domain(O_h);
+cl_h := CliffAlgebra(3, Q);
+O_h  := MaximalOrders(cl_h)[1];
+FD_h := FundamentalDomain(O_h);
 pol_h := FD_h[1];
-require #halfspaces(pol_h) eq 6 : "Hurwitz FD cell should have 6 halfspaces";
-C_h := cone(pol_h);
+require #Halfspaces(pol_h) eq 6 : "Hurwitz FD cell should have 6 halfspaces";
+C_h := Cone(pol_h);
 printf "Hurwitz FD cell (halfspace path): Dim=%o, #Rays=%o (expected: 5, 6)\n",
     Dimension(C_h), #Rays(C_h);
 require Dimension(C_h) eq 5 : "Hurwitz cone dim should be 5 (ambient for H^4)";

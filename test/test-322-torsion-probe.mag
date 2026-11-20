@@ -2,7 +2,7 @@
 test-322-torsion-probe.mag — test whether torsion relations fix rank on .12.2
 
 Questions:
-  1. What does torsion(O) return for Q(√-7)?
+  1. What does Torsion(O) return for Q(√-7)?
   2. Are torsion elements in PSigma?
   3. Does modular_symbols WITH explicit torsion_reps give rank 1?
 
@@ -21,32 +21,32 @@ printf "=== test-322-torsion-probe ===\n";
 order_label  := "2.7.m7.28.14.1.7.7.1.1";
 gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
 
-SL2O := clifford_bianchi_group(order_label);
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O := CliffordBianchiGroup(order_label);
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2   := MatrixAlgebra(cl_mag, 2);
-psl2 := fp_group(SL2O);
+psl2 := FPGroup(SL2O);
 
 // Load PSigma (fast path, from stored data).
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
-D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
+D_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_ := Gamma0_fp(SL2O, D);
+_ := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 assert ok;
 PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 printf "PSigma index=%o. wall=%os\n\n", Index(psl2, PSigma), Realtime()-T0;
 
-// Step 1: torsion(O) for Q(√-7)
-printf "--- Step 1: torsion(O) ---\n";
-reps_t, all_t, _, _ := torsion(O);
+// Step 1: Torsion(O) for Q(√-7)
+printf "--- Step 1: Torsion(O) ---\n";
+reps_t, all_t, _, _ := Torsion(O);
 printf "  #reps_t (conjugacy classes) = %o\n", #reps_t;
 printf "  #all_t (all finite-order elements) = %o\n", #all_t;
 for i in [1..#reps_t] do
     r := reps_t[i];
-    ord := finite_projective_order(r);
+    ord := FiniteProjectiveOrder(r);
     printf "  rep[%o]: order=%o  mat=%o\n", i, ord, r;
 end for;
 printf "\n";
@@ -59,7 +59,7 @@ printf "  #gen_mats = %o\n", #gen_mats;
 printf "  #torsion_reps_use = %o\n", #torsion_reps_use;
 
 // Check which have path_i = [] (fix infty) vs non-empty path
-infty_c := infinity(Universe(cusps(SL2O, psl2)));
+infty_c := Infinity(Universe(Cusps(SL2O, psl2)));
 n_fix_infty := 0; n_with_path := 0;
 for tau in torsion_reps_use do
     tau_infty := tau * infty_c;
@@ -78,10 +78,10 @@ tors_in_psigma := 0;
 for t in all_t do
     tr := t;
     try
-        fp := psl2 ! matrix_to_fp_element(SL2O, tr);
+        fp := psl2 ! MatrixToFPElement(SL2O, tr);
         if fp in PSigma then
             tors_in_psigma +:= 1;
-            ord := finite_projective_order(tr);
+            ord := FiniteProjectiveOrder(tr);
             if tors_in_psigma le 5 then
                 printf "  torsion elt in PSigma: order=%o\n", ord;
             end if;
@@ -93,8 +93,8 @@ printf "  total torsion elements in PSigma: %o\n\n", tors_in_psigma;
 
 // Step 4: Run modular_symbols (default, auto torsion)
 printf "--- Step 4: modular_symbols (default auto torsion) ---\n";
-MS_default := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-rk_default := TorsionFreeRank(manin_symbols_tf(MS_default));
+MS_default := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+rk_default := TorsionFreeRank(ManinSymbolsTf(MS_default));
 printf "  manin_rank (default) = %o  wall=%os\n\n", rk_default, Realtime()-T0;
 
 // Step 5: If auto torsion gives rank > 1, try with torsion=[] (no torsion relations)
@@ -113,9 +113,9 @@ a11 := M2 ! [cl_mag | 11, 0, 0, 1];
 a13 := M2 ! [cl_mag | 13, 0, 0, 1];
 if rk_default gt 0 then
     printf "--- Step 6: Hecke commutators at manin_rank=%o ---\n", rk_default;
-    T5  := ChangeRing(hecke_matrix_tf(MS_default, a5),  Q);
-    T11 := ChangeRing(hecke_matrix_tf(MS_default, a11), Q);
-    T13 := ChangeRing(hecke_matrix_tf(MS_default, a13), Q);
+    T5  := ChangeRing(HeckeMatrixTf(MS_default, a5),  Q);
+    T11 := ChangeRing(HeckeMatrixTf(MS_default, a11), Q);
+    T13 := ChangeRing(HeckeMatrixTf(MS_default, a13), Q);
     n := Nrows(T5);
     C5_11  := T5*T11 - T11*T5;
     C5_13  := T5*T13 - T13*T5;

@@ -164,7 +164,7 @@ end function;
 all_rels_hold := function(gg, rels)
     one := gg[1] * gg[1]^-1;
     for w in rels do
-        m := evaluate_relation(gg, w);
+        m := EvaluateRelation(gg, w);
         if not ((m eq one) or (m eq -one)) then return false; end if;
     end for;
     return true;
@@ -172,22 +172,22 @@ end function;
 
 // Run the injection experiment on one loaded record.
 run_record := procedure(SL2O, label, ntrials)
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
 
-    fpath := get_lmfdb_gamma0_path(O) * label;
-    g0 := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    fpath := GetLMFDBGamma0Path(O) * label;
+    g0 := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
     D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
     // Evict cache so we load current disk state.
-    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    alpha_can, _, _ := SmithNormalFormCanonical(D, O);
     if assigned SL2O`gamma0fp_dict and IsDefined(SL2O`gamma0fp_dict, alpha_can) then
         Remove(~SL2O`gamma0fp_dict, alpha_can);
     end if;
 
-    gamma0, incl, mat_gens := load_Gamma0_fp(SL2O, D);
+    gamma0, incl, mat_gens := LoadGamma0FP(SL2O, D);
     rels := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(gamma0)];
     ng := Ngens(gamma0);
     printf "=== %o : %o gens, %o relators ===\n", label, ng, #rels;
@@ -223,10 +223,10 @@ end procedure;
 // =====================================================================
 T0 := Cputime();
 
-SL2O_3 := clifford_bianchi_group("3.1_3.m144.48.24.1.9.3.1.1");
+SL2O_3 := CliffordBianchiGroup("3.1_3.m144.48.24.1.9.3.1.1");
 run_record(SL2O_3, "3.1_3.m144.48.24.1.9.3.1.1.8.6", 200);
 
-SL2O_7 := clifford_bianchi_group("3.1_7.m784.112.56.1.49.7.1.1");
+SL2O_7 := CliffordBianchiGroup("3.1_7.m784.112.56.1.49.7.1.1");
 run_record(SL2O_7, "3.1_7.m784.112.56.1.49.7.1.1.16.3", 30);
 
 printf "=== test-335-solver-inject-recover: ALL PASS (CPU=%.2os) ===\n", Cputime(T0);

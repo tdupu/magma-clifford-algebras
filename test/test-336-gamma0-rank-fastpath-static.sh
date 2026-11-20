@@ -21,31 +21,31 @@ check_pass() { echo "  PASS: $1"; pass=$((pass + 1)); }
 check_fail() { echo "  FAIL: $1${2:+ - $2}"; fail=$((fail + 1)); }
 
 body="$(awk '
-  /^intrinsic make_gamma0_ranks_single\(/ {in_body=1}
+  /^intrinsic MakeGamma0RanksSingle\(/ {in_body=1}
   in_body {print}
   in_body && /^end intrinsic;/ {exit}
 ' "$PKG")"
 
-if printf '%s\n' "$body" | grep -q 'load_Gamma0_fp(SL2O, alpha_can)'; then
-  check_pass "make_gamma0_ranks_single loads Gamma0 by canonical alpha"
+if printf '%s\n' "$body" | grep -q 'LoadGamma0FP(SL2O, alpha_can)'; then
+  check_pass "MakeGamma0RanksSingle loads Gamma0 by canonical alpha"
 else
-  check_fail "make_gamma0_ranks_single loads Gamma0 by canonical alpha" \
-             "expected load_Gamma0_fp(SL2O, alpha_can)"
+  check_fail "MakeGamma0RanksSingle loads Gamma0 by canonical alpha" \
+             "expected LoadGamma0FP(SL2O, alpha_can)"
 fi
 
 if printf '%s\n' "$body" | grep -q 'D ne alpha_can' \
    && printf '%s\n' "$body" | grep -q 'stored_defining_element_not_canonical'; then
-  check_pass "make_gamma0_ranks_single asserts stored defining_element is canonical"
+  check_pass "MakeGamma0RanksSingle asserts stored defining_element is canonical"
 else
-  check_fail "make_gamma0_ranks_single asserts stored defining_element is canonical" \
+  check_fail "MakeGamma0RanksSingle asserts stored defining_element is canonical" \
              "expected D ne alpha_can guard with stored_defining_element_not_canonical"
 fi
 
-if printf '%s\n' "$body" | grep -q 'relative_h1(SL2O, PSigma'; then
-  check_pass "make_gamma0_ranks_single computes relative_h1"
+if printf '%s\n' "$body" | grep -q 'RelativeH1(SL2O, PSigma'; then
+  check_pass "MakeGamma0RanksSingle computes RelativeH1"
 else
-  check_fail "make_gamma0_ranks_single computes relative_h1" \
-             "relative_h1 call missing"
+  check_fail "MakeGamma0RanksSingle computes RelativeH1" \
+             "RelativeH1 call missing"
 fi
 
 if printf '%s\n' "$body" | grep -q 'gamma0_defining_matrix := alpha_can' \
@@ -63,7 +63,7 @@ else
              "expected X\`manin_rank := None()"
 fi
 
-for forbidden in 'modular_symbols(' 'manin_symbols_tf' 'create_lmfdb_cbmf_gamma0_eigenform' 'Gamma0_fp(SL2O, D)' 'X`manin_rank[[:space:]]*:= X`homological_rank' 'X`manin_rank[[:space:]]*:= X`num_cusps'; do
+for forbidden in 'ModularSymbols(' 'ManinSymbolsTf' 'CreateLMFDBCBMFGamma0Eigenform' 'Gamma0FP(SL2O, D)' 'X`manin_rank[[:space:]]*:= X`homological_rank' 'X`manin_rank[[:space:]]*:= X`num_cusps'; do
   if printf '%s\n' "$body" | grep -q "$forbidden"; then
     check_fail "rank path excludes $forbidden"
   else

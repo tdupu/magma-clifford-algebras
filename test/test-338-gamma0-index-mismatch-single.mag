@@ -27,21 +27,21 @@ label       := "3.1_7.m784.112.56.1.49.7.1.1.16.3";
 printf "=== test-338 index probe ===\n";
 printf "order=%o\nlabel=%o\n", order_label, label;
 
-SL2O   := clifford_bianchi_group(order_label);
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(order_label);
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-fpath  := get_lmfdb_gamma0_path(O) * label;
+fpath  := GetLMFDBGamma0Path(O) * label;
 
 ok_path, _ := OpenTest(fpath, "r");
 require ok_path : "missing exact Gamma0 file: " * fpath;
 
-X := read_lmfdb_gamma0(fpath : single := true)[1];
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+X := ReadLMFDBGamma0(fpath : single := true)[1];
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-D_can, _, _ := smith_normal_form_canonical(D, O);
-canonical_label := get_label(SL2O, D_can);
-canonical_path  := get_lmfdb_gamma0_path(O) * canonical_label;
+D_can, _, _ := SmithNormalFormCanonical(D, O);
+canonical_label := GetLabel(SL2O, D_can);
+canonical_path  := GetLMFDBGamma0Path(O) * canonical_label;
 ok_can_path, _ := OpenTest(canonical_path, "r");
 
 printf "stored_label=%o\n", X`label;
@@ -52,27 +52,27 @@ printf "canonical_label_from_stored_D=%o\n", canonical_label;
 printf "canonical_file_exists=%o\n", ok_can_path;
 
 if ok_can_path then
-    X_can := read_lmfdb_gamma0(canonical_path : single := true)[1];
+    X_can := ReadLMFDBGamma0(canonical_path : single := true)[1];
     printf "canonical_file_stored_index=%o\n", X_can`index;
 end if;
 
-ok_label, reason_label, expected_label := certify_gamma0_label_consistency(
+ok_label, reason_label, expected_label := CertifyGamma0LabelConsistency(
     SL2O, X, label : verbose := true);
 printf "label_consistency ok=%o reason=%o expected=%o\n",
     ok_label, reason_label, expected_label;
 
-T_raw := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+T_raw := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
 T     := [M2 ! Eltseq(M) : M in T_raw];
 printf "stored_transversal_size=%o\n", #T;
 
-mem := Gamma0_mat_test(SL2O, D_can);
+mem := Gamma0MatTest(SL2O, D_can);
 t0 := Cputime();
-ok_T := is_right_transversal(SL2O, mem, T);
+ok_T := IsRightTransversal(SL2O, mem, T);
 printf "stored_transversal_certifies_for_current_canonical_D=%o cpu=%o\n",
     ok_T, Cputime(t0);
 
 t1 := Cputime();
-ct, tv := matrix_ct_bfs(SL2O, mem);
+ct, tv := MatrixCtBFS(SL2O, mem);
 printf "matrix_ct_bfs_cosets=%o cpu=%o generators=%o\n",
     #tv, Cputime(t1), #ct;
 

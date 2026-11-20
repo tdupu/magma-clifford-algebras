@@ -9,7 +9,7 @@
 - Degenerate meet = {0}: positive orthant meet negative orthant → dim=0, no rays
 - `subset`: `Cmeet subset Ca` (true), `Ca subset Cb` (false), `Cb subset Ca` (true when rays of Cb are in Ca)
 - `Faces(C, n)` for codim-1 faces: the canonical production alternative to `Facets(C)`
-- M-matrix structured cone (analogy to Gram matrix of a simplex): verifies that `meet` and `Faces` work on geometry-motivated rays
+- M-matrix structured Cone (analogy to Gram matrix of a simplex): verifies that `meet` and `Faces` work on geometry-motivated rays
 
 **Gotchas / known issues:**
 - `meet` IS set-theoretic intersection for `TorCon` (confirmed in 2D, 3D, and the MRE). For 4D Lorentz cones, the two cones for `{∞,0,1,i}` and `{∞,0,1,1+i}` genuinely share a 4D interior — see `test-cones-meet-mre-01.mag`.

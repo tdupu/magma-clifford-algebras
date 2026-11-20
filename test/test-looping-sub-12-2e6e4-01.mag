@@ -24,9 +24,9 @@ printf "===========================================================\n\n";
 // -----------------------------------------------------------------
 // Step 1+2: Load the order (cached) via clifford_bianchi_group
 // -----------------------------------------------------------------
-printf "[Step 2] Loading SL2O = clifford_bianchi_group(\"%o\")...\n", order_label;
+printf "[Step 2] Loading SL2O = CliffordBianchiGroup(\"%o\")...\n", order_label;
 t0 := Cputime();
-SL2O := clifford_bianchi_group(order_label);
+SL2O := CliffordBianchiGroup(order_label);
 printf "         done in %o s.\n\n", Cputime(t0);
 
 // -----------------------------------------------------------------
@@ -34,7 +34,7 @@ printf "         done in %o s.\n\n", Cputime(t0);
 // -----------------------------------------------------------------
 printf "[Step 3] Loading stored sub from %o ...\n", fpath;
 t0 := Cputime();
-X := read_lmfdb_psl2_grp_cliff_sub(fpath);
+X := ReadLMFDBPSL2GrpCliffSub(fpath);
 printf "         loaded in %o s.\n", Cputime(t0);
 
 printf "\n--- stored attributes ---\n";
@@ -88,34 +88,34 @@ printf "\n";
 // -----------------------------------------------------------------
 // Step 4: Reconstruct PSigma from X via subgroup_fp
 // -----------------------------------------------------------------
-printf "[Step 4] Reconstructing PSigma via subgroup_fp(SL2O, X)...\n";
+printf "[Step 4] Reconstructing PSigma via SubgroupFP(SL2O, X)...\n";
 t0 := Cputime();
-grp, inclusion, _, _, _ := subgroup_fp(SL2O, X);
+grp, inclusion, _, _, _ := SubgroupFP(SL2O, X);
 PSigma := inclusion(grp);
 printf "         done in %o s.\n", Cputime(t0);
-printf "         #generators(grp) = %o\n", Ngens(grp);
-printf "         Index(fp_group(SL2O), PSigma) = %o\n",
-    Index(fp_group(SL2O), PSigma);
+printf "         #Generators(grp) = %o\n", Ngens(grp);
+printf "         Index(FPGroup(SL2O), PSigma) = %o\n",
+    Index(FPGroup(SL2O), PSigma);
 printf "\n";
 
 // -----------------------------------------------------------------
 // Step 5: Compute modular symbols from scratch (farey_cycles_v2)
 // -----------------------------------------------------------------
-printf "[Step 5] Computing modular_symbols(PSigma, SL2O : method := \"farey_cycles_v2\")...\n";
+printf "[Step 5] Computing ModularSymbols(PSigma, SL2O : method := \"farey_cycles_v2\")...\n";
 t0 := Cputime();
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "         done in %o s.\n", Cputime(t0);
 
-printf "[Step 5] Computing manin_symbols_tf(MS) TorsionFreeRank...\n";
+printf "[Step 5] Computing ManinSymbolsTf(MS) TorsionFreeRank...\n";
 t0 := Cputime();
-mstf := manin_symbols_tf(MS);
+mstf := ManinSymbolsTf(MS);
 n := TorsionFreeRank(mstf);
-printf "         n = TorsionFreeRank(manin_symbols_tf(MS)) = %o   (took %o s)\n",
+printf "         n = TorsionFreeRank(ManinSymbolsTf(MS)) = %o   (took %o s)\n",
     n, Cputime(t0);
 
-printf "[Step 5] Computing cusps(SL2O, PSigma)...\n";
+printf "[Step 5] Computing Cusps(SL2O, PSigma)...\n";
 t0 := Cputime();
-cusps_PSigma := cusps(SL2O, PSigma);
+cusps_PSigma := Cusps(SL2O, PSigma);
 nc := #cusps_PSigma;
 printf "         nc = #cusps = %o   (took %o s)\n\n", nc, Cputime(t0);
 
@@ -153,9 +153,9 @@ end if;
 primes := [3, 5, 7, 11];
 printf "[Step 7] Building Hecke matrices over Q for primes = %o\n", primes;
 
-O      := get_clifford_order(SL2O);
-cl     := get_clifford_algebra(O);
-cl_mag := get_algebra(cl);
+O      := GetCliffordOrder(SL2O);
+cl     := GetCliffordAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
 
 alpha_list := [M2 ! [cl_mag | p, 0, 0, 1] : p in primes];
@@ -163,7 +163,7 @@ alpha_list := [M2 ! [cl_mag | p, 0, 0, 1] : p in primes];
 TmatsQ := [];
 for i in [1..#alpha_list] do
     t0 := Cputime();
-    Tm := hecke_matrix_tf(MS, alpha_list[i]);
+    Tm := HeckeMatrixTf(MS, alpha_list[i]);
     TmQ := ChangeRing(Tm, Rationals());
     Append(~TmatsQ, TmQ);
     printf "         T(%o): nrows=%o, ncols=%o  (took %o s)\n",

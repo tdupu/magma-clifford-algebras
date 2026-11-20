@@ -33,19 +33,19 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
     // Test 0: get polytope handle
     polt := 0; ok_polt := false;
     try
-        polt := polytope(pol);
+        polt := Polytope(pol);
         ok_polt := true;
         record(~results, algebra, pol_idx, "polytope", "PASS", "");
     catch e
         record(~results, algebra, pol_idx, "polytope", "CRASH", Sprint(e`Object));
-        printf "  polytope() CRASHED — skipping rest of tests\n";
+        printf "  Polytope() CRASHED — skipping rest of tests\n";
         return;
     end try;
 
-    // Test 1: oracle — #facets(polt) == #Faces(C, dim(C)-1)
+    // Test 1: oracle — #Facets(polt) == #Faces(C, Dimension(C)-1)
     try
-        C := hyppolt_cone(polt);
-        fs := facets(polt);
+        C := HyppoltCone(polt);
+        fs := Facets(polt);
         oracle_lhs := #fs;
         oracle_rhs := #Faces(C, Dimension(C) - 1);
         if oracle_lhs eq oracle_rhs then
@@ -62,9 +62,9 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
         printf "  T1 oracle CRASHED: %o\n", e`Object;
     end try;
 
-    // Test 2: extremal_rays(polt) count + types + no duplicates
+    // Test 2: ExtremalRays(polt) count + types + no duplicates
     try
-        er := extremal_rays(polt);
+        er := ExtremalRays(polt);
         n_er := #er;
         all_lat := forall{r : r in er | Type(r) eq TorLatElt};
         dups    := #SequenceToSet(er) ne n_er;
@@ -85,8 +85,8 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
 
     // Test 3: hyppolt_cone cache — second call should match first (identity check)
     try
-        C1 := hyppolt_cone(polt);
-        C2 := hyppolt_cone(polt);
+        C1 := HyppoltCone(polt);
+        C2 := HyppoltCone(polt);
         if C1 eq C2 then
             record(~results, algebra, pol_idx, "T3_cone_cache", "PASS", "C1 eq C2");
             printf "  T3 cache PASS\n";
@@ -99,10 +99,10 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
         printf "  T3 cache CRASHED: %o\n", e`Object;
     end try;
 
-    // Test 4: vertices(polt) count + type + sample
+    // Test 4: Vertices(polt) count + type + sample
     vs := []; n_v := 0; ok_v := false;
     try
-        vs := vertices(polt);
+        vs := Vertices(polt);
         n_v := #vs;
         ok_v := forall{v : v in vs | Type(v) eq SpcHypCliffElt};
         if ok_v then
@@ -119,9 +119,9 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
         printf "  T4 vertices CRASHED: %o\n", e`Object;
     end try;
 
-    // Test 5: scheme(polt) type + non-empty marker
+    // Test 5: Scheme(polt) type + non-empty marker
     try
-        sch := scheme(polt);
+        sch := Scheme(polt);
         sch_type := Type(sch);
         record(~results, algebra, pol_idx, "T5_scheme", "PASS",
             Sprintf("type=%o", sch_type));
@@ -131,14 +131,14 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
         printf "  T5 scheme CRASHED: %o\n", e`Object;
     end try;
 
-    // Test 6: facets(polt) count + recursive dim check
+    // Test 6: Facets(polt) count + recursive dim check
     try
-        fs := facets(polt);
+        fs := Facets(polt);
         n_f := #fs;
         dims_ok := true; bad_dim := -1;
         for f in fs do
-            d_f := dimension(f);
-            d_p := dimension(polt);
+            d_f := Dimension(f);
+            d_p := Dimension(polt);
             if d_f ne d_p - 1 then
                 dims_ok := false;
                 bad_dim := d_f;
@@ -147,14 +147,14 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
         end for;
         if dims_ok then
             record(~results, algebra, pol_idx, "T6_facets", "PASS",
-                Sprintf("#facets=%o, all dim=dim(P)-1", n_f));
+                Sprintf("#facets=%o, all dim=Dimension(P)-1", n_f));
             printf "  T6 facets PASS: %o facets, all dim correct\n", n_f;
         else
             record(~results, algebra, pol_idx, "T6_facets", "FAIL",
                 Sprintf("#facets=%o, bad dim=%o (expected %o)",
-                        n_f, bad_dim, dimension(polt) - 1));
+                        n_f, bad_dim, Dimension(polt) - 1));
             printf "  T6 facets FAIL: bad dim=%o (expected %o)\n",
-                bad_dim, dimension(polt) - 1;
+                bad_dim, Dimension(polt) - 1;
         end if;
     catch e
         record(~results, algebra, pol_idx, "T6_facets", "CRASH", Sprint(e`Object));
@@ -165,17 +165,17 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
     try
         if not ok_v then
             record(~results, algebra, pol_idx, "T7_cone_ray", "SKIP",
-                "vertices() did not yield SpcHypCliffElt seq");
+                "Vertices() did not yield SpcHypCliffElt seq");
             printf "  T7 cone_ray SKIP: no usable vertices\n";
         else
             n_ok := 0; n_skip_inf := 0; first_crash := "";
             for v in vs do
-                if is_infinite(v) then
+                if IsInfinite(v) then
                     n_skip_inf := n_skip_inf + 1;
                     continue;
                 end if;
                 try
-                    r := cone_ray(v);
+                    r := ConeRay(v);
                     n_ok := n_ok + 1;
                 catch e
                     if first_crash eq "" then
@@ -198,9 +198,9 @@ procedure run_battery(~results, algebra, pol_idx, pol, H)
         printf "  T7 cone_ray battery CRASHED: %o\n", e`Object;
     end try;
 
-    // Test 8: is_empty(pol) should be false
+    // Test 8: IsEmpty(pol) should be false
     try
-        ie := is_empty(pol);
+        ie := IsEmpty(pol);
         if ie eq false then
             record(~results, algebra, pol_idx, "T8_is_empty", "PASS", "false");
             printf "  T8 is_empty PASS\n";
@@ -255,9 +255,9 @@ procedure run_algebra(~results, algebra, cl, O)
     printf "ALGEBRA: %o\n", algebra;
     printf "==================================================================\n";
     try
-        SL2O := clifford_bianchi_group(O);
-        FD   := fundamental_domain(O);
-        H    := hyperbolic_space(cl);
+        SL2O := CliffordBianchiGroup(O);
+        FD   := FundamentalDomain(O);
+        H    := HyperbolicSpace(cl);
         n_fd := #FD;
         printf "  FD has %o polytopes\n", n_fd;
         for i := 1 to n_fd do
@@ -275,26 +275,26 @@ end procedure;
 
 // Q(i) Gaussian
 print "\n[setup] Q(i)";
-cl_qi := clifford_algebra(2, Q);
-O_qi  := maximal_orders(cl_qi)[1];
+cl_qi := CliffAlgebra(2, Q);
+O_qi  := MaximalOrders(cl_qi)[1];
 run_algebra(~results, "Qi", cl_qi, O_qi);
 
-// Hurwitz: clifford_algebra(3, Q)
+// Hurwitz: CliffAlgebra(3, Q)
 print "\n[setup] Hurwitz";
-cl_hur := clifford_algebra(3, Q);
-O_hur  := maximal_orders(cl_hur)[1];
+cl_hur := CliffAlgebra(3, Q);
+O_hur  := MaximalOrders(cl_hur)[1];
 run_algebra(~results, "Hurwitz", cl_hur, O_hur);
 
-// Q(sqrt-7): clifford_algebra(Q, [-7])
+// Q(sqrt-7): CliffAlgebra(Q, [-7])
 print "\n[setup] Qsqrt-7";
-cl_q7 := clifford_algebra(Q, [-7]);
-O_q7  := maximal_orders(cl_q7)[1];
+cl_q7 := CliffAlgebra(Q, [-7]);
+O_q7  := MaximalOrders(cl_q7)[1];
 run_algebra(~results, "Qsqrt-7", cl_q7, O_q7);
 
 // (-1,-3 / Q) maximal order 1
 print "\n[setup] (-1,-3) order 1";
-cl_m13 := clifford_algebra(Q, [-1, -3]);
-maxords_m13 := maximal_orders(cl_m13);
+cl_m13 := CliffAlgebra(Q, [-1, -3]);
+maxords_m13 := MaximalOrders(cl_m13);
 printf "(-1,-3) has %o maximal orders\n", #maxords_m13;
 if #maxords_m13 ge 1 then
     run_algebra(~results, "Q-1-3_O1", cl_m13, maxords_m13[1]);
@@ -306,8 +306,8 @@ end if;
 // Optional: Q(sqrt-2), Q(sqrt-11)
 print "\n[setup] Qsqrt-2";
 try
-    cl_q2 := clifford_algebra(Q, [-2]);
-    O_q2  := maximal_orders(cl_q2)[1];
+    cl_q2 := CliffAlgebra(Q, [-2]);
+    O_q2  := MaximalOrders(cl_q2)[1];
     run_algebra(~results, "Qsqrt-2", cl_q2, O_q2);
 catch e
     printf "Qsqrt-2 setup CRASHED: %o\n", e`Object;
@@ -315,8 +315,8 @@ end try;
 
 print "\n[setup] Qsqrt-11";
 try
-    cl_q11 := clifford_algebra(Q, [-11]);
-    O_q11  := maximal_orders(cl_q11)[1];
+    cl_q11 := CliffAlgebra(Q, [-11]);
+    O_q11  := MaximalOrders(cl_q11)[1];
     run_algebra(~results, "Qsqrt-11", cl_q11, O_q11);
 catch e
     printf "Qsqrt-11 setup CRASHED: %o\n", e`Object;

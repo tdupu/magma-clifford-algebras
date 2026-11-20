@@ -5,12 +5,12 @@
 //   Argument types given: LMFDBCliffOrd
 //
 // Root cause: code paths that iterate LMFDBCliffOrd objects (e.g.
-// make_lmfdb_sl2_all's `for X in read_lmfdb_clifford_orders(cl)` loop)
+// make_lmfdb_sl2_all's `for X in ReadLMFDBCliffordOrders(cl)` loop)
 // could accidentally hand an LMFDBCliffOrd to get_label, which previously
 // had no LMFDBCliffOrd overload.
 //
-// Fix: add get_label(X::LMFDBCliffOrd) -> MonStgElt that extracts the raw
-// CliffOrd via clifford_order(X) and delegates to get_label(O::CliffOrd).
+// Fix: add GetLabel(X::LMFDBCliffOrd) -> MonStgElt that extracts the raw
+// CliffOrd via CliffordOrder(X) and delegates to GetLabel(O::CliffOrd).
 // This is the canonical pattern documented at package-LMFDB.mag:2542.
 //
 // Run from magma/test/:  magma test-249-make-sl2-typed-label.mag
@@ -29,7 +29,7 @@ else
     SetLMFDBRootFolder("../");
 end if;
 
-printf "===== Issue #249 MRE: get_label(LMFDBCliffOrd) =====\n\n";
+printf "===== Issue #249 MRE: GetLabel(LMFDBCliffOrd) =====\n\n";
 
 // ----------------------------------------------------------------------
 // Step 1: load a dim-3 algebra and obtain LMFDB-wrapped orders.
@@ -39,7 +39,7 @@ printf "===== Issue #249 MRE: get_label(LMFDBCliffOrd) =====\n\n";
 // until one returns at least one LMFDBCliffOrd; if none has stored data the
 // test exits gracefully (DATA-gated).
 
-// Dim-3 means clifford_algebra(Q, [a, b]) with 2 squares (arity = 2,
+// Dim-3 means CliffAlgebra(Q, [a, b]) with 2 squares (arity = 2,
 // dim = arity + 1 = 3). Issue #249 specifically affects dim-3 orders like
 // 3.2_3, 3.2_6, 3.2_q, ... — start with [-2, -3] (label 3.2_3) per the
 // MRE recipe, then fall through to other 3.2_* / 3.1_* signatures.
@@ -57,9 +57,9 @@ candidate_sqs := [
 lmfdb_ords := [];
 chosen_sq  := candidate_sqs[1];
 for sq in candidate_sqs do
-    cl_try := clifford_algebra(Q, sq);
+    cl_try := CliffAlgebra(Q, sq);
     try
-        ords_try := read_lmfdb_clifford_orders(cl_try);
+        ords_try := ReadLMFDBCliffordOrders(cl_try);
         if #ords_try gt 0 then
             lmfdb_ords := [o : o in ords_try];
             chosen_sq  := sq;
@@ -97,35 +97,35 @@ printf "Type assertion: Type(lmfdb_ord) = %o (expected LMFDBCliffOrd)\n\n",
 //   Pre-fix: raised "Runtime error in 'get_label': Bad argument types".
 //   Post-fix: returns a string (the LMFDB order label).
 // ----------------------------------------------------------------------
-printf "Test A: get_label(LMFDBCliffOrd) — exercise the buggy pattern.\n";
+printf "Test A: GetLabel(LMFDBCliffOrd) — exercise the buggy pattern.\n";
 
-label_from_lmfdb := get_label(lmfdb_ord);
+label_from_lmfdb := GetLabel(lmfdb_ord);
 require Type(label_from_lmfdb) eq MonStgElt
-    : "get_label(LMFDBCliffOrd) must return a MonStgElt";
+    : "GetLabel(LMFDBCliffOrd) must return a MonStgElt";
 require #label_from_lmfdb gt 0
-    : "get_label(LMFDBCliffOrd) returned empty string";
+    : "GetLabel(LMFDBCliffOrd) returned empty string";
 
-printf "  PASS: get_label(lmfdb_ord) returned %o\n\n", label_from_lmfdb;
+printf "  PASS: GetLabel(lmfdb_ord) returned %o\n\n", label_from_lmfdb;
 
 // ----------------------------------------------------------------------
 // Step 4: CANONICAL PATTERN — extract raw CliffOrd first, then get_label.
 //   This is the pattern documented in package-LMFDB.mag:2542 and the
 //   user-facing fix recipe. Must agree with Step 3.
 // ----------------------------------------------------------------------
-printf "Test B: O_raw := clifford_order(lmfdb_ord); get_label(O_raw).\n";
+printf "Test B: O_raw := CliffordOrder(lmfdb_ord); GetLabel(O_raw).\n";
 
-O_raw := clifford_order(lmfdb_ord);
+O_raw := CliffordOrder(lmfdb_ord);
 require Type(O_raw) eq CliffOrd
-    : "clifford_order(LMFDBCliffOrd) must return CliffOrd";
+    : "CliffordOrder(LMFDBCliffOrd) must return CliffOrd";
 
-label_from_cliffOrd := get_label(O_raw);
+label_from_cliffOrd := GetLabel(O_raw);
 require Type(label_from_cliffOrd) eq MonStgElt
-    : "get_label(CliffOrd) must return a MonStgElt";
+    : "GetLabel(CliffOrd) must return a MonStgElt";
 require label_from_cliffOrd eq label_from_lmfdb
     : Sprintf("get_label disagreement: LMFDBCliffOrd path = %o, CliffOrd path = %o",
               label_from_lmfdb, label_from_cliffOrd);
 
-printf "  PASS: get_label(O_raw) returned %o (matches Step 3)\n\n",
+printf "  PASS: GetLabel(O_raw) returned %o (matches Step 3)\n\n",
        label_from_cliffOrd;
 
 // ----------------------------------------------------------------------

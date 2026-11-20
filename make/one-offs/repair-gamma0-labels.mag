@@ -14,7 +14,7 @@
 //
 // Algorithm per (order, pdet) cohort:
 //   1. For every file: load defining_element, compute D_can via
-//      smith_normal_form_canonical(D, O).
+//      SmithNormalFormCanonical(D, O).
 //   2. Group files by their D_can value.
 //   3. Load the expected pdet cohort from DATA/order_snfs, canonicalize it,
 //      and sort it to assign correct 1-based indices within the pdet.
@@ -69,10 +69,10 @@ compute_list := [];            // [label_string]
 // ---- lex sort key for a canonical diagonal SNF matrix -----------------------
 
 function snf_sort_key(O, D)
-    cl := get_algebra(get_clifford_algebra(O));
+    cl := GetAlgebra(GetCliffordAlgebra(O));
     return [Integers() ! x : x in
-        Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
-        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])))];
+        Eltseq(GetOrderCoordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(GetOrderCoordinates(O ! (cl ! D[2][2])))];
 end function;
 
 function lex_cmp(a, b)
@@ -117,9 +117,9 @@ procedure canonical_sorted_snf_sequence(O, reps, pd, ~out, ~n_cache_stale,
     out := [];
     seen := {};
     for D in reps do
-        D_can, _, _ := smith_normal_form_canonical(D, O);
+        D_can, _, _ := SmithNormalFormCanonical(D, O);
         if D ne D_can then n_cache_stale +:= 1; end if;
-        if Z ! Eltseq(pdet(D_can))[1] ne pd then
+        if Z ! Eltseq(Pdet(D_can))[1] ne pd then
             n_cache_bad_pdet +:= 1;
             continue;
         end if;
@@ -139,7 +139,7 @@ procedure load_snfs_cache(order_label, O, ~snfs_lookup, ~cache_pdet_max,
     snfs_lookup := AssociativeArray();
     cache_pdet_max := -1;
 
-    order_snfs_path := get_lmfdb_order_snfs_path(O);
+    order_snfs_path := GetLMFDBOrderSNFsPath(O);
     ok_order_snfs, _ := OpenTest(order_snfs_path, "r");
     if not ok_order_snfs then
         printf "  ERROR missing order_snfs cache file=%o\n", order_snfs_path;
@@ -147,7 +147,7 @@ procedure load_snfs_cache(order_label, O, ~snfs_lookup, ~cache_pdet_max,
         return;
     end if;
 
-    X := read_lmfdb_order_snfs(order_snfs_path);
+    X := ReadLMFDBOrderSNFs(order_snfs_path);
     if X`label ne order_label then
         printf "  ERROR order_snfs label mismatch file=%o stored=%o\n",
             order_label, X`label;
@@ -155,7 +155,7 @@ procedure load_snfs_cache(order_label, O, ~snfs_lookup, ~cache_pdet_max,
         return;
     end if;
 
-    attach_lmfdb_order_snfs(O, X);
+    AttachLMFDBOrderSNFs(O, X);
     for pd in Sort(SetToSequence(Keys(O`snfs_by_det))) do
         if not pdet_is_in_scope(pd) then continue; end if;
         reps := [];
@@ -168,7 +168,7 @@ end procedure;
 
 // ---- main sweep -------------------------------------------------------------
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 gamma0_base := data_folder * "gamma0/";
 
 order_dirs := [f : f in Split(Pipe("ls '" * gamma0_base * "' 2>/dev/null", ""), "\n") | #f gt 0];
@@ -182,8 +182,8 @@ for order_label in order_dirs do
 
     printf "\n=== %o ===\n", order_label;
 
-    O      := clifford_order(order_label);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(order_label);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
     item_dir   := gamma0_base * order_label * "/";
@@ -256,9 +256,9 @@ for order_label in order_dirs do
             end for;
             error if p2 eq 0, "Cannot parse pipe fields in: " * item_label;
             de_json := raw[p1+1..p2-1];
-            D_grp := dejsonify_matrix(cl_mag, LoadJsonb(de_json));
+            D_grp := DejsonifyMatrix(cl_mag, LoadJsonb(de_json));
             D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-            D_can, _, _ := smith_normal_form_canonical(D, O);
+            D_can, _, _ := SmithNormalFormCanonical(D, O);
             Append(~records, <item_label, D_can, D eq D_can>);
         end for;
 
@@ -461,16 +461,16 @@ if not dry_run then
             continue;
         end if;
 
-        g0 := read_lmfdb_gamma0(old_path : single := true)[1];
+        g0 := ReadLMFDBGamma0(old_path : single := true)[1];
         new_suffix := new_lbl[#olbl+2..#new_lbl];
         g0`label := new_lbl;
         g0`defining_element_label := new_suffix;
 
         tmp_path := gamma0_base * olbl * "/.tmp-g0label-" * ts * "-"
             * IntegerToString(i);
-        print_file(tmp_path, SaveLMFDBObject(g0) : overwrite := true);
+        PrintFileSafe(tmp_path, SaveLMFDBObject(g0) : overwrite := true);
 
-        reread := read_lmfdb_gamma0(tmp_path : single := true)[1];
+        reread := ReadLMFDBGamma0(tmp_path : single := true)[1];
         if reread`label ne new_lbl then
             printf "VERIFY FAIL (serialized label): path=%o stored=%o expected=%o\n",
                 tmp_path, reread`label, new_lbl;
@@ -515,7 +515,7 @@ if not dry_run then
         old_lbl := mv[4]; new_lbl := mv[5];
         olbl := order_dir_for_item_label(new_lbl, order_dirs);
         _ := Pipe("mv -f '" * tmp_path * "' '" * new_path * "'", "");
-        reread := read_lmfdb_gamma0(new_path : single := true)[1];
+        reread := ReadLMFDBGamma0(new_path : single := true)[1];
         if reread`label ne new_lbl then
             printf "VERIFY FAIL (final serialized label): path=%o stored=%o expected=%o\n",
                 new_path, reread`label, new_lbl;

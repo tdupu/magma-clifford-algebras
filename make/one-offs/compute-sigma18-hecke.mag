@@ -1,13 +1,13 @@
 // compute-sigma18-hecke.mag
 // he-0rk2.5 (sub-task 3 of he-0rk2): Hecke operators for Sigma_18.
 //
-// Computes hecke_matrix_tf(MS, alpha) on the rank-13 torsion-free Manin
+// Computes HeckeMatrixTf(MS, alpha) on the rank-13 torsion-free Manin
 // module of Sigma_18 (the unique index-18 subgroup of PSL2(O_Hurwitz) with
 // rank-1 abelianization), for EVERY canonical Smith-normal-form class alpha
-// with prime pseudo-determinant p in {2, 3, 5, 7} (from snfs_up_to(O, 9)).
+// with prime pseudo-determinant p in {2, 3, 5, 7} (from SNFsUpTo(O, 9)).
 // Composite pdets (4, 6, 8, 9) are excluded per the FP-converged scope.
 //
-// The basis is the standard basis of manin_symbols_tf(MS) — the same
+// The basis is the standard basis of ManinSymbolsTf(MS) — the same
 // "chosen Manin-symbol basis" recorded by he-0rk2.12 in
 // DATA/sigma18/manin_basis.json (rk_MS = 13, all invariants 0). This script
 // hard-fails if the recomputed module does not match that basis provenance.
@@ -32,20 +32,20 @@ T0_wall := Realtime();
 // ─── Setup: Hurwitz order + PSL2(O) ─────────────────────────────────────────
 
 printf "Creating Hurwitz order and PSL2(O_Hurwitz)...\n";
-cl   := clifford_algebra(3, Q);
-ords := get_maximal_orders(cl);
+cl   := CliffAlgebra(3, Q);
+ords := GetMaximalOrders(cl);
 error if #ords eq 0, "No maximal orders found";
 O := ords[1];
-order_label := get_label(O);
+order_label := GetLabel(O);
 printf "Order label: %o\n", order_label;
 error if order_label ne "3.1_1.m64.1.2.1.4.2.1.1",
     "unexpected order label (basis provenance broken): " cat order_label;
 
-SL2O   := clifford_bianchi_group(O);
-G      := fp_group(SL2O);
-cl_ord := get_clifford_order(SL2O);
-cl_pkg := get_clifford_algebra(cl_ord);   // CliffAlg (package type)
-cl_mag := get_algebra(cl_pkg);            // AlgClff  (Magma type)
+SL2O   := CliffordBianchiGroup(O);
+G      := FPGroup(SL2O);
+cl_ord := GetCliffordOrder(SL2O);
+cl_pkg := GetCliffordAlgebra(cl_ord);   // CliffAlg (package type)
+cl_mag := GetAlgebra(cl_pkg);            // AlgClff  (Magma type)
 M2     := MatrixAlgebra(cl_mag, 2);
 printf "PSL2(O_Hurwitz) created. CPU=%.2os wall=%.1os\n",
     Cputime(T0_cpu), Realtime() - T0_wall;
@@ -72,11 +72,11 @@ end if;
 // ─── Modular symbols (must reproduce the he-0rk2.12 basis) ──────────────────
 
 printf "Computing modular symbols (farey_cycles_v2)...\n";
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-TF, tf_map := manin_symbols_tf(MS);
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+TF, tf_map := ManinSymbolsTf(MS);
 rk_MS      := TorsionFreeRank(TF);
-num_cusps  := #cusps(SL2O, PSigma);
-manin      := manin_symbols(MS);
+num_cusps  := #Cusps(SL2O, PSigma);
+manin      := ManinSymbols(MS);
 manin_invs := Invariants(manin);
 printf "rk_MS=%o  num_cusps=%o  Ngens(manin)=%o  invariants=%o. CPU=%.2os\n",
     rk_MS, num_cusps, Ngens(manin), manin_invs, Cputime(T0_cpu);
@@ -94,8 +94,8 @@ basis_in_manin := [Eltseq(TF.i @@ tf_map) : i in [1..Ngens(TF)]];
 
 // ─── Canonical SNFs of pdet 2..9 ────────────────────────────────────────────
 
-printf "Computing canonical SNFs (snfs_up_to(O, 9))...\n";
-snfs_by_det, _ := snfs_up_to(O, 9);
+printf "Computing canonical SNFs (SNFsUpTo(O, 9))...\n";
+snfs_by_det, _ := SNFsUpTo(O, 9);
 for n in [2..9] do
     if IsDefined(snfs_by_det, n) then
         printf "  pdet %o: %o canonical class(es)\n", n, #snfs_by_det[n];
@@ -175,7 +175,7 @@ for p in primes do
         d_diag := Eltseq(alpha[2, 2]);
         na := qnorm(a_diag);
         nd := qnorm(d_diag);
-        pd := Eltseq(pdet(alpha));
+        pd := Eltseq(Pdet(alpha));
         error if (Q ! pd[1]) ne (Q ! p) or exists{i : i in [2..#pd] | pd[i] ne 0},
             Sprintf("pdet of SNF class %o for p=%o is not %o: %o", k, p, p, pd);
         is_p001 := (Q ! nd) eq 1;   // the canonical [p,0;0,1]-shape class
@@ -184,9 +184,9 @@ for p in primes do
             p, k, #alphas, a_diag, na, d_diag, nd, is_p001;
 
         t0 := Cputime(); w0 := Realtime();
-        Tp := hecke_matrix_tf(MS, alpha);
+        Tp := HeckeMatrixTf(MS, alpha);
         dt := Cputime(t0); dw := Realtime(w0);
-        cosets := hecke_double_cosets(MS, alpha);
+        cosets := HeckeDoubleCosets(MS, alpha);
 
         TpQ := ChangeRing(Tp, Q);
         cp  := Rpol ! CharacteristicPolynomial(TpQ);
@@ -217,16 +217,16 @@ for p in primes do
     json cat:= "  \"p\": " cat IntegerToString(p) cat ",\n";
     json cat:= "  \"num_snf_classes\": " cat IntegerToString(#alphas) cat ",\n";
     json cat:= "  \"rk_MS\": " cat IntegerToString(rk_MS) cat ",\n";
-    json cat:= "  \"basis\": \"standard basis of manin_symbols_tf(MS), rank 13 — the chosen Manin-symbol basis of DATA/sigma18/manin_basis.json (he-0rk2.12)\",\n";
+    json cat:= "  \"basis\": \"standard basis of ManinSymbolsTf(MS), rank 13 — the chosen Manin-symbol basis of DATA/sigma18/manin_basis.json (he-0rk2.12)\",\n";
     json cat:= "  \"basis_in_manin_generators\": ["
         cat Join([int_seq_json(b) : b in basis_in_manin], ",") cat "],\n";
     json cat:= "  \"matrix_convention\": \"row i = image of basis vector e_i; T acts on row vectors v |-> v*T\",\n";
     json cat:= "  \"operators\": [\n" cat Join(entry_jsons, ",\n") cat "\n  ],\n";
     json cat:= "  \"call_signature\": {\n";
-    json cat:= "    \"intrinsic\": \"hecke_matrix_tf(MS, alpha)\",\n";
-    json cat:= "    \"alpha_source\": \"snfs_up_to(O, 9)[" cat IntegerToString(p) cat "] — canonical SNF representatives\",\n";
+    json cat:= "    \"intrinsic\": \"HeckeMatrixTf(MS, alpha)\",\n";
+    json cat:= "    \"alpha_source\": \"SNFsUpTo(O, 9)[" cat IntegerToString(p) cat "] — canonical SNF representatives\",\n";
     json cat:= "    \"modular_symbols_method\": \"farey_cycles_v2\",\n";
-    json cat:= "    \"algebra\": \"clifford_algebra(3, Q)\",\n";
+    json cat:= "    \"algebra\": \"CliffAlgebra(3, Q)\",\n";
     json cat:= "    \"algebra_description\": \"Hurwitz quaternion order (two generators squaring to -1, Q(-1,-1))\",\n";
     json cat:= "    \"order_label\": \"" cat order_label cat "\",\n";
     json cat:= "    \"index\": 18,\n";

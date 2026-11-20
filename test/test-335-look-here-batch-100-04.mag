@@ -57,7 +57,7 @@ legacy_attrs := Sort(["abelianization", "defining_element", "defining_element_la
     "fp_coset_representatives", "fp_generators", "index", "label",
     "level_norm", "matrix_coset_representatives", "matrix_generators",
     "order", "rank", "relations", "timing"]);
-new_attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+new_attrs := GetTypenameAttrs("LMFDBGrpSL2CliffGamma0");
 
 sl2o_cache := AssociativeArray();
 
@@ -74,25 +74,25 @@ for ent in entries do
 
     if not IsDefined(sl2o_cache, order_lbl) then
         try
-            sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+            sl2o_cache[order_lbl] := CliffordBianchiGroup(order_lbl);
         catch err
             printf "[P1-ERROR] %o %o\n", item_lbl, err`Object;
             n_p1_err +:= 1; continue;
         end try;
     end if;
     SL2O   := sl2o_cache[order_lbl];
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 
     mat_gens := []; rels := [];
     try
-        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        fpath    := GetLMFDBGamma0Path(O) * item_lbl;
         raw_line := Split(Read(fpath), "\n")[1];
         data     := Split(raw_line, "|" : IncludeEmpty := true);
         if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
         mat_idx  := Index(attrs, "matrix_generators");
         rel_idx  := Index(attrs, "relations");
-        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        mat_gens := DejsonifyMatrixList(cl_mag, LoadJsonb(data[mat_idx]));
         rels     := LoadJsonb(data[rel_idx]);
     catch err
         printf "[P1-ERROR] %o %o\n", item_lbl, err`Object;
@@ -109,7 +109,7 @@ for ent in entries do
     is_ok := true;
     for ri in [1..#rels] do
         w := [Integers() ! x : x in rels[ri]];
-        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        m := (#w eq 0) select one else EvaluateRelation(mat_gens, w);
         if not (m eq one or m eq minus_one) then is_ok := false; break; end if;
     end for;
 
@@ -137,18 +137,18 @@ still_bad_list := [];
 for ent in corrupt_list do
     order_lbl := ent[1]; item_lbl := ent[2];
     SL2O   := sl2o_cache[order_lbl];
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 
     mat_gens := []; rels := [];
     try
-        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        fpath    := GetLMFDBGamma0Path(O) * item_lbl;
         raw_line := Split(Read(fpath), "\n")[1];
         data     := Split(raw_line, "|" : IncludeEmpty := true);
         if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
         mat_idx  := Index(attrs, "matrix_generators");
         rel_idx  := Index(attrs, "relations");
-        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        mat_gens := DejsonifyMatrixList(cl_mag, LoadJsonb(data[mat_idx]));
         rels     := LoadJsonb(data[rel_idx]);
     catch err
         printf "[P2-SKIP] %o %o\n", item_lbl, err`Object;
@@ -181,7 +181,7 @@ for ent in corrupt_list do
     is_fixed := true;
     for ri in [1..#rels] do
         w := [Integers() ! x : x in rels[ri]];
-        m := (#w eq 0) select one else evaluate_relation(mat_gens1, w);
+        m := (#w eq 0) select one else EvaluateRelation(mat_gens1, w);
         if not (m eq one or m eq minus_one) then is_fixed := false; break; end if;
     end for;
 
@@ -214,18 +214,18 @@ n_cyclic_fixed := 0; n_all_fail := 0; n_p3_skip := 0;
 for ent in still_bad_list do
     order_lbl := ent[1]; item_lbl := ent[2];
     SL2O   := sl2o_cache[order_lbl];
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 
     mat_gens := []; rels := [];
     try
-        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        fpath    := GetLMFDBGamma0Path(O) * item_lbl;
         raw_line := Split(Read(fpath), "\n")[1];
         data     := Split(raw_line, "|" : IncludeEmpty := true);
         if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
         mat_idx  := Index(attrs, "matrix_generators");
         rel_idx  := Index(attrs, "relations");
-        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        mat_gens := DejsonifyMatrixList(cl_mag, LoadJsonb(data[mat_idx]));
         rels     := LoadJsonb(data[rel_idx]);
     catch err
         printf "[P3-SKIP] %o %o\n", item_lbl, err`Object;
@@ -265,7 +265,7 @@ for ent in still_bad_list do
         all_pass := true;
         for ri in [1..#rels] do
             w := [Integers() ! x : x in rels[ri]];
-            m := (#w eq 0) select one else evaluate_relation(mat_k, w);
+            m := (#w eq 0) select one else EvaluateRelation(mat_k, w);
             if not (m eq one or m eq minus_one) then all_pass := false; break; end if;
         end for;
         if all_pass then fixing_k := k; break; end if;

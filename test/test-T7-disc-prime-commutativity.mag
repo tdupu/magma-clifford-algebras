@@ -6,14 +6,14 @@ and that it may be unnecessary to avoid the discriminant. We should investigate
 that in a separate experiment."
 
 Background (he-2zv / he-b31):
-  OLD bad-primes criterion: p | pdet(alpha) * |Disc(O)|
-  NEW bad-primes criterion: p | pdet(alpha) only
+  OLD bad-primes criterion: p | Pdet(alpha) * |Disc(O)|
+  NEW bad-primes criterion: p | Pdet(alpha) only
 The NEW criterion is known to be correct in the Bianchi (rank-2) case. For
 the Clifford-Bianchi setting we want to verify experimentally before adopting
 it as the operating convention.
 
 Setup:
-  Order:        2.7.m7.28.14.1.7.7.1.1  (Q(sqrt(-7)); magma discriminant(O) = 7)
+  Order:        2.7.m7.28.14.1.7.7.1.1  (Q(sqrt(-7)); magma Discriminant(O) = 7)
   Item:         2.7.m7.28.14.1.7.7.1.1.12.3  (level = 12, pdet = 12)
   Level primes:    {2, 3}   (12 = 2^2 * 3)
   Disc(O) primes:  {7}      (|disc(O)| = 7)
@@ -69,12 +69,12 @@ printf "=== test-T7-disc-prime-commutativity started: CPU=%os wall=%os ===\n",
 order_label  := "2.7.m7.28.14.1.7.7.1.1";
 gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.3";
 
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-disc_abs   := AbsoluteValue(Integers() ! discriminant(O));
+disc_abs   := AbsoluteValue(Integers() ! Discriminant(O));
 level_norm := 12;
 cond_old   := level_norm * disc_abs;
 cond_new   := level_norm;
@@ -87,17 +87,17 @@ printf "  -> p=7: divides cond_old=%o but NOT cond_new=%o.\n", cond_old, cond_ne
 printf "  -> Under NEW criterion, p=7 is a good prime here.\n";
 printf "CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
 
-D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_     := Gamma0_fp(SL2O, D);
+_     := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 assert ok;
 PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "Hecke space built. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
 a5  := M2 ! [cl_mag | 5,  0, 0, 1];
@@ -105,17 +105,17 @@ a7  := M2 ! [cl_mag | 7,  0, 0, 1];
 a11 := M2 ! [cl_mag | 11, 0, 0, 1];
 
 printf "Building T_5  (p=5,  good by both criteria)...\n";
-T5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+T5  := ChangeRing(HeckeMatrixTf(MS, a5),  Q);
 printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
     Nrows(T5), Ncols(T5), Cputime(T0_cpu), Realtime() - T0_wall;
 
 printf "Building T_7  (p=7, BAD by OLD criterion / GOOD by NEW criterion)...\n";
-T7  := ChangeRing(hecke_matrix_tf(MS, a7), Q);
+T7  := ChangeRing(HeckeMatrixTf(MS, a7), Q);
 printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
     Nrows(T7), Ncols(T7), Cputime(T0_cpu), Realtime() - T0_wall;
 
 printf "Building T_11 (p=11, good by both criteria)...\n";
-T11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+T11 := ChangeRing(HeckeMatrixTf(MS, a11), Q);
 printf "  done: dim=%o x %o, CPU=%os wall=%os\n\n",
     Nrows(T11), Ncols(T11), Cputime(T0_cpu), Realtime() - T0_wall;
 

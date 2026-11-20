@@ -10,12 +10,12 @@ Depends on: package-LMFDB.mag, package-grpcliff.mag, package-order.mag,
             package-textfiles.mag, package-database.mag
 
 Workflow (dependency order):
-  1. make_lmfdb_orders_all()              → DATA/orders/
-  2. make_lmfdb_sl2_all()                 → DATA/sl2/
-  3a. make_gamma0(SL2O, d)               → DATA/gamma0/<order>/  (new algebras)
-  3b. make_gamma0_composite(SL2O, d)     → DATA/gamma0/<order>/  (Gaussian/Hurwitz: after Phase 1 migration)
-  4. make_gamma0_ranks(SL2O)             → DATA/gamma0/<order>/  (updates manin_rank, num_cusps, homological_rank)
-  5. make_subgroups_low_index(SL2O, n)   → DATA/subgroups/<order>/
+  1. MakeLMFDBOrdersAll()              → DATA/orders/
+  2. MakeLMFDBSL2All()                 → DATA/sl2/
+  3a. MakeGamma0(SL2O, d)               → DATA/gamma0/<order>/  (new algebras)
+  3b. MakeGamma0Composite(SL2O, d)     → DATA/gamma0/<order>/  (Gaussian/Hurwitz: after Phase 1 migration)
+  4. MakeGamma0Ranks(SL2O)             → DATA/gamma0/<order>/  (updates manin_rank, num_cusps, homological_rank)
+  5. MakeSubgroupsLowIndex(SL2O, n)   → DATA/subgroups/<order>/
 */
 
 Z := Integers(); Q := Rationals();
@@ -28,13 +28,13 @@ Z := Integers(); Q := Rationals();
 // [-2,-5] and [-1,-6] were moved from SQUARES_DIM2 to SQUARES_NOT_STAR_DIM2:
 //   their maximal orders are norm-Euclidean but not *-invariant (confirmed in DATA/orders/).
 // [-1,-1,-5] and [-2,-2,-5] were moved from SQUARES_DIM3 to SQUARES_NOT_STAR_DIM3:
-//   maximal_orders(cl) confirms all maximal orders are eucl+not-star for these two.
-// [-2,-2] added to SQUARES_DIM2: confirmed eucl+star via maximal_orders(cl) (1 order, 0.05s).
+//   MaximalOrders(cl) confirms all maximal orders are eucl+not-star for these two.
+// [-2,-2] added to SQUARES_DIM2: confirmed eucl+star via MaximalOrders(cl) (1 order, 0.05s).
 //
 // IMPORTANT: any commit that edits SQUARES_DIM1/2/3/4 MUST regenerate
 // magma/scripts/known-algebras.txt in the same commit. That file is the bash-side
 // source of truth for dispatch.sh's tier-2 (orders) enumerator. Regen recipe lives
-// in print_known_algebras() below; test-256-mre.sh's run_tier2 asserts no drift.
+// in PrintKnownAlgebras() below; test-256-mre.sh's run_tier2 asserts no drift.
 //============================================================
 
 SQUARES_DIM1 := [[-1],[-2],[-3],[-7],[-11]];
@@ -90,7 +90,7 @@ function cand_rec(k, max_prod, min_abs)
 end function;
 
 //#############################
-intrinsic candidate_squares(k::RngIntElt, max_prod::RngIntElt) -> SeqEnum
+intrinsic CandidateSquares(k::RngIntElt, max_prod::RngIntElt) -> SeqEnum
 //#############################
 {Generate all tuples of length k of negative squarefree integers, non-decreasing
 in absolute value, whose product of absolute values is at most max_prod.
@@ -105,7 +105,7 @@ end intrinsic;
 //============================================================
 
 //#############################
-intrinsic make_lmfdb_orders(squares_list::SeqEnum : do_over := false, skip_over := true)
+intrinsic MakeLMFDBOrders(squares_list::SeqEnum : do_over := false, skip_over := true)
 //#############################
 {For each tuple of squares, compute maximal orders and write those that are
 norm-Euclidean and star-invariant to DATA/orders/.
@@ -116,33 +116,33 @@ skip_over (default true): skip the entire algebra if any order file for it alrea
 do_over (default false): when writing each order file, overwrite if it already
     exists. Ignored when skip_over is true and a file is found.}
     for sq in squares_list do
-        cl := clifford_algebra(Q, sq);
+        cl := CliffAlgebra(Q, sq);
         if skip_over and not do_over then
-            fname := get_lmfdb_clifford_order_path(cl);
+            fname := GetLMFDBCliffordOrderPath(cl);
             exists_f, fh := OpenTest(fname, "r");
             if exists_f then delete fh; continue; end if;
         end if;
         T0   := Cputime();
-        ords := maximal_orders(cl);
+        ords := MaximalOrders(cl);
         T1   := Cputime(T0);
-        good := [o : o in ords | is_norm_euclidean(o) and is_star_invariant(o)];
+        good := [o : o in ords | IsNormEuclidean(o) and IsStarInvariant(o)];
         if #good gt 0 then
             avg_time := Sprintf("%o", T1 / #ords);
             for O in good do
-                X := create_lmfdb_object(O : timing := avg_time);
+                X := CreateLMFDBObject(O : timing := avg_time);
                 if not do_over then
-                    fpath := get_data_folder() * "orders/" * X`label;
+                    fpath := GetDataFolder() * "orders/" * X`label;
                     exists_f, fh := OpenTest(fpath, "r");
                     if exists_f then delete fh; continue; end if;
                 end if;
-                write_textfile("LMFDBCliffOrd", X);
+                WriteTextfile("LMFDBCliffOrd", X);
             end for;
         end if;
     end for;
 end intrinsic;
 
 //#############################
-intrinsic make_lmfdb_orders_all( : do_over := false, use_candidate := false,
+intrinsic MakeLMFDBOrdersAll( : do_over := false, use_candidate := false,
     max_dim := 3, max_prod := 150)
 //#############################
 {Compute and store norm-Euclidean star-invariant maximal orders for all known
@@ -150,23 +150,23 @@ Clifford-Euclidean signatures.
 
 use_candidate := false (default): uses hardcoded SQUARES_DIM1 / SQUARES_DIM2 /
     SQUARES_DIM3 lists. Fast; covers all known signatures.
-use_candidate := true: calls candidate_squares(k, max_prod) for k = 1..max_dim.
+use_candidate := true: calls CandidateSquares(k, max_prod) for k = 1..max_dim.
     Systematically verifies and potentially extends the known lists.
     Pass max_dim := 4 or 5 and a larger max_prod to search for new algebras.}
     if use_candidate then
         for k := 1 to max_dim do
-            squares := candidate_squares(k, max_prod);
-            make_lmfdb_orders(squares : do_over := do_over);
+            squares := CandidateSquares(k, max_prod);
+            MakeLMFDBOrders(squares : do_over := do_over);
         end for;
     else
         squares := SQUARES_DIM1 cat SQUARES_DIM2 cat SQUARES_DIM3 cat SQUARES_DIM4;
         if #SQUARES_DIM5 gt 0 then squares cat:= SQUARES_DIM5; end if;
-        make_lmfdb_orders(squares : do_over := do_over);
+        MakeLMFDBOrders(squares : do_over := do_over);
     end if;
 end intrinsic;
 
 //#############################
-intrinsic print_known_algebras()
+intrinsic PrintKnownAlgebras()
 //#############################
 {Emit one algebra label per line for all known Clifford-Euclidean star-invariant
 signatures (SQUARES_DIM1 cat SQUARES_DIM2 cat SQUARES_DIM3 cat SQUARES_DIM4 cat
@@ -175,7 +175,7 @@ SQUARES_DIM5), sorted by dimension and then lexicographically within each dimens
 Canonical generator for magma/scripts/known-algebras.txt, consumed by dispatch.sh's
 tier-2 (orders) enumerator. Regenerate the file from the repo root via:
 
-  magma -b -c 'AttachSpec("magma/hecke.spec"); print_known_algebras(); quit;' \
+  magma -b -c 'AttachSpec("magma/hecke.spec"); PrintKnownAlgebras(); quit;' \
     > magma/scripts/known-algebras.txt
 
 Any commit that edits SQUARES_DIM* above MUST regenerate the .txt file in
@@ -186,7 +186,7 @@ the same commit. test-256-mre.sh's run_tier2 asserts no drift between the two.}
     all_dim_lists := [SQUARES_DIM1, SQUARES_DIM2, SQUARES_DIM3, SQUARES_DIM4];
     if #SQUARES_DIM5 gt 0 then Append(~all_dim_lists, SQUARES_DIM5); end if;
     for squares_list in all_dim_lists do
-        dim_labels := [get_label(clifford_algebra(Q, sq)) : sq in squares_list];
+        dim_labels := [GetLabel(CliffAlgebra(Q, sq)) : sq in squares_list];
         Sort(~dim_labels);
         labels cat:= dim_labels;
     end for;
@@ -213,20 +213,20 @@ end function;
 function search_one_tuple(sq, known_squares, alert_tag, alert_subject, do_over)
     root := GetLMFDBRootFolder();
     if #root eq 0 or root[#root] ne "/" then root *:= "/"; end if;
-    data_dir := get_data_folder();
+    data_dir := GetDataFolder();
     T0 := Cputime();
-    cl := clifford_algebra(Q, sq);
-    ords := maximal_orders(cl);
+    cl := CliffAlgebra(Q, sq);
+    ords := MaximalOrders(cl);
     T1 := Cputime(T0);
     avg_t := Sprintf("%o", T1 / Max(1, #ords));
     written := 0; skipped := 0;
     for O in ords do
-        X := create_lmfdb_object(O : timing := avg_t);
+        X := CreateLMFDBObject(O : timing := avg_t);
         fpath := data_dir * "orders/" * X`label;
         exists_f, fh := OpenTest(fpath, "r");
         if exists_f then delete fh; end if;
         if not exists_f or do_over then
-            write_textfile("LMFDBCliffOrd", X);
+            WriteTextfile("LMFDBCliffOrd", X);
             printf "    written: %o\n", X`label;
             written +:= 1;
         else
@@ -248,7 +248,7 @@ function search_one_tuple(sq, known_squares, alert_tag, alert_subject, do_over)
 end function;
 
 //#############################
-intrinsic make_orders_search_dim2_one(a::RngIntElt, b::RngIntElt : do_over := false)
+intrinsic MakeOrdersSearchDim2One(a::RngIntElt, b::RngIntElt : do_over := false)
     -> RngIntElt, RngIntElt
 //#############################
 {Process the single squarefree pair (a,b) for the dim-2 order search.
@@ -260,7 +260,7 @@ Returns (written, skipped). Non-squarefree input returns (0,0) immediately.}
 end intrinsic;
 
 //#############################
-intrinsic make_orders_search_dim3_one(a::RngIntElt, b::RngIntElt, c::RngIntElt
+intrinsic MakeOrdersSearchDim3One(a::RngIntElt, b::RngIntElt, c::RngIntElt
     : do_over := false) -> RngIntElt, RngIntElt
 //#############################
 {Process the single squarefree triple (a,b,c) for the dim-3 order search.
@@ -274,7 +274,7 @@ Returns (written, skipped). Non-squarefree input returns (0,0) immediately.}
 end intrinsic;
 
 //#############################
-intrinsic make_orders_search_dim4_one(a::RngIntElt, b::RngIntElt, c::RngIntElt,
+intrinsic MakeOrdersSearchDim4One(a::RngIntElt, b::RngIntElt, c::RngIntElt,
     d::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
 //#############################
 {Process the single squarefree quadruple (a,b,c,d) for the dim-4 order search.
@@ -287,11 +287,11 @@ Returns (written, skipped). Non-squarefree input returns (0,0) immediately.}
 end intrinsic;
 
 //#############################
-intrinsic make_orders_search_dim2(N_lower::RngIntElt, N_upper::RngIntElt
+intrinsic MakeOrdersSearchDim2(N_lower::RngIntElt, N_upper::RngIntElt
     : do_over := false)
 //#############################
 {For each squarefree pair [a,b] with 1<=a<=b<=30 sorted by N=a+b, in [N_lower,N_upper]:
-compute all maximal orders of clifford_algebra(Q,[-a,-b]) and write every order to
+compute all maximal orders of CliffAlgebra(Q,[-a,-b]) and write every order to
 DATA/orders/ regardless of norm-Euclidean or star-invariant status. Non-squarefree
 entries are skipped. Existing label files are skipped unless do_over is true.
 
@@ -300,7 +300,7 @@ after each N-level. If N_lower <= 0, resumes from checkpoint+1 (or from N=2).
 
 ALERT (ALERT.log + email) when a norm-Euclidean star-invariant order is found whose
 signature [-a,-b] is not in SQUARES_DIM2.}
-    data_dir := get_data_folder();
+    data_dir := GetDataFolder();
     System("mkdir -p " * data_dir * "orders");
     progress_file := data_dir * "orders/progress-search-dim2";
 
@@ -316,10 +316,10 @@ signature [-a,-b] is not in SQUARES_DIM2.}
         for a := Max(1, N - 30) to (N div 2) do
             b := N - a;
             if b gt 30 or b lt a then continue; end if;
-            w, s := make_orders_search_dim2_one(a, b : do_over := do_over);
+            w, s := MakeOrdersSearchDim2One(a, b : do_over := do_over);
             written_total +:= w; skipped_total +:= s;
         end for;
-        print_file(progress_file, Sprint(N) : overwrite := true);
+        PrintFileSafe(progress_file, Sprint(N) : overwrite := true);
         printf "  checkpoint N=%o\n", N;
     end for;
 
@@ -328,11 +328,11 @@ signature [-a,-b] is not in SQUARES_DIM2.}
 end intrinsic;
 
 //#############################
-intrinsic make_orders_search_dim3(N_lower::RngIntElt, N_upper::RngIntElt
+intrinsic MakeOrdersSearchDim3(N_lower::RngIntElt, N_upper::RngIntElt
     : do_over := false)
 //#############################
 {For each squarefree triple [a,b,c] with 1<=a<=b<=c<=26 sorted by N=a+b+c, in [N_lower,N_upper]:
-compute all maximal orders of clifford_algebra(Q,[-a,-b,-c]) and write every order to
+compute all maximal orders of CliffAlgebra(Q,[-a,-b,-c]) and write every order to
 DATA/orders/ regardless of norm-Euclidean or star-invariant status. Non-squarefree
 entries are skipped. Existing label files are skipped unless do_over is true.
 
@@ -341,7 +341,7 @@ after each N-level. If N_lower <= 0, resumes from checkpoint+1 (or from N=3).
 
 ALERT (ALERT.log + email) when a norm-Euclidean star-invariant order is found whose
 signature [-a,-b,-c] is not in SQUARES_DIM3.}
-    data_dir := get_data_folder();
+    data_dir := GetDataFolder();
     System("mkdir -p " * data_dir * "orders");
     progress_file := data_dir * "progress-search-dim3";
 
@@ -358,11 +358,11 @@ signature [-a,-b,-c] is not in SQUARES_DIM3.}
             for b := Max(a, N - a - 26) to Min(26, (N - a) div 2) do
                 c := N - a - b;
                 if c lt 1 or c lt b or c gt 26 then continue; end if;
-                w, s := make_orders_search_dim3_one(a, b, c : do_over := do_over);
+                w, s := MakeOrdersSearchDim3One(a, b, c : do_over := do_over);
                 written_total +:= w; skipped_total +:= s;
             end for;
         end for;
-        print_file(progress_file, Sprint(N) : overwrite := true);
+        PrintFileSafe(progress_file, Sprint(N) : overwrite := true);
         printf "  checkpoint N=%o\n", N;
     end for;
 
@@ -371,11 +371,11 @@ signature [-a,-b,-c] is not in SQUARES_DIM3.}
 end intrinsic;
 
 //#############################
-intrinsic make_orders_search_dim4(N_lower::RngIntElt, N_upper::RngIntElt
+intrinsic MakeOrdersSearchDim4(N_lower::RngIntElt, N_upper::RngIntElt
     : do_over := false)
 //#############################
 {For each squarefree quadruple [a,b,c,d] with 1<=a<=b<=c<=d<=20 sorted by N=a+b+c+d,
-in [N_lower,N_upper]: compute all maximal orders of clifford_algebra(Q,[-a,-b,-c,-d])
+in [N_lower,N_upper]: compute all maximal orders of CliffAlgebra(Q,[-a,-b,-c,-d])
 and write every order to DATA/orders/ regardless of norm-Euclidean or star-invariant
 status. Non-squarefree entries are skipped. Existing label files are skipped unless
 do_over is true.
@@ -384,7 +384,7 @@ Writes a progress checkpoint (last completed N) to DATA/orders/progress-search-d
 after each N-level. If N_lower <= 0, resumes from checkpoint+1 (or from N=4).
 
 ALERT (ALERT.log + email) when a norm-Euclidean star-invariant order is found.}
-    data_dir := get_data_folder();
+    data_dir := GetDataFolder();
     System("mkdir -p " * data_dir * "orders");
     progress_file := data_dir * "orders/progress-search-dim4";
 
@@ -402,12 +402,12 @@ ALERT (ALERT.log + email) when a norm-Euclidean star-invariant order is found.}
                 for c := Max(b, N - a - b - 20) to Min(20, (N - a - b) div 2) do
                     d := N - a - b - c;
                     if d lt 1 or d lt c or d gt 20 then continue; end if;
-                    w, s := make_orders_search_dim4_one(a, b, c, d : do_over := do_over);
+                    w, s := MakeOrdersSearchDim4One(a, b, c, d : do_over := do_over);
                     written_total +:= w; skipped_total +:= s;
                 end for;
             end for;
         end for;
-        print_file(progress_file, Sprint(N) : overwrite := true);
+        PrintFileSafe(progress_file, Sprint(N) : overwrite := true);
         printf "  checkpoint N=%o\n", N;
     end for;
 
@@ -420,27 +420,27 @@ end intrinsic;
 //============================================================
 
 //#############################
-intrinsic make_lmfdb_sl2(lbl::MonStgElt : do_over := false)
+intrinsic MakeLMFDBSL2(lbl::MonStgElt : do_over := false)
 //#############################
 {Compute and store the Clifford-Bianchi group SL2(O) for order label lbl.
 Skips if already cached (loads from DATA/sl2/), unless do_over is true.}
     if not do_over then
         try
-            _ := clifford_bianchi_group(lbl);
+            _ := CliffordBianchiGroup(lbl);
             return;  // already cached
         catch e;
             // not cached, will compute below
         end try;
     end if;
-    O    := clifford_order(lbl);
+    O    := CliffordOrder(lbl);
     T0   := Cputime();
-    SL2O := clifford_bianchi_group(O);
-    write_lmfdb_sl2(SL2O : overwrite := do_over,
+    SL2O := CliffordBianchiGroup(O);
+    WriteLMFDBSL2(SL2O : overwrite := do_over,
                     timing := Sprintf("%o", Cputime(T0)));
 end intrinsic;
 
 //#############################
-intrinsic make_lmfdb_sl2_all( : do_over := false, max_dim := 3)
+intrinsic MakeLMFDBSL2All( : do_over := false, max_dim := 3)
 //#############################
 {Compute and store SL2(O) for all stored norm-Euclidean star-invariant orders.
 Reads order labels from DATA/orders/ via the hardcoded squares lists.
@@ -453,11 +453,11 @@ max_dim (default 3): highest generator-count to include:
     if max_dim ge 4 then squares cat:= SQUARES_DIM4; end if;
     if max_dim ge 5 and #SQUARES_DIM5 gt 0 then squares cat:= SQUARES_DIM5; end if;
     for sq in squares do
-        cl := clifford_algebra(Q, sq);
-        for X in read_lmfdb_clifford_orders(cl) do
-            O := clifford_order(X);
-            if is_norm_euclidean(O) and is_star_invariant(O) then
-                make_lmfdb_sl2(get_label(O) : do_over := do_over);
+        cl := CliffAlgebra(Q, sq);
+        for X in ReadLMFDBCliffordOrders(cl) do
+            O := CliffordOrder(X);
+            if IsNormEuclidean(O) and IsStarInvariant(O) then
+                MakeLMFDBSL2(GetLabel(O) : do_over := do_over);
             end if;
         end for;
     end for;
@@ -468,7 +468,7 @@ end intrinsic;
 //============================================================
 
 //#############################
-intrinsic make_gamma0(SL2O::GrpPSL2Cliff, d::RngIntElt : do_over := false)
+intrinsic MakeGamma0(SL2O::GrpPSL2Cliff, d::RngIntElt : do_over := false)
 //#############################
 {Compute and store Gamma0(D) for all canonical SNF representatives D with
 pseudo-determinant up to d. Handles both prime-power and 2-factor composite
@@ -478,14 +478,14 @@ prime-power data is in gamma0fp_dict when composite SNFs are reached).
 Use this for algebras that do NOT have legacy data. For Gaussian integers
 or Hurwitz quaternions (which have Phase 1 legacy data), use
 make_gamma0_composite after running make-gamma0-migrate-snf.mag.}
-    O := clifford_order(SL2O);
-    snfs_by_det, _ := snfs_up_to(O, d);
+    O := CliffordOrder(SL2O);
+    snfs_by_det, _ := SNFsUpTo(O, d);
     det_keys := Sort([n : n in Keys(snfs_by_det)]);
 
     n_written := 0; n_skipped := 0; n_failed := 0;
     for n in det_keys do
         for D in snfs_by_det[n] do
-            fpath := get_lmfdb_gamma0_path(SL2O, D);
+            fpath := GetLMFDBGamma0Path(SL2O, D);
             exists_f, fh := OpenTest(fpath, "r");
             if exists_f then
                 delete fh;
@@ -493,7 +493,7 @@ make_gamma0_composite after running make-gamma0-migrate-snf.mag.}
             end if;
 
             T0     := Cputime();
-            _      := Gamma0_fp(SL2O, D);
+            _      := Gamma0FP(SL2O, D);
             timing := Sprintf("%.2o s", Cputime(T0));
 
             if not IsDefined(SL2O`gamma0fp_dict, D) then
@@ -502,8 +502,8 @@ make_gamma0_composite after running make-gamma0-migrate-snf.mag.}
                 continue;
             end if;
 
-            X := create_lmfdb_object(SL2O, D);
-            write_lmfdb_gamma0(X : overwrite := do_over, timing := timing);
+            X := CreateLMFDBObject(SL2O, D);
+            WriteLMFDBGamma0(X : overwrite := do_over, timing := timing);
             n_written +:= 1;
         end for;
     end for;
@@ -516,37 +516,37 @@ end intrinsic;
 //============================================================
 
 //#############################
-intrinsic make_gamma0_composite(SL2O::GrpPSL2Cliff, d::RngIntElt :
+intrinsic MakeGamma0Composite(SL2O::GrpPSL2Cliff, d::RngIntElt :
     do_over := false) -> RngIntElt, RngIntElt
 //#############################
 {Compute and store Gamma0(D) for composite pseudo-determinants 2..d.
 Requires phase 1 (prime-power SNFs) to already be written to disk, because
 load_gamma0_data is called first to populate gamma0fp_dict from those files.
 Returns (n_written, n_skipped).}
-    O := clifford_order(SL2O);
+    O := CliffordOrder(SL2O);
 
     // Phase 1 data must exist on disk; load it to populate gamma0fp_dict.
-    load_gamma0_data(SL2O : method := "v2");
+    LoadGamma0Data(SL2O : method := "v2");
     printf "make_gamma0_composite: loaded %o prime-power entries.\n",
         #Keys(SL2O`gamma0fp_dict);
 
     // Read existing output labels for skip check.
-    dir    := get_lmfdb_gamma0_path(O);
+    dir    := GetLMFDBGamma0Path(O);
     fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
     existing := {@ f : f in fnames @};
 
     n_written := 0; n_skipped := 0; n_failed := 0;
     for n := 2 to d do
         if IsPrimePower(n) then continue; end if;
-        col := snf_collision_data(O, n);
+        col := SNFCollisionData(O, n);
         for D in Keys(col) do
-            lab_D := get_label(SL2O, D);
+            lab_D := GetLabel(SL2O, D);
             if lab_D in existing and not do_over then
                 n_skipped +:= 1; continue;
             end if;
 
             T0     := Cputime();
-            _      := Gamma0_fp(SL2O, D);
+            _      := Gamma0FP(SL2O, D);
             timing := Sprintf("%.2o s", Cputime(T0));
 
             if not IsDefined(SL2O`gamma0fp_dict, D) then
@@ -554,8 +554,8 @@ Returns (n_written, n_skipped).}
                 n_failed +:= 1; continue;
             end if;
 
-            X := create_lmfdb_object(SL2O, D);
-            write_lmfdb_gamma0(X : overwrite := do_over, timing := timing);
+            X := CreateLMFDBObject(SL2O, D);
+            WriteLMFDBGamma0(X : overwrite := do_over, timing := timing);
             Include(~existing, lab_D);
             n_written +:= 1;
         end for;
@@ -570,7 +570,7 @@ end intrinsic;
 //============================================================
 
 //#############################
-intrinsic make_gamma0_ranks(SL2O::GrpPSL2Cliff : do_over := false,
+intrinsic MakeGamma0Ranks(SL2O::GrpPSL2Cliff : do_over := false,
     worker_idx := 0, num_workers := 1)
 //#############################
 {For each stored Gamma0 file, compute manin_rank, num_cusps, and
@@ -588,8 +588,8 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
      which is always true since LoadAttr returns None() for \\N fields)
   3. Dimension check for alert: uses Dimension(cl_mag) to detect quaternion/
      higher algebras where homological_rank > 0 would be significant.}
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
     alg_dim := Dimension(cl_mag);
 
@@ -597,7 +597,7 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
     if #primes_s eq 0 then primes_s := "3,5,7,11"; end if;
     primes := [StringToInteger(s) : s in Split(primes_s, ",")];
 
-    dir    := get_lmfdb_gamma0_path(O);
+    dir    := GetLMFDBGamma0Path(O);
     fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
     printf "make_gamma0_ranks: found %o gamma0 files.\n", #fnames;
 
@@ -607,7 +607,7 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
         entry_idx +:= 1;
         if num_workers gt 1 and (entry_idx - 1) mod num_workers ne worker_idx then continue; end if;
         fpath := dir * fname;
-        X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+        X := LoadLMFDBGamma0(Split(Read(fpath), "\n")[1]);
 
         // Bug fix 2: LoadAttr returns None(), not unassigned, for \N fields.
         if (not do_over) and Type(X`manin_rank) ne NoneType then
@@ -617,9 +617,9 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
         printf "  Computing: %o\n", X`label;
 
         // Bug fix 1: dejsonify_matrix returns GrpMatElt; coerce to AlgMatElt.
-        D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+        D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
         D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-        _            := Gamma0_fp(SL2O, D);
+        _            := Gamma0FP(SL2O, D);
         ok, d_entry  := IsDefined(SL2O`gamma0fp_dict, D);
         if not ok then
             printf "  SKIPPED (Gamma0_fp failed): %o\n", X`label;
@@ -628,17 +628,17 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
 
         Gamma0_grp := d_entry["group"];
         incl       := d_entry["inclusion"];
-        // PSigma must be in psl2_fp for modular_symbols and cusps().
+        // PSigma must be in psl2_fp for modular_symbols and Cusps().
         // Apply sl2→psl2 quotient map to the image subgroup in sl2_fp_group.
         PSigma := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
 
         if do_over or Type(X`num_cusps) eq NoneType then
-            // Issue #175: pass the stored matrix transversal to cusps()
-            // via the optional parameters; cusps() uses the fast
+            // Issue #175: pass the stored matrix transversal to Cusps()
+            // via the optional parameters; Cusps() uses the fast
             // transversal-driven path when right_transversal is non-empty.
             // The result is cached in gamma0fp_dict[D]["cusps"]/["num_cusps"].
             T_mat := d_entry["right_transversal_matrix"];
-            cusps_seq, _ := cusps(SL2O, PSigma
+            cusps_seq, _ := Cusps(SL2O, PSigma
                 : gamma0_defining_matrix := D,
                   right_transversal := T_mat);
             X`num_cusps := #cusps_seq;
@@ -652,21 +652,21 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
             X`manin_rank       := X`num_cusps - 1;
             printf "    [fast] num_cusps=%o  manin_rank=%o\n", X`num_cusps, X`manin_rank;
         else
-            // Issue #170: pass the stored matrix transversal to modular_symbols()
+            // Issue #170: pass the stored matrix transversal to ModularSymbols()
             // to bypass Todd-Coxeter; matrix-level coset_table path triggers
             // because gamma0_defining_matrix is also supplied. Result is cached
             // in gamma0fp_dict[D]["modular_symbols"] for this session.
             T_mat_ms := d_entry["right_transversal_matrix"];
-            _, hrank           := relative_h1(SL2O, PSigma
+            _, hrank           := RelativeH1(SL2O, PSigma
                 : gamma0_defining_matrix := D,
                   right_transversal := T_mat_ms);
             X`homological_rank := hrank;
-            ms    := modular_symbols(PSigma, SL2O
+            ms    := ModularSymbols(PSigma, SL2O
                 : method := "farey_cycles_v2",
                   gamma0_defining_matrix := D,
                   right_transversal := T_mat_ms,
                   homological_rank := hrank);
-            ms_tf := manin_symbols_tf(ms);
+            ms_tf := ManinSymbolsTf(ms);
             X`manin_rank       := Ngens(ms_tf);
             printf "    manin_rank=%o  num_cusps=%o  homological_rank=%o\n",
                 X`manin_rank, X`num_cusps, X`homological_rank;
@@ -680,12 +680,12 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
             end if;
         end if;
 
-        write_lmfdb_gamma0(X : overwrite := true);
+        WriteLMFDBGamma0(X : overwrite := true);
         n_computed +:= 1;
 
         // Inline CBMF trigger: fire eigenform computation immediately on positive rank.
         if X`homological_rank gt 0 then
-            cbmf_dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+            cbmf_dir := GetLMFDBCBMFGamma0EigenformDir(SL2O);
             // Use ls+grep (no glob) + || true so Pipe always gets exit-0 and returns a string.
             exists_s := Pipe("ls " * cbmf_dir * " 2>/dev/null | grep -m1 '^" * X`label * "-' || true", "");
             cbmf_exists := false;
@@ -696,8 +696,8 @@ Bug fixes applied (vs make-gamma0-compute-ranks.mag):
                 printf "    cbmf: skipped (eigenforms already exist)\n";
             else
                 try
-                    efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, X`label, primes);
-                    for ef in efs do write_lmfdb_cbmf_gamma0_eigenform(ef); end for;
+                    efs := CreateLMFDBCBMFGamma0Eigenform(SL2O, X`label, primes);
+                    for ef in efs do WriteLMFDBCBMFGamma0Eigenform(ef); end for;
                     printf "    cbmf: wrote %o gamma0 eigenform(s)\n", #efs;
                 catch e
                     printf "    cbmf FAILED (%o): %o\n", X`label, e`Object;
@@ -724,7 +724,7 @@ end intrinsic;
 //============================================================
 
 //#############################
-intrinsic make_subgroups_low_index(SL2O_init::GrpPSL2Cliff,
+intrinsic MakeSubgroupsLowIndex(SL2O_init::GrpPSL2Cliff,
     max_index::RngIntElt : do_over := false, sub_batch_size := 20) -> RngIntElt, RngIntElt
 //#############################
 {Enumerate LowIndexSubgroups of SL2O_init up to max_index, compute Schreier
@@ -736,10 +736,10 @@ Magma coset-table accumulation from causing the heap-corruption segfault
 cap the number of consecutive schreier_present_sub calls per SL2O instance.
 Existing entries are skipped unless do_over is true.
 Returns (n_written, n_skipped).}
-    ord_lbl := get_label(clifford_order(SL2O_init));
+    ord_lbl := GetLabel(CliffordOrder(SL2O_init));
 
     // Initial call to learn total count and batch boundaries.
-    psl2_init  := fp_group(SL2O_init);
+    psl2_init  := FPGroup(SL2O_init);
     subs_init  := LowIndexSubgroups(psl2_init, max_index);
     n          := #subs_init;
     printf "make_subgroups_low_index: %o subgroups up to index %o\n", n, max_index;
@@ -762,15 +762,15 @@ Returns (n_written, n_skipped).}
         while k le be do
             k_end := Min(k + sub_batch_size - 1, be);
 
-            SL2O := clifford_bianchi_group(ord_lbl);
-            psl2 := fp_group(SL2O);
+            SL2O := CliffordBianchiGroup(ord_lbl);
+            psl2 := FPGroup(SL2O);
             subs := LowIndexSubgroups(psl2, max_index);
 
             for j in [k..k_end] do
                 PSigma := subs[j];
-                pres, incl, _ := schreier_present_sub(SL2O, PSigma);
-                sub_label := get_subgroup_label(SL2O, pres, incl);
-                path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, sub_label);
+                pres, incl, _ := SchreierPresentSub(SL2O, PSigma);
+                sub_label := GetSubgroupLabel(SL2O, pres, incl);
+                path := GetLMFDBPSL2GrpCliffSubPath(SL2O, sub_label);
                 exists_f, fh := OpenTest(path, "r");
                 if exists_f then
                     delete fh;
@@ -782,10 +782,10 @@ Returns (n_written, n_skipped).}
                 printf "  [%o] Computing: %o\n", j, sub_label;
                 T0 := Cputime();
                 try
-                    X  := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl
+                    X  := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl
                           : timing          := Sprintf("%o", Cputime(T0)),
                             low_index_number := j);
-                    write_lmfdb_psl2_grp_cliff_sub(X : overwrite := do_over);
+                    WriteLMFDBPSL2GrpCliffSub(X : overwrite := do_over);
                     n_written +:= 1;
                     printf "       -> written (%o s)\n", Cputime(T0);
                 catch e
@@ -823,14 +823,14 @@ end function;
 
 function iterate_sl2_labels()
     result  := [];
-    sl2_dir := get_data_folder() * "sl2/";
+    sl2_dir := GetDataFolder() * "sl2/";
     files   := [f : f in Split(Pipe("ls " * sl2_dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
     for f in files do
         fpath := sl2_dir * f;
         ok, _ := OpenTest(fpath, "r");
         if not ok then continue; end if;
         for line in [l : l in Split(Read(fpath), "\n") | #l gt 0] do
-            X_lmfdb := load_lmfdb_sl2(line);
+            X_lmfdb := LoadLMFDBSL2(line);
             Append(~result, X_lmfdb`label);
         end for;
     end for;
@@ -844,7 +844,7 @@ end function;
 //============================================================
 
 //#############################
-intrinsic make_gamma0_prime_power_all(d::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
+intrinsic MakeGamma0PrimePowerAll(d::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
 //#############################
 {For each stored SL2O, compute and write Gamma0(D) for all prime-power-norm SNFs
 with pdet in [2..d]. Restartable: existing entries are skipped unless do_over.
@@ -852,41 +852,41 @@ Returns (n_written, n_skipped) totals across all orders.}
     total_written := 0; total_skipped := 0;
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
-        SL2O := clifford_bianchi_group(ord_label);
-        O    := clifford_order(SL2O);
-        if not (is_norm_euclidean(O) and is_star_invariant(O)) then
+        SL2O := CliffordBianchiGroup(ord_label);
+        O    := CliffordOrder(SL2O);
+        if not (IsNormEuclidean(O) and IsStarInvariant(O)) then
             printf "  Skipping (not norm-euclidean and star-invariant).\n"; continue;
         end if;
-        nw, ns := make_gamma0_prime_power(SL2O, d : do_over := do_over);
+        nw, ns := MakeGamma0PrimePower(SL2O, d : do_over := do_over);
         total_written +:= nw; total_skipped +:= ns;
     end for;
     return total_written, total_skipped;
 end intrinsic;
 
 //#############################
-intrinsic make_gamma0_prime_power(SL2O::GrpPSL2Cliff, d::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
+intrinsic MakeGamma0PrimePower(SL2O::GrpPSL2Cliff, d::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
 //#############################
 {Compute and write Gamma0(D) for all prime-power-norm SNFs with pdet in [2..d].
 Restartable: existing entries are skipped unless do_over.
 Returns (n_written, n_skipped).}
-    O := clifford_order(SL2O);
-    snfs_by_det, _ := snfs_up_to(O, d);
+    O := CliffordOrder(SL2O);
+    snfs_by_det, _ := SNFsUpTo(O, d);
     n_written := 0; n_skipped := 0;
     for n in Sort([k : k in Keys(snfs_by_det) | IsPrimePower(k)]) do
         for D in snfs_by_det[n] do
-            fpath := get_lmfdb_gamma0_path(SL2O, D);
+            fpath := GetLMFDBGamma0Path(SL2O, D);
             exists_f, _ := OpenTest(fpath, "r");
             if exists_f and not do_over then n_skipped +:= 1; continue; end if;
             T0 := Cputime();
-            _  := Gamma0_fp(SL2O, D);
+            _  := Gamma0FP(SL2O, D);
             timing := Sprintf("%.2o s", Cputime(T0));
             if not IsDefined(SL2O`gamma0fp_dict, D) then
                 printf "  FAILED pdet=%o\n", n; continue;
             end if;
-            X := create_lmfdb_object(SL2O, D);
-            write_lmfdb_gamma0(X : overwrite := do_over, timing := timing);
+            X := CreateLMFDBObject(SL2O, D);
+            WriteLMFDBGamma0(X : overwrite := do_over, timing := timing);
             n_written +:= 1;
-            printf "  pdet=%o  %o  [%o]\n", n, get_label(SL2O, D), timing;
+            printf "  pdet=%o  %o  [%o]\n", n, GetLabel(SL2O, D), timing;
         end for;
     end for;
     printf "make_gamma0_prime_power: %o written, %o skipped.\n", n_written, n_skipped;
@@ -894,7 +894,7 @@ Returns (n_written, n_skipped).}
 end intrinsic;
 
 //#############################
-intrinsic make_gamma0_composite_all(d::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
+intrinsic MakeGamma0CompositeAll(d::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
 //#############################
 {For each stored SL2O, compute composite Gamma0 entries for pdet in [4..d].
 Requires prime-power entries to exist first.
@@ -902,61 +902,61 @@ Returns (n_written, n_skipped) totals across all orders.}
     total_written := 0; total_skipped := 0;
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
-        SL2O := clifford_bianchi_group(ord_label);
-        O    := clifford_order(SL2O);
-        if not (is_norm_euclidean(O) and is_star_invariant(O)) then
+        SL2O := CliffordBianchiGroup(ord_label);
+        O    := CliffordOrder(SL2O);
+        if not (IsNormEuclidean(O) and IsStarInvariant(O)) then
             printf "  Skipping.\n"; continue;
         end if;
-        nw, ns := make_gamma0_composite(SL2O, d : do_over := do_over);
+        nw, ns := MakeGamma0Composite(SL2O, d : do_over := do_over);
         total_written +:= nw; total_skipped +:= ns;
     end for;
     return total_written, total_skipped;
 end intrinsic;
 
 //#############################
-intrinsic make_gamma0_ranks_all( : do_over := false)
+intrinsic MakeGamma0RanksAll( : do_over := false)
 //#############################
 {For each stored SL2O, compute manin_rank, num_cusps, homological_rank for all
 stored Gamma0 entries. Fast path: trivial free abelianization → set ranks from
 formula without running modular symbols. Restartable.}
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
-        SL2O := clifford_bianchi_group(ord_label);
-        make_gamma0_ranks(SL2O : do_over := do_over);
+        SL2O := CliffordBianchiGroup(ord_label);
+        MakeGamma0Ranks(SL2O : do_over := do_over);
     end for;
 end intrinsic;
 
 //#############################
-intrinsic make_subgroups_low_index_all(max_index::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
+intrinsic MakeSubgroupsLowIndexAll(max_index::RngIntElt : do_over := false) -> RngIntElt, RngIntElt
 //#############################
 {For each stored SL2O, enumerate LowIndexSubgroups up to max_index.
 Returns (n_written, n_skipped) totals across all orders.}
     total_written := 0; total_skipped := 0;
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
-        SL2O := clifford_bianchi_group(ord_label);
-        nw, ns := make_subgroups_low_index(SL2O, max_index : do_over := do_over);
+        SL2O := CliffordBianchiGroup(ord_label);
+        nw, ns := MakeSubgroupsLowIndex(SL2O, max_index : do_over := do_over);
         total_written +:= nw; total_skipped +:= ns;
     end for;
     return total_written, total_skipped;
 end intrinsic;
 
 //#############################
-intrinsic make_subgroups_ranks(SL2O::GrpPSL2Cliff : do_over := false,
+intrinsic MakeSubgroupsRanks(SL2O::GrpPSL2Cliff : do_over := false,
     worker_idx := 0, num_workers := 1)
 //#############################
 {For all stored LMFDBPSL2GrpCliffSub entries for one order, fill manin_rank /
 homological_rank. Fast path: abelian_rank = 0 → rank formula, no modular symbols.
 worker_idx / num_workers: stride-based parallelism (same convention as make_gamma0_ranks).}
-    O     := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O     := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
     primes_s := GetEnv("MAGMA_PRIMES");
     if #primes_s eq 0 then primes_s := "3,5,7,11"; end if;
     primes := [StringToInteger(s) : s in Split(primes_s, ",")];
 
-    sub_dir := get_lmfdb_psl2_grp_cliff_sub_dir(SL2O);
+    sub_dir := GetLMFDBPSL2GrpCliffSubDir(SL2O);
     dir_exists := Pipe("test -d " * sub_dir * " && echo yes || echo no", "");
     if dir_exists[1..2] eq "no" then
         printf "  No subgroup directory — skipping.\n"; return;
@@ -971,7 +971,7 @@ worker_idx / num_workers: stride-based parallelism (same convention as make_gamm
         if num_workers gt 1 and (entry_idx - 1) mod num_workers ne worker_idx then continue; end if;
         line := [l : l in Split(Read(sub_dir * "/" * fname), "\n") | #l gt 0];
         if #line eq 0 then continue; end if;
-        X := load_lmfdb_psl2_grp_cliff_sub(line[1]);
+        X := LoadLMFDBPSL2GrpCliffSub(line[1]);
 
         if (not do_over) and Type(X`manin_rank) ne NoneType then
             n_skipped +:= 1; continue;
@@ -986,19 +986,19 @@ worker_idx / num_workers: stride-based parallelism (same convention as make_gamm
             X`manin_rank       := X`num_cusps - 1;
             n_fast +:= 1;
         else
-            sub_data := psl2_sub_group_data(SL2O, X);
+            sub_data := PSL2SubGroupData(SL2O, X);
             PSigma   := sub_data["inclusion"](sub_data["group"]);
             // Issue #170: pass the stored matrix transversal so modular_symbols
             // skips Todd-Coxeter. Low-index subgroups have no alpha key in
             // gamma0fp_dict, so the FP-membership perm-build variant is used.
-            _, hrank := relative_h1(SL2O, PSigma
+            _, hrank := RelativeH1(SL2O, PSigma
                 : right_transversal := sub_data["right_transversal_matrix"]);
             X`homological_rank := hrank;
-            ms       := modular_symbols(PSigma, SL2O
+            ms       := ModularSymbols(PSigma, SL2O
                 : method := "farey_cycles_v2",
                   right_transversal := sub_data["right_transversal_matrix"],
                   homological_rank := hrank);
-            ms_tf    := manin_symbols_tf(ms);
+            ms_tf    := ManinSymbolsTf(ms);
             X`manin_rank       := Ngens(ms_tf);
             n_full +:= 1;
             // #3vx5 writer-side guard: independently-computed manin_rank must satisfy
@@ -1009,11 +1009,11 @@ worker_idx / num_workers: stride-based parallelism (same convention as make_gamm
                 n_skipped +:= 1; continue;
             end if;
         end if;
-        write_lmfdb_psl2_grp_cliff_sub(X : overwrite := true);
+        WriteLMFDBPSL2GrpCliffSub(X : overwrite := true);
 
         // Inline CBMF trigger: fire eigenform computation immediately on positive rank.
         if X`homological_rank gt 0 then
-            cbmf_dir := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+            cbmf_dir := GetLMFDBCBMFSubEigenformDir(SL2O);
             // Use ls+grep (no glob) + || true so Pipe always gets exit-0 and returns a string.
             exists_s := Pipe("ls " * cbmf_dir * " 2>/dev/null | grep -m1 '^" * X`label * "-' || true", "");
             cbmf_exists := false;
@@ -1024,11 +1024,11 @@ worker_idx / num_workers: stride-based parallelism (same convention as make_gamm
                 printf "    cbmf: skipped (eigenforms already exist)\n";
             else
                 try
-                    g, incl, _, _, _ := subgroup_fp(SL2O, X);
+                    g, incl, _, _, _ := SubgroupFP(SL2O, X);
                     PSigma_cbmf := incl(g);
-                    if hecke_commutative(SL2O, PSigma_cbmf) then
-                        efs := create_lmfdb_cbmf_sub_eigenform(SL2O, X`label, primes);
-                        for ef in efs do write_lmfdb_cbmf_sub_eigenform(ef); end for;
+                    if HeckeCommutative(SL2O, PSigma_cbmf) then
+                        efs := CreateLMFDBCBMFSubEigenform(SL2O, X`label, primes);
+                        for ef in efs do WriteLMFDBCBMFSubEigenform(ef); end for;
                         printf "    cbmf: wrote %o sub eigenform(s)\n", #efs;
                     else
                         printf "    cbmf: skipped (non-commutative)\n";
@@ -1043,14 +1043,14 @@ worker_idx / num_workers: stride-based parallelism (same convention as make_gamm
 end intrinsic;
 
 //#############################
-intrinsic make_subgroups_ranks_all( : do_over := false)
+intrinsic MakeSubgroupsRanksAll( : do_over := false)
 //#############################
 {For each stored LMFDBPSL2GrpCliffSub, fill manin_rank / homological_rank.
 Delegates to make_subgroups_ranks per order.}
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
-        SL2O := clifford_bianchi_group(ord_label);
-        make_subgroups_ranks(SL2O : do_over := do_over);
+        SL2O := CliffordBianchiGroup(ord_label);
+        MakeSubgroupsRanks(SL2O : do_over := do_over);
     end for;
 end intrinsic;
 
@@ -1062,19 +1062,19 @@ end intrinsic;
 // Alias: dispatch scripts use read_lmfdb_subgroups; the canonical name
 // is read_lmfdb_psl2_grp_cliff_subs.
 //#############################
-intrinsic read_lmfdb_subgroups(SL2O::GrpPSL2Cliff) -> SetIndx
+intrinsic ReadLMFDBSubgroups(SL2O::GrpPSL2Cliff) -> SetIndx
 //#############################
 {Alias for read_lmfdb_psl2_grp_cliff_subs. Returns all stored sub entries for SL2O.}
-    return read_lmfdb_psl2_grp_cliff_subs(SL2O);
+    return ReadLMFDBPSL2GrpCliffSubs(SL2O);
 end intrinsic;
 
 //#############################
-intrinsic try_clifford_bianchi_group(lbl::MonStgElt) -> BoolElt, GrpPSL2Cliff
+intrinsic TryCliffordBianchiGroup(lbl::MonStgElt) -> BoolElt, GrpPSL2Cliff
 //#############################
 {Try to load SL2(O) for order label lbl from stored data.
 Returns (true, SL2O) on success, (false, _) if not yet computed.}
     try
-        SL2O := clifford_bianchi_group(lbl);
+        SL2O := CliffordBianchiGroup(lbl);
         return true, SL2O;
     catch e
         return false, "sl2 not found";
@@ -1082,11 +1082,11 @@ Returns (true, SL2O) on success, (false, _) if not yet computed.}
 end intrinsic;
 
 //#############################
-intrinsic sl2_exists(lbl::MonStgElt) -> BoolElt
+intrinsic SL2Exists(lbl::MonStgElt) -> BoolElt
 //#############################
 {True if a stored SL2(O) record exists for order label lbl.}
     try
-        _ := sl2_lmfdb(lbl);
+        _ := SL2LMFDB(lbl);
         return true;
     catch e
         return false;
@@ -1094,35 +1094,35 @@ intrinsic sl2_exists(lbl::MonStgElt) -> BoolElt
 end intrinsic;
 
 //#############################
-intrinsic gamma0_fp_exists(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
+intrinsic Gamma0FPExists(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
 //#############################
 {True if a stored Gamma0(alpha) file exists for the given SL2O and alpha.}
-    fpath := get_lmfdb_gamma0_path(SL2O, alpha);
+    fpath := GetLMFDBGamma0Path(SL2O, alpha);
     ok, fh := OpenTest(fpath, "r");
     if ok then delete fh; end if;
     return ok;
 end intrinsic;
 
 //#############################
-intrinsic gamma0_prerequisites_met(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
+intrinsic Gamma0PrerequisitesMet(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
 //#############################
 {True if all dependencies for computing Gamma0(alpha) are stored on disk.
 Prime-power pseudo-determinant: always returns true.
 Composite pseudo-determinant: checks that at least one valid prime-power split
 (D_a, D_b) has both component files present.}
-    O := clifford_order(SL2O);
-    n := Z ! Eltseq(pdet(alpha))[1];
+    O := CliffordOrder(SL2O);
+    n := Z ! Eltseq(Pdet(alpha))[1];
     if IsPrimePower(n) then return true; end if;
 
-    D_snf, _, _ := smith_normal_form_canonical(alpha, O);
-    col := snf_collision_data(O, n);
+    D_snf, _, _ := SmithNormalFormCanonical(alpha, O);
+    col := SNFCollisionData(O, n);
     if not IsDefined(col, D_snf) then return false; end if;
 
     for cert in col[D_snf] do
         D_a := cert[1];
         D_b := cert[3];
-        path_a := get_lmfdb_gamma0_path(SL2O, D_a);
-        path_b := get_lmfdb_gamma0_path(SL2O, D_b);
+        path_a := GetLMFDBGamma0Path(SL2O, D_a);
+        path_b := GetLMFDBGamma0Path(SL2O, D_b);
         ok_a, fh_a := OpenTest(path_a, "r");
         ok_b, fh_b := OpenTest(path_b, "r");
         if ok_a then delete fh_a; end if;
@@ -1133,19 +1133,19 @@ Composite pseudo-determinant: checks that at least one valid prime-power split
 end intrinsic;
 
 //#############################
-intrinsic gamma0_prepare_prerequisites(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
+intrinsic Gamma0PreparePrerequisites(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
 //#############################
 {Prepare the stored dependencies for computing Gamma0(alpha).
 Prime-power pseudo-determinant: returns true without loading anything.
 Composite pseudo-determinant: chooses a disk-ready collision certificate and
 loads both component Gamma0 records into SL2O`gamma0fp_dict.  Returns false
 when no collision certificate has both component files on disk.}
-    O := clifford_order(SL2O);
-    n := Z ! Eltseq(pdet(alpha))[1];
+    O := CliffordOrder(SL2O);
+    n := Z ! Eltseq(Pdet(alpha))[1];
     if IsPrimePower(n) then return true; end if;
 
-    D_snf, _, _ := smith_normal_form_canonical(alpha, O);
-    col := snf_collision_data(O, n);
+    D_snf, _, _ := SmithNormalFormCanonical(alpha, O);
+    col := SNFCollisionData(O, n);
     if not IsDefined(col, D_snf) then return false; end if;
 
     // Match Case B's uncached cost proxy, but only among certificates whose
@@ -1156,16 +1156,16 @@ when no collision certificate has both component files on disk.}
     for k := 1 to #cands do
         D_a := cands[k][1];
         D_b := cands[k][3];
-        path_a := get_lmfdb_gamma0_path(SL2O, D_a);
-        path_b := get_lmfdb_gamma0_path(SL2O, D_b);
+        path_a := GetLMFDBGamma0Path(SL2O, D_a);
+        path_b := GetLMFDBGamma0Path(SL2O, D_b);
         ok_a, fh_a := OpenTest(path_a, "r");
         ok_b, fh_b := OpenTest(path_b, "r");
         if ok_a then delete fh_a; end if;
         if ok_b then delete fh_b; end if;
         if ok_a and ok_b then
-            pa := Z ! Eltseq(pdet(D_a))[1];
-            pb := Z ! Eltseq(pdet(D_b))[1];
-            cost := #alphas_of_pdet(O, pa) * #alphas_of_pdet(O, pb);
+            pa := Z ! Eltseq(Pdet(D_a))[1];
+            pb := Z ! Eltseq(Pdet(D_b))[1];
+            cost := #AlphasOfPdet(O, pa) * #AlphasOfPdet(O, pb);
             if best_cost lt 0 or cost lt best_cost then
                 best_idx := k;
                 best_cost := cost;
@@ -1176,18 +1176,18 @@ when no collision certificate has both component files on disk.}
 
     D_a := cands[best_idx][1];
     D_b := cands[best_idx][3];
-    _, _, _ := load_Gamma0_fp(SL2O, D_a);
-    _, _, _ := load_Gamma0_fp(SL2O, D_b);
+    _, _, _ := LoadGamma0FP(SL2O, D_a);
+    _, _, _ := LoadGamma0FP(SL2O, D_b);
     return true;
 end intrinsic;
 
 //#############################
-intrinsic make_gamma0_single(SL2O::GrpPSL2Cliff, alpha::AlgMatElt :
+intrinsic MakeGamma0Single(SL2O::GrpPSL2Cliff, alpha::AlgMatElt :
     do_over := false) -> RngIntElt
 //#############################
 {Compute and store Gamma0(alpha) for a single SNF matrix.
 Returns 1 if written, 0 if skipped (file exists and do_over is false).}
-    fpath := get_lmfdb_gamma0_path(SL2O, alpha);
+    fpath := GetLMFDBGamma0Path(SL2O, alpha);
     ok, fh := OpenTest(fpath, "r");
     if ok then
         delete fh;
@@ -1195,22 +1195,22 @@ Returns 1 if written, 0 if skipped (file exists and do_over is false).}
     end if;
 
     T0     := Cputime();
-    _      := Gamma0_fp(SL2O, alpha);
+    _      := Gamma0FP(SL2O, alpha);
     timing := Sprintf("%.2o s", Cputime(T0));
 
     if not IsDefined(SL2O`gamma0fp_dict, alpha) then
         printf "make_gamma0_single: Gamma0_fp failed for pdet=%o\n",
-            Z ! Eltseq(pdet(alpha))[1];
+            Z ! Eltseq(Pdet(alpha))[1];
         return 0;
     end if;
 
-    X := create_lmfdb_object(SL2O, alpha);
-    write_lmfdb_gamma0(X : overwrite := do_over, timing := timing);
+    X := CreateLMFDBObject(SL2O, alpha);
+    WriteLMFDBGamma0(X : overwrite := do_over, timing := timing);
     return 1;
 end intrinsic;
 
 //#############################
-intrinsic make_gamma0_ranks_single(SL2O::GrpPSL2Cliff, X::LMFDBGrpSL2CliffGamma0 :
+intrinsic MakeGamma0RanksSingle(SL2O::GrpPSL2Cliff, X::LMFDBGrpSL2CliffGamma0 :
     do_over := false, primes := [3,5,7,11], rank_dry_run := false,
     diagnostics := false)
 //#############################
@@ -1220,7 +1220,7 @@ homological_rank is already set and do_over is false. Overwrites the stored file
 This dispatch-facing path intentionally does not build Manin symbols or inline
 CBMF eigenforms; those run in later stages after rank discovery.
 
-STAGE markers (issue #338). Every substep below is bracketed by dispatch_stage()
+STAGE markers (issue #338). Every substep below is bracketed by DispatchStage()
 so that when a worker is SIGKILLed mid-rank the last surviving line in
 worker-<pid>.out names the substep it died in. Before #338 the finest resolution
 available was dispatch-ranks.mag's "entered make_gamma0_ranks_single", which
@@ -1257,39 +1257,39 @@ so a dry run keeps its counters without this flag.}
             // Dry run: this path writes, so the check has to be HERE, not down
             // in the ab_rank ne 0 branch. Return before touching X or disk.
             if rank_dry_run then
-                dispatch_stage("make_gamma0_ranks_single rank_dry_run: stored-ab zero-rank fast path, no write, returning");
+                DispatchStage("make_gamma0_ranks_single rank_dry_run: stored-ab zero-rank fast path, no write, returning");
                 return;
             end if;
             X`homological_rank := 0;
             X`manin_rank := None();
-            dispatch_stage("make_gamma0_ranks_single stored-ab zero-rank fast path: writing");
-            write_lmfdb_gamma0(X : overwrite := true);
-            dispatch_stage("make_gamma0_ranks_single stored-ab zero-rank fast path: written");
+            DispatchStage("make_gamma0_ranks_single stored-ab zero-rank fast path: writing");
+            WriteLMFDBGamma0(X : overwrite := true);
+            DispatchStage("make_gamma0_ranks_single stored-ab zero-rank fast path: written");
             return;
         end if;
     end if;
 
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
-    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    alpha_can, _, _ := SmithNormalFormCanonical(D, O);
     if D ne alpha_can then
         printf "DISPATCH: ERROR reason=stored_defining_element_not_canonical item=%o\n", X`label;
         error Sprintf("make_gamma0_ranks_single: stored defining_element for %o is not canonical",
                       X`label);
     end if;
-    dispatch_stage("make_gamma0_ranks_single calling load_Gamma0_fp");
+    DispatchStage("make_gamma0_ranks_single calling load_Gamma0_fp");
     try
-        _            := load_Gamma0_fp(SL2O, alpha_can);
+        _            := LoadGamma0FP(SL2O, alpha_can);
     catch e
         printf "DISPATCH: ERROR reason=stored_presentation_unusable item=%o\n", X`label;
         error Sprintf("make_gamma0_ranks_single: stored presentation unusable for %o: %o",
                       X`label, e`Object);
     end try;
-    dispatch_stage("make_gamma0_ranks_single load_Gamma0_fp returned");
+    DispatchStage("make_gamma0_ranks_single load_Gamma0_fp returned");
     ok, d_entry  := IsDefined(SL2O`gamma0fp_dict, alpha_can);
     if not ok then
         printf "DISPATCH: ERROR reason=stored_presentation_unusable item=%o\n", X`label;
@@ -1303,41 +1303,41 @@ so a dry run keeps its counters without this flag.}
 
     if do_over or Type(X`num_cusps) eq NoneType then
         T_mat := d_entry["right_transversal_matrix"];
-        dispatch_stage("make_gamma0_ranks_single calling cusps");
-        cusps_seq, _ := cusps(SL2O, PSigma
+        DispatchStage("make_gamma0_ranks_single calling cusps");
+        cusps_seq, _ := Cusps(SL2O, PSigma
             : gamma0_defining_matrix := alpha_can,
               right_transversal := T_mat);
         X`num_cusps := #cusps_seq;
-        dispatch_stage(Sprintf("make_gamma0_ranks_single cusps returned num_cusps=%o",
+        DispatchStage(Sprintf("make_gamma0_ranks_single cusps returned num_cusps=%o",
                                X`num_cusps));
     end if;
 
-    dispatch_stage("make_gamma0_ranks_single calling AbelianQuotient(Gamma0_grp)");
+    DispatchStage("make_gamma0_ranks_single calling AbelianQuotient(Gamma0_grp)");
     ab_rank := TorsionFreeRank(AbelianQuotient(Gamma0_grp));
-    dispatch_stage(Sprintf("make_gamma0_ranks_single AbelianQuotient returned ab_rank=%o",
+    DispatchStage(Sprintf("make_gamma0_ranks_single AbelianQuotient returned ab_rank=%o",
                            ab_rank));
     if ab_rank eq 0 then
         // Second write path: this branch falls through to write_lmfdb_gamma0
         // below, so the dry-run check has to precede it too.
         if rank_dry_run then
-            dispatch_stage("make_gamma0_ranks_single rank_dry_run: ab_rank=0, no write, returning");
+            DispatchStage("make_gamma0_ranks_single rank_dry_run: ab_rank=0, no write, returning");
             return;
         end if;
         X`homological_rank := 0;
         X`manin_rank       := None();
     else
         T_mat_ms := d_entry["right_transversal_matrix"];
-        dispatch_stage("make_gamma0_ranks_single calling relative_h1");
-        _, hrank := relative_h1(SL2O, PSigma
+        DispatchStage("make_gamma0_ranks_single calling relative_h1");
+        _, hrank := RelativeH1(SL2O, PSigma
             : gamma0_defining_matrix := alpha_can,
               right_transversal := T_mat_ms,
               diagnostics := diagnostics,
               stop_before_aq := rank_dry_run);
-        dispatch_stage(Sprintf("make_gamma0_ranks_single relative_h1 returned hrank=%o",
+        DispatchStage(Sprintf("make_gamma0_ranks_single relative_h1 returned hrank=%o",
                                hrank));
         if rank_dry_run then
             // hrank is the -1 "not computed" sentinel; write nothing.
-            dispatch_stage("make_gamma0_ranks_single rank_dry_run: no write, returning");
+            DispatchStage("make_gamma0_ranks_single rank_dry_run: no write, returning");
             return;
         end if;
         X`homological_rank := hrank;
@@ -1348,13 +1348,13 @@ so a dry run keeps its counters without this flag.}
     // here instead of quietly writing during a run the dispatcher logs as SKIP.
     error if rank_dry_run,
         Sprintf("make_gamma0_ranks_single: rank_dry_run reached the write path on %o", X`label);
-    dispatch_stage("make_gamma0_ranks_single calling write_lmfdb_gamma0");
-    write_lmfdb_gamma0(X : overwrite := true);
-    dispatch_stage("make_gamma0_ranks_single write_lmfdb_gamma0 returned");
+    DispatchStage("make_gamma0_ranks_single calling write_lmfdb_gamma0");
+    WriteLMFDBGamma0(X : overwrite := true);
+    DispatchStage("make_gamma0_ranks_single write_lmfdb_gamma0 returned");
 end intrinsic;
 
 //#############################
-intrinsic make_sub_ranks_single(SL2O::GrpPSL2Cliff, X::LMFDBPSL2GrpCliffSub :
+intrinsic MakeSubRanksSingle(SL2O::GrpPSL2Cliff, X::LMFDBPSL2GrpCliffSub :
     do_over := false, primes := [3,5,7,11])
 //#############################
 {Fill manin_rank and homological_rank for a single stored subgroup record.
@@ -1376,7 +1376,7 @@ Fires inline CBMF eigenform computation on positive homological_rank.}
         // make_gamma0_ranks_single's DISPATCH: ERROR on bad/missing stored data.
         sub_data := AssociativeArray();
         try
-            sub_data := psl2_sub_group_data(SL2O, X);
+            sub_data := PSL2SubGroupData(SL2O, X);
         catch e
             printf "DISPATCH: ERROR reason=stored_presentation_unusable item=%o\n", X`label;
             error Sprintf("make_sub_ranks_single: stored presentation unusable for %o: %o",
@@ -1387,14 +1387,14 @@ Fires inline CBMF eigenform computation on positive homological_rank.}
             error Sprintf("make_sub_ranks_single: right_transversal_matrix missing for %o", X`label);
         end if;
         PSigma   := sub_data["inclusion"](sub_data["group"]);
-        _, hrank := relative_h1(SL2O, PSigma
+        _, hrank := RelativeH1(SL2O, PSigma
             : right_transversal := sub_data["right_transversal_matrix"]);
         X`homological_rank := hrank;
-        ms       := modular_symbols(PSigma, SL2O
+        ms       := ModularSymbols(PSigma, SL2O
             : method := "farey_cycles_v2",
               right_transversal := sub_data["right_transversal_matrix"],
               homological_rank := hrank);
-        ms_tf    := manin_symbols_tf(ms);
+        ms_tf    := ManinSymbolsTf(ms);
         X`manin_rank       := Ngens(ms_tf);
         // #3vx5 writer-side guard: independently-computed manin_rank must satisfy
         // the rank identity.  Catches over-generation (farey_cycles_v2 too shallow
@@ -1409,19 +1409,19 @@ Fires inline CBMF eigenform computation on positive homological_rank.}
                           X`homological_rank + X`num_cusps - 1);
         end if;
     end if;
-    write_lmfdb_psl2_grp_cliff_sub(X : overwrite := true);
+    WriteLMFDBPSL2GrpCliffSub(X : overwrite := true);
 
     if X`homological_rank gt 0 then
-        cbmf_dir := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+        cbmf_dir := GetLMFDBCBMFSubEigenformDir(SL2O);
         exists_s := Pipe("ls " * cbmf_dir * " 2>/dev/null | grep -m1 '^" *
                          X`label * "-' || true", "");
         if #[l : l in Split(exists_s, "\n") | #l gt 0] eq 0 then
             try
-                g, incl2, _, _, _ := subgroup_fp(SL2O, X);
+                g, incl2, _, _, _ := SubgroupFP(SL2O, X);
                 PSigma_cbmf := incl2(g);
-                if hecke_commutative(SL2O, PSigma_cbmf) then
-                    efs := create_lmfdb_cbmf_sub_eigenform(SL2O, X`label, primes);
-                    for ef in efs do write_lmfdb_cbmf_sub_eigenform(ef); end for;
+                if HeckeCommutative(SL2O, PSigma_cbmf) then
+                    efs := CreateLMFDBCBMFSubEigenform(SL2O, X`label, primes);
+                    for ef in efs do WriteLMFDBCBMFSubEigenform(ef); end for;
                 end if;
             catch e
                 printf "make_sub_ranks_single: cbmf FAILED for %o: %o\n",
@@ -1432,41 +1432,41 @@ Fires inline CBMF eigenform computation on positive homological_rank.}
 end intrinsic;
 
 //#############################
-intrinsic make_cbmf_gamma0_eigenforms_single(SL2O::GrpPSL2Cliff,
+intrinsic MakeCBMFGamma0EigenformsSingle(SL2O::GrpPSL2Cliff,
     g0::LMFDBGrpSL2CliffGamma0 : primes := [3,5,7,11]) -> RngIntElt
 //#############################
 {Compute and write CBMF eigenforms for a single stored Gamma0 entry.
 Skips if eigenform files already exist. Returns number of eigenforms written.}
-    ef_dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+    ef_dir := GetLMFDBCBMFGamma0EigenformDir(SL2O);
     exists_s := Pipe("ls " * ef_dir * " 2>/dev/null | grep -m1 '^" *
                      g0`label * "-' || true", "");
     if #[l : l in Split(exists_s, "\n") | #l gt 0] gt 0 then return 0; end if;
 
-    efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, g0`label, primes);
-    for ef in efs do write_lmfdb_cbmf_gamma0_eigenform(ef); end for;
+    efs := CreateLMFDBCBMFGamma0Eigenform(SL2O, g0`label, primes);
+    for ef in efs do WriteLMFDBCBMFGamma0Eigenform(ef); end for;
     return #efs;
 end intrinsic;
 
 //#############################
-intrinsic make_cbmf_sub_eigenforms_single(SL2O::GrpPSL2Cliff,
+intrinsic MakeCBMFSubEigenformsSingle(SL2O::GrpPSL2Cliff,
     sub::LMFDBPSL2GrpCliffSub : primes := [3,5,7,11]) -> RngIntElt
 //#############################
 {Compute and write CBMF eigenforms for a single stored subgroup entry.
 Skips if eigenform files already exist. Returns number of eigenforms written.
 Non-commutative Hecke algebra is handled inside create_lmfdb_cbmf_sub_eigenform
 (DISPATCH: ERROR reason=hecke_noncommutative sentinel + error).}
-    ef_dir := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+    ef_dir := GetLMFDBCBMFSubEigenformDir(SL2O);
     exists_s := Pipe("ls " * ef_dir * " 2>/dev/null | grep -m1 '^" *
                      sub`label * "-' || true", "");
     if #[l : l in Split(exists_s, "\n") | #l gt 0] gt 0 then return 0; end if;
 
-    efs := create_lmfdb_cbmf_sub_eigenform(SL2O, sub`label, primes);
-    for ef in efs do write_lmfdb_cbmf_sub_eigenform(ef); end for;
+    efs := CreateLMFDBCBMFSubEigenform(SL2O, sub`label, primes);
+    for ef in efs do WriteLMFDBCBMFSubEigenform(ef); end for;
     return #efs;
 end intrinsic;
 
 //#############################
-intrinsic make_subs_single(SL2O_init::GrpPSL2Cliff, idx::RngIntElt :
+intrinsic MakeSubsSingle(SL2O_init::GrpPSL2Cliff, idx::RngIntElt :
     do_over := false, sub_batch_size := 20) -> RngIntElt, RngIntElt
 //#############################
 {Enumerate all LowIndexSubgroups at exactly index idx, compute Schreier
@@ -1474,8 +1474,8 @@ presentations, and write LMFDBPSL2GrpCliffSub objects. Rebuilds SL2O every
 sub_batch_size subgroups to prevent coset-table accumulation (issues #158, #168).
 Existing entries are skipped unless do_over is true.
 Returns (n_written, n_skipped).}
-    ord_lbl   := get_label(clifford_order(SL2O_init));
-    psl2_init := fp_group(SL2O_init);
+    ord_lbl   := GetLabel(CliffordOrder(SL2O_init));
+    psl2_init := FPGroup(SL2O_init);
     subs_init := LowIndexSubgroups(psl2_init, idx);
     idx_pos   := [k : k in [1..#subs_init] | Index(psl2_init, subs_init[k]) eq idx];
     printf "make_subs_single: %o subgroup(s) at index %o\n", #idx_pos, idx;
@@ -1485,16 +1485,16 @@ Returns (n_written, n_skipped).}
     while i le #idx_pos do
         i_end := Min(i + sub_batch_size - 1, #idx_pos);
 
-        SL2O := clifford_bianchi_group(ord_lbl);
-        psl2 := fp_group(SL2O);
+        SL2O := CliffordBianchiGroup(ord_lbl);
+        psl2 := FPGroup(SL2O);
         subs := LowIndexSubgroups(psl2, idx);
 
         for ii in [i..i_end] do
             j := idx_pos[ii];
             PSigma := subs[j];
-            pres, incl3, _ := schreier_present_sub(SL2O, PSigma);
-            sub_label := get_subgroup_label(SL2O, pres, incl3);
-            path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, sub_label);
+            pres, incl3, _ := SchreierPresentSub(SL2O, PSigma);
+            sub_label := GetSubgroupLabel(SL2O, pres, incl3);
+            path := GetLMFDBPSL2GrpCliffSubPath(SL2O, sub_label);
             exists_f, fh := OpenTest(path, "r");
             if exists_f then
                 delete fh;
@@ -1504,10 +1504,10 @@ Returns (n_written, n_skipped).}
             printf "  [%o] Computing: %o\n", j, sub_label;
             T0 := Cputime();
             try
-                Xsub := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl3
+                Xsub := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl3
                        : timing           := Sprintf("%o", Cputime(T0)),
                          low_index_number := j);
-                write_lmfdb_psl2_grp_cliff_sub(Xsub : overwrite := do_over);
+                WriteLMFDBPSL2GrpCliffSub(Xsub : overwrite := do_over);
                 n_written +:= 1;
                 printf "     -> written (%o s)\n", Cputime(T0);
             catch e
@@ -1523,21 +1523,21 @@ Returns (n_written, n_skipped).}
 end intrinsic;
 
 //#############################
-intrinsic make_sl2_single(lbl::MonStgElt : do_over := false)
+intrinsic MakeSL2Single(lbl::MonStgElt : do_over := false)
 //#############################
 {Compute and store SL2(O) for a single order label. Wrapper for make_lmfdb_sl2.}
-    make_lmfdb_sl2(lbl : do_over := do_over);
+    MakeLMFDBSL2(lbl : do_over := do_over);
 end intrinsic;
 
 //#############################
-intrinsic make_orders_single(algebra_lbl::MonStgElt : do_over := false)
+intrinsic MakeOrdersSingle(algebra_lbl::MonStgElt : do_over := false)
 //#############################
 {Compute and store all norm-Euclidean star-invariant maximal orders for the
 algebra identified by algebra_lbl (format "<dim>.<form>", e.g. "2.1" for
 Gaussian integers, "3.1_1" for Hurwitz quaternions).}
     parts := Split(algebra_lbl, ".");
-    sqs := [-base62_to_integer(s) : s in Split(parts[2], "_")];
-    make_lmfdb_orders([sqs] : do_over := do_over, skip_over := not do_over);
+    sqs := [-Base62ToInteger(s) : s in Split(parts[2], "_")];
+    MakeLMFDBOrders([sqs] : do_over := do_over, skip_over := not do_over);
 end intrinsic;
 
 // Helper: depth-aware split of a row's entry tokens.
@@ -1591,7 +1591,7 @@ function dispatch_parse_entry(cl_mag, e_s)
 end function;
 
 //#############################
-intrinsic try_parse_dispatch_matrix(M2::AlgMat, s::MonStgElt) -> BoolElt, AlgMatElt
+intrinsic TryParseDispatchMatrix(M2::AlgMat, s::MonStgElt) -> BoolElt, AlgMatElt
 //#############################
 {Parse a 2x2 matrix from the dispatch format "[[e00,e01],[e10,e11]]".
 Each entry eij is an integer (scalar Clifford element) or [c1,...,cn]
@@ -1652,7 +1652,7 @@ Returns (true, alpha) on success, (false, _) on parse error.}
 end intrinsic;
 
 //#############################
-intrinsic dispatch_request(step::MonStgElt, order_lbl::MonStgElt, item::MonStgElt)
+intrinsic DispatchRequest(step::MonStgElt, order_lbl::MonStgElt, item::MonStgElt)
 //#############################
 {Append a priority queue entry to the dispatch system's priority.conf file.
 Writes to $DISPATCH_DIR/priority.conf; no-ops silently if DISPATCH_DIR is unset.

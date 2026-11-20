@@ -2,10 +2,10 @@
 # test-313-cache-label-matches-worker.sh
 #
 # Regression suite for #313: dispatch-enum.mag's emit_from_snfs_by_det now
-# re-canonicalizes each D via smith_normal_form_canonical before computing
+# re-canonicalizes each D via SmithNormalFormCanonical before computing
 # the expected_label column. This matches what dispatch-gamma0.mag does to
-# its input matrix at line 49 (`alpha, _, _ := smith_normal_form_canonical(alpha, O);`)
-# before line 53's `g0_label := get_gamma0_label(SL2O, alpha);`.
+# its input matrix at line 49 (`alpha, _, _ := SmithNormalFormCanonical(alpha, O);`)
+# before line 53's `g0_label := GetGamma0Label(SL2O, alpha);`.
 #
 # Without the matching re-canonicalization, the cache's expected_label can
 # disagree with the worker's actual label when the cached snfs_by_det has
@@ -27,16 +27,16 @@ check_pass() { echo "  PASS: $1"; (( pass++ )) || true; }
 check_fail() { echo "  FAIL: $1${2:+ — $2}"; (( fail++ )) || true; }
 
 # ── T1: dispatch-enum.mag has the re-canonicalization line for D ──
-if grep -q 'D_can, _, _ := smith_normal_form_canonical(D, O);' "$DISPATCH_ENUM"; then
+if grep -q 'D_can, _, _ := SmithNormalFormCanonical(D, O);' "$DISPATCH_ENUM"; then
     check_pass "T1: dispatch-enum.mag re-canonicalizes D before labeling"
 else
     check_fail "T1: dispatch-enum.mag re-canonicalizes D before labeling" \
-               "smith_normal_form_canonical(D, O) line not found"
+               "SmithNormalFormCanonical(D, O) line not found"
 fi
 
 # ── T2: PP factor matrices in collision tuples are also re-canonicalized ──
-if grep -q 'D_a_can, _, _ := smith_normal_form_canonical(tup\[1\], O);' "$DISPATCH_ENUM" \
-   && grep -q 'D_b_can, _, _ := smith_normal_form_canonical(tup\[3\], O);' "$DISPATCH_ENUM"; then
+if grep -q 'D_a_can, _, _ := SmithNormalFormCanonical(tup\[1\], O);' "$DISPATCH_ENUM" \
+   && grep -q 'D_b_can, _, _ := SmithNormalFormCanonical(tup\[3\], O);' "$DISPATCH_ENUM"; then
     check_pass "T2: PP factor matrices (tup[1], tup[3]) re-canonicalized before labeling"
 else
     check_fail "T2: PP factor matrices (tup[1], tup[3]) re-canonicalized before labeling" \
@@ -46,11 +46,11 @@ fi
 # ── T3: emit_from_snfs_by_det uses D_can (canonical) for item + label ──
 emit_body=$(awk '/^procedure emit_from_snfs_by_det/,/^end procedure;/' "$DISPATCH_ENUM")
 if echo "$emit_body" | grep -q 'mat_to_dispatch_item(D_can)' \
-   && echo "$emit_body" | grep -q 'get_gamma0_label(SL2O, D_can)'; then
+   && echo "$emit_body" | grep -q 'GetGamma0Label(SL2O, D_can)'; then
     check_pass "T3: emit body uses D_can (post-SMC) for item-string AND expected_label"
 else
     check_fail "T3: emit body uses D_can (post-SMC) for item-string AND expected_label" \
-               "expected mat_to_dispatch_item(D_can) and get_gamma0_label(SL2O, D_can)"
+               "expected mat_to_dispatch_item(D_can) and GetGamma0Label(SL2O, D_can)"
 fi
 
 # ── T4: collision lookup keeps the ORIGINAL D as cache key ──
@@ -74,13 +74,13 @@ else
                "expected seen_canonical set + membership check"
 fi
 
-# ── T6: dispatch-gamma0.mag still has the worker-side smith_normal_form_canonical ──
+# ── T6: dispatch-gamma0.mag still has the worker-side SmithNormalFormCanonical ──
 # (Sanity check that the worker behavior we're matching is still in place.)
-if grep -q 'alpha, _, _ := smith_normal_form_canonical(alpha, O);' "$DISPATCH_GAMMA0"; then
+if grep -q 'alpha, _, _ := SmithNormalFormCanonical(alpha, O);' "$DISPATCH_GAMMA0"; then
     check_pass "T6: dispatch-gamma0.mag worker still re-canonicalizes input (mirrors enumerator)"
 else
     check_fail "T6: dispatch-gamma0.mag worker still re-canonicalizes input (mirrors enumerator)" \
-               "smith_normal_form_canonical(alpha, O) line not found in worker"
+               "SmithNormalFormCanonical(alpha, O) line not found in worker"
 fi
 
 echo ""

@@ -121,11 +121,11 @@ procedure emit_from_snfs_by_det(SL2O, O, snfs_by_det, step, ~emitted)
         seen_cached := {};
         for D in snfs_by_det[n] do
             error if D in seen_cached,
-                Sprintf("duplicate cached SNF representative in DATA/order_snfs for %o pdet=%o", get_label(O), n);
+                Sprintf("duplicate cached SNF representative in DATA/order_snfs for %o pdet=%o", GetLabel(O), n);
             Include(~seen_cached, D);
 
             item_s := "matrix=" cat mat_to_dispatch_item(D);
-            lbl    := get_gamma0_label(SL2O, D);
+            lbl    := GetGamma0Label(SL2O, D);
             if step eq "gamma0-comp" then
                 pp_a := "";
                 pp_b := "";
@@ -133,8 +133,8 @@ procedure emit_from_snfs_by_det(SL2O, O, snfs_by_det, step, ~emitted)
                     collisions := O`snf_collisions[D];
                     if #collisions ge 1 then
                         tup := collisions[1];
-                        pp_a := get_gamma0_label(SL2O, tup[1]);
-                        pp_b := get_gamma0_label(SL2O, tup[3]);
+                        pp_a := GetGamma0Label(SL2O, tup[1]);
+                        pp_b := GetGamma0Label(SL2O, tup[3]);
                     end if;
                 end if;
                 printf "%o\t%o\t%o\t%o\n", item_s, lbl, pp_a, pp_b;
@@ -146,7 +146,7 @@ procedure emit_from_snfs_by_det(SL2O, O, snfs_by_det, step, ~emitted)
     end for;
 end procedure;
 
-ok, SL2O := try_clifford_bianchi_group(order_lbl);
+ok, SL2O := TryCliffordBianchiGroup(order_lbl);
 if not ok then
     // SL2 data not yet computed — nothing to enumerate. Skip the SL2 guards
     // BEFORE the cache check so we don't accidentally serve a stale cache
@@ -155,8 +155,8 @@ if not ok then
     quit;
 end if;
 
-O := clifford_order(SL2O);
-if not (is_norm_euclidean(O) and is_star_invariant(O)) then
+O := CliffordOrder(SL2O);
+if not (IsNormEuclidean(O) and IsStarInvariant(O)) then
     printf "# PROGRESS done: order %o not norm-Euclidean + *-invariant\n", order_lbl;
     quit;
 end if;
@@ -165,7 +165,7 @@ end if;
 // least as large as the request. If stored > requested, we still iterate the
 // full snfs_by_det and filter by step only; the bash-side dispatcher keys
 // items by label and ignores anything outside a given tier's current bound.
-cache_path := get_lmfdb_order_snfs_path(O);
+cache_path := GetLMFDBOrderSNFsPath(O);
 ok_cache, _ := OpenTest(cache_path, "r");
 if not ok_cache then
     printf "dispatch-enum: ERROR reason=order_snfs_missing cache=%o order=%o pdet_max=%o\n",
@@ -174,14 +174,14 @@ if not ok_cache then
 end if;
 
 printf "# PROGRESS cache hit: reading %o\n", cache_path;
-X_cached := read_lmfdb_order_snfs(O);
+X_cached := ReadLMFDBOrderSNFs(O);
 if X_cached`pdet_max lt pdet_max then
     printf "dispatch-enum: ERROR reason=order_snfs_too_small cache=%o order=%o stored_pdet_max=%o requested_pdet_max=%o\n",
            cache_path, order_lbl, X_cached`pdet_max, pdet_max;
     quit;
 end if;
 
-attach_lmfdb_order_snfs(O, X_cached);
+AttachLMFDBOrderSNFs(O, X_cached);
 printf "# PROGRESS cache loaded: %o pdet buckets, stored pdet_max=%o (requested %o)\n",
        #Keys(O`snfs_by_det), X_cached`pdet_max, pdet_max;
 emitted := 0;

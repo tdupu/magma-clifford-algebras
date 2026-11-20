@@ -4,9 +4,9 @@ Independent computation of the cusp-link image rank δ for Q(√-7) .12.2
 WITHOUT calling langlands_decomposition, relative_h1, pi_repn, or mult_part.
 
 APPROACH:
-  Use stab_fp(SL2O, c) to get the translation generators of Stab_{PSL2(O)}(c)
+  Use StabFP(SL2O, c) to get the translation generators of Stab_{PSL2(O)}(c)
   as FP elements — stab_fp does NOT call langlands_decomposition; it computes
-  translations directly from vec_basis(O) and conjugation.
+  translations directly from VecBasis(O) and conjugation.
 
   For each cusp c, filter to the subset of trans_gens in PSigma, then map
   to PSigma^ab and compute the image rank.
@@ -34,12 +34,12 @@ ORDER_LABEL := "2.7.m7.28.14.1.7.7.1.1";
 G0_LABEL    := "2.7.m7.28.14.1.7.7.1.1.12.2";
 
 // ── Load SL₂(O) and stored gamma0 data ───────────────────────────────────────
-SL2O := clifford_bianchi_group(ORDER_LABEL);
-O    := clifford_order(SL2O);
-psl2 := fp_group(SL2O);
+SL2O := CliffordBianchiGroup(ORDER_LABEL);
+O    := CliffordOrder(SL2O);
+psl2 := FPGroup(SL2O);
 
-fpath := get_data_folder() * "gamma0/" * ORDER_LABEL * "/" * G0_LABEL;
-X := read_lmfdb_gamma0(fpath : single := true)[1];
+fpath := GetDataFolder() * "gamma0/" * ORDER_LABEL * "/" * G0_LABEL;
+X := ReadLMFDBGamma0(fpath : single := true)[1];
 
 printf "Stored data for %o:\n", G0_LABEL;
 printf "  abelianization:   %o  (free rank=%o)\n", X`abelianization, X`rank;
@@ -51,11 +51,11 @@ printf "Elapsed: %.2os\n\n", Cputime(T0);
 
 // ── Build PSigma via fresh Gamma0_fp ─────────────────────────────────────────
 printf "Building PSigma via Gamma0_fp...\n";
-cl_mag := get_algebra(get_clifford_algebra(O));
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 D      := M2 ! [cl_mag | -6, 0, 0, -2];
 
-_ := Gamma0_fp(SL2O, D);
+_ := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 if not ok then printf "ERROR: Gamma0_fp failed\n"; quit; end if;
 
@@ -70,8 +70,8 @@ printf "PSigma^ab: invariants=%o  free_rank=%o\n", Invariants(PSigma_ab), ab_ran
 printf "Elapsed: %.2os\n\n", Cputime(T0);
 
 // ── Get cusps (no transversal, no langlands) ──────────────────────────────────
-printf "Getting cusps(SL2O, PSigma) [no transversal]...\n";
-cusp_reps := cusps(SL2O, PSigma);
+printf "Getting Cusps(SL2O, PSigma) [no transversal]...\n";
+cusp_reps := Cusps(SL2O, PSigma);
 num_c := #cusp_reps;
 printf "  num_cusps = %o\n", num_c;
 for k := 1 to num_c do
@@ -80,7 +80,7 @@ end for;
 printf "Elapsed: %.2os\n\n", Cputime(T0);
 
 // ── Compute translation generators at each cusp via stab_fp ──────────────────
-// stab_fp(SL2O, c) returns:
+// StabFP(SL2O, c) returns:
 //   trans_gens — FP elements for translations fixing c in PSL₂(O)
 //   unit_gens  — FP elements for unit-diagonal matrices fixing c
 //   mat        — AlgMatElt with mat(c) = ∞
@@ -92,7 +92,7 @@ for ci := 1 to num_c do
     c := cusp_reps[ci];
     printf "--- Cusp %o: %o ---\n", ci, c;
 
-    trans_gens, unit_gens, mat := stab_fp(SL2O, c);
+    trans_gens, unit_gens, mat := StabFP(SL2O, c);
     printf "  stab_fp: %o trans_gens, %o unit_gens, mat maps c->inf\n",
         #trans_gens, #unit_gens;
     printf "  mat = %o\n", mat;

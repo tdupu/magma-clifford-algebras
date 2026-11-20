@@ -5,16 +5,16 @@
 //   magma/test/test-sub-issue-B-v2-meet-fd.mag  (eager `cone` on meet, manual-meet agreement)
 // into a single positive-coverage artifact exercising meet across the five cases
 // also used by Narrative 1 (cone-primary group action):
-//   1. Q(i)            -- clifford_algebra(Q, [-1])     -- rational heights
-//   2. Hurwitz Q<i,j,k>-- clifford_algebra(3, Q)        -- rational heights
-//   3. cl(-1,-3)       -- clifford_algebra(Q, [-1,-3])  -- non-square Lorentz norms
-//   4. Q(sqrt(-7))     -- clifford_algebra(Q, [-7])     -- mixed
+//   1. Q(i)            -- CliffAlgebra(Q, [-1])     -- rational heights
+//   2. Hurwitz Q<i,j,k>-- CliffAlgebra(3, Q)        -- rational heights
+//   3. cl(-1,-3)       -- CliffAlgebra(Q, [-1,-3])  -- non-square Lorentz norms
+//   4. Q(sqrt(-7))     -- CliffAlgebra(Q, [-7])     -- mixed
 //   5. Meet identities -- idempotency and eager-cone consistency across all four orders
 //
 // What it covers per order:
 //   * meet(::HypPolt, ::HypPolt) returns a HypPolt with `cone` eagerly set and no `vertices`.
 //   * The meet cone is strictly contained in each parent cone (proper face after FD adjacency).
-//   * `cone(polt1 meet polt2)` equals `hyppolt_cone(polt1) meet hyppolt_cone(polt2)` as ray sets.
+//   * `cone(polt1 meet polt2)` equals `hyppolt_cone(polt1) meet HyppoltCone(polt2)` as ray sets.
 //   * Idempotency: `polt1 meet polt1` reproduces the parent cone (ray-set equality).
 //   * Meet with a cone-only HypPolt (no vertices) still works (chained meets).
 //   * Codim-1 cone-faces use `Faces(C, Dimension(C)-1)`, never `Facets(C)` -- per CLAUDE.md
@@ -74,22 +74,22 @@ all_ok := true;
 // Returns true on success; printf'd status carries the rest.
 // -----------------------------------------------------------------------
 function meet_checks(cl, tag)
-    O  := maximal_orders(cl)[1];
+    O  := MaximalOrders(cl)[1];
 
     t0 := Cputime();
-    FD := fundamental_domain(O);
+    FD := FundamentalDomain(O);
     printf "[%o] fundamental_domain: %o sec, #FD = %o\n", tag, Cputime(t0), #FD;
     if #FD lt 2 then
         printf "[%o] SKIP meet checks: #FD < 2 (no adjacent pair available)\n", tag;
         return true;
     end if;
 
-    polt1 := polytope(FD[1]);
-    polt2 := polytope(FD[2]);
+    polt1 := Polytope(FD[1]);
+    polt2 := Polytope(FD[2]);
     printf "[%o] polt1: Dim=%o, #verts=%o\n",
-        tag, dimension(polt1), #vertices(polt1);
+        tag, Dimension(polt1), #Vertices(polt1);
     printf "[%o] polt2: Dim=%o, #verts=%o\n",
-        tag, dimension(polt2), #vertices(polt2);
+        tag, Dimension(polt2), #Vertices(polt2);
 
     // --- meet returns a cone-only HypPolt --------------------------------
     P_meet := polt1 meet polt2;
@@ -106,8 +106,8 @@ function meet_checks(cl, tag)
     end if;
 
     C_meet := P_meet`cone;
-    C1     := hyppolt_cone(polt1);
-    C2     := hyppolt_cone(polt2);
+    C1     := HyppoltCone(polt1);
+    C2     := HyppoltCone(polt2);
 
     // --- meet cone is strictly contained in each parent -----------------
     // FD[1] and FD[2] are adjacent in the FD adjacency graph, so their
@@ -159,8 +159,8 @@ end function;
 // -----------------------------------------------------------------------
 // Case 1: Q(i) -- rational heights, simplest nontrivial Bianchi order.
 // -----------------------------------------------------------------------
-printf "--- Case 1: Q(i) (cl = clifford_algebra(Q,[-1])) ---\n";
-cl_qi := clifford_algebra(Q, [-1]);
+printf "--- Case 1: Q(i) (cl = CliffAlgebra(Q,[-1])) ---\n";
+cl_qi := CliffAlgebra(Q, [-1]);
 ok_qi := meet_checks(cl_qi, "Q(i)");
 all_ok and:= ok_qi;
 printf "\n";
@@ -168,8 +168,8 @@ printf "\n";
 // -----------------------------------------------------------------------
 // Case 2: Hurwitz quaternions Q<i,j,k> -- 4D ambient, rational heights.
 // -----------------------------------------------------------------------
-printf "--- Case 2: Hurwitz Q<i,j,k> (cl = clifford_algebra(3, Q)) ---\n";
-cl_hw := clifford_algebra(3, Q);
+printf "--- Case 2: Hurwitz Q<i,j,k> (cl = CliffAlgebra(3, Q)) ---\n";
+cl_hw := CliffAlgebra(3, Q);
 ok_hw := meet_checks(cl_hw, "Hurwitz");
 all_ok and:= ok_hw;
 printf "\n";
@@ -181,8 +181,8 @@ printf "\n";
 // cone-primary meet still works here because intersection happens entirely
 // in the toric-cone world; no `is_rational_height` guard is touched.
 // -----------------------------------------------------------------------
-printf "--- Case 3: cl(-1,-3) (cl = clifford_algebra(Q, [-1, -3])) ---\n";
-cl_m13 := clifford_algebra(Q, [-1, -3]);
+printf "--- Case 3: cl(-1,-3) (cl = CliffAlgebra(Q, [-1, -3])) ---\n";
+cl_m13 := CliffAlgebra(Q, [-1, -3]);
 ok_m13 := meet_checks(cl_m13, "cl(-1,-3)");
 all_ok and:= ok_m13;
 printf "\n";
@@ -192,8 +192,8 @@ printf "\n";
 // case beyond Q(i) where the class number is still 1 but the unit group
 // has only ±1.
 // -----------------------------------------------------------------------
-printf "--- Case 4: Q(sqrt(-7)) (cl = clifford_algebra(Q, [-7])) ---\n";
-cl_7 := clifford_algebra(Q, [-7]);
+printf "--- Case 4: Q(sqrt(-7)) (cl = CliffAlgebra(Q, [-7])) ---\n";
+cl_7 := CliffAlgebra(Q, [-7]);
 ok_7 := meet_checks(cl_7, "Q(sqrt-7)");
 all_ok and:= ok_7;
 printf "\n";
@@ -214,16 +214,16 @@ for spec in [
     ] do
     cl   := spec[1];
     tag  := spec[2];
-    O    := maximal_orders(cl)[1];
-    FD   := fundamental_domain(O);
+    O    := MaximalOrders(cl)[1];
+    FD   := FundamentalDomain(O);
     if #FD lt 2 then
         printf "[%o] SKIP (no adjacent pair)\n", tag;
         continue;
     end if;
-    polt1 := polytope(FD[1]);
-    polt2 := polytope(FD[2]);
+    polt1 := Polytope(FD[1]);
+    polt2 := Polytope(FD[2]);
     P_meet := polt1 meet polt2;
-    C_manual := hyppolt_cone(polt1) meet hyppolt_cone(polt2);
+    C_manual := HyppoltCone(polt1) meet HyppoltCone(polt2);
     ok := assigned P_meet`cone and
           (Seqset(Rays(P_meet`cone)) eq Seqset(Rays(C_manual)));
     printf "[%o] eager cone == manual C1 meet C2: %o\n",

@@ -17,7 +17,7 @@ end function;
 // clone
 //------------------------------------------------------------
 X := make_g0("2.1.m4.1.2.1.1.2.1.1.6.a", "2.1.m4.1.2.1.1.2.1.1", 6);
-Y := clone(X);
+Y := Clone(X);
 assert Get(Y, "label") eq Get(X, "label");
 assert Get(Y, "index") eq 6;
 assert Type(Get(Y, "manin_rank")) eq NoneType;
@@ -26,8 +26,8 @@ printf "[13] clone: OK\n";
 //------------------------------------------------------------
 // update_lmfdb_object — does not mutate source
 //------------------------------------------------------------
-function set_index_999(Z) W := clone(Z); W`index := 999; return W; end function;
-Y2 := update_lmfdb_object(X, set_index_999);
+function set_index_999(Z) W := Clone(Z); W`index := 999; return W; end function;
+Y2 := UpdateLMFDBObject(X, set_index_999);
 assert Get(Y2, "index") eq 999;
 assert Get(X,  "index") eq 6;     // source unchanged
 printf "[13] update_lmfdb_object: OK\n";
@@ -40,38 +40,38 @@ System("mkdir -p " * tmp);
 
 X2 := make_g0("2.1.m4.1.2.1.1.2.1.1.6.b", "2.1.m4.1.2.1.1.2.1.1", 6);
 X2`manin_rank := 3; X2`num_cusps := 2;
-write_textfile("LMFDBGrpSL2CliffGamma0", X2 : dump_path := tmp);
+WriteTextfile("LMFDBGrpSL2CliffGamma0", X2 : dump_path := tmp);
 
-loaded := load_textfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp);
+loaded := LoadTextfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp);
 assert #loaded eq 1;
 assert Get(loaded[1], "manin_rank") eq 3;
 
 // Filtered load
 q := AssociativeArray(); q["order"] := "2.1.m4.1.2.1.1.2.1.1";
-subs := query_textfiles("LMFDBGrpSL2CliffGamma0", q : source_path := tmp);
+subs := QueryTextfiles("LMFDBGrpSL2CliffGamma0", q : source_path := tmp);
 assert #subs eq 1;
 
 q2 := AssociativeArray(); q2["order"] := "doesnotexist";
-assert #query_textfiles("LMFDBGrpSL2CliffGamma0", q2 : source_path := tmp) eq 0;
+assert #QueryTextfiles("LMFDBGrpSL2CliffGamma0", q2 : source_path := tmp) eq 0;
 printf "[13] write_textfile / load_textfiles / query_textfiles: OK\n";
 
 //------------------------------------------------------------
 // update_textfiles — single updater
 //------------------------------------------------------------
-function bump_rank(Z) W := clone(Z); W`manin_rank := Get(Z,"manin_rank") + 10; return W; end function;
-update_textfiles("LMFDBGrpSL2CliffGamma0", bump_rank : source_path := tmp, dump_path := tmp);
-updated := load_textfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp);
+function bump_rank(Z) W := Clone(Z); W`manin_rank := Get(Z,"manin_rank") + 10; return W; end function;
+UpdateTextfiles("LMFDBGrpSL2CliffGamma0", bump_rank : source_path := tmp, dump_path := tmp);
+updated := LoadTextfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp);
 assert Get(updated[1], "manin_rank") eq 13;
 printf "[13] update_textfiles (single updater): OK\n";
 
 //------------------------------------------------------------
 // update_textfiles — multi-attribute convenience overload
 //------------------------------------------------------------
-update_textfiles("LMFDBGrpSL2CliffGamma0",
+UpdateTextfiles("LMFDBGrpSL2CliffGamma0",
     ["manin_rank", "num_cusps"],
     [func<Z | 0>, func<Z | 1>]
     : source_path := tmp, dump_path := tmp);
-updated2 := load_textfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp);
+updated2 := LoadTextfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp);
 assert Get(updated2[1], "manin_rank") eq 0;
 assert Get(updated2[1], "num_cusps")  eq 1;
 printf "[13] update_textfiles (multi-attr): OK\n";

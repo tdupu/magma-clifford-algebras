@@ -13,7 +13,7 @@ necessary to reduce TorsionFreeRank from 50 to 9 = hom_rank + cusps - 1.
 The fix adds the missing block in farey_cycles_v2 (package-modular-symbols.mag).
 
 WARNING: This test is still a large index=400 modular-symbol computation, but
-it injects the known homological_rank so modular_symbols() does not recompute
+it injects the known homological_rank so ModularSymbols() does not recompute
 relative_h1 internally.  The Gamma0 coset data is built once and reused by the
 fast cusp and coset-representative paths.
 
@@ -40,11 +40,11 @@ expected_cusps := 9;
 expected_manin := expected_hom + expected_cusps - 1;  // 9
 
 // -- Load SL2(O) for the 3.1_2 order -----------------------------------------
-SL2O   := clifford_bianchi_group(order_label);
-O      := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(order_label);
+O      := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-sl2quo := sl2_fp(SL2O);
+sl2quo := SL2FP(SL2O);
 if not assigned SL2O`gamma0fp_dict then
     SL2O`gamma0fp_dict := AssociativeArray();
 end if;
@@ -58,18 +58,18 @@ require OpenTest(fpath, "r") :
     "DATA file not found: " * fpath *
     " -- restore magma/test/fixtures before running.";
 
-X  := read_lmfdb_gamma0(fpath : single := true)[1];
+X  := ReadLMFDBGamma0(fpath : single := true)[1];
 printf "index=%o  abelianization=%o\n", X`index,
     [Z ! v : v in X`abelianization];
 
 // -- Reconstruct PSigma -------------------------------------------------------
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 F_fp  := FreeGroup(#X`fp_generators);
 gamma0, _ := quo<F_fp | X`relations>;
 incl  := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
-gm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
-rm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+gm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_generators)];
+rm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives)];
 d_entry := AssociativeArray();
 d_entry["group"]                    := gamma0;
 d_entry["inclusion"]                := incl;
@@ -85,14 +85,14 @@ printf "PSigma reconstructed (%o coset reps). CPU=%.2os\n", #rm, Cputime(T0);
 printf "\nBuilding modular_symbols (farey_cycles_v2)...\n";
 printf "  [large index=400 run; using injected homological_rank=%o]\n", expected_hom;
 t_ms := Cputime();
-MS := modular_symbols(PSigma, SL2O
+MS := ModularSymbols(PSigma, SL2O
     : method                 := "farey_cycles_v2",
       gamma0_defining_matrix := D,
       right_transversal      := rm,
       homological_rank       := expected_hom);
 printf "  Done. CPU=%.1os\n", Cputime(t_ms);
 
-ms_tf     := manin_symbols_tf(MS);
+ms_tf     := ManinSymbolsTf(MS);
 comp_rank := Ngens(ms_tf);
 ok := comp_rank eq expected_manin;
 

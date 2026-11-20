@@ -1,9 +1,9 @@
 // test-252-no-legacy-label.mag
 //
 // Verifies issue #252: the `method := "legacy-01"` label scheme is gone.
-// - get_label(O) returns a canonical LMFDB-form string
+// - GetLabel(O) returns a canonical LMFDB-form string
 //   <dim>.<form>.m<disc>.<vec_det>.<vec_lvl>.<vec_cls>.<ord_det>.<ord_lvl>.<ord_cls>.<N>
-// - get_label(O : method := "legacy-01") now errors (no such parameter).
+// - GetLabel(O : method := "legacy-01") now errors (no such parameter).
 // - The canonical path takes no `method` parameter.
 //
 // Run from magma/test/:
@@ -25,23 +25,23 @@ end procedure;
 
 // ── Setup: Gaussian-integer maximal order ────────────────────────────────────
 
-cl   := clifford_algebra(Q, [-1]);
-ords := maximal_orders(cl);
+cl   := CliffAlgebra(Q, [-1]);
+ords := MaximalOrders(cl);
 O    := ords[1];
 
-// ── 1. Canonical get_label(O) returns LMFDB form ─────────────────────────────
+// ── 1. Canonical GetLabel(O) returns LMFDB form ─────────────────────────────
 
-lbl := get_label(O);
+lbl := GetLabel(O);
 printf "label = %o\n", lbl;
 
 // LMFDB-form orders have 10 dot-separated components for the Gaussian case
 // (`2.1.m4.<6 lattice/index parts>`); the disc field is the third and starts
 // with `m` because the discriminant is negative.
 parts := Split(lbl, ".");
-check("get_label(O) splits into 10 dot-components", #parts eq 10);
-check("get_label(O) first component is dim '2'",   parts[1] eq "2");
-check("get_label(O) second component is form '1'", parts[2] eq "1");
-check("get_label(O) disc starts with 'm' (negative)",
+check("GetLabel(O) splits into 10 dot-components", #parts eq 10);
+check("GetLabel(O) first component is dim '2'",   parts[1] eq "2");
+check("GetLabel(O) second component is form '1'", parts[2] eq "1");
+check("GetLabel(O) disc starts with 'm' (negative)",
       #parts[3] gt 0 and parts[3][1] eq "m");
 // The remaining components must be plain decimal integers (no base62 hash).
 // Parse each as an integer — if any fails, the label is not LMFDB-form.
@@ -56,40 +56,40 @@ function is_decimal_only(s)
     return parsed_ok;
 end function;
 for k in [4..10] do
-    check(Sprintf("get_label(O) component %o is decimal-only", k),
+    check(Sprintf("GetLabel(O) component %o is decimal-only", k),
           is_decimal_only(parts[k]));
 end for;
 
 // ── 2. The canonical path takes no `method` parameter ────────────────────────
 
 // Calling without any method argument must succeed.
-lbl2 := get_label(O);
-check("get_label(O) with no method param succeeds and is stable",
+lbl2 := GetLabel(O);
+check("GetLabel(O) with no method param succeeds and is stable",
       lbl2 eq lbl);
 
 // ── 3. `method := "legacy-01"` is gone (now errors) ──────────────────────────
 
 legacy_errored := false;
 try
-    _ := get_label(O : method := "legacy-01");
+    _ := GetLabel(O : method := "legacy-01");
 catch e
     legacy_errored := true;
 end try;
-check("get_label(O : method := \"legacy-01\") now errors", legacy_errored);
+check("GetLabel(O : method := \"legacy-01\") now errors", legacy_errored);
 
 // Same for the matrix variant — there's no `method` param either.
 // We build a 2x2 identity matrix over the underlying Clifford ring so we
 // can attempt the (O, alpha) call; the call should fail because of the
 // removed `method` parameter, regardless of alpha's contents.
-cl_mag := get_algebra(cl);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
 alpha  := M2 ! [cl_mag ! 1, cl_mag ! 0, cl_mag ! 0, cl_mag ! 1];
 legacy_mat_errored := false;
 try
-    _ := get_label(O, alpha : method := "legacy-01");
+    _ := GetLabel(O, alpha : method := "legacy-01");
 catch e
     legacy_mat_errored := true;
 end try;
-check("get_label(O, alpha : method := \"legacy-01\") now errors", legacy_mat_errored);
+check("GetLabel(O, alpha : method := \"legacy-01\") now errors", legacy_mat_errored);
 
 printf "\nAll checks PASSED for issue #252.\n";

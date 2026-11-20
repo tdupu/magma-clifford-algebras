@@ -47,26 +47,26 @@ SetLMFDBRootFolder("../../");
 // surface in the CSV for human triage and never silently re-label a record.
 // ---------------------------------------------------------------------------
 function get_conductor_for_cbmf_record(SL2O, kind, entry_label)
-    O          := get_clifford_order(SL2O);
-    order_disc := AbsoluteValue(Z ! discriminant(O));
+    O          := GetCliffordOrder(SL2O);
+    order_disc := AbsoluteValue(Z ! Discriminant(O));
 
     if kind eq "gamma0" then
-        dir   := get_data_folder() * "gamma0/" * get_label(O) * "/";
+        dir   := GetDataFolder() * "gamma0/" * GetLabel(O) * "/";
         fpath := dir * entry_label;
         ok_g0, _ := OpenTest(fpath, "r");
         if not ok_g0 then return 1, false; end if;
         try
-            X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+            X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
         catch e
             return 1, false;
         end try;
         return X_stored`level_norm * order_disc, true;
     elif kind eq "sub" then
-        fpath := get_data_folder() * "subgroups/" * get_label(O) * "/" * entry_label;
+        fpath := GetDataFolder() * "subgroups/" * GetLabel(O) * "/" * entry_label;
         ok_s, _ := OpenTest(fpath, "r");
         if not ok_s then return 1, false; end if;
         try
-            X_stored := read_lmfdb_psl2_grp_cliff_sub(fpath);
+            X_stored := ReadLMFDBPSL2GrpCliffSub(fpath);
         catch e
             return 1, false;
         end try;
@@ -107,7 +107,7 @@ procedure run_step0_preflight(~preflight_ok, ~preflight_skipped)
     // Bianchi sl2 cache for level 33 work; see test-280's order_label).
     order_label := "2.1.m4.1.2.1.1.2.1.1";
 
-    sl2_path := get_data_folder() * "sl2/2.1";
+    sl2_path := GetDataFolder() * "sl2/2.1";
     ok_sl2, _ := OpenTest(sl2_path, "r");
     if not ok_sl2 then
         printf "STEP-0: DATA/sl2/2.1 absent; pre-flight skipped (no Gaussian Bianchi cache).\n";
@@ -119,11 +119,11 @@ procedure run_step0_preflight(~preflight_ok, ~preflight_skipped)
     g0_label  := order_label * ".33.1-c";
     sub_label := order_label * ".33.1-c";  // same label layout
 
-    cbmf_g0_dir := get_data_folder() * "cbmf_gamma0_eigenforms/" * order_label;
+    cbmf_g0_dir := GetDataFolder() * "cbmf_gamma0_eigenforms/" * order_label;
     g0_path     := cbmf_g0_dir * "/" * g0_label;
     ok_g0, _    := OpenTest(g0_path, "r");
 
-    cbmf_sub_dir := get_data_folder() * "cbmf_sub_eigenforms/" * order_label;
+    cbmf_sub_dir := GetDataFolder() * "cbmf_sub_eigenforms/" * order_label;
     sub_path     := cbmf_sub_dir * "/" * sub_label;
     ok_sub, _    := OpenTest(sub_path, "r");
 
@@ -136,13 +136,13 @@ procedure run_step0_preflight(~preflight_ok, ~preflight_skipped)
 
     // Load the BC record (prefer gamma0 if present).
     if ok_g0 then
-        ef := read_lmfdb_cbmf_gamma0_eigenform(g0_path);
+        ef := ReadLMFDBCBMFGamma0Eigenform(g0_path);
         printf "STEP-0: loaded gamma0 .33.1-c — kind=%o, hecke_primes=%o\n",
-               eigenform_kind(ef), ef`hecke_primes;
+               EigenformKind(ef), ef`hecke_primes;
     else
-        ef := read_lmfdb_cbmf_sub_eigenform(sub_path);
+        ef := ReadLMFDBCBMFSubEigenform(sub_path);
         printf "STEP-0: loaded sub .33.1-c — kind=%o, hecke_primes=%o\n",
-               eigenform_kind(ef), ef`hecke_primes;
+               EigenformKind(ef), ef`hecke_primes;
     end if;
 
     // Step 0a (split p=5): for Q-line BC, stored T(5) should match
@@ -155,7 +155,7 @@ procedure run_step0_preflight(~preflight_ok, ~preflight_skipped)
     // value so a human can confirm the convention.
     if Index(ef`hecke_primes, 5) gt 0 then
         idx_5  := Index(ef`hecke_primes, 5);
-        t5     := eigenform_kind(ef) eq "Q-line" select ef`hecke_eigs[idx_5][1] else "(K-conjugate; non-trivial decode)";
+        t5     := EigenformKind(ef) eq "Q-line" select ef`hecke_eigs[idx_5][1] else "(K-conjugate; non-trivial decode)";
         printf "STEP-0a (split p=5): stored T(5) on .33.1-c = %o\n", t5;
         if Type(t5) eq RngIntElt then
             if Abs(t5) gt 20 then  // 4p = 20 for split p=5
@@ -172,7 +172,7 @@ procedure run_step0_preflight(~preflight_ok, ~preflight_skipped)
     // Step 0b (inert p=7): expected a_(7) = 2, |T(7)|^2 = 4 << 4*49 = 196.
     if Index(ef`hecke_primes, 7) gt 0 then
         idx_7 := Index(ef`hecke_primes, 7);
-        t7    := eigenform_kind(ef) eq "Q-line" select ef`hecke_eigs[idx_7][1] else "(K-conjugate; non-trivial decode)";
+        t7    := EigenformKind(ef) eq "Q-line" select ef`hecke_eigs[idx_7][1] else "(K-conjugate; non-trivial decode)";
         printf "STEP-0b (inert p=7): stored T(7) on .33.1-c = %o\n", t7;
         if Type(t7) eq RngIntElt then
             if Abs(t7) gt 14 then  // 2p = 14 for inert p=7
@@ -190,7 +190,7 @@ procedure run_step0_preflight(~preflight_ok, ~preflight_skipped)
     // it because 2 divides the order disc on Bianchi 2.1 (disc=4). Verify
     // by computing the good-primes set with conductor=132 (33 * 4).
     cond_check := 132;
-    good_primes := eigenform_good_primes(ef, cond_check);
+    good_primes := EigenformGoodPrimes(ef, cond_check);
     if 2 in good_primes then
         printf "STEP-0c: FAIL — p=2 unexpectedly in good_primes %o for conductor=%o.\n",
                good_primes, cond_check;
@@ -209,8 +209,8 @@ function audit_one_record(SL2O, kind_str, ef, order_label)
     conductor, cond_ok := get_conductor_for_cbmf_record(SL2O, kind_str, parent_label);
 
     // Apply predicate + signature on the LOADED record (no reconstruction).
-    sig_tup := matches_eisenstein_signature(ef, conductor);
-    cuspy   := is_cusp_form_candidate(ef, conductor : order_label := order_label);
+    sig_tup := MatchesEisensteinSignature(ef, conductor);
+    cuspy   := IsCuspFormCandidate(ef, conductor : order_label := order_label);
 
     // Build CSV row.
     // Columns: label | kind | conductor | conductor_ok | hecke_primes |
@@ -219,8 +219,8 @@ function audit_one_record(SL2O, kind_str, ef, order_label)
     // ef_kind: "Q-line" or "K-conjugate" (from helper).
     // on_disk_was_cuspidal: parse from label suffix (a,b,...,aa = cusp;
     //                       e1,e2,... = Eisenstein).
-    ef_kind  := eigenform_kind(ef);
-    good_ps  := eigenform_good_primes(ef, conductor);
+    ef_kind  := EigenformKind(ef);
+    good_ps  := EigenformGoodPrimes(ef, conductor);
     sigma_k  := sig_tup[3];
     sigma_r  := sig_tup[2];
     sigma_ps := sig_tup[4];
@@ -271,8 +271,8 @@ end if;
 printf "\n";
 
 // Iterate orders that have cbmf data.
-audit_root_g0  := get_data_folder() * "cbmf_gamma0_eigenforms/";
-audit_root_sub := get_data_folder() * "cbmf_sub_eigenforms/";
+audit_root_g0  := GetDataFolder() * "cbmf_gamma0_eigenforms/";
+audit_root_sub := GetDataFolder() * "cbmf_sub_eigenforms/";
 
 orders_set := {};
 for root in [audit_root_g0, audit_root_sub] do
@@ -294,7 +294,7 @@ printf "Orders with cbmf data: %o\n\n", ordered_orders;
 
 // Open CSV; timestamp via the Magma run start cputime to avoid Pipe("date").
 timestamp_seed := Round(Cputime() * 1000);
-csv_path       := get_data_folder() * Sprintf("cbmf-eisenstein-filter-audit-%o.csv", timestamp_seed);
+csv_path       := GetDataFolder() * Sprintf("cbmf-eisenstein-filter-audit-%o.csv", timestamp_seed);
 
 csv_header := "label|kind|conductor|conductor_ok|hecke_primes|ef_kind|good_primes|signature_kind|signature_r|signature_primes|predicate_pass|on_disk_was_cuspidal";
 
@@ -310,7 +310,7 @@ new_eisensteins := 0;
 
 for order_label in ordered_orders do
     printf "  order %o ...\n", order_label;
-    SL2O := clifford_bianchi_group(order_label);
+    SL2O := CliffordBianchiGroup(order_label);
 
     // gamma0 cbmf records
     g0_dir := audit_root_g0 * order_label;
@@ -318,7 +318,7 @@ for order_label in ordered_orders do
         for fname in Split(Pipe("ls " * g0_dir, ""), "\n") do
             if #fname eq 0 then continue; end if;
             fpath := g0_dir * "/" * fname;
-            ef    := read_lmfdb_cbmf_gamma0_eigenform(fpath);
+            ef    := ReadLMFDBCBMFGamma0Eigenform(fpath);
             csv_row, cuspy, was_cusp := audit_one_record(SL2O, "gamma0", ef, order_label);
             PrintFile(csv_path, csv_row);
             total_records +:= 1;
@@ -345,7 +345,7 @@ for order_label in ordered_orders do
         for fname in Split(Pipe("ls " * sub_dir, ""), "\n") do
             if #fname eq 0 then continue; end if;
             fpath := sub_dir * "/" * fname;
-            ef    := read_lmfdb_cbmf_sub_eigenform(fpath);
+            ef    := ReadLMFDBCBMFSubEigenform(fpath);
             csv_row, cuspy, was_cusp := audit_one_record(SL2O, "sub", ef, order_label);
             PrintFile(csv_path, csv_row);
             total_records +:= 1;
@@ -381,7 +381,7 @@ if delta_records eq 0 then
 end if;
 
 printf "----- Repair pass -----\n";
-remap_path := get_data_folder() * "label_remap.json";
+remap_path := GetDataFolder() * "label_remap.json";
 
 PrintFile(remap_path, "{" : Overwrite := true);
 first_entry := true;
@@ -396,7 +396,7 @@ for parent_label in Sort([p : p in Keys(reclassified)]) do
 
     // Re-run suffix assignment (uses the existing intrinsic — same lex+kind
     // rules as the constructors, so output is consistent with new writes).
-    new_bucket := assign_eigenform_suffixes(SL2O, parent_label, bucket);
+    new_bucket := AssignEigenformSuffixes(SL2O, parent_label, bucket);
     new_labels := [ef`label : ef in new_bucket];
 
     // Match old to new by identity-of-record. assign_eigenform_suffixes sorts

@@ -1,6 +1,6 @@
 // snf-audit-all-orders.mag
 //
-// Audit: verify smith_normal_form_canonical(D, O) eq D for every defining_element
+// Audit: verify SmithNormalFormCanonical(D, O) eq D for every defining_element
 // in DATA/gamma0/.  Records failing the check are "stale" — their defining_element
 // was canonical under the old (pre-fix) algorithm but is NOT canonical under the
 // current algorithm.
@@ -49,7 +49,7 @@ order_pairs := [
     <"3.2_6.m576.192.24.1.36.6.1.1",    "3.2_6.m576.192.24.1.36.6.1.1">
 ];
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 
 Log("=== SNF Canonical Audit: All gamma0 Orders ===");
 Log(Sprintf("LMFDB data root: %o", data_folder));
@@ -86,9 +86,9 @@ for pair in order_pairs do
     // Load just the CliffOrd from disk (fast: reads a ~70-byte file).
     // Set is_norm_euclidean := true directly — all gamma0 records are for
     // norm-Euclidean, star-invariant orders by construction.
-    O      := clifford_order(ord_lbl);
+    O      := CliffordOrder(ord_lbl);
     O`is_norm_euclidean := true;
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
     stale_labs := [];
@@ -110,11 +110,11 @@ for pair in order_pairs do
         de_json := LoadJsonb(fields[2]);
 
         // Convert JSON -> AlgMatElt.
-        D_grp := dejsonify_matrix(cl_mag, de_json);
+        D_grp := DejsonifyMatrix(cl_mag, de_json);
         D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
         // SNF idempotency check.
-        D_can, _, _ := smith_normal_form_canonical(D, O);
+        D_can, _, _ := SmithNormalFormCanonical(D, O);
 
         if D ne D_can then
             Append(~stale_labs, fname);

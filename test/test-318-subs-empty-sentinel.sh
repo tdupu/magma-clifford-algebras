@@ -50,11 +50,11 @@ else
     check_fail "T3: dispatch-subs.mag emits reason=no_subgroups_at_index"
 fi
 
-# T4 — sentinel uses get_lmfdb_psl2_grp_cliff_sub_dir (not hardcoded path)
-if echo "$subs_mag" | grep -q 'get_lmfdb_psl2_grp_cliff_sub_dir'; then
-    check_pass "T4: sentinel path via get_lmfdb_psl2_grp_cliff_sub_dir"
+# T4 — sentinel uses GetLMFDBPSL2GrpCliffSubDir (not hardcoded path)
+if echo "$subs_mag" | grep -q 'GetLMFDBPSL2GrpCliffSubDir'; then
+    check_pass "T4: sentinel path via GetLMFDBPSL2GrpCliffSubDir"
 else
-    check_fail "T4: sentinel path via get_lmfdb_psl2_grp_cliff_sub_dir"
+    check_fail "T4: sentinel path via GetLMFDBPSL2GrpCliffSubDir"
 fi
 
 # T5 — mkdir -p guard before PrintFile

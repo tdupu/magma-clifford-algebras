@@ -9,8 +9,8 @@
 //   2. certify_defining_element_canonical on every record.
 //   3. Skip cohort if any record failed either certify (or failed to load).
 //   4. For each clean record compute:
-//        correct_label := order_label * "." * get_label(O, D_can)
-//      where D_can = smith_normal_form_canonical(defining_element, O).
+//        correct_label := order_label * "." * GetLabel(O, D_can)
+//      where D_can = SmithNormalFormCanonical(defining_element, O).
 //   5. Detect duplicate correct_labels: if two records map to the same target,
 //      log and skip cohort (do NOT auto-resolve — alert Taylor).
 //   6. If correct_label != current filename: rename (or log in DRY_RUN).
@@ -120,7 +120,7 @@ end function;
 
 // ---- enumerate orders -----------------------------------------------------
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 gamma0_dir  := data_folder * "gamma0/";
 
 order_dirs := [f : f in Split(Pipe("ls " * gamma0_dir * " 2>/dev/null || true", ""), "\n")
@@ -146,14 +146,14 @@ for order_label in order_dirs do
     tee("--- Order: " * order_label * " ---");
 
     try
-        SL2O := clifford_bianchi_group(order_label);
+        SL2O := CliffordBianchiGroup(order_label);
     catch e
         tee("  ERROR loading " * order_label * ": " * e`Object);
         error "SWEEP ABORT: could not load " * order_label;
     end try;
 
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
     item_dir := gamma0_dir * order_label * "/";
@@ -193,7 +193,7 @@ for order_label in order_dirs do
         g0 := New(LMFDBGrpSL2CliffGamma0);
         ok_load := false;
         try
-            g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+            g0 := ReadLMFDBGamma0(fpath : single := true)[1];
             ok_load := true;
         catch e
             tee(Sprintf("  LOAD ERROR %o: %o", item_label, e`Object));
@@ -206,7 +206,7 @@ for order_label in order_dirs do
         // certify_gamma0_stored_matrix_presentation.
         ok_pres := false;
         try
-            ok_pres, _, _, _ := certify_gamma0_stored_matrix_presentation(
+            ok_pres, _, _, _ := CertifyGamma0StoredMatrixPresentation(
                 SL2O, item_label : verbose := verbose, fail_fast := true);
         catch e
             tee(Sprintf("  CERTIFY EXCEPTION (presentation) %o: %o", item_label, e`Object));
@@ -222,7 +222,7 @@ for order_label in order_dirs do
         // certify_defining_element_canonical.
         ok_snf := false;
         try
-            ok_snf := certify_defining_element_canonical(SL2O, item_label : verbose := verbose);
+            ok_snf := CertifyDefiningElementCanonical(SL2O, item_label : verbose := verbose);
         catch e
             tee(Sprintf("  CERTIFY EXCEPTION (SNF) %o: %o", item_label, e`Object));
         end try;
@@ -238,10 +238,10 @@ for order_label in order_dirs do
         correct_label := "";
         ok_label := false;
         try
-            D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+            D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
             D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-            D_can, _, _ := smith_normal_form_canonical(D, O);
-            correct_label := order_label * "." * get_label(O, D_can);
+            D_can, _, _ := SmithNormalFormCanonical(D, O);
+            correct_label := order_label * "." * GetLabel(O, D_can);
             ok_label := true;
         catch e
             tee(Sprintf("  LABEL ERROR %o: %o", item_label, e`Object));
@@ -317,13 +317,13 @@ for order_label in order_dirs do
                 error if exists_chk eq "yes",
                     "RELABEL ABORT: rename target " * new_label * " already exists (would clobber)";
 
-                g0 := read_lmfdb_gamma0(old_path : single := true)[1];
+                g0 := ReadLMFDBGamma0(old_path : single := true)[1];
                 new_suffix := new_label[#order_label + 2..#new_label];
                 g0`label := new_label;
                 g0`defining_element_label := new_suffix;
-                write_lmfdb_gamma0(g0 : overwrite := true);
+                WriteLMFDBGamma0(g0 : overwrite := true);
 
-                g0_verify := read_lmfdb_gamma0(new_path : single := true)[1];
+                g0_verify := ReadLMFDBGamma0(new_path : single := true)[1];
                 if g0_verify`label ne new_label then
                     tee(Sprintf("  VERIFY FAIL (serialized label): path=%o stored=%o expected=%o",
                         new_path, g0_verify`label, new_label));
@@ -353,7 +353,7 @@ for order_label in order_dirs do
 
     // ---- pass 3: post-rename verification (live run only) ----------------
     //
-    // For every record: verify get_label(O, D_can) matches filename.
+    // For every record: verify GetLabel(O, D_can) matches filename.
     // For renamed records: additionally run all 4 certify gates
     //   (1) certify_gamma0_stored_matrix_presentation
     //   (2) certify_gamma0_presentation
@@ -371,11 +371,11 @@ for order_label in order_dirs do
             is_relabeled := IsDefined(relabeled_new_lbls, lbl);
             try
                 // Label-consistency check (all records).
-                g0v    := read_lmfdb_gamma0(item_dir * lbl : single := true)[1];
-                D_grpv := dejsonify_matrix(cl_mag, g0v`defining_element);
+                g0v    := ReadLMFDBGamma0(item_dir * lbl : single := true)[1];
+                D_grpv := DejsonifyMatrix(cl_mag, g0v`defining_element);
                 Dv     := M2 ! [D_grpv[i][j] : i in [1..2], j in [1..2]];
-                D_canv, _, _ := smith_normal_form_canonical(Dv, O);
-                expected := order_label * "." * get_label(O, D_canv);
+                D_canv, _, _ := SmithNormalFormCanonical(Dv, O);
+                expected := order_label * "." * GetLabel(O, D_canv);
                 if lbl eq expected then
                     v_pass +:= 1;
                 else
@@ -385,13 +385,13 @@ for order_label in order_dirs do
 
                 // 4-gate certify roundtrip for renamed records (Taylor requirement).
                 if is_relabeled then
-                    ok_smp, _, _, _ := certify_gamma0_stored_matrix_presentation(
+                    ok_smp, _, _, _ := CertifyGamma0StoredMatrixPresentation(
                         SL2O, lbl : verbose := false);
-                    ok_pres, _, _ := certify_gamma0_presentation(
+                    ok_pres, _, _ := CertifyGamma0Presentation(
                         SL2O, lbl : verbose := false);
-                    ok_snf := certify_defining_element_canonical(
+                    ok_snf := CertifyDefiningElementCanonical(
                         SL2O, lbl : verbose := false);
-                    ok_sub := certify_subgroup(SL2O, lbl : verbose := false);
+                    ok_sub := CertifySubgroup(SL2O, lbl : verbose := false);
                     all4_ok := ok_smp and ok_pres and ok_snf and ok_sub;
                     if all4_ok then
                         v_deep_pass +:= 1;

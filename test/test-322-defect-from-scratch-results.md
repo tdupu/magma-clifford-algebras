@@ -18,8 +18,8 @@ Loaded 2.7.m7.28.14.1.7.7.1.1.12.2:
 
 PSigma built. Index=10. CPU=0.08s
 
-Building modular_symbols (farey_cycles_v2)...
-  #generators(manin) = 3 (expected manin_rank=2)
+Building ModularSymbols (farey_cycles_v2)...
+  #Generators(manin) = 3 (expected manin_rank=2)
   #coset_reps = 10  #PSigma_generators = 4
   CPU=33.61s
 
@@ -50,7 +50,7 @@ The two failing relations are:
 
 Together: `manin.1 = 0` and `manin.2 = 0`. The current computation produces 3 Manin generators, but these two missing relations would reduce the free rank to 1, giving `manin_rank = 1`. This matches the rank formula: `hom_rank + #cusps − 1 = 0 + 2 − 1 = 1`.
 
-Root cause: the `farey_cycles_v2` expansion terminates based on a corank check against `manin_rank_fv2 = homology_rank_fv2 + num_cusps_fv2 − 1`. But `relative_h1` returns `hom_rank = 0`, so the target is 1. The algorithm stops too early — it reached corank = 1 in `MSfree` but that count is misleading because **the action of σ₄ on R₁ and R₈ has not yet been forced into a cycle** by the Farey graph expansion at that depth.
+Root cause: the `farey_cycles_v2` expansion terminates based on a corank check against `manin_rank_fv2 = homology_rank_fv2 + num_cusps_fv2 − 1`. But `RelativeH1` returns `hom_rank = 0`, so the target is 1. The algorithm stops too early — it reached corank = 1 in `MSfree` but that count is misleading because **the action of σ₄ on R₁ and R₈ has not yet been forced into a cycle** by the Farey graph expansion at that depth.
 
 ---
 

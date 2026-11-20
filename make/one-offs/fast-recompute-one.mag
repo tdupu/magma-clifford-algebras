@@ -18,7 +18,7 @@
 //   I_HAVE_A_BACKUP     = 1 → satisfies backup gate for live writes
 //   BACKUP_DIR          = non-empty → satisfies backup gate for live writes
 //   CROSSCHECK_CT       = 1 → cross-check build_ct_from_transversal against
-//                         coset_table(SL2O,D,T) (requires n ≤ 200)
+//                         CosetTablePerms(SL2O,D,T) (requires n ≤ 200)
 //
 // Machine-parseable output lines (printed in this order):
 //   SKIP_CLEAN|<label>|<order>|<n>|<ng>|<nrels>
@@ -77,12 +77,12 @@ end if;
 
 // ===================================================================
 // §5: Optimized coset-table builder from stored transversal.
-// Same output contract as coset_table(SL2O, D, T) (package-grpcliff.mag:2159).
+// Same output contract as CosetTablePerms(SL2O, D, T) (package-grpcliff.mag:2159).
 // Hoists D^-1 and T[k]^-1*D once (T9); uses manual for-loop (T10).
 // ===================================================================
 function build_ct_from_transversal(SL2O, D, T, label_ctx)
-    ord      := clifford_order(SL2O);
-    mat_gens := matrix_generators(SL2O);
+    ord      := CliffordOrder(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n  := #T;  ng := #mat_gens;  Sn := SymmetricGroup(n);
     Dinv  := D^-1;
     Right := [T[k]^-1 * D : k in [1..n]];    // T9: n inversions+mults, ONCE
@@ -112,17 +112,17 @@ end function;
 
 // ===================================================================
 // T18: Uncached word→matrix evaluator for large n.
-// Avoids fp_element_to_matrix cache bloat inside presentation() (n > N_THRESH).
+// Avoids fp_element_to_matrix cache bloat inside Presentation() (n > N_THRESH).
 // Returns a closure func<w | bool> suitable as mem_fp.
 // ===================================================================
 N_THRESH_CACHE := 10000;
 
 function make_mem_fp_uncached(mem0, gen_mats, gen_inv_mats, id_mat, sl2)
     // mem0 : AlgMatElt -> BoolElt (the Gamma0 matrix membership test)
-    // gen_mats[j]     = matrix_generators(SL2O)[j]
+    // gen_mats[j]     = MatrixGenerators(SL2O)[j]
     // gen_inv_mats[j] = gen_mats[j]^-1
     // id_mat          = identity 2x2 matrix
-    // sl2             = sl2_fp(SL2O) (for coercion sl2 ! w)
+    // sl2             = SL2FP(SL2O) (for coercion sl2 ! w)
     function eval_mem(w)
         m := id_mat;
         for k in Eltseq(sl2 ! w) do
@@ -149,24 +149,24 @@ try
     // Load the ambient group (from real DATA/sl2/<order>).
     // T2: never call load_Gamma0_fp here.
     // ------------------------------------------------------------------
-    SL2O   := clifford_bianchi_group(order_label);
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    SL2O   := CliffordBianchiGroup(order_label);
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    sl2    := sl2_fp(SL2O);
+    sl2    := SL2FP(SL2O);
 
     // Resolve the exact file path.  T2: explicit fpath, not load_Gamma0_fp.
     fpath := use_scratch
         select scratch_path
-        else   (get_lmfdb_gamma0_path(O) * label);
+        else   (GetLMFDBGamma0Path(O) * label);
 
     // ------------------------------------------------------------------
     // T17: Skip-clean check — certify the stored matrix presentation.
     // Uses fail_fast for speed.  If clean, print SKIP_CLEAN and exit.
     // ------------------------------------------------------------------
-    g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+    g0 := ReadLMFDBGamma0(fpath : single := true)[1];
     is_clean_pre, _, _ :=
-        certify_gamma0_stored_matrix_presentation(SL2O, g0
+        CertifyGamma0StoredMatrixPresentation(SL2O, g0
             : verbose := false, fail_fast := true);
     if is_clean_pre then
         n_stored    := g0`index;
@@ -183,9 +183,9 @@ try
     // §2(a): Extract D (defining matrix) and T (stored transversal).
     // T2: use the already-read g0 record, not load_Gamma0_fp.
     // ------------------------------------------------------------------
-    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    T     := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+    T     := DejsonifyMatrixList(cl_mag, g0`matrix_coset_representatives);
     n     := g0`index;
 
     // ------------------------------------------------------------------
@@ -198,7 +198,7 @@ try
     // i.e. mem0(T[1]) must hold.  If not, find the root and swap in memory
     // ONLY (disk field untouched — design §3 step 2).
     // ------------------------------------------------------------------
-    mem0 := Gamma0_mat_test(SL2O, D);
+    mem0 := Gamma0MatTest(SL2O, D);
     if not mem0(T[1]) then
         printf "WARNING(%o): T[1] is not the identity coset — scanning for root...\n", label;
         p := 0;
@@ -215,10 +215,10 @@ try
     // §3 Assert 3: generator correspondence
     // (ct column j ↔ sl2.j ↔ mat_gens[j]).
     // ------------------------------------------------------------------
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     assert #mat_gens eq Ngens(sl2);
     assert forall{j : j in [1..Ngens(sl2)] |
-        mat_gens[j] eq fp_element_to_matrix(SL2O, sl2.j)};
+        mat_gens[j] eq FPElementToMatrix(SL2O, sl2.j)};
 
     // ------------------------------------------------------------------
     // §5: Build coset table from stored T (hoisted-inversion builder).
@@ -234,11 +234,11 @@ try
     assert IsSatisfied(Relations(sl2), ct);
 
     // ------------------------------------------------------------------
-    // Optional cross-check: verify local builder matches coset_table()
+    // Optional cross-check: verify local builder matches CosetTablePerms()
     // for small n (CROSSCHECK_CT=1 and n ≤ 200).
     // ------------------------------------------------------------------
     if do_crosscheck and n le 200 then
-        ct_ref := coset_table(SL2O, D, T);
+        ct_ref := CosetTablePerms(SL2O, D, T);
         assert ct eq ct_ref;
         printf "CROSSCHECK: build_ct_from_transversal == coset_table [OK] n=%o\n", n;
     end if;
@@ -249,7 +249,7 @@ try
     // words; manual tv reconstruction from matrix_to_sl2_fp_element is wrong.
     // ------------------------------------------------------------------
     T_tv := Realtime();
-    tv := intersection_transversal_paths(SL2O, ct, n);
+    tv := IntersectionTransversalPaths(SL2O, ct, n);
     printf "TV_BUILD: wall=%.2os\n", Realtime() - T_tv;
 
     // ------------------------------------------------------------------
@@ -265,9 +265,9 @@ try
         id_mat       := mat_gens[1] * mat_gens[1]^-1;
         mem_fp := make_mem_fp_uncached(mem0, mat_gens, gen_inv_mats, id_mat, sl2);
     else
-        mem_fp := func<w | mem0(fp_element_to_matrix(SL2O, w))>;
+        mem_fp := func<w | mem0(FPElementToMatrix(SL2O, w))>;
     end if;
-    H, H_to_sl2, _ := presentation(sl2, ct, tv, mem_fp);
+    H, H_to_sl2, _ := Presentation(sl2, ct, tv, mem_fp);
     printf "PRES: wall=%.2os\n", Realtime() - T_pres;
 
     // ------------------------------------------------------------------
@@ -285,7 +285,7 @@ try
     // ------------------------------------------------------------------
     incl_imgs := [H_to_sl2(sgto(lgto(lg.i))) : i in [1..Ngens(lg)]];
     incl      := hom<lg -> sl2 | incl_imgs>;
-    gmats     := [fp_element_to_matrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
+    gmats     := [FPElementToMatrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
     ng_new    := Ngens(lg);
     nrels_new := #Relations(lg);
 
@@ -324,7 +324,7 @@ try
     // ------------------------------------------------------------------
     g0`fp_generators     := [Eltseq(sl2 ! incl(lg.i)) : i in [1..ng_new]];
     g0`relations         := [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(lg)];
-    g0`matrix_generators := jsonify_matrix_list(cl_mag, gmats);
+    g0`matrix_generators := JsonifyMatrixList(cl_mag, gmats);
 
     // ------------------------------------------------------------------
     // §4: Write to disk (or skip in DRY_RUN mode).
@@ -340,12 +340,12 @@ try
         // subsequent sl2 / order reads).
         Y    := g0;  Y`timing := g0`timing;
         data := SaveLMFDBObject(Y);
-        print_file(scratch_path, data : overwrite := true);
+        PrintFileSafe(scratch_path, data : overwrite := true);
         printf "WRITTEN_SCRATCH: %o\n", scratch_path;
 
     else
         // Production mode: write to live DATA/gamma0/<order>/<label>.
-        write_lmfdb_gamma0(g0 : overwrite := true, timing := g0`timing);
+        WriteLMFDBGamma0(g0 : overwrite := true, timing := g0`timing);
         printf "WRITTEN: %o\n", label;
     end if;
 
@@ -362,27 +362,27 @@ try
     // ------------------------------------------------------------------
     // Certify the mutated in-memory record first (works in all modes).
     ok1, np1, nf1, _ :=
-        certify_gamma0_stored_matrix_presentation(SL2O, g0 : verbose := false);
+        CertifyGamma0StoredMatrixPresentation(SL2O, g0 : verbose := false);
     ok2, np2, nf2 :=
-        certify_gamma0_presentation(SL2O, g0 : verbose := false);
+        CertifyGamma0Presentation(SL2O, g0 : verbose := false);
     printf "CERT_INMEM: stored_mat=%o fp_pres=%o\n", ok1, ok2;
 
     if use_scratch and not dry_run then
         // Scratch write was performed — read back from scratch to confirm
         // the disk round-trip did not corrupt anything.
-        g0_rb := read_lmfdb_gamma0(scratch_path : single := true)[1];
+        g0_rb := ReadLMFDBGamma0(scratch_path : single := true)[1];
         ok1rb, _, _, _ :=
-            certify_gamma0_stored_matrix_presentation(SL2O, g0_rb : verbose := false);
+            CertifyGamma0StoredMatrixPresentation(SL2O, g0_rb : verbose := false);
         ok2rb, _, _ :=
-            certify_gamma0_presentation(SL2O, g0_rb : verbose := false);
+            CertifyGamma0Presentation(SL2O, g0_rb : verbose := false);
         printf "CERT_SCRATCH_ROUNDTRIP: stored_mat=%o fp_pres=%o\n", ok1rb, ok2rb;
         ok1 := ok1 and ok1rb;  ok2 := ok2 and ok2rb;
     elif not dry_run and not use_scratch then
         // Production: also certify the written file by re-reading via label.
         ok1p, _, _, _ :=
-            certify_gamma0_stored_matrix_presentation(SL2O, label : verbose := false);
+            CertifyGamma0StoredMatrixPresentation(SL2O, label : verbose := false);
         ok2p, _, _ :=
-            certify_gamma0_presentation(SL2O, label : verbose := false);
+            CertifyGamma0Presentation(SL2O, label : verbose := false);
         printf "CERT_ONDISK: stored_mat=%o fp_pres=%o\n", ok1p, ok2p;
         ok1 := ok1 and ok1p;  ok2 := ok2 and ok2p;
     end if;
@@ -399,7 +399,7 @@ try
     if not assigned SL2O`gamma0fp_dict then
         SL2O`gamma0fp_dict := AssociativeArray();
     end if;
-    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    alpha_can, _, _ := SmithNormalFormCanonical(D, O);
     if IsDefined(SL2O`gamma0fp_dict, alpha_can) then
         Remove(~SL2O`gamma0fp_dict, alpha_can);
     end if;

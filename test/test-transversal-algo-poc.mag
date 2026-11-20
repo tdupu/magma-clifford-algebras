@@ -11,7 +11,7 @@
 // What it does:
 //  1. Constructs SL₂(O) for Gaussian integers (label 2.1).
 //  2. For a small panel of α ∈ M₂(O), computes the ground-truth
-//     transversal via Gamma0_fp(...:method:="rs_fp") (the default).
+//     transversal via Gamma0FP(...:method:="rs_fp") (the default).
 //  3. Runs the A0 random-walk transversal-finder using the same
 //     Gamma0_test primitive.
 //  4. Verifies A0's output via is_right_transversal (3-condition check),
@@ -47,11 +47,11 @@ SetLMFDBRootFolder("../");
 //  drew       -- RngIntElt, total samples drawn
 //  halted     -- MonStgElt, "target_index" | "streak" | "exhausted"
 function find_transversal_A0(SL2O, alpha, target_index, len, batch_size, streak_bound)
-    O_loc := get_clifford_order(SL2O);
-    Gamma0_test := get_Gamma0_test(O_loc, alpha);
+    O_loc := GetCliffordOrder(SL2O);
+    Gamma0_test := GetGamma0Test(O_loc, alpha);
 
     // S = mat_gens ∪ mat_gens⁻¹ (matches package-grpcliff.mag:1831-1832)
-    mat_gens := [m : m in matrix_generators(SL2O)];
+    mat_gens := [m : m in MatrixGenerators(SL2O)];
     S        := mat_gens cat [g^(-1) : g in mat_gens];
     n_S      := #S;
     // inv_seq[i] = index of S[i]^(-1) inside S
@@ -127,7 +127,7 @@ end function;
 // Ground-truth transversal from Gamma0_fp (method:="rs_fp")
 // ============================================================
 function truth_transversal(SL2O, alpha)
-    _ := Gamma0_fp(SL2O, alpha);   // populates SL2O`gamma0fp_dict[alpha]
+    _ := Gamma0FP(SL2O, alpha);   // populates SL2O`gamma0fp_dict[alpha]
     d := SL2O`gamma0fp_dict[alpha];
     return d["right_transversal_matrix"], d["index"];
 end function;
@@ -145,10 +145,10 @@ printf "\n============================================================\n";
 printf "test-transversal-algo-poc.mag  (bead he-xw0k)\n";
 printf "============================================================\n\n";
 
-cl := clifford_algebra(Q, [-1]);         // Z[i], label 2.1
-O  := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
-cl_o   := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+cl := CliffAlgebra(Q, [-1]);         // Z[i], label 2.1
+O  := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
+cl_o   := GetAlgebra(GetCliffordAlgebra(GetCliffordOrder(SL2O)));
 M2     := MatrixAlgebra(cl_o, 2);
 
 // Panel: small non-central diagonal α with modest pdet.
@@ -194,10 +194,10 @@ for k in [1..n_panel] do
            N_truth, #T_a0, drew, halted, dt_a0;
 
     // Verify A0's transversal via the 3-condition check
-    Gamma0_test := get_Gamma0_test(get_clifford_order(SL2O), alpha);
+    Gamma0_test := GetGamma0Test(GetCliffordOrder(SL2O), alpha);
     mem := func<M | Gamma0_test(M, M^(-1))>;
-    ok  := is_right_transversal(SL2O, mem, T_a0);
-    printf "  is_right_transversal(A0 output): %o\n", ok;
+    ok  := IsRightTransversal(SL2O, mem, T_a0);
+    printf "  IsRightTransversal(A0 output): %o\n", ok;
 
     // Index match
     idx_match := (#T_a0 eq N_truth);

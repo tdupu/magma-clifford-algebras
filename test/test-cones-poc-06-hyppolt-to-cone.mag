@@ -1,9 +1,9 @@
 /*
 POC-06: HypPolt -> Magma Cone via Lorentz rays
 ===============================================
-Given a HypPolt with FINITE-ONLY vertices (the 'vertices()' gap for ideal cusps
+Given a HypPolt with FINITE-ONLY vertices (the 'Vertices()' gap for ideal cusps
 is a known TODO flagged in the dispatch), constructs a Magma Cone whose rays are
-lorentz_vector(v) for each v ∈ vertices(polt).
+LorentzVector(v) for each v ∈ Vertices(polt).
 
 Verifies:
   - Resulting cone has the expected dimension (ambient ray space = d+3)
@@ -34,8 +34,8 @@ function hyppolt_to_cone(verts, cl)
     // Scale each ray by the LCM of its denominators to get integer vectors.
     ray_seqs := [];
     for v in verts do
-        error if is_infinite(v), "ideal cusp vertex — use lorentz_vector(::SetCspCliffElt) instead";
-        r    := lorentz_vector(v);                // ModTupFldElt[FldRat]
+        error if IsInfinite(v), "ideal cusp vertex — use LorentzVector(::SetCspCliffElt) instead";
+        r    := LorentzVector(v);                // ModTupFldElt[FldRat]
         rseq := Eltseq(r);                        // SeqEnum[FldRatElt]
         lcm  := LCM([Denominator(x) : x in rseq]);
         rZ   := [Integers()!(lcm*x) : x in rseq]; // scale to integers
@@ -48,27 +48,27 @@ end function;
 // -----------------------------------------------------------------------
 // Test 1: Gaussian H^3 — simplex with 4 finite UHS vertices
 //
-// Ambient: R^4 (d = #squares(cl_g) = 1, so d+3 = 4).
+// Ambient: R^4 (d = #Squares(cl_g) = 1, so d+3 = 4).
 // Choose 4 UHS points in "general position" to form a tetrahedron.
-// lorentz_vector(pt) normalizes to ⟨v,v⟩_Q = -1.
+// LorentzVector(pt) normalizes to ⟨v,v⟩_Q = -1.
 // -----------------------------------------------------------------------
 printf "--- Test 1: Gaussian H^3, finite tetrahedron ---\n";
-cl_g := clifford_algebra(Q, [-1]);
-H_g  := hyperbolic_space(cl_g);
-d_g  := #squares(cl_g);    // 1
+cl_g := CliffAlgebra(Q, [-1]);
+H_g  := HyperbolicSpace(cl_g);
+d_g  := #Squares(cl_g);    // 1
 
 // Four UHS points: [u_0, u_1, t] with t > 0.
 pts_g := [
-    elt(H_g, [Q!0, Q!0, Q!1]),       // (0, 0, 1)  — "origin at height 1"
-    elt(H_g, [Q!1, Q!0, Q!1]),       // (1, 0, 1)
-    elt(H_g, [Q!0, Q!1, Q!1]),       // (0, 1, 1)
-    elt(H_g, [Q!0, Q!0, Q!2])        // (0, 0, 2)  — "higher point"
+    Elt(H_g, [Q!0, Q!0, Q!1]),       // (0, 0, 1)  — "origin at height 1"
+    Elt(H_g, [Q!1, Q!0, Q!1]),       // (1, 0, 1)
+    Elt(H_g, [Q!0, Q!1, Q!1]),       // (0, 1, 1)
+    Elt(H_g, [Q!0, Q!0, Q!2])        // (0, 0, 2)  — "higher point"
 ];
 
 // Compute Lorentz lifts and verify
 printf "  Lorentz vectors (unit timelike):\n";
 for pt in pts_g do
-    v := lorentz_vector(pt);
+    v := LorentzVector(pt);
     nrm := -v[1]^2 + v[2]^2 + v[3]^2 + v[d_g+3]^2;
     printf "    %o -> r=%o  <r,r>_Q=%o\n", Eltseq(pt), Eltseq(v), nrm;
     if nrm ne -1 then
@@ -106,9 +106,9 @@ end if;
 // -----------------------------------------------------------------------
 printf "\n--- Test 2: Gaussian H^3, finite triangle (3 vertices) ---\n";
 pts_g3 := [
-    elt(H_g, [Q!0, Q!0, Q!1]),
-    elt(H_g, [Q!2, Q!0, Q!1]),
-    elt(H_g, [Q!0, Q!2, Q!1])
+    Elt(H_g, [Q!0, Q!0, Q!1]),
+    Elt(H_g, [Q!2, Q!0, Q!1]),
+    Elt(H_g, [Q!0, Q!2, Q!1])
 ];
 
 C_g3 := hyppolt_to_cone(pts_g3, cl_g);
@@ -122,20 +122,20 @@ printf "    %o (expect rays=3, facets=3)\n", ok3 select "OK" else "FAIL";
 
 // -----------------------------------------------------------------------
 // Test 3: Hurwitz H^4 — simplex with 5 finite UHS vertices
-// Ambient: R^5 (d = #squares(cl_h) = 2, so d+3 = 5).
+// Ambient: R^5 (d = #Squares(cl_h) = 2, so d+3 = 5).
 // -----------------------------------------------------------------------
 printf "\n--- Test 3: Hurwitz H^4, finite 4-simplex (5 vertices) ---\n";
-cl_h := clifford_algebra(3, Q);   // arity = 3 -> d = #squares(cl_h) = 2
-H_h  := hyperbolic_space(cl_h);
-d_h  := #squares(cl_h);    // 2
+cl_h := CliffAlgebra(3, Q);   // arity = 3 -> d = #Squares(cl_h) = 2
+H_h  := HyperbolicSpace(cl_h);
+d_h  := #Squares(cl_h);    // 2
 
 // Five UHS points in H^4 (Eltseq: [u_0, u_1, u_2, t])
 pts_h := [
-    elt(H_h, [Q!0, Q!0, Q!0, Q!1]),   // (0,0,0,1)
-    elt(H_h, [Q!1, Q!0, Q!0, Q!1]),   // (1,0,0,1)
-    elt(H_h, [Q!0, Q!1, Q!0, Q!1]),   // (0,1,0,1)
-    elt(H_h, [Q!0, Q!0, Q!1, Q!1]),   // (0,0,1,1)
-    elt(H_h, [Q!0, Q!0, Q!0, Q!2])    // (0,0,0,2)
+    Elt(H_h, [Q!0, Q!0, Q!0, Q!1]),   // (0,0,0,1)
+    Elt(H_h, [Q!1, Q!0, Q!0, Q!1]),   // (1,0,0,1)
+    Elt(H_h, [Q!0, Q!1, Q!0, Q!1]),   // (0,1,0,1)
+    Elt(H_h, [Q!0, Q!0, Q!1, Q!1]),   // (0,0,1,1)
+    Elt(H_h, [Q!0, Q!0, Q!0, Q!2])    // (0,0,0,2)
 ];
 
 C_h := hyppolt_to_cone(pts_h, cl_h);
@@ -152,34 +152,34 @@ printf "    %o (expect dim=%o, rays=5, facets=5)\n", ok_h select "OK" else "FAIL
 // Test 4: Ideal-cusp gap — document the known TODO
 //
 // The dispatch explicitly says: test with FINITE-ONLY vertices first
-// (where vertices() works), then a second case that exercises the ideal-cusp gap.
-// For cusps, lorentz_vector(::SetCspCliffElt) gives the null ray — but
+// (where Vertices() works), then a second case that exercises the ideal-cusp gap.
+// For cusps, LorentzVector(::SetCspCliffElt) gives the null ray — but
 // HypPolt.vertices() at line 1097 returns only finite vertices, missing
 // non-∞ ideal cusps.
 // -----------------------------------------------------------------------
 printf "\n--- Test 4: Ideal-cusp gap documentation ---\n";
-printf "  The step-5 FINAL finding: vertices(::HypPol) at line 1097 misses\n";
-printf "  non-infinity ideal cusps (e.g., cusp(C, 0), cusp(C, 1), cusp(C, i)).\n";
-printf "  For a full ideal simplex {∞, 0, 1, i}, vertices() returns only ∞.\n";
+printf "  The step-5 FINAL finding: Vertices(::HypPol) at line 1097 misses\n";
+printf "  non-infinity ideal cusps (e.g., Cusp(C, 0), Cusp(C, 1), Cusp(C, i)).\n";
+printf "  For a full ideal simplex {∞, 0, 1, i}, Vertices() returns only ∞.\n";
 printf "\n";
 printf "  Workaround (implemented here for POC-06): pass cusps directly as\n";
-printf "  SetCspCliffElt, call lorentz_vector(::SetCspCliffElt) on each.\n";
+printf "  SetCspCliffElt, call LorentzVector(::SetCspCliffElt) on each.\n";
 
 // Build the step-5 ideal tetrahedron {∞, 0, 1, i} using cusp null rays directly:
-C_cusps_g := cusps(cl_g);
-i_g := get_I(cl_g)[1];
+C_cusps_g := Cusps(cl_g);
+i_g := GetI(cl_g)[1];
 ideal_cusps := [
-    infinity(C_cusps_g),
-    cusp(C_cusps_g, cl_g!0),
-    cusp(C_cusps_g, cl_g!1),
-    cusp(C_cusps_g, i_g)
+    Infinity(C_cusps_g),
+    Cusp(C_cusps_g, cl_g!0),
+    Cusp(C_cusps_g, cl_g!1),
+    Cusp(C_cusps_g, i_g)
 ];
 
 // Scale rays to integers for Cone input (lorentz_vector returns FldRat vectors)
 ideal_rays_Z := [];
 printf "  Ideal null rays:\n";
 for k in [1..#ideal_cusps] do
-    r    := lorentz_vector(ideal_cusps[k]);
+    r    := LorentzVector(ideal_cusps[k]);
     rseq := Eltseq(r);
     lcm  := LCM([Denominator(x) : x in rseq]);
     rZ   := [Integers()!(lcm*x) : x in rseq];
@@ -193,7 +193,7 @@ nerays_ideal := #Rays(C_ideal);
 printf "  Cone: dim=%o, #Rays=%o\n", dim_ideal, nerays_ideal;
 printf "  (Note: ideal cone has same structure as finite simplex cone;\n";
 printf "   facets and dihedral angles computed in step 7 FINAL.)\n";
-printf "\n  TODO: add extremal_rays(::HypPol) intrinsic that returns BOTH\n";
+printf "\n  TODO: add ExtremalRays(::HypPol) intrinsic that returns BOTH\n";
 printf "  finite vertices AND ideal cusps, fixing the line-1097 gap.\n";
 printf "  Ref: step-5 FINAL §6, step-6 FINAL §5.\n";
 
@@ -205,7 +205,7 @@ printf "All POC-06 tests passed: %o\n", all_ok;
 if all_ok then
     printf "\nPOC-06 DONE. HypPolt (finite vertices) -> Magma Cone works.\n";
     printf "Ideal-cusp gap documented. Next: wire into triangulate() when\n";
-    printf "extremal_rays(::HypPol) is implemented (Sub-issue D).\n";
+    printf "ExtremalRays(::HypPol) is implemented (Sub-issue D).\n";
 else
     printf "\nPOC-06 FAIL. See above.\n";
 end if;

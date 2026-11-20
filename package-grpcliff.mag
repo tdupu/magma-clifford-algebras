@@ -23,19 +23,19 @@ problem on the FP side.
 
 Quick start (Hurwitz):
 
-    cl     := clifford_algebra(3, Q);
-    O      := get_maximal_orders(cl)[1];
-    SL2O   := clifford_bianchi_group(O);
-    psl    := fp_group(SL2O);             // PSL2(O) as GrpFP
-    sl2_fp(SL2O);                          // SL2(O) as GrpFP
+    cl     := CliffAlgebra(3, Q);
+    O      := GetMaximalOrders(cl)[1];
+    SL2O   := CliffordBianchiGroup(O);
+    psl    := FPGroup(SL2O);             // PSL2(O) as GrpFP
+    SL2FP(SL2O);                          // SL2(O) as GrpFP
 
     // Low-index finite-index subgroups (index ≤ 6)
-    subs   := low_index_subgroups_fp(SL2O, <2, 6>);
+    subs   := LowIndexSubgroupsFP(SL2O, <2, 6>);
 
     // Move between matrix and FP elements
-    g_fp   := matrix_to_fp_element(SL2O, alpha_matrix);
-    alpha  := fp_element_to_matrix(SL2O, g_fp);
-    vec_fp := vec_to_psl2quo(SL2O, v);     // translation by v as FP word
+    g_fp   := MatrixToFPElement(SL2O, alpha_matrix);
+    alpha  := FPElementToMatrix(SL2O, g_fp);
+    vec_fp := VecToPsl2quo(SL2O, v);     // translation by v as FP word
 */
 
 declare type GrpPSL2Cliff[GrpPSL2CliffElt];
@@ -57,7 +57,7 @@ infty:=Infinity();
 // accordance with Magma's convention; also required the second argument
 // to be a sequence of integers
 //########################
-intrinsic evaluate_relation(eltseq::SeqEnum,rel::SeqEnum[RngIntElt])->.
+intrinsic EvaluateRelation(eltseq::SeqEnum,rel::SeqEnum[RngIntElt])->.
 //########################
 {}
 /*
@@ -75,14 +75,14 @@ intrinsic evaluate_relation(eltseq::SeqEnum,rel::SeqEnum[RngIntElt])->.
 end intrinsic;
 
 //########################
-intrinsic evaluate_relation(eltseq::SetIndx,rel::SeqEnum[RngIntElt])->.
+intrinsic EvaluateRelation(eltseq::SetIndx,rel::SeqEnum[RngIntElt])->.
 //########################
 {}
-  return evaluate_relation([x: x in eltseq],rel);
+  return EvaluateRelation([x: x in eltseq],rel);
 end intrinsic;
 
 //%%%%%%%%%%%%%%%%%
-intrinsic evaluate_word_to_matrix(my_word::GrpFPElt,my_matrix_dict::Assoc,G::GrpFP)->GrpMatElt
+intrinsic EvaluateWordToMatrix(my_word::GrpFPElt,my_matrix_dict::Assoc,G::GrpFP)->GrpMatElt
 //%%%%%%%%%%%%%%%%
 {}
 /*
@@ -98,7 +98,7 @@ intrinsic evaluate_word_to_matrix(my_word::GrpFPElt,my_matrix_dict::Assoc,G::Grp
         s:=matrix_to_quo_dict[S];
         M1 := Matrix(2,2,[[0, -1], [1, -alpha]]);
         tau_minus_alpha:=vecO_to_quo(-alpha,cob_matrix,vecO_basis,translate_to_quo_dict);
-        M1 eq evaluate_word_to_matrix(s*tau_minus_alpha,eval_dict_quo,SL2O_quo);
+        M1 eq EvaluateWordToMatrix(s*tau_minus_alpha,eval_dict_quo,SL2O_quo);
 
 */
   // AML: changed my_word to G!my_word to make Eltseq do the right thing.
@@ -113,7 +113,7 @@ end intrinsic;
 
 
 //######################
-intrinsic make_psl2_group_elt(T::GrpPSL2Cliff, x::AlgMatElt) -> GrpPSL2CliffElt
+intrinsic MakePSL2GroupElt(T::GrpPSL2Cliff, x::AlgMatElt) -> GrpPSL2CliffElt
 //######################
 {Creates a GrpPSL2CliffElt object with parent T and element x.}
     E := New(GrpPSL2CliffElt);
@@ -138,7 +138,7 @@ intrinsic '+'(x::GrpPSL2CliffElt, y::GrpPSL2CliffElt) -> GrpPSL2CliffElt
 
 }
     require x`Parent eq y`Parent: "Parents must be the same.";
-    return make_psl2_group_elt(Parent(x), x`elt + y`elt);
+    return MakePSL2GroupElt(Parent(x), x`elt + y`elt);
 end intrinsic;
 
 //######################
@@ -148,7 +148,7 @@ intrinsic '*'(x::GrpPSL2CliffElt, y::GrpPSL2CliffElt) -> GrpPSL2CliffElt
     Multiplies two clifford group elements.
 }
     require Parent(x) eq Parent(x): "Parents must be the same."; //this is too strict.
-    return make_psl2_group_elt(Parent(x), x`elt * y`elt);
+    return MakePSL2GroupElt(Parent(x), x`elt * y`elt);
 end intrinsic;
 
 /*//######################
@@ -177,13 +177,13 @@ intrinsic IsCoercible(T::GrpPSL2Cliff, x::.) -> BoolElt, GrpPSL2CliffElt
 //######################
 {Checks if x can be coerced into GrpPSL2Cliff and performs the coercion if possible.}
     if Type(x) eq RngIntElt then
-        return true, make_psl2_group_elt(T, x); //garbage template
+        return true, MakePSL2GroupElt(T, x); //garbage template
     end if;
     return false, "Element is not coercible into GrpPSL2Cliff.";
 end intrinsic;
 
 //##################
-intrinsic rotation_matrix(u_elt::CliffAlgElt)->AlgMatElt
+intrinsic RotationMatrix(u_elt::CliffAlgElt)->AlgMatElt
 //##################
 {
     INPUT:
@@ -195,11 +195,11 @@ intrinsic rotation_matrix(u_elt::CliffAlgElt)->AlgMatElt
     //require is_clifford_group_elt(u): "We can only make this kind of matrix from a clifford group element..."; //this is not implemented
     
     
-    return Matrix(2,2,[u_elt, 0, 0, star(u_elt)^(-1)]);
+    return Matrix(2,2,[u_elt, 0, 0, Star(u_elt)^(-1)]);
 end intrinsic;
 
 //##################
-intrinsic rotation_matrix(u::CliffOrdElt)->AlgMatElt
+intrinsic RotationMatrix(u::CliffOrdElt)->AlgMatElt
 //##################
 {
     INPUT:
@@ -210,12 +210,12 @@ intrinsic rotation_matrix(u::CliffOrdElt)->AlgMatElt
 }
     //require is_clifford_group_elt(u): "We can only make this kind of matrix from a clifford group element..."; //this is not implemented
     
-    u_elt:=get_algebra_elt(u);
-    return Matrix(2,2,[u_elt,0,0,star(u_elt)^(-1)]);
+    u_elt:=GetAlgebraElt(u);
+    return Matrix(2,2,[u_elt,0,0,Star(u_elt)^(-1)]);
 end intrinsic;
 
 //##################
-intrinsic translation_matrix(v::CliffOrdElt)->AlgMatElt
+intrinsic TranslationMatrix(v::CliffOrdElt)->AlgMatElt
 //##################
 {
     INPUT:
@@ -224,13 +224,13 @@ intrinsic translation_matrix(v::CliffOrdElt)->AlgMatElt
     OUTPUT:
         --the 2x2 matrix corresponding to x -> uxu^*.
 }
-    cl_mag:=get_algebra(Parent(v));
-    v_elt:=get_algebra_elt(v);
+    cl_mag:=GetAlgebra(Parent(v));
+    v_elt:=GetAlgebraElt(v);
     return Matrix(2,2,[cl_mag|1,v_elt,0,1]);
 end intrinsic;
 
 //##################
-intrinsic translation_matrix(v_elt::CliffAlgElt)->AlgMatElt
+intrinsic TranslationMatrix(v_elt::CliffAlgElt)->AlgMatElt
 //##################
 {
     INPUT:\n
@@ -245,7 +245,7 @@ end intrinsic;
 
 
 //##################
-intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5000,num_rels:=10000,word_length:=20,inv_stable:=false, redo:=false)->GrpPSL2Cliff
+intrinsic CliffordBianchiGroup(O::CliffOrd : method:="dirichlet",batch_size:=5000,num_rels:=10000,word_length:=20,inv_stable:=false, redo:=false)->GrpPSL2Cliff
 //##################
 {Compute a clifford bianchi group from an order in a clifford algebra.
 }
@@ -257,10 +257,10 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
     end if;
     
     PSL2O := New(GrpPSL2Cliff);
-    cl:=get_cliff_algebra(O);
-    cusp_set:=cusps(cl);
+    cl:=GetCliffAlgebra(O);
+    cusp_set:=Cusps(cl);
     act:=cusp_set`action;
-    cl_magma:=get_algebra(cl);
+    cl_magma:=GetAlgebra(cl);
     
     GL2:=GL(2, cl_magma);
     id_mat:=GL2!Matrix(2,2,[1, 0, 0, 1]);
@@ -271,7 +271,7 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
     //
     //---Norm Clifford-Euclidean Case
     //
-    if is_norm_euclidean(O) and is_star_invariant(O) then
+    if IsNormEuclidean(O) and IsStarInvariant(O) then
     
         //---printing---
         vprintf Clifford, 3: "the order was found to be norm Euclidean...\n";
@@ -282,10 +282,10 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
         mat_to_vec:=AssociativeArray();
         
     
-        Ogrp,Ounits,Omat,repn:=units(O);
+        Ogrp,Ounits,Omat,repn:=Units(O);
         //the first one are clifford group elements, the last ones is a permutation matrix group.
-        ugens,units_quo,map_quo:=units_fp(O);
-        //vec_units:=get_unit_vectors(O);
+        ugens,units_quo,map_quo:=UnitsFP(O);
+        //vec_units:=GetUnitVectors(O);
         
         rots:=[];
         trans:=[];
@@ -297,15 +297,15 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
         mat_to_unit[id_mat]:=O!1;
         
         for u in Ogrp do //this used to be in u in ugens and this ran a lot faster.
-            rotu:=rotation_matrix(u);
+            rotu:=RotationMatrix(u);
             unit_to_mat[u]:=rotu;
             mat_to_unit[rotu]:=u;
             Append(~rots,rotu);
         end for;
 
-        for v in vec_basis(O) do
-            transv:=translation_matrix(v);
-            transv_neg:=translation_matrix(-v);
+        for v in VecBasis(O) do
+            transv:=TranslationMatrix(v);
+            transv_neg:=TranslationMatrix(-v);
             vec_to_mat[v]:=transv;
             vec_to_mat[-v]:=transv_neg;
             mat_to_vec[transv]:=v;
@@ -355,8 +355,8 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
             end function;
             
             //g*mat_gens[inverse[Index(mat_gens,g)]] eq 1
-            random_rels:=get_relations(mat_gens,inverse,gives_relation: batch_size:=batch_size,num_rels:=num_rels, len:=word_length);
-            triv_rels:=get_trivial_relations(mat_gens,inverse);
+            random_rels:=GetRelations(mat_gens,inverse,gives_relation: batch_size:=batch_size,num_rels:=num_rels, len:=word_length);
+            triv_rels:=GetTrivialRelations(mat_gens,inverse);
             relations:=random_rels cat triv_rels;
             group_generators:=mat_gens;
             num_gens:=#group_generators;
@@ -364,9 +364,9 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
         elif method eq "fundamental_domain" then
             
             //call in the necessary lattices and grops
-            cl:=clifford_algebra(O);
-            lat:=vec(O:small:=true);
-            gp:=units_matrix_group(O);
+            cl:=CliffAlgebra(O);
+            lat:=Vec(O:small:=true);
+            gp:=UnitsMatrixGroup(O);
 
             new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(lat,gp: gram := InnerProductMatrix(lat));
             psl2_fp,to_psl2_fp,stab_gens,inv_trs,mats,gen_maps := pres_psl2(lat,gp,new_fd,pairing_table,fd,lps,cl: gram := InnerProductMatrix(lat));
@@ -374,20 +374,20 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
             // of the rescaled sphere
             
             inv_mat:=Matrix(2,2,[cl|0,-1,1,0]);
-            mat_gens_stab:=[matn_tuple_to_sl2(O,tup) : tup in stab_gens];
-            mat_gens_bottom:=[ matn_tuple_to_sl2(O,tup)*inv_mat : tup in inv_trs];
+            mat_gens_stab:=[MatnTupleToSL2(O,tup) : tup in stab_gens];
+            mat_gens_bottom:=[ MatnTupleToSL2(O,tup)*inv_mat : tup in inv_trs];
             mat_gens:=mat_gens_stab cat mat_gens_bottom;
             mat_gens_inverted:=[g^-1 : g in mat_gens];
             rels:=[Eltseq(r[1]) cat Reverse([-x : x in Eltseq(r[2])]) : r in Relations(psl2_fp)];
-            group_generators,relations:=lift_relations(mat_gens_inverted,rels); //seems very wrong
+            group_generators,relations:=LiftRelations(mat_gens_inverted,rels); //seems very wrong
             
         elif method eq "dirichlet" then
             include_inv:=false;
             inv_stable:=true;
-            fd := dirichlet_fd(O:include_inv := include_inv, inv_stable := inv_stable);
-            side_pair_infty:=side_pairing_infty(O,fd : include_inv:=include_inv);
-            stab_infty,gens_infty:=stabilizer_infty(O,fd,side_pair_infty);
-            group_generators,relations,G, side_pair, torsion_elements, polyhedron1, polyhedron2, edge2, next_step, side_pair_poly,FD_SL2:=sl2_data(O,fd,side_pair_infty,stab_infty,gens_infty);
+            fd := DirichletFd(O:include_inv := include_inv, inv_stable := inv_stable);
+            side_pair_infty:=SidePairingInfty(O,fd : include_inv:=include_inv);
+            stab_infty,gens_infty:=StabilizerInfty(O,fd,side_pair_infty);
+            group_generators,relations,G, side_pair, torsion_elements, polyhedron1, polyhedron2, edge2, next_step, side_pair_poly,FD_SL2:=SL2Data(O,fd,side_pair_infty,stab_infty,gens_infty);
             assert forall{x: x in relations|&*[group_generators[AbsoluteValue(i)]^Sign(i): i in x] in [ScalarMatrix(cl,2,i): i in [1,-1]]};
             
             //caching
@@ -398,11 +398,11 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
             
         end if;
             
-        PSL2:=clifford_bianchi_group(O,[g: g in group_generators],relations); //this intrinsic takes generators and relations and forms the group.
+        PSL2:=CliffordBianchiGroup(O,[g: g in group_generators],relations); //this intrinsic takes generators and relations and forms the group.
 
             // Populate the cache read at the top of this intrinsic. Without this
             // write, every call rebuilds a fresh group with a fresh fp_group, so
-            // caller-held subgroups of fp_group(SL2O) lose their subgroup
+            // caller-held subgroups of FPGroup(SL2O) lose their subgroup
             // relationship inside intrinsics that re-fetch the group internally
             // (betti_numbers -> relative_h1 -> cusps -> Transversal; issue #329).
             O`psl2 := PSL2;
@@ -414,20 +414,10 @@ intrinsic clifford_bianchi_group(O::CliffOrd : method:="dirichlet",batch_size:=5
 
 end intrinsic;
 
-////////////////////
-intrinsic is_upper_triangular(g::AlgMatElt)->BoolElt
-////////////////////
-{Given a 2x2 matrix return true if upper triangular and false otherwise.}
-    if g[2,1] eq 0 then
-        return true;
-    else
-        return false;
-    end if;
-end intrinsic;
 
 
 ////////////////////
-intrinsic clifford_bianchi_group(O::CliffOrd,group_generators::SeqEnum,relations::SeqEnum)->GrpPSL2Cliff
+intrinsic CliffordBianchiGroup(O::CliffOrd,group_generators::SeqEnum,relations::SeqEnum)->GrpPSL2Cliff
 ////////////////////
 {This is the main intrinsic for instantiating the dictionaries used by other algorithms.
 This algorithm feeds into the clifford_bianchi_group intrinsics which build the generators and relations from data.}
@@ -445,8 +435,8 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
 
     PSL2O:=New(GrpPSL2Cliff);
     
-    cl:=clifford_algebra(O);
-    GL2:=GL(2,get_algebra(cl));
+    cl:=CliffAlgebra(O);
+    GL2:=GL(2,GetAlgebra(cl));
     
     sl2_quo:=quo<FreeGroup(#group_generators)|relations>;
     
@@ -457,7 +447,7 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     
     //vprintf Clifford,3: "neg_mat=%o...\n",neg_mat;
     neg_fp:=sl2_quo.ind_neg_mat; //always the last spot
-    output_neg_mat :=evaluate_relation(group_generators,Eltseq(neg_fp));
+    output_neg_mat :=EvaluateRelation(group_generators,Eltseq(neg_fp));
     vprintf Clifford,3: "%o , Parent %o\n",output_neg_mat, Parent(neg_mat);
     assert Parent(output_neg_mat) eq Parent(neg_mat);
     assert neg_mat eq output_neg_mat;
@@ -478,39 +468,39 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
         quo_to_mat[sl2_quo.i^-1]:=group_generators[i]^-1;
     end for;
     
-    mat_gens_stab:=[g : g in group_generators| is_upper_triangular(g)];
+    mat_gens_stab:=[g : g in group_generators| IsUpperTriangular(g)];
     mat_gens_bottom:=[ g: g in group_generators | not g in mat_gens_stab];
 
-    rk:=get_arity(cl)+1;
+    rk:=GetArity(cl)+1;
 
     t1:=Cputime();
-    unit_mats:=[decompose(g)[2] : g in mat_gens_stab];
+    unit_mats:=[Decompose(g)[2] : g in mat_gens_stab];
     rots,to_gl2:=sub<GL2|unit_mats>;
     stab,to_sl2_quo:=sub<sl2_quo|[mat_to_quo[y] : y in mat_gens_stab]>;
-    ff:=hom<stab->rots|[decompose(g)[2] : g in mat_gens_stab]>;
+    ff:=hom<stab->rots|[Decompose(g)[2] : g in mat_gens_stab]>;
     trsub:=Kernel(ff);
     vprintf Clifford, 3: "Computed the FPGrp for the additive part of the stabilizer of infinity in %o seconds...\n", Cputime(t1);
 
     //make sure to evaluate with sl2_quo not stab!
-    assert &and[mat_gens_stab[i] eq evaluate_relation(group_generators, Eltseq(sl2_quo!stab.i)):i in [1..#mat_gens_stab]];
+    assert &and[mat_gens_stab[i] eq EvaluateRelation(group_generators, Eltseq(sl2_quo!stab.i)):i in [1..#mat_gens_stab]];
 
     t2:=Cputime();
     tv_units:=RightTransversal(stab,trsub);
 
-    assert #units(O) eq #tv_units;
+    assert #Units(O) eq #tv_units;
     vprintf Clifford, 3: "Computed an FPGrp transversal for the units in %o seconds...\n", Cputime(t2);
 
     vectors:={};
     for i in [1..#Generators(trsub)] do
         fp_element:=sl2_quo! trsub.i;
-        translation:=evaluate_relation(group_generators,Eltseq(fp_element));
+        translation:=EvaluateRelation(group_generators,Eltseq(fp_element));
         mat_to_quo[translation]:=fp_element;
         quo_to_mat[fp_element]:=translation;
         vectors:=vectors join {translation[1][2]};
     end for;
 
-    magma_vectors:=[magma_vector(cl!v): v in vectors];
-    lat:=vec(O:small:=true);
+    magma_vectors:=[MagmaVector(cl!v): v in vectors];
+    lat:=Vec(O:small:=true);
     lat0:=sub<lat|magma_vectors>;
     assert lat eq lat0;
 
@@ -519,7 +509,7 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     lcm := LCM([Denominator(d): d in &cat [Eltseq(i): i in Set(magma_vectors)]]);
     seq_mv := Setseq(Set(magma_vectors));
     vec_mat := ChangeRing(lcm*Matrix(seq_mv),Z);
-    T_cvs := [translation_matrix(clifford_vector(cl,v)): v in seq_mv];
+    T_cvs := [TranslationMatrix(CliffordVector(cl,v)): v in seq_mv];
     
     tr_gens:=[];//wasn't initialized
     
@@ -538,11 +528,11 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
       // optional: try harder to find a shorter solution
       // note that the translation subgroup is abelian, so it shouldn't
       // matter what order we take
-      t_v := &*[mat_to_quo[translation_matrix(clifford_vector(cl,seq_mv[i]))]^sol[i]: i in [1..Nrows(vec_mat)]];
+      t_v := &*[mat_to_quo[TranslationMatrix(CliffordVector(cl,seq_mv[i]))]^sol[i]: i in [1..Nrows(vec_mat)]];
       Append(~tr_gens,t_v);
       // let's not forget to put it in the arrays
-      quo_to_mat[t_v] := translation_matrix(clifford_vector(cl,v));
-      mat_to_quo[translation_matrix(clifford_vector(cl,v))] := t_v;
+      quo_to_mat[t_v] := TranslationMatrix(CliffordVector(cl,v));
+      mat_to_quo[TranslationMatrix(CliffordVector(cl,v))] := t_v;
       
     end for;
     
@@ -555,8 +545,8 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     vec_to_quo:=AssociativeArray();
     quo_to_vec:=AssociativeArray();
 
-    for v_clf in vec_basis(O) do
-        v:=magma_vector(cl!v_clf);
+    for v_clf in VecBasis(O) do
+        v:=MagmaVector(cl!v_clf);
         r:=Coordinates(lat0!v);
         fp_element:=&*[(sl2_quo!tr_gens[i])^r[i]: i in [1..rk]];
         mat:=&*[(quo_to_mat[sl2_quo!tr_gens[i]])^r[i]: i in [1..rk]];
@@ -571,9 +561,9 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     end for;
     
     function vec_to_quo_func(v)
-        vb:=vec_basis(O);
-        coords:=Coordinates(lat!magma_vector(cl!v));
-        return sl2_quo!&*[vec_to_quo[vb[i]]^coords[i] : i in [1..arity(cl)+1]];
+        vb:=VecBasis(O);
+        coords:=Coordinates(lat!MagmaVector(cl!v));
+        return sl2_quo!&*[vec_to_quo[vb[i]]^coords[i] : i in [1..Arity(cl)+1]];
     end function;
 
     /*
@@ -585,15 +575,15 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     units_fp_seq:=[];
     tv_units_bad:=[];
     for r2 in tv_units do
-        mat2:=evaluate_relation(group_generators,Eltseq(sl2_quo!r2));
-        if is_upper_triangular(mat2) then
-            tau2,pi2:=Explode(decompose(mat2));
+        mat2:=EvaluateRelation(group_generators,Eltseq(sl2_quo!r2));
+        if IsUpperTriangular(mat2) then
+            tau2,pi2:=Explode(Decompose(mat2));
             assert tau2*pi2 eq mat2;
             assert pi2 eq ff(r2);
             tau2_fp:=vec_to_quo_func(cl!tau2[1,2]);
-            assert evaluate_relation(group_generators,Eltseq(sl2_quo!tau2_fp)) eq tau2;
+            assert EvaluateRelation(group_generators,Eltseq(sl2_quo!tau2_fp)) eq tau2;
             r2_fp:=sl2_quo!tau2_fp^-1*r2;
-            assert evaluate_relation(group_generators,Eltseq(r2_fp)) eq ff(r2);
+            assert EvaluateRelation(group_generators,Eltseq(r2_fp)) eq ff(r2);
             Append(~units_fp_seq,r2_fp);
         else
             Append(~tv_units_bad,r2);
@@ -636,13 +626,13 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     //where g is upper triangular so
     //(NB: neg_mat is in the center so we can absorb)
     g_stab:=neg_mat*inv_mat*g;
-    tau,pi:=Explode(decompose(g_stab));
+    tau,pi:=Explode(Decompose(g_stab));
     tau_fp:=vec_to_quo_func(cl!tau[1,2]);
     pi_fp:=mat_to_quo[pi];
-    //assert evaluate_relation(group_generators,Eltseq(tau_fp)) eq tau;
-    //assert evaluate_relation(group_generators,Eltseq(pi_fp)) eq pi;
+    //assert EvaluateRelation(group_generators,Eltseq(tau_fp)) eq tau;
+    //assert EvaluateRelation(group_generators,Eltseq(pi_fp)) eq pi;
     g_stab_fp:=tau_fp*pi_fp;
-    //assert evaluate_relation(group_generators,Eltseq(g_stab_fp)) eq g_stab;
+    //assert EvaluateRelation(group_generators,Eltseq(g_stab_fp)) eq g_stab;
 
     //HENCE
     inv_fp:=g_fp*g_stab_fp^-1;
@@ -686,7 +676,7 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     PSL2O`gl2:=GL2; //needs to be defined
     PSL2O`matrix_group:=sub<GL2|group_generators>; //needs to be defined
     
-    cl_magma:=get_algebra(cl);
+    cl_magma:=GetAlgebra(cl);
     PSL2O`matrix_algebra:=MatrixAlgebra(cl_magma,2); //needs to be defined
         
     PSL2O`clifford_order:=O;
@@ -730,18 +720,18 @@ This algorithm feeds into the clifford_bianchi_group intrinsics which build the 
     PSL2O`vec_to_psl2quo:=vec_to_psl2quo; //not implemented?
     PSL2O`psl2quo_to_vec:=psl2quo_to_vec;
     
-    PSL2O`cusps:=cusps(cl);
+    PSL2O`cusps:=Cusps(cl);
     
     //%%%%%%%%%%%%%%%%%
     function sl2quo_to_mat_func(my_word)
     //%%%%%%%%%%%%%%%%
-        return evaluate_word_to_matrix(my_word,PSL2O`sl2quo_to_mat,PSL2O`sl2_fp_group);
+        return EvaluateWordToMatrix(my_word,PSL2O`sl2quo_to_mat,PSL2O`sl2_fp_group);
     end function;
     
     //%%%%%%%%%%%%%%%%%
     function psl2quo_to_mat_func(my_word)
     //%%%%%%%%%%%%%%%%
-        return evaluate_word_to_matrix(my_word,PSL2O`psl2quo_to_mat,PSL2O`psl2_fp_group);
+        return EvaluateWordToMatrix(my_word,PSL2O`psl2quo_to_mat,PSL2O`psl2_fp_group);
     end function;
 
     PSL2O`sl2quo_to_mat_func := sl2quo_to_mat_func;
@@ -753,15 +743,15 @@ end intrinsic;
 
 
 //###############################################
-intrinsic get_clifford_order(Sigma::GrpPSL2Cliff) -> CliffOrd
+intrinsic GetCliffordOrder(Sigma::GrpPSL2Cliff) -> CliffOrd
 //################################################
 {Alias for clifford_order}
-    return clifford_order;
+    return CliffordOrder;
 
 end intrinsic;
 
 //###############################################
-intrinsic clifford_order(Sigma::GrpPSL2Cliff) -> CliffOrd
+intrinsic CliffordOrder(Sigma::GrpPSL2Cliff) -> CliffOrd
 //################################################
 {
 Return the underlying order of a group.
@@ -772,7 +762,7 @@ Return the underlying order of a group.
 end intrinsic;
 
 //###############################################
-intrinsic fp_group(Sigma::GrpPSL2Cliff) -> GrpFP
+intrinsic FPGroup(Sigma::GrpPSL2Cliff) -> GrpFP
 //################################################
 {
 Return the finitely presented group associated to the PSL2OGrpCliff object.
@@ -783,55 +773,45 @@ Return the finitely presented group associated to the PSL2OGrpCliff object.
 end intrinsic;
 
 
-//###############################################
-intrinsic SL2_fp(Sigma::GrpPSL2Cliff) -> GrpFP
-//################################################
-{
-Return the finitely presented group associated to the PSL2OGrpCliff object.
-}
-
-    return Sigma`sl2_fp_group;
-
-end intrinsic;
 
 //###############################################
-intrinsic get_cusps(Sigma::GrpPSL2Cliff) -> GrpFP
+intrinsic GetCusps(Sigma::GrpPSL2Cliff) -> GrpFP
 //################################################
 {Return the SetCspCliff associated to the group Sigma.}
     return Sigma`cusps;
 end intrinsic;
 
 //################################################
-intrinsic vec_to_psl2quo(PSL2O::GrpPSL2Cliff,alpha::CliffAlgElt)->GrpFPElt
+intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff,alpha::CliffAlgElt)->GrpFPElt
 //################################################
 {Signature for vec_to_psl2quo}
-  return vec_to_psl2quo(PSL2O,get_clifford_order(PSL2O)!alpha);
+  return VecToPsl2quo(PSL2O,GetCliffordOrder(PSL2O)!alpha);
 end intrinsic;
 
 //################################################
-intrinsic vec_to_psl2quo(PSL2O::GrpPSL2Cliff,alpha::AlgClffElt)->GrpFPElt
+intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff,alpha::AlgClffElt)->GrpFPElt
 //################################################
 {Signature for vec_to_psl2quo}
-  return vec_to_psl2quo(PSL2O,get_clifford_order(PSL2O)!alpha);
+  return VecToPsl2quo(PSL2O,GetCliffordOrder(PSL2O)!alpha);
 end intrinsic;
 
 //################################################
-intrinsic vec_to_psl2quo(PSL2O::GrpPSL2Cliff,alpha::CliffOrdElt)->GrpFPElt
+intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff,alpha::CliffOrdElt)->GrpFPElt
 //################################################
-{ Input: alpha, an element of vec(O). Output: An element of SL2O_quo representing translation by alpha.}
-  O := get_clifford_order(PSL2O);
-    vecO_basis:=vec_basis(O);
+{ Input: alpha, an element of Vec(O). Output: An element of SL2O_quo representing translation by alpha.}
+  O := GetCliffordOrder(PSL2O);
+    vecO_basis:=VecBasis(O);
 
     
     if alpha in Keys(PSL2O`vec_to_psl2quo) then
         return PSL2O`vec_to_psl2quo[alpha];
     else
-        alpha_coord := get_order_coordinates(alpha);
-        vecO_coords := [get_order_coordinates(b) : b in vecO_basis];
+        alpha_coord := GetOrderCoordinates(alpha);
+        vecO_coords := [GetOrderCoordinates(b) : b in vecO_basis];
         A := Matrix(vecO_coords);
         b := Vector(alpha_coord);
         sol:=Solution(A,b);
-        quo_elements:=[fp_group(PSL2O)|];
+        quo_elements:=[FPGroup(PSL2O)|];
         for i in [1..#vecO_basis] do
             if (sol[i] gt 0) then
                 num:=sol[i];
@@ -852,34 +832,34 @@ end intrinsic;
 
 
 /*//#########################
-intrinsic vec_to_psl2quo(PSL2O::GrpPSL2Cliff, alpha::CliffOrdElt)->GrpFPElt
+intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff, alpha::CliffOrdElt)->GrpFPElt
 //#########################
 {
 Return underling magma defined Clifford Algebra order associated to an arithmetic group GrpPSL2Cliff type
 }
-    return mat_to_psl2quo(PSL2O,translation_matrix(alpha));
+    return MatToPsl2quo(PSL2O,TranslationMatrix(alpha));
 end intrinsic;
 
 //#########################
-intrinsic vec_to_psl2quo(PSL2O::GrpPSL2Cliff, alpha::CliffAlgElt)->GrpFPElt
+intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff, alpha::CliffAlgElt)->GrpFPElt
 //#########################
 {
 Return underlying magma defined Clifford Algebra order associated to an arithmetic group GrpPSL2Cliff type
 }
-    return mat_to_psl2quo(PSL2O,translation_matrix(alpha));
+    return MatToPsl2quo(PSL2O,TranslationMatrix(alpha));
 end intrinsic;
 
 //#########################
-intrinsic vec_to_psl2quo(PSL2O::GrpPSL2Cliff, alpha::AlgClffElt)->GrpFPElt
+intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff, alpha::AlgClffElt)->GrpFPElt
 //#########################
 {
 Return underlying magma defined Clifford Algebra order associated to an arithmetic group GrpPSL2Cliff type
 }
-    return mat_to_psl2quo(PSL2O,translation_matrix(alpha));
+    return MatToPsl2quo(PSL2O,TranslationMatrix(alpha));
 end intrinsic;*/
 
 //################################################
-intrinsic unit_to_psl2quo(PSL2O::GrpPSL2Cliff,u::CliffOrdElt)->GrpFPElt
+intrinsic UnitToPsl2quo(PSL2O::GrpPSL2Cliff,u::CliffOrdElt)->GrpFPElt
 //################################################
 {}
 
@@ -888,17 +868,17 @@ intrinsic unit_to_psl2quo(PSL2O::GrpPSL2Cliff,u::CliffOrdElt)->GrpFPElt
 end intrinsic;
 
 
-intrinsic decompose(g::AlgMatElt)->SeqEnum
+intrinsic Decompose(g::AlgMatElt)->SeqEnum
 {}
 /*
 g0:=mat_gens_sl2[4];
-g0 eq decompose(g0)[1]*decompose(g0)[2];
+g0 eq Decompose(g0)[1]*Decompose(g0)[2];
 g0;
-decompose(g0)[1];
-decompose(g0)[2];
+Decompose(g0)[1];
+Decompose(g0)[2];
 */
     cl_mag:=Parent(g[1,1]);
-    require is_upper_triangular(g):"matrix must be upper triangular";
+    require IsUpperTriangular(g):"matrix must be upper triangular";
     pi_u:=Matrix(2,2,[cl_mag|g[1,1],0,0,g[2,2]]);
     tau_v:=Matrix(2,2,[cl_mag|1,g[1,2]*g[2,2]^(-1),0,1]);
     return [tau_v,pi_u];
@@ -908,7 +888,7 @@ end intrinsic;
 // AML: this prints an unnecessary strictly upper triangular matrix somewhere,
 // namely at the end of the intrinsic.  Commented out.
 //####################
-intrinsic decompose_matrix(PSL2O::GrpPSL2Cliff, my_mat::AlgMatElt : verbose:=false)->AlgMatElt,AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt,GrpFPElt
+intrinsic DecomposeMatrix(PSL2O::GrpPSL2Cliff, my_mat::AlgMatElt : verbose:=false)->AlgMatElt,AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt,GrpFPElt
 //####################
 {}
 /*
@@ -927,9 +907,9 @@ upper-triangular matrix is then written as tau_v * pi_u where pi_u is
 conjugation by a unit u and tau_v is translation by a clifford vector
 v.  Convention: B^{-1}A rather than A^{-1}B (both are valid).
 */
-    cusp_set:=get_cusps(PSL2O);
-    O:=get_clifford_order(PSL2O);
-    cl:=get_clifford_algebra(O);
+    cusp_set:=GetCusps(PSL2O);
+    O:=GetCliffordOrder(PSL2O);
+    cl:=GetCliffordAlgebra(O);
     act:=cusp_set`action;
     
     x:=act(my_mat,infty);
@@ -952,7 +932,7 @@ v.  Convention: B^{-1}A rather than A^{-1}B (both are valid).
         //---printing---
         vprintf Clifford, 4: "Finite case of decompose_matrix...\n";
         
-        M,A,mm,aa:=get_convergents(PSL2O,cl!x);
+        M,A,mm,aa:=GetConvergents(PSL2O,cl!x);
         B_quo:=aa[#aa];
         B_mat:=A[#A];
     end if;
@@ -967,13 +947,13 @@ v.  Convention: B^{-1}A rather than A^{-1}B (both are valid).
     //----printing----
     vprintf Clifford,4: "u=%o\n", u;
     
-    u_mat:=rotation_matrix(u);
+    u_mat:=RotationMatrix(u);
     
     //----printing----
     vprintf Clifford,4: "unit matrix =%o\n", u_mat;
     
-    u_quo:=unit_to_psl2quo(PSL2O,u);
-    v:=C_mat[1,2]*star(u);
+    u_quo:=UnitToPsl2quo(PSL2O,u);
+    v:=C_mat[1,2]*Star(u);
     
     
     //----printing----
@@ -983,7 +963,7 @@ v.  Convention: B^{-1}A rather than A^{-1}B (both are valid).
 
     
     v_mat:=Matrix(2,2,[cl!1,cl!v,cl!0,cl!1])^(-1);
-    v_quo:=vec_to_psl2quo(PSL2O,v);
+    v_quo:=VecToPsl2quo(PSL2O,v);
     
     return B_mat,v_mat,u_mat, B_quo, v_quo, u_quo;
 end intrinsic;
@@ -1053,7 +1033,7 @@ end intrinsic;
 
 
 //#########################
-intrinsic get_clifford_order(PSL2O::GrpPSL2Cliff)->CliffOrd
+intrinsic GetCliffordOrder(PSL2O::GrpPSL2Cliff)->CliffOrd
 //#########################
 {
 Return underlying clifford order (CliffOrd) associated to an arithmetic group GrpPSL2Cliff type
@@ -1062,7 +1042,7 @@ Return underlying clifford order (CliffOrd) associated to an arithmetic group Gr
 end intrinsic;
 
 //#########################
-intrinsic clifford_algebra(PSL2O::GrpPSL2Cliff)->CliffAlg
+intrinsic CliffAlgebra(PSL2O::GrpPSL2Cliff)->CliffAlg
 //#########################
 {
 Return underlying clifford algebra (CliffAlg) associated to an arithmetic group GrpPSL2Cliff type
@@ -1071,17 +1051,17 @@ Return underlying clifford algebra (CliffAlg) associated to an arithmetic group 
 end intrinsic;
 
 //#########################
-intrinsic get_clifford_algebra(PSL2O::GrpPSL2Cliff)->CliffAlg
+intrinsic GetCliffordAlgebra(PSL2O::GrpPSL2Cliff)->CliffAlg
 //#########################
 {
 Alias for intrinsic clifford_algebra.
 }
-    return clifford_algebra(PSL2O);
+    return CliffAlgebra(PSL2O);
 end intrinsic;
 
 
 //#########################
-intrinsic get_magma_algebra(PSL2O::GrpPSL2Cliff)->AlgClff
+intrinsic GetMagmaAlgebra(PSL2O::GrpPSL2Cliff)->AlgClff
 //#########################
 {
 Return underling magma defined Clifford Algebra order associated to an arithmetic group GrpPSL2Cliff type
@@ -1094,14 +1074,14 @@ end intrinsic;
 //
 
 //#########################
-intrinsic mat_to_psl2quo(PSL2O::GrpPSL2Cliff,M::AlgMatElt)->GrpFPElt
+intrinsic MatToPsl2quo(PSL2O::GrpPSL2Cliff,M::AlgMatElt)->GrpFPElt
 //#########################
 {
 This uses a decomposition.
 
 }
     if not (M in Keys(PSL2O`mat_to_psl2quo)) then
-        B_mat,v_mat,u_mat,B_quo,v_quo,u_quo:=decompose_matrix(PSL2O,M);
+        B_mat,v_mat,u_mat,B_quo,v_quo,u_quo:=DecomposeMatrix(PSL2O,M);
         M_quo:=B_quo*v_quo*u_quo;
         PSL2O`mat_to_psl2quo[M]:=M_quo;
         PSL2O`psl2quo_to_mat[M_quo]:=M;
@@ -1112,7 +1092,7 @@ This uses a decomposition.
 end intrinsic;
 
 //######################
-intrinsic matrix_to_fp_element(T::GrpPSL2Cliff, x::AlgMatElt : group := "psl2") -> GrpFPElt
+intrinsic MatrixToFPElement(T::GrpPSL2Cliff, x::AlgMatElt : group := "psl2") -> GrpFPElt
 //######################
 {Creates a GrpFPElt from a matrix element.
 group := "psl2" (default): returns element of psl2_fp_group via decompose_matrix.
@@ -1120,9 +1100,9 @@ group := "sl2": lifts the psl2 word into sl2_fp_group by reconstructing the word
   This works because sl2_to_psl2_map(sl2.i) = psl2.i, so the same signed generator indices
   are valid in sl2. The resulting element is ±M in SL2; the sign is irrelevant for subgroup
   generation since Gamma0 always contains -I.}
-    m_psl2 := mat_to_psl2quo(T, x);
+    m_psl2 := MatToPsl2quo(T, x);
     if group eq "sl2" then
-        sl2 := sl2_fp(T);
+        sl2 := SL2FP(T);
         word := Eltseq(m_psl2);
         if #word eq 0 then return sl2.0; end if;
         return &*[sl2.(Abs(w))^(w gt 0 select 1 else -1) : w in word];
@@ -1131,21 +1111,21 @@ group := "sl2": lifts the psl2 word into sl2_fp_group by reconstructing the word
 end intrinsic;
 
 //######################
-intrinsic matrix_to_fp_element(T::GrpPSL2Cliff, x::GrpPSL2CliffElt : group := "psl2") -> GrpFPElt
+intrinsic MatrixToFPElement(T::GrpPSL2Cliff, x::GrpPSL2CliffElt : group := "psl2") -> GrpFPElt
 //######################
 {Creates a GrpFPElt from a matrix group element.}
-    return matrix_to_fp_element(T, x`matrix : group := group);
+    return MatrixToFPElement(T, x`matrix : group := group);
 end intrinsic;
 
 //######################
-intrinsic matrix_to_sl2_fp_element(T::GrpPSL2Cliff, x::AlgMatElt) -> GrpFPElt
+intrinsic MatrixToSL2FPElement(T::GrpPSL2Cliff, x::AlgMatElt) -> GrpFPElt
 //######################
-{Returns the sl2_fp_group element for x. Alias for matrix_to_fp_element(T, x : group := "sl2").}
-    return matrix_to_fp_element(T, x : group := "sl2");
+{Returns the sl2_fp_group element for x. Alias for MatrixToFPElement(T, x : group := "sl2").}
+    return MatrixToFPElement(T, x : group := "sl2");
 end intrinsic;
 
 //######################
-intrinsic fp_element_to_matrix(PSL2O::GrpPSL2Cliff, x::GrpFPElt) -> AlgMatElt
+intrinsic FPElementToMatrix(PSL2O::GrpPSL2Cliff, x::GrpFPElt) -> AlgMatElt
 //######################
 {Creates a AlgMatElt from an element of the finitely presented versions of psl2 or sl2.}
     if x in PSL2O`psl2_fp_group then
@@ -1182,7 +1162,7 @@ end intrinsic;
 
 
 //#########################
-intrinsic get_convergents(PSL2O::GrpPSL2Cliff,y::CliffAlgElt : verbose:=false)->AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt
+intrinsic GetConvergents(PSL2O::GrpPSL2Cliff,y::CliffAlgElt : verbose:=false)->AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt
 //#########################
 {Given a rational clifford vector y, we output [M1,...Mn],[A1,...,An],[m1,...,mn],[a1,...,an] where [A1,...,An] elements of SL2(O) with Ai(infty) the ith continued fraction convergent. The elements [a1,...,an] are the corresponding elements of the GrpFP. The elements [M1,...,Mn] are the steps that we take at each stage so that the product of M[j]^(-1) for j in [1..i] are the A[i]'s. \n
 
@@ -1195,7 +1175,7 @@ Some corner cases are retained in the comments of the code in older notation.
         coeff:=my_abstract_symbol[1];
         a:= my_abstract_symbol[2][1];
         b:= my_abstract_symbol[2][2];
-        M,A,mm,aa:=get_convergents(a,O,cl,Inds,Zn,Qn,is_vec,star,matrix_to_quo_dict,translate_to_quo_dict,cob_matrix,vecO_basis,bar);
+        M,A,mm,aa:=GetConvergents(a,O,cl,Inds,Zn,Qn,is_vec,star,matrix_to_quo_dict,translate_to_quo_dict,cob_matrix,vecO_basis,bar);
         num_of_approx:=#M;
         //#A;
         a;
@@ -1229,9 +1209,9 @@ Some corner cases are retained in the comments of the code in older notation.
         coeff:=my_abstract_symbol[1];
         a:= my_abstract_symbol[2][1];
         b:= my_abstract_symbol[2][2];
-        M,A,M_quo,A_quo:=get_convergents(a,O,cl,Inds,Zn,Qn,is_vec,star,matrix_to_quo_dict,translate_to_quo_dict,cob_matrix,vecO_basis,bar);
-        A[2] eq evaluate_word_to_matrix(A_quo[2],eval_dict_quo,SL2O_quo);
-        M[1] eq evaluate_word_to_matrix(M_quo[1],eval_dict_quo,SL2O_quo);
+        M,A,M_quo,A_quo:=GetConvergents(a,O,cl,Inds,Zn,Qn,is_vec,star,matrix_to_quo_dict,translate_to_quo_dict,cob_matrix,vecO_basis,bar);
+        A[2] eq EvaluateWordToMatrix(A_quo[2],eval_dict_quo,SL2O_quo);
+        M[1] eq EvaluateWordToMatrix(M_quo[1],eval_dict_quo,SL2O_quo);
         #A eq #A_quo;
         
         
@@ -1240,15 +1220,15 @@ Some corner cases are retained in the comments of the code in older notation.
         
         
         x:=I[1]/5-I[2]/4;
-        get_convergents(x,O,cl,Inds,Zn,Qn,is_vec,star,matrix_to_quo_dict,translate_to_quo_dict,cob_matrix,vecO_basis,bar);
+        GetConvergents(x,O,cl,Inds,Zn,Qn,is_vec,star,matrix_to_quo_dict,translate_to_quo_dict,cob_matrix,vecO_basis,bar);
 
 */
-    require is_vec(y): "Continued fractions are only implemented for rational clifford vectors";
+    require IsVec(y): "Continued fractions are only implemented for rational clifford vectors";
     //this should also test that it is rational.
     //this should also test that the order is norm_euclidean.
 
-    O:=get_clifford_order(PSL2O);
-    clf:=get_clifford_algebra(O);
+    O:=GetCliffordOrder(PSL2O);
+    clf:=GetCliffordAlgebra(O);
     matrix_to_quo_dict:=PSL2O`mat_to_psl2quo; //should be turned into a call
     // translate_to_quo_dict:=PSL2O`vec_to_psl2quo; //this should be internal
     
@@ -1262,9 +1242,9 @@ Some corner cases are retained in the comments of the code in older notation.
     ct := 0;
     while flag do
       ct +:= 1;
-        approx := closest_vector(O,clf!current);
+        approx := ClosestVector(O,clf!current);
         matrix := Matrix(2,2,[clf|0,-1,1,-approx]);
-        tau_minus_alpha:=vec_to_psl2quo(PSL2O,-approx); //this needs to be an intrinsic on order elements
+        tau_minus_alpha:=VecToPsl2quo(PSL2O,-approx); //this needs to be an intrinsic on order elements
         quo_element:=s*tau_minus_alpha;
         Append(~M, matrix);
         Append(~m, quo_element);
@@ -1286,18 +1266,18 @@ Some corner cases are retained in the comments of the code in older notation.
 end intrinsic;
 
 //#########################
-intrinsic get_convergents(PSL2O::GrpPSL2Cliff,y::AlgClffElt)->AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt
+intrinsic GetConvergents(PSL2O::GrpPSL2Cliff,y::AlgClffElt)->AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt
 //#########################
 {
 The AlgClffElt version of get_convergents.
 This just uses a coercion to the AlgCliffElt version.
 }
-    clf:=get_clifford_algebra(PSL2O);
-    return get_convergents(PSL2O,clf!y);
+    clf:=GetCliffordAlgebra(PSL2O);
+    return GetConvergents(PSL2O,clf!y);
 end intrinsic;
 
 //#########################
-intrinsic get_farey_graph(PSL2O::GrpPSL2Cliff, y::CliffAlgElt
+intrinsic GetFareyGraph(PSL2O::GrpPSL2Cliff, y::CliffAlgElt
     : verbose:=false) -> SetIndx, SeqEnum
 //#########################
 {
@@ -1314,14 +1294,14 @@ element as defined in get_convergents: the i-th edge has acc_mat = M_1^-1...M_i^
 Every directed path from V[1] to V[2] is a continued fraction expansion of y.
 Multiple paths to the same vertex correspond to relations in the Manin module.
 }
-    require is_vec(y): "Farey graph is only implemented for rational Clifford vectors";
+    require IsVec(y): "Farey graph is only implemented for rational Clifford vectors";
 
-    O    := get_clifford_order(PSL2O);
-    clf  := get_clifford_algebra(PSL2O);
+    O    := GetCliffordOrder(PSL2O);
+    clf  := GetCliffordAlgebra(PSL2O);
     matrix_to_quo_dict := PSL2O`mat_to_psl2quo;
-    cusp_set := get_cusps(PSL2O);
-    infty_c  := infinity(cusp_set);
-    y_c      := cusp(cusp_set, y);
+    cusp_set := GetCusps(PSL2O);
+    infty_c  := Infinity(cusp_set);
+    y_c      := Cusp(cusp_set, y);
 
     S      := Matrix(2,2,[clf|0,-1,1,0]);
     s      := matrix_to_quo_dict[S];
@@ -1341,9 +1321,9 @@ Multiple paths to the same vertex correspond to relations in the Manin module.
         src_cusp := worklist[1][4];
         Remove(~worklist, 1);
 
-        for approx in closest_vectors(O, clf!current) do
+        for approx in ClosestVectors(O, clf!current) do
             M_i    := Matrix(2,2,[clf|0,-1,1,-approx]);
-            m_i_fp := s * vec_to_psl2quo(PSL2O, -approx);
+            m_i_fp := s * VecToPsl2quo(PSL2O, -approx);
 
             new_acc_mat := acc_mat * M_i^(-1);
             new_acc_fp  := acc_fp  * m_i_fp^(-1);
@@ -1364,18 +1344,18 @@ Multiple paths to the same vertex correspond to relations in the Manin module.
 end intrinsic;
 
 //#########################
-intrinsic get_farey_graph(PSL2O::GrpPSL2Cliff, y::AlgClffElt
+intrinsic GetFareyGraph(PSL2O::GrpPSL2Cliff, y::AlgClffElt
     : verbose:=false) -> SetIndx, SeqEnum
 //#########################
 {
 The AlgClffElt overload of get_farey_graph. Coerces to CliffAlgElt.
 }
-    clf := get_clifford_algebra(PSL2O);
-    return get_farey_graph(PSL2O, clf!y);
+    clf := GetCliffordAlgebra(PSL2O);
+    return GetFareyGraph(PSL2O, clf!y);
 end intrinsic;
 
 //#########################
-intrinsic get_farey_graph(PSL2O::GrpPSL2Cliff, X::SetIndx
+intrinsic GetFareyGraph(PSL2O::GrpPSL2Cliff, X::SetIndx
     : verbose:=false) -> SetIndx, SeqEnum
 //#########################
 {
@@ -1383,17 +1363,17 @@ Given an indexed set X of cusps (SetCspCliffElt), returns the union of Farey
 graphs for all finite cusps in X. Edges with duplicate (src_cusp, tgt_cusp)
 pairs are removed, keeping the first occurrence.
 }
-    clf     := get_clifford_algebra(PSL2O);
-    cusp_set := get_cusps(PSL2O);
-    infty_c  := infinity(cusp_set);
+    clf     := GetCliffordAlgebra(PSL2O);
+    cusp_set := GetCusps(PSL2O);
+    infty_c  := Infinity(cusp_set);
 
     V_all := {@ infty_c @};
     E_all := [];
 
     for y_c in X do
-        if not is_infinite(y_c) then
+        if not IsInfinite(y_c) then
             y_cl := clf!y_c;
-            V_y, E_y := get_farey_graph(PSL2O, y_cl);
+            V_y, E_y := GetFareyGraph(PSL2O, y_cl);
             V_all join:= V_y;
             E_all cat:= E_y;
         end if;
@@ -1441,7 +1421,7 @@ A subquotient of a matrix group is determined by the hash of the matrix group wh
 
 
 //###############################################
-intrinsic matrix_group(PSL2O::GrpPSL2Cliff) -> GrpMat
+intrinsic MatrixGroup(PSL2O::GrpPSL2Cliff) -> GrpMat
 //################################################
 {
 
@@ -1449,8 +1429,8 @@ Return the matrix group associated to the PSL2OGrpCliff object.
 
 }
     if not assigned PSL2O`sl2_matrix_group then
-        cl:=clifford_algebra(clifford_order(PSL2O));
-        GL2:=GeneralLinearGroup(2,get_algebra(cl));
+        cl:=CliffAlgebra(CliffordOrder(PSL2O));
+        GL2:=GeneralLinearGroup(2,GetAlgebra(cl));
         PSL2O`sl2_matrix_group:=sub<GL2|[GL2!g: g in Generators(PSL2O)]>;
     end if;
 
@@ -1460,7 +1440,7 @@ end intrinsic;
 
 
 //###############################################
-intrinsic low_index_subgroups_fp(Sigma::GrpPSL2Cliff,tuple::Tup : verbose:=false) -> SeqEnum // [GrpFP]
+intrinsic LowIndexSubgroupsFP(Sigma::GrpPSL2Cliff,tuple::Tup : verbose:=false) -> SeqEnum // [GrpFP]
 //################################################
 {
 
@@ -1479,7 +1459,7 @@ Call FiniteIndexSubgroups on the finitely presented group associated to Sigma.
 
     require #tuple eq 2: "The second parameter must be a lower bound and an upperbound on the index of the subgroup";
 
-    Sigma_fp := fp_group(Sigma);
+    Sigma_fp := FPGroup(Sigma);
     subs := LowIndexSubgroups(Sigma_fp, tuple);
 
     // Cache in low_index_fp_dict and register labels in psl2_sub_to_label.
@@ -1500,7 +1480,7 @@ Call FiniteIndexSubgroups on the finitely presented group associated to Sigma.
 end intrinsic;
 
 //####################
-intrinsic get_involutions(SL2O::GrpPSL2Cliff, PSigma::GrpFP) -> SeqEnum
+intrinsic GetInvolutions(SL2O::GrpPSL2Cliff, PSigma::GrpFP) -> SeqEnum
 //####################
 {
  Returns an 8-element list of 0/1 recording which contravariant involutions preserve PSigma.
@@ -1508,11 +1488,11 @@ intrinsic get_involutions(SL2O::GrpPSL2Cliff, PSigma::GrpFP) -> SeqEnum
  where x=cartan_involution, y=prime, z=tprime.
  involutions[i] = 1 iff phi_i(g) in PSigma for all generators g of PSigma.
 }
-    gen_mats := [fp_element_to_matrix(SL2O, PSigma.j) : j in [1..Ngens(PSigma)]];
+    gen_mats := [FPElementToMatrix(SL2O, PSigma.j) : j in [1..Ngens(PSigma)]];
     inv_flags := [];
     for i in [1..8] do
-        phi_gens := [contravariant_involutions(g)[i] : g in gen_mats];
-        is_inv := &and[matrix_to_fp_element(SL2O, m) in PSigma : m in phi_gens];
+        phi_gens := [ContravariantInvolutions(g)[i] : g in gen_mats];
+        is_inv := &and[MatrixToFPElement(SL2O, m) in PSigma : m in phi_gens];
         Append(~inv_flags, is_inv select 1 else 0);
     end for;
     return inv_flags;
@@ -1527,27 +1507,27 @@ end intrinsic;
 HECKE_DIAGONAL_INVOLUTIONS := [0, 1, 0, 0, 1, 1, 0, 1];
 
 //####################
-intrinsic hecke_commutative(SL2O::GrpPSL2Cliff, PSigma::GrpFP) -> BoolElt
+intrinsic HeckeCommutative(SL2O::GrpPSL2Cliff, PSigma::GrpFP) -> BoolElt
 //####################
 {Return true iff the Hecke algebra of PSigma (as a subgroup of PSL2(O)) is
  commutative, i.e. there exists a contravariant involution that simultaneously
  preserves PSigma AND fixes the diagonal Hecke matrix [[p,0],[0,1]] for all
  scalar primes p.
 
- Method: AND the output of get_involutions(SL2O, PSigma) with the constant
+ Method: AND the output of GetInvolutions(SL2O, PSigma) with the constant
  HECKE_DIAGONAL_INVOLUTIONS list (derived from the universal computation in
  test-hecke-commutativity-universal-01.mag).
 
  For Gamma_0 subgroups this is always true (at least bar_transpose or tstar
  preserves them).  For general finite-index subgroups the result depends on
  the specific subgroup.}
-    inv_flags := get_involutions(SL2O, PSigma);
+    inv_flags := GetInvolutions(SL2O, PSigma);
     return &or[inv_flags[i] eq 1 and HECKE_DIAGONAL_INVOLUTIONS[i] eq 1
                : i in [1..8]];
 end intrinsic;
 
 //####################
-intrinsic sl2_fp(PSL2O::GrpPSL2Cliff)->GrpFP
+intrinsic SL2FP(PSL2O::GrpPSL2Cliff)->GrpFP
 //####################
 {}
     return PSL2O`sl2_fp_group;
@@ -1555,24 +1535,24 @@ end intrinsic;
 
 
 //####################
-intrinsic schreier_present_sub(PSL2O::GrpPSL2Cliff, PSigma::GrpFP) -> GrpFP, Map, UserProgram
+intrinsic SchreierPresentSub(PSL2O::GrpPSL2Cliff, PSigma::GrpFP) -> GrpFP, Map, UserProgram
 //####################
-{Return the Schreier presentation of PSigma as a subgroup of fp_group(PSL2O).
+{Return the Schreier presentation of PSigma as a subgroup of FPGroup(PSL2O).
  Returns (pres, incl, rewrite) where:
    pres    = GrpFP in Schreier generators
    incl    = isomorphism pres -> subgroup of psl2
    rewrite = function: element of psl2 in PSigma -> word in pres
  See presentation-example.mag for the underlying pattern.}
-    psl2 := fp_group(PSL2O);
+    psl2 := FPGroup(PSL2O);
     test := func<x | x in PSigma>;
-    ct, tv := coset_table(psl2, test);
-    pres, incl, rewrite := presentation(psl2, ct, tv, test);
+    ct, tv := CosetTablePerms(psl2, test);
+    pres, incl, rewrite := Presentation(psl2, ct, tv, test);
     return pres, incl, rewrite;
 end intrinsic;
 
 
 //####################
-intrinsic Gamma0_fp(PSL2O::GrpPSL2Cliff,alpha::AlgMatElt : len:=20,num_rels := 1000,batch_size := 1000,redo := false, method:="rs_fp") -> GrpFP, Map, SeqEnum
+intrinsic Gamma0FP(PSL2O::GrpPSL2Cliff,alpha::AlgMatElt : len:=20,num_rels := 1000,batch_size := 1000,redo := false, method:="rs_fp") -> GrpFP, Map, SeqEnum
 //####################
 {Compute a finitely-presented subgroup Gamma_0(alpha) of PSL_2(O).
 
@@ -1611,9 +1591,9 @@ entry unless redo := true.
     //%%%%%%%%%%%%%%%%%%%    
       vprint Clifford, 4: "really entering Reidemeister-Schreier for finitely presented groups...\n";
       
-      test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[fp_element_to_matrix(PSL2O,G.i): i in [0] cat Eltseq(G!g)]>;
+      test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[FPElementToMatrix(PSL2O,G.i): i in [0] cat Eltseq(G!g)]>;
       sl2_quo:=G;
-      ct,tv := coset_table(sl2_quo,test:limit := 10^6);
+      ct,tv := CosetTablePerms(sl2_quo,test:limit := 10^6);
       assert IsSatisfied(Relations(sl2_quo),ct);
       h := hom<sl2_quo->SymmetricGroup(#tv)|ct>;
       gamma0 := sub<sl2_quo|h>;
@@ -1628,13 +1608,13 @@ entry unless redo := true.
       
       tv_can:=tv;
       //tv_can:=tv2;
-      //tv_can:=canonical_cosets(sl2_quo,gamma0,get_rep,lex_comparison);
+      //tv_can:=CanonicalCosets(sl2_quo,gamma0,get_rep,lex_comparison);
       
-      pres,pres_to := presentation(sl2_quo,ct,tv_can,test); //canonical cosets goes here
+      pres,pres_to := Presentation(sl2_quo,ct,tv_can,test); //canonical cosets goes here
       assert Image(pres_to) eq gamma0;
       
       // make sure that the relations are as expected
-      assert forall{x: x in Relations(pres)|&*[fp_element_to_matrix(PSL2O,sl2_quo.i): i in [0] cat Eltseq(pres_to(LHS(x)*RHS(x)^-1))] in [ScalarMatrix(2,cl!i): i in [1,-1]]};
+      assert forall{x: x in Relations(pres)|&*[FPElementToMatrix(PSL2O,sl2_quo.i): i in [0] cat Eltseq(pres_to(LHS(x)*RHS(x)^-1))] in [ScalarMatrix(2,cl!i): i in [1,-1]]};
       
       assert AQInvariants(gamma0) eq AQInvariants(pres);
 
@@ -1645,16 +1625,16 @@ entry unless redo := true.
     //%%%%%%%%%%%%%%%%%%%
     function gamma0_mat(G,beta,psl,cl,ord)
     //%%%%%%%%%%%%%%%%%%%
-      test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[fp_element_to_matrix(PSL2O,G.i): i in [0] cat Eltseq(G!g)]>; //there is a problem with this I don't understand.
+      test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[FPElementToMatrix(PSL2O,G.i): i in [0] cat Eltseq(G!g)]>; //there is a problem with this I don't understand.
       test_m := func<m|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord}>;
-      ctm,tvm := coset_table_matrices(G,test_m,psl`sl2quo_to_mat,cl); //psl`sl2quo_to_mat should maybe be the map x -> fp_element_to_matrix(PSL2O,x)
+      ctm,tvm := CosetTableMatrices(G,test_m,psl`sl2quo_to_mat,cl); //psl`sl2quo_to_mat should maybe be the map x -> FPElementToMatrix(PSL2O,x)
       tvm_comb := [<&*[G|G.(i gt Ngens(G) select Ngens(G)-i else i): i in t[2]],t[2]>: t in tvm];
       h := hom<G->SymmetricGroup(#tvm)|ctm[1..Ngens(G)]>;
       gamma0 := sub<G|h>;
       // The Reidemeister-Schreier algorithm wants things to be in an FP-group,
       // not a group of matrices.  tvm_comb is a combinatorial version of the
       // transversal calculated in terms of matrices.
-      pres,pres_to := presentation(G,ctm,tvm_comb,test);
+      pres,pres_to := Presentation(G,ctm,tvm_comb,test);
 
       assert Image(pres_to) eq gamma0;
       // make sure that the relations are as expected
@@ -1689,8 +1669,8 @@ entry unless redo := true.
         vprint Clifford, 4: "alpha is not a key in our dictionary...\n computing... \n";
 
         // --- Composite/conjugate fast path ---
-        O_loc := get_clifford_order(PSL2O);
-        D_snf, L, R := smith_normal_form_canonical(alpha, O_loc);
+        O_loc := GetCliffordOrder(PSL2O);
+        D_snf, L, R := SmithNormalFormCanonical(alpha, O_loc);
 
         if not redo and D_snf in Keys(PSL2O`gamma0fp_dict) then
             // Case A: SNF already in dict — derive Gamma0(alpha) by conjugation.
@@ -1698,8 +1678,8 @@ entry unless redo := true.
             Sigma := d_snf["group"]; to_sl2_D := d_snf["inclusion"];
             map_mats_D := d_snf["matrix_generators"]; idx_D := d_snf["index"];
             T_D := d_snf["right_transversal_matrix"];
-            sl2_loc  := sl2_fp(PSL2O);
-            L_fp     := matrix_to_sl2_fp_element(PSL2O, L);
+            sl2_loc  := SL2FP(PSL2O);
+            L_fp     := MatrixToSL2FPElement(PSL2O, L);
             // Issue #179: Generators(sl2_loc) does NOT iterate in canonical
             // [sl2_loc.1, ..., sl2_loc.n] order, so use indexed iteration.
             // Magma: x^g = g^-1 * x * g; ^L_fp matches matrix-side [L^-1*M*L] (issue #189).
@@ -1708,10 +1688,10 @@ entry unless redo := true.
             PSL2O`gamma0fp_dict[alpha] := gd(Sigma, to_sl2_D * conj,
                 [L^-1*M*L : M in map_mats_D], idx_D, [L^-1*M*L : M in T_D]);
             
-        elif not redo and (Z ! Eltseq(pdet(D_snf))[1]) ge 2 and not IsPrimePower(Z ! Eltseq(pdet(D_snf))[1]) then
+        elif not redo and (Z ! Eltseq(Pdet(D_snf))[1]) ge 2 and not IsPrimePower(Z ! Eltseq(Pdet(D_snf))[1]) then
             // Case B: composite pdet — diagonal BFS intersection method.
-            n_det := Z ! Eltseq(pdet(D_snf))[1];
-            col   := snf_collision_data(O_loc, n_det);
+            n_det := Z ! Eltseq(Pdet(D_snf))[1];
+            col   := SNFCollisionData(O_loc, n_det);
             
             if D_snf in Keys(col) then
                 // Conjugated intersection formula (issue #176):
@@ -1755,9 +1735,9 @@ entry unless redo := true.
                         cost_k := PSL2O`gamma0fp_dict[Dc_a]["index"] *
                                   PSL2O`gamma0fp_dict[Dc_b]["index"];
                     else
-                        pa := Z ! Eltseq(pdet(Dc_a))[1];
-                        pb := Z ! Eltseq(pdet(Dc_b))[1];
-                        cost_k := #alphas_of_pdet(O_loc, pa) * #alphas_of_pdet(O_loc, pb);
+                        pa := Z ! Eltseq(Pdet(Dc_a))[1];
+                        pb := Z ! Eltseq(Pdet(Dc_b))[1];
+                        cost_k := #AlphasOfPdet(O_loc, pa) * #AlphasOfPdet(O_loc, pb);
                     end if;
                     if best_cost lt 0 or cost_k lt best_cost then
                         best_cost := cost_k;
@@ -1770,8 +1750,8 @@ entry unless redo := true.
                 D_b := t[3]; L_b := t[4];
                 L1  := t[5];
                 L2  := t[6];
-                a_pick := Z ! Eltseq(pdet(D_a))[1];
-                b_pick := Z ! Eltseq(pdet(D_b))[1];
+                a_pick := Z ! Eltseq(Pdet(D_a))[1];
+                b_pick := Z ! Eltseq(Pdet(D_b))[1];
                 vprintf Clifford, 1:
                     "Gamma0_fp Case B: pdet=%o, picked split (%o,%o) cost=%o from %o candidates\n",
                     n_det, a_pick, b_pick, best_cost, #cands;
@@ -1784,8 +1764,8 @@ entry unless redo := true.
                 M_1 := Ba * D_a;
                 M_2 := Bb * D_b;
 
-                _ := Gamma0_fp(PSL2O, D_a);
-                _ := Gamma0_fp(PSL2O, D_b);
+                _ := Gamma0FP(PSL2O, D_a);
+                _ := Gamma0FP(PSL2O, D_b);
                 T_a := PSL2O`gamma0fp_dict[D_a]["right_transversal_matrix"];
                 T_b := PSL2O`gamma0fp_dict[D_b]["right_transversal_matrix"];
 
@@ -1797,20 +1777,20 @@ entry unless redo := true.
 
                 T_step := Cputime();
                 ct3_loc, tv3_loc, T3_loc :=
-                    intersection_data(PSL2O, M_1, M_2, T_a_conj, T_b_conj);
+                    IntersectionData(PSL2O, M_1, M_2, T_a_conj, T_b_conj);
                 vprintf Clifford, 1: "  intersection_data: %o s, |T3|=%o\n",
                     Cputime(T_step), #T3_loc;
 
                 idx_loc := PSL2O`gamma0fp_dict[D_a]["index"] * PSL2O`gamma0fp_dict[D_b]["index"];
-                mem1_loc := Gamma0_mat_test(PSL2O, M_1);
-                mem2_loc := Gamma0_mat_test(PSL2O, M_2);
-                mem_fp_loc := func<w | mem1_loc(fp_element_to_matrix(PSL2O, w)) and
-                                       mem2_loc(fp_element_to_matrix(PSL2O, w))>;
-                sl2_loc := sl2_fp(PSL2O);
+                mem1_loc := Gamma0MatTest(PSL2O, M_1);
+                mem2_loc := Gamma0MatTest(PSL2O, M_2);
+                mem_fp_loc := func<w | mem1_loc(FPElementToMatrix(PSL2O, w)) and
+                                       mem2_loc(FPElementToMatrix(PSL2O, w))>;
+                sl2_loc := SL2FP(PSL2O);
 
                 T_step := Cputime();
                 H_loc, H_to_sl2_loc, _ :=
-                    presentation(sl2_loc, ct3_loc, tv3_loc, mem_fp_loc);
+                    Presentation(sl2_loc, ct3_loc, tv3_loc, mem_fp_loc);
                 vprintf Clifford, 1: "  presentation: %o s\n", Cputime(T_step);
 
                 T_step := Cputime();
@@ -1824,13 +1804,13 @@ entry unless redo := true.
                 // Use indexed G.i form — Generators(G) on GrpFP iterates set-hash order, not index order (he-qbrp, hecke#335).
                 incl_imgs_loc := [H_to_sl2_loc(sgto_loc(lgto_loc(lg_loc.i))) : i in [1..Ngens(lg_loc)]];
                 incl_loc      := hom<lg_loc -> sl2_loc | incl_imgs_loc>;
-                gmats_loc := [fp_element_to_matrix(PSL2O, incl_loc(lg_loc.i))
+                gmats_loc := [FPElementToMatrix(PSL2O, incl_loc(lg_loc.i))
                               : i in [1..Ngens(lg_loc)]];
                 PSL2O`gamma0fp_dict[D_snf] := gd(lg_loc, incl_loc, gmats_loc, idx_loc, T3_loc);
                 PSL2O`gamma0fp_dict[D_snf]["chosen_split"] := <a_pick, b_pick>;
 
                 if alpha ne D_snf then
-                    L_fp  := matrix_to_sl2_fp_element(PSL2O, L);
+                    L_fp  := MatrixToSL2FPElement(PSL2O, L);
                     // Issue #179: Generators(sl2_loc) does NOT iterate in
                     // canonical [sl2_loc.1, ..., sl2_loc.n] order.
                     // Magma: x^g = g^-1 * x * g; ^L_fp matches matrix-side [L^-1*m*L] (issue #189).
@@ -1879,25 +1859,25 @@ entry unless redo := true.
         else
             psl:=PSL2O;
             G := psl`sl2_fp_group;
-            ord:=clifford_order(psl);
-            cl:=clifford_algebra(ord);
+            ord:=CliffordOrder(psl);
+            cl:=CliffAlgebra(ord);
 
             if not assigned PSL2O`psl2_sub_to_label then
                 PSL2O`psl2_sub_to_label := AssociativeArray();
             end if;
             quot := PSL2O`sl2_to_psl2_fp;
-            psl2 := fp_group(PSL2O);
+            psl2 := FPGroup(PSL2O);
 
             if method eq "rs_mat" then
                 pres2,pres2_to,tvm2 := gamma0_mat(G,alpha,psl,cl,ord);
                 incl2 := hom<pres2 -> psl2 | [quot(pres2_to(pres2.i)) : i in [1..Ngens(pres2)]]>;
-                PSL2O`psl2_sub_to_label[Image(incl2)] := get_subgroup_label(PSL2O, pres2, incl2);
+                PSL2O`psl2_sub_to_label[Image(incl2)] := GetSubgroupLabel(PSL2O, pres2, incl2);
                 sg,sgto := Simplify(pres2);
                 lg,lgto := SimplifyLength(sg);
 
                 map:=lgto*sgto*pres2_to;
                 // Use indexed G.i form — Generators(G) on GrpFP iterates set-hash order, not index order (he-qbrp, hecke#335).
-                Gamma0_gens_mat:=[fp_element_to_matrix(psl,map(lg.i)):i in [1..Ngens(lg)]];
+                Gamma0_gens_mat:=[FPElementToMatrix(psl,map(lg.i)):i in [1..Ngens(lg)]];
                 T_mats2 := [tvm2[i][1] : i in [1..#tvm2]];
                 PSL2O`gamma0fp_dict[alpha] := gd(lg, map, Gamma0_gens_mat, #tvm2, T_mats2);
 
@@ -1905,13 +1885,13 @@ entry unless redo := true.
                 vprint Clifford, 4: "entering Reidemeister-Schreier for finitely presented groups...\n";
                 pres1,pres1_to,tv1 := gamma0_fp(G,alpha,psl,cl,ord);
                 incl1 := hom<pres1 -> psl2 | [quot(pres1_to(pres1.i)) : i in [1..Ngens(pres1)]]>;
-                PSL2O`psl2_sub_to_label[Image(incl1)] := get_subgroup_label(PSL2O, pres1, incl1);
+                PSL2O`psl2_sub_to_label[Image(incl1)] := GetSubgroupLabel(PSL2O, pres1, incl1);
                 sg,sgto := Simplify(pres1);
                 lg,lgto := SimplifyLength(sg);
                 map:=lgto*sgto*pres1_to;
                 // Use indexed G.i form — Generators(G) on GrpFP iterates set-hash order, not index order (he-qbrp, hecke#335).
-                Gamma0_gens_mat:=[fp_element_to_matrix(psl,map(lg.i)):i in [1..Ngens(lg)]];
-                T_mats1 := [fp_element_to_matrix(PSL2O, tv1[i][1]) : i in [1..#tv1]];
+                Gamma0_gens_mat:=[FPElementToMatrix(psl,map(lg.i)):i in [1..Ngens(lg)]];
+                T_mats1 := [FPElementToMatrix(PSL2O, tv1[i][1]) : i in [1..#tv1]];
                 PSL2O`gamma0fp_dict[alpha] := gd(lg, map, Gamma0_gens_mat, #tv1, T_mats1);
 
             else
@@ -1946,47 +1926,47 @@ end intrinsic;
 
 
 //####################
-intrinsic Gamma0_fp(PSL2O::GrpPSL2Cliff,alpha::GrpMatElt : len:=20,num_rels := 1000,batch_size := 1000,redo := false, method:="rs_fp") -> GrpFP, Map, SeqEnum
+intrinsic Gamma0FP(PSL2O::GrpPSL2Cliff,alpha::GrpMatElt : len:=20,num_rels := 1000,batch_size := 1000,redo := false, method:="rs_fp") -> GrpFP, Map, SeqEnum
 //####################
 {}
-    cl_mag:=get_algebra(clifford_algebra(clifford_order(PSL2O)));
+    cl_mag:=GetAlgebra(CliffAlgebra(CliffordOrder(PSL2O)));
     M:=MatrixAlgebra(cl_mag,2);
-    return Gamma0_fp(PSL2O,M!alpha: len:=len,num_rels := num_rels,batch_size := batch_size,redo := redo, method:=method);
+    return Gamma0FP(PSL2O,M!alpha: len:=len,num_rels := num_rels,batch_size := batch_size,redo := redo, method:=method);
 end intrinsic;
 
 //####################
-intrinsic Gamma0_mat_test(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> UserProgram
+intrinsic Gamma0MatTest(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> UserProgram
 //####################
 {Returns a membership test for Gamma0(alpha) on matrix elements: given m, returns true iff alpha^(-1)*m*alpha has all entries in O.}
-    ord := clifford_order(PSL2O);
+    ord := CliffordOrder(PSL2O);
     return func<m | forall{r : r in Eltseq(alpha^-1 * m * alpha) | r in ord}>;
 end intrinsic;
 
 //####################
-intrinsic Gamma0_fp_test(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> UserProgram
+intrinsic Gamma0FPTest(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> UserProgram
 //####################
 {Returns a membership test for Gamma0(alpha) on elements of sl2_fp_group: converts g to
-its matrix via fp_element_to_matrix(PSL2O, sl2_fp_group.i), then applies Gamma0_mat_test.}
+its matrix via FPElementToMatrix(PSL2O, sl2_fp_group.i), then applies Gamma0_mat_test.}
 
     G := PSL2O`sl2_fp_group;
-    mat_test := Gamma0_mat_test(PSL2O, alpha);
-    return func<g | mat_test(&*[fp_element_to_matrix(PSL2O, G.i) : i in [0] cat Eltseq(G!g)])>;
+    mat_test := Gamma0MatTest(PSL2O, alpha);
+    return func<g | mat_test(&*[FPElementToMatrix(PSL2O, G.i) : i in [0] cat Eltseq(G!g)])>;
 end intrinsic;
 
 //####################
-intrinsic PGamma0_fp_test(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> UserProgram
+intrinsic PGamma0FPTest(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> UserProgram
 //####################
 {Returns a membership test for PGamma0(alpha) on elements of psl2_fp_group: converts g to
-its matrix via fp_element_to_matrix(PSL2O, psl2_fp_group.i), then applies Gamma0_mat_test.
-This is the projective analogue of Gamma0_fp_test; use when working in fp_group(PSL2O).}
+its matrix via FPElementToMatrix(PSL2O, psl2_fp_group.i), then applies Gamma0_mat_test.
+This is the projective analogue of Gamma0_fp_test; use when working in FPGroup(PSL2O).}
 
-    G := fp_group(PSL2O);
-    mat_test := Gamma0_mat_test(PSL2O, alpha);
-    return func<g | mat_test(&*[fp_element_to_matrix(PSL2O, G.i) : i in [0] cat Eltseq(G!g)])>;
+    G := FPGroup(PSL2O);
+    mat_test := Gamma0MatTest(PSL2O, alpha);
+    return func<g | mat_test(&*[FPElementToMatrix(PSL2O, G.i) : i in [0] cat Eltseq(G!g)])>;
 end intrinsic;
 
 //####################
-intrinsic gamma0_fp_dict_key(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> AlgMatElt
+intrinsic Gamma0FPDictKey(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> AlgMatElt
 //####################
 {Return the gamma0fp_dict key for alpha, accepting either the exact level matrix
 or its canonical Smith normal form representative.}
@@ -1997,8 +1977,8 @@ or its canonical Smith normal form representative.}
         return alpha;
     end if;
 
-    O := get_clifford_order(PSL2O);
-    alpha_can, _, _ := smith_normal_form_canonical(alpha, O);
+    O := GetCliffordOrder(PSL2O);
+    alpha_can, _, _ := SmithNormalFormCanonical(alpha, O);
     require alpha_can in Keys(PSL2O`gamma0fp_dict) :
         "gamma0fp_dict entry missing for alpha and its canonical Smith normal form";
 
@@ -2006,12 +1986,12 @@ or its canonical Smith normal form representative.}
 end intrinsic;
 
 //####################
-intrinsic gamma0_coset_data(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> SeqEnum, SeqEnum
+intrinsic Gamma0CosetData(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> SeqEnum, SeqEnum
 //####################
 {Return cached projective coset permutations and Schreier transversal data for
 Gamma0(alpha) in PSL2(O), computing them by matrix BFS if needed.  The output
-(ct, tv) is suitable for presentation(fp_group(PSL2O), ct, tv, PGamma0_fp_test(...)).}
-    key := gamma0_fp_dict_key(PSL2O, alpha);
+(ct, tv) is suitable for Presentation(FPGroup(PSL2O), ct, tv, PGamma0FPTest(...)).}
+    key := Gamma0FPDictKey(PSL2O, alpha);
     d   := PSL2O`gamma0fp_dict[key];
 
     if "coset_perms" in Keys(d) and "coset_tv" in Keys(d) then
@@ -2022,8 +2002,8 @@ Gamma0(alpha) in PSL2(O), computing them by matrix BFS if needed.  The output
         "gamma0_coset_data: building matrix-BFS coset table for index %o\n",
         ("index" in Keys(d)) select d["index"] else -1;
 
-    mem0 := Gamma0_mat_test(PSL2O, key);
-    ct, tv := matrix_ct_bfs(PSL2O, mem0);
+    mem0 := Gamma0MatTest(PSL2O, key);
+    ct, tv := MatrixCtBFS(PSL2O, mem0);
 
     if "index" in Keys(d) and d["index"] gt 0 then
         require #tv eq d["index"] :
@@ -2039,27 +2019,27 @@ Gamma0(alpha) in PSL2(O), computing them by matrix BFS if needed.  The output
 end intrinsic;
 
 //####################
-intrinsic gamma0_presentation_data(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> GrpFP, UserProgram
+intrinsic Gamma0PresentationData(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> GrpFP, UserProgram
 //####################
 {Return cached standalone Gamma0(alpha) presentation data built from
 gamma0_coset_data.  The second return value is the rewrite function produced by
-presentation(), sending ambient fp_group(PSL2O) subgroup elements to Schreier
+Presentation(), sending ambient FPGroup(PSL2O) subgroup elements to Schreier
 generator indices in the standalone presentation.}
-    key := gamma0_fp_dict_key(PSL2O, alpha);
+    key := Gamma0FPDictKey(PSL2O, alpha);
     d   := PSL2O`gamma0fp_dict[key];
 
     if "coset_presentation" in Keys(d) and "coset_rewrite" in Keys(d) then
         return d["coset_presentation"], d["coset_rewrite"];
     end if;
 
-    ct, tv := gamma0_coset_data(PSL2O, key);
-    test_fp := PGamma0_fp_test(PSL2O, key);
+    ct, tv := Gamma0CosetData(PSL2O, key);
+    test_fp := PGamma0FPTest(PSL2O, key);
 
     vprintf Clifford, 1:
         "gamma0_presentation_data: building standalone Gamma0 presentation for index %o\n",
         ("index" in Keys(d)) select d["index"] else #tv;
 
-    pres, _, rewrite := presentation(fp_group(PSL2O), ct, tv, test_fp);
+    pres, _, rewrite := Presentation(FPGroup(PSL2O), ct, tv, test_fp);
     d["coset_presentation"] := pres;
     d["coset_rewrite"]      := rewrite;
     PSL2O`gamma0fp_dict[key] := d;
@@ -2068,23 +2048,23 @@ generator indices in the standalone presentation.}
 end intrinsic;
 
 ////////////////////
-intrinsic add_snfs_to_gamma0(~SL2O::GrpPSL2Cliff)
+intrinsic AddSNFsToGamma0(~SL2O::GrpPSL2Cliff)
 ////////////////////
 {Add a gamma0fp_dict entry for each canonical SNF class that is SL2(O)-equivalent
 to an already-stored level. For each stored alpha, computes the canonical SNF D
 and L with L*alpha*R = D, then inserts the conjugated subgroup data under key D.}
-    O   := get_clifford_order(SL2O);
-    alphas := levels(SL2O);
-    parts  := smith_normal_form_partitions(alphas, O);
+    O   := GetCliffordOrder(SL2O);
+    alphas := Levels(SL2O);
+    parts  := SmithNormalFormPartitions(alphas, O);
     for part in parts do
         alpha := part[2][1];
         d_a      := SL2O`gamma0fp_dict[alpha];
         Sigma    := d_a["group"]; to_sl2 := d_a["inclusion"];
         map_mats := d_a["matrix_generators"]; idx := d_a["index"];
         T        := d_a["right_transversal_matrix"];
-        D, L, R := smith_normal_form_canonical(alpha, O);
+        D, L, R := SmithNormalFormCanonical(alpha, O);
         sl2 := Codomain(to_sl2);
-        L_fp := matrix_to_sl2_fp_element(SL2O, L);
+        L_fp := MatrixToSL2FPElement(SL2O, L);
         // Use indexed G.i form — Generators(G) on GrpFP iterates set-hash order, not index order (he-qbrp, hecke#335).
         // Mirrors the conj hom fixed at the Gamma0_fp Case A/B site (~1809).
         conj := hom<sl2 -> sl2 | [sl2.i^L_fp : i in [1..Ngens(sl2)]]>;
@@ -2099,19 +2079,19 @@ and L with L*alpha*R = D, then inserts the conjugated subgroup data under key D.
 end intrinsic;
 
 ////////////////////
-intrinsic get_get_rep_fp(PSL2O::GrpPSL2Cliff, PSigma::GrpFP,
+intrinsic GetGetRepFP(PSL2O::GrpPSL2Cliff, PSigma::GrpFP,
     T::SeqEnum, perms::SeqEnum[GrpPermElt]) -> UserProgram
 ////////////////////
 {Returns an FP-level get_rep function for the coset space PSL2O/PSigma.
 T[i] must be the FP representative for coset i; perms[j] must be the permutation
-of [1..n] induced by right-multiplication by fp_group(PSL2O).j on right cosets,
+of [1..n] induced by right-multiplication by FPGroup(PSL2O).j on right cosets,
 consistently ordered with T (coset 1 = PSigma, i.e. T[1] = identity).
 
 get_rep(g) traces the word of g through the permutation table in O(|word(g)|) time:
   start at coset 1; for each letter i in Eltseq(g), apply perms[|i|] or its
   inverse; the final coset index k gives T[k] as the representative.
 No Todd-Coxeter enumeration is performed.}
-    G := fp_group(PSL2O);
+    G := FPGroup(PSL2O);
     function get_rep(g)
         word := Eltseq(G ! g);
         k := 1;
@@ -2126,17 +2106,17 @@ No Todd-Coxeter enumeration is performed.}
 end intrinsic;
 
 ////////////////////
-intrinsic get_get_rep_fp(PSL2O::GrpPSL2Cliff, PSigma::GrpFP,
+intrinsic GetGetRepFP(PSL2O::GrpPSL2Cliff, PSigma::GrpFP,
     T::SeqEnum) -> UserProgram, SeqEnum[GrpPermElt]
 ////////////////////
-{Computes the coset-action permutations for PSigma in fp_group(PSL2O) consistent
+{Computes the coset-action permutations for PSigma in FPGroup(PSL2O) consistent
 with the given FP transversal T (T[i] = representative for coset i, T[1] = identity).
 Returns the get_rep closure and the permutations (for caching / later reuse).
 
 The permutations are built from T using FP membership: for each generator G.j and
 each coset i, finds k such that T[i]*G.j*T[k]^-1 in PSigma. O(n^2 * ngens) with
 one Magma FP membership test per entry.}
-    G := fp_group(PSL2O);
+    G := FPGroup(PSL2O);
     n := #T;
     Sn := SymmetricGroup(n);
     perms := [];
@@ -2155,11 +2135,11 @@ one Magma FP membership test per entry.}
         end for;
         Append(~perms, Sn ! p);
     end for;
-    return get_get_rep_fp(PSL2O, PSigma, T, perms), perms;
+    return GetGetRepFP(PSL2O, PSigma, T, perms), perms;
 end intrinsic;
 
 ////////////////////
-intrinsic is_right_transversal(SL2O::GrpPSL2Cliff, mem::UserProgram,
+intrinsic IsRightTransversal(SL2O::GrpPSL2Cliff, mem::UserProgram,
     right_transversal_matrix::SeqEnum[AlgMatElt]) -> BoolElt
 ////////////////////
 {Returns true iff right_transversal_matrix is a valid right transversal for the
@@ -2169,7 +2149,7 @@ subgroup with membership test mem inside SL2O. Checks three conditions:
   (3) for every T[i] and generator g, some B in T has mem(T[i]*g*B^-1)  (right mul permutes cosets).
 Failures are reported at verbosity level 2.}
     T        := right_transversal_matrix;
-    mat_gens := [m : m in matrix_generators(SL2O)];
+    mat_gens := [m : m in MatrixGenerators(SL2O)];
 
     // Condition 1: pairwise distinct cosets.
     for i in [1..#T] do
@@ -2203,7 +2183,7 @@ Failures are reported at verbosity level 2.}
 end intrinsic;
 
 ////////////////////
-intrinsic right_transversal_rep_func(SL2O::GrpPSL2Cliff, mem_test::UserProgram,
+intrinsic RightTransversalRepFunc(SL2O::GrpPSL2Cliff, mem_test::UserProgram,
     T::SeqEnum) -> UserProgram
 ////////////////////
 {Returns a function get_rep(M) that finds the unique B in T such that M*B^(-1)
@@ -2219,48 +2199,48 @@ passes mem_test (i.e., lies in the subgroup).}
 end intrinsic;
 
 ////////////////////
-intrinsic right_transversal_rep_func(SL2O::GrpPSL2Cliff, alpha::AlgMatElt,
+intrinsic RightTransversalRepFunc(SL2O::GrpPSL2Cliff, alpha::AlgMatElt,
     T::SeqEnum) -> UserProgram
 ////////////////////
 {Specialization for Gamma0(alpha), using Gamma0_mat_test.}
-    return right_transversal_rep_func(SL2O, Gamma0_mat_test(SL2O, alpha), T);
+    return RightTransversalRepFunc(SL2O, Gamma0MatTest(SL2O, alpha), T);
 end intrinsic;
 
 ////////////////////
-intrinsic coset_table(SL2O::GrpPSL2Cliff, rep_func::UserProgram,
+intrinsic CosetTablePerms(SL2O::GrpPSL2Cliff, rep_func::UserProgram,
     T::SeqEnum) -> SeqEnum
 ////////////////////
 {Coset action table for the subgroup defined by rep_func.
 Returns SeqEnum[GrpPermElt]: one permutation per matrix generator.
 ct[j](i) = k means T[i]*mat_gens[j]*T[k]^(-1) lies in the subgroup.}
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n        := #T;
     Sn       := SymmetricGroup(n);
     return [Sn ! [Index(T, rep_func(T[i] * M)) : i in [1..n]] : M in mat_gens];
 end intrinsic;
 
 ////////////////////
-intrinsic coset_table(SL2O::GrpPSL2Cliff, alpha::AlgMatElt,
+intrinsic CosetTablePerms(SL2O::GrpPSL2Cliff, alpha::AlgMatElt,
     T::SeqEnum) -> SeqEnum
 ////////////////////
 {Coset action table for Gamma0(alpha) with right transversal T.}
-    return coset_table(SL2O, right_transversal_rep_func(SL2O, alpha, T), T);
+    return CosetTablePerms(SL2O, RightTransversalRepFunc(SL2O, alpha, T), T);
 end intrinsic;
 
 ////////////////////
-intrinsic intersection_transversal(SL2O::GrpPSL2Cliff, D1::AlgMatElt,
+intrinsic IntersectionTransversal(SL2O::GrpPSL2Cliff, D1::AlgMatElt,
     D2::AlgMatElt, T1::SeqEnum, T2::SeqEnum)
     -> SeqEnum, Assoc, SeqEnum, SeqEnum, SeqEnum
 ////////////////////
 {Diagonal BFS on T1 x T2 for Gamma0(D1) cap Gamma0(D2).
 Returns T3 (right matrix transversal), pair_to_m (encoded pair -> T3 index),
 pair_seq (<i,k> pairs), ct1, ct2 (coset tables).}
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     ng       := #mat_gens;
     n2       := #T2;
 
-    ct1 := coset_table(SL2O, D1, T1);
-    ct2 := coset_table(SL2O, D2, T2);
+    ct1 := CosetTablePerms(SL2O, D1, T1);
+    ct2 := CosetTablePerms(SL2O, D2, T2);
 
     encode    := func<i,k | (i-1)*n2 + k>;
     pair_to_m := AssociativeArray();
@@ -2290,7 +2270,7 @@ pair_seq (<i,k> pairs), ct1, ct2 (coset tables).}
 end intrinsic;
 
 ////////////////////
-intrinsic intersection_coset_table(pair_to_m::Assoc, pair_seq::SeqEnum,
+intrinsic IntersectionCosetTable(pair_to_m::Assoc, pair_seq::SeqEnum,
     ct1::SeqEnum, ct2::SeqEnum, n2::RngIntElt) -> SeqEnum
 ////////////////////
 {Builds the coset table ct3 for the intersection from BFS output of
@@ -2304,14 +2284,14 @@ intersection_transversal, in O(|T3|*ng) without any membership tests.}
 end intrinsic;
 
 ////////////////////
-intrinsic intersection_transversal_paths(SL2O::GrpPSL2Cliff,
+intrinsic IntersectionTransversalPaths(SL2O::GrpPSL2Cliff,
     ct3::SeqEnum, n3::RngIntElt) -> SeqEnum
 ////////////////////
-{Computes the Schreier transversal tv_pairs for presentation() from the coset
+{Computes the Schreier transversal tv_pairs for Presentation() from the coset
 table ct3 and transversal size n3 = #T3. Returns SeqEnum of
-<GrpFPElt, SeqEnum[RngIntElt]> pairs matching the format of coset_table(GrpFP,...).}
+<GrpFPElt, SeqEnum[RngIntElt]> pairs matching the format of CosetTablePerms(GrpFP,...).}
     Z        := Integers();
-    sl2      := sl2_fp(SL2O);
+    sl2      := SL2FP(SL2O);
     ng       := Ngens(sl2);
     tv_pairs := [<sl2.0, [Z|]> : _ in [1..n3]];
     seen     := {1};
@@ -2332,7 +2312,7 @@ table ct3 and transversal size n3 = #T3. Returns SeqEnum of
 end intrinsic;
 
 ////////////////////
-intrinsic intersection_data(SL2O::GrpPSL2Cliff, D1::AlgMatElt, D2::AlgMatElt,
+intrinsic IntersectionData(SL2O::GrpPSL2Cliff, D1::AlgMatElt, D2::AlgMatElt,
     T1::SeqEnum, T2::SeqEnum) -> SeqEnum, SeqEnum, SeqEnum
 ////////////////////
 {Full diagonal BFS pipeline: returns ct3, tv_pairs, T3.
@@ -2341,14 +2321,14 @@ T3 is a right transversal for Gamma0(D1) cap Gamma0(D2) in SL2(O), built by
 BFS on pairs of cosets. Callers wanting a transversal for Gamma0(D) where D is
 a canonical SNF must pass conjugated inputs (M_i, conjugated T_i) derived from
 the 6-tuple snf_collision certificate; see Gamma0_fp Case B for details.}
-    T3, pair_to_m, pair_seq, ct1, ct2 := intersection_transversal(SL2O, D1, D2, T1, T2);
-    ct3      := intersection_coset_table(pair_to_m, pair_seq, ct1, ct2, #T2);
-    tv_pairs := intersection_transversal_paths(SL2O, ct3, #T3);
+    T3, pair_to_m, pair_seq, ct1, ct2 := IntersectionTransversal(SL2O, D1, D2, T1, T2);
+    ct3      := IntersectionCosetTable(pair_to_m, pair_seq, ct1, ct2, #T2);
+    tv_pairs := IntersectionTransversalPaths(SL2O, ct3, #T3);
     return ct3, tv_pairs, T3;
 end intrinsic;
 
 ////////////////////
-intrinsic get_new_composite_levels(SL2O::GrpPSL2Cliff : bound := 210) -> SeqEnum, Assoc
+intrinsic GetNewCompositeLevels(SL2O::GrpPSL2Cliff : bound := 210) -> SeqEnum, Assoc
 ////////////////////
 {Returns new_levels (sorted composite pdet values not yet in gamma0fp_dict and
 < bound) and collision_numbers (Assoc: pdet -> list of coprime [a,b] factor pairs
@@ -2361,7 +2341,7 @@ The default bound of 210 = 2*3*5*7 covers all squarefree 3-prime products
 (the largest being 3*5*7 = 105) and is the first 4-prime squarefree product,
 which requires 4-prime intermediates not yet computable.}
     Z          := Integers();
-    lvl_by_det := levels_by_det(SL2O);
+    lvl_by_det := LevelsByDet(SL2O);
     lvls       := [Z!k : k in Keys(lvl_by_det) | k ge 1];
 
     collision_numbers := AssociativeArray();
@@ -2392,7 +2372,7 @@ The Print Statement for GrpPSL2Cliff
 end intrinsic;
 
 //#####################
-intrinsic random_matrix(PSL2O::GrpPSL2Cliff : len:=20)->AlgMatElt
+intrinsic RandomMatrix(PSL2O::GrpPSL2Cliff : len:=20)->AlgMatElt
 //#####################
 {}
     mats:=PSL2O`matrix_generators;
@@ -2407,7 +2387,7 @@ intrinsic random_matrix(PSL2O::GrpPSL2Cliff : len:=20)->AlgMatElt
 end intrinsic
 
 //#####################
-intrinsic matrix_generators(PSL2O::GrpPSL2Cliff)->SeqEnum
+intrinsic MatrixGenerators(PSL2O::GrpPSL2Cliff)->SeqEnum
 //#####################
 {Returns the matrix generators of SL2O as a matrix group. Note that this is SL2(O) not PSL2(O).}
     return PSL2O`matrix_generators;
@@ -2417,7 +2397,7 @@ end intrinsic
 intrinsic Generators(PSL2O::GrpPSL2Cliff)->SeqEnum
 //#####################
 {Returns the matrix generators of SL2O as a matrix group. Note that this is SL2(O) not PSL2(O).}
-    return matrix_generators(PSL2O);
+    return MatrixGenerators(PSL2O);
 end intrinsic
 
 //#####################
@@ -2430,7 +2410,7 @@ end intrinsic
 
 
 //#####################
-intrinsic random_product(gens::SeqEnum : len:=20)->.
+intrinsic RandomProduct(gens::SeqEnum : len:=20)->.
 //#####################
 {}
     //%%%%%%%%%%%%%%%%%%%%%%
@@ -2445,14 +2425,14 @@ end intrinsic;
 
 
 //#####################
-intrinsic random_fp_group_element( G::GrpFP : len:=20)->GrpFPElt
+intrinsic RandomFPGroupElement( G::GrpFP : len:=20)->GrpFPElt
 //#####################
 {}
-    return random_product(Generators(G) : len:=len);
+    return RandomProduct(Generators(G) : len:=len);
 end intrinsic;
 
 //#####################
-intrinsic prune( G::GrpFP, psl::GrpPSL2Cliff)->GrpFP
+intrinsic Prune( G::GrpFP, psl::GrpPSL2Cliff)->GrpFP
 //#####################
 {Reduce the set of generators of a group, to make it less cumbersome for Magma's built-ins.  It may not be necessary to use this.}
   vprint Clifford, 1: "It may not be necessary to use this function.  Consider just using Magma's built-in Rewrite.";
@@ -2489,22 +2469,22 @@ intrinsic prune( G::GrpFP, psl::GrpPSL2Cliff)->GrpFP
 end intrinsic;
 
 ////////////////////
-intrinsic matn_tuple_to_sl2(O::CliffOrd,tup:Tup)->AlgMatElt
+intrinsic MatnTupleToSL2(O::CliffOrd,tup:Tup)->AlgMatElt
 ////////////////////
 {Converts an element of the semidirect product as a tuple of (b,A) representing the map x->(x+b)*A to a SL2(O) element where O is an order in a clifford algebra. The element sequence of b corresponds to a clifford vector in the clifford order and A corresponds to multiplication by a unit.}
-    cl:=clifford_algebra(O);
+    cl:=CliffAlgebra(O);
     b:=tup[1];
     A:=tup[2];
     //the action to be a left action
     u:=O`matn_to_unit[Transpose(A)];
-    v:=O!clifford_vector(cl,b);
-    pi_u:=rotation_matrix(u);
-    tau_v:=translation_matrix(v);
+    v:=O!CliffordVector(cl,b);
+    pi_u:=RotationMatrix(u);
+    tau_v:=TranslationMatrix(v);
     return pi_u*tau_v;
 end intrinsic;
 
 ////////////////////
-intrinsic lift_relations(mat_gens::SeqEnum,rels::SeqEnum)->SeqEnum,SeqEnum
+intrinsic LiftRelations(mat_gens::SeqEnum,rels::SeqEnum)->SeqEnum,SeqEnum
 ////////////////////
 {Takes relations for matrices which can return \pm the identity and returns a new set of matrices with -id as the last entry and a new set of relations that work on the nose. This is for lifting the presentation of psl2 to sl2.}
     id_mat:=mat_gens[1]*mat_gens[1]^(-1);
@@ -2519,7 +2499,7 @@ intrinsic lift_relations(mat_gens::SeqEnum,rels::SeqEnum)->SeqEnum,SeqEnum
     end if;
     
     for r in rels do
-        output:=evaluate_relation(mat_gens,r);
+        output:=EvaluateRelation(mat_gens,r);
         if output eq id_mat then
             Append(~new_rels,r);
         else
@@ -2555,12 +2535,12 @@ end intrinsic;
 // 27/09/2024: no, no need.  I think Rewrite does everything we want.
 /* For example:
 AttachSpec("hecke.spec");
-cl := clifford_algebra(3,Q);
-ord := get_maximal_orders(cl)[1];
-psl := clifford_bianchi_group(ord);
+cl := CliffAlgebra(3,Q);
+ord := GetMaximalOrders(cl)[1];
+psl := CliffordBianchiGroup(ord);
 G := psl`sl2_fp_group;
 beta := Matrix(2,2,[cl|1+2*cl.2,0,0,1-2*cl.2]);        
-g1,g1map,elts1 := Gamma0_fp(psl,beta: num_rels := 40000, batch_size := 2500, len := 30);
+g1,g1map,elts1 := Gamma0FP(psl,beta: num_rels := 40000, batch_size := 2500, len := 30);
 assert Index(G,g1) eq 156;
 time rew := Rewrite(G,g1);
 // and Magma still knows how to coerce elements of rew into G and g1
@@ -2611,7 +2591,7 @@ function make_random_elts(psl,cl,ord,beta,bd,n_elts: found_elts := {@@})
       // norm here already
       // b := Random(poss_b);
       Include(~done_pairs,[a,d]);
-      avail_b := [b: b in poss_b|(b ne 0 and cl`is_vec(b*cl`star(a)) and cl`is_vec(cl`star(b)*d) and IsDivisibleBy(n,Z!Eltseq(nm(b))[1])) or (b eq 0 and a*d eq cl!1)] where n is Z!Eltseq(nm(a*cl`star(d)-cl!1))[1];
+      avail_b := [b: b in poss_b|(b ne 0 and cl`is_vec(b*cl`star(a)) and cl`is_vec(cl`star(b)*d) and IsDivisibleBy(n,Z!Eltseq(ReducedNorm(b))[1])) or (b eq 0 and a*d eq cl!1)] where n is Z!Eltseq(ReducedNorm(a*cl`star(d)-cl!1))[1];
       until #avail_b gt 0;
     vprintf Clifford, 6: ".";
     for b in avail_b do 
@@ -2619,7 +2599,7 @@ function make_random_elts(psl,cl,ord,beta,bd,n_elts: found_elts := {@@})
       if ism then
         vprint Clifford, 5: "found new matrix";
         mat := Matrix(2,2,[cl|a,b,c,d]);
-        psl_elt := make_psl2_group_elt(psl,mat);
+        psl_elt := MakePSL2GroupElt(psl,mat);
         if psl_elt notin found_elts then
           Include(~found_elts,psl_elt);
           if #found_elts mod 100 eq 0 then vprint Clifford, 2: "found", #found_elts, "matrices so far"; end if;
@@ -2653,7 +2633,7 @@ function make_random_elts_0(psl,cl,ord,beta,bd,n_elts: found_elts := {@@})
     until ism;
     vprint Clifford, 5: "found new matrix";
     mat := Matrix(2,2,[cl|a,b,c,d]);
-    psl_elt := make_psl2_group_elt(psl,mat);
+    psl_elt := MakePSL2GroupElt(psl,mat);
     if psl_elt notin found_elts then
       Include(~found_elts,psl_elt);
       if #found_elts mod 100 eq 0 then vprint Clifford, 2: "found", #found_elts, "matrices so far"; end if;
@@ -2663,7 +2643,7 @@ function make_random_elts_0(psl,cl,ord,beta,bd,n_elts: found_elts := {@@})
 end function;
 
 /*
-wds := [matrix_to_fp_element(psl,i`matrix): i in m1000];
+wds := [MatrixToFPElement(psl,i`matrix): i in m1000];
 g := Universe(wds); // what is the relation between this and psl`sl2_fp_group?
 sg := sub<g|wds>;
 Index(g,sg);
@@ -2673,7 +2653,7 @@ m1000s := {@@};
 for i in [1..10] do
   time m1000s := make_random_elts_0(psl,cl,ord,beta,bd+i,1000*i: found_elts := m1000s);
   SetOutputFile("/dev/null");
-  wds := [matrix_to_fp_element(psl,i`matrix): i in m1000s];
+  wds := [MatrixToFPElement(psl,i`matrix): i in m1000s];
   UnsetOutputFile();                                       
   sg := sub<g|wds>; 
   time Index(g,sg);
@@ -2701,7 +2681,7 @@ function make_random_elts_old(psl,cl,ord,beta,bd,n_elts: found_elts := {@@})
     until ism;
     vprint Clifford, 4: "found new matrix";
     mat := Matrix(2,2,[cl|a,b,c,d]);
-    psl_elt := make_psl2_group_elt(psl,mat);
+    psl_elt := MakePSL2GroupElt(psl,mat);
     if psl_elt notin found_elts then
       Include(~found_elts,psl_elt);
       if #found_elts mod 100 eq 0 then vprint Clifford, 2: "found", #found_elts, "matrices so far"; end if;
@@ -2712,14 +2692,14 @@ end function;
 
 /*
 AttachSpec("hecke.spec");
-cl := clifford_algebra(3,Q);
-ord := get_maximal_orders(cl)[1];
-psl := clifford_bianchi_group(ord);
+cl := CliffAlgebra(3,Q);
+ord := GetMaximalOrders(cl)[1];
+psl := CliffordBianchiGroup(ord);
 beta := Matrix(2,2,[cl|1+cl.2+cl.3,0,0,1-cl.2-cl.3]); 
 i := 0;
 G := psl`sl2_fp_group;   
 repeat
-  time g1,g1map,elts1 := Gamma0_fp(psl,beta: num_rels := 2^i*40000, batch_size := 2*i^2500, len := 30+10*i);
+  time g1,g1map,elts1 := Gamma0FP(psl,beta: num_rels := 2^i*40000, batch_size := 2*i^2500, len := 30+10*i);
 until Index(G,g1) eq 40;
 prods := [&*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(G!g1.j)]: j in [1..Ngens(g1)]];
 inds := {@Index(prods,i): i in prods@};
@@ -2729,7 +2709,7 @@ ht := func<x|Max([AbsoluteValue(i): i in Eltseq(r), r in Eltseq(x)])>;
 
 time m1000 := make_random_elts_0(psl,cl,ord,beta,2,1000); // 30 seconds
 SetOutputFile("/dev/null");
-wds := [matrix_to_fp_element(psl,i`matrix): i in m1000];
+wds := [MatrixToFPElement(psl,i`matrix): i in m1000];
 UnsetOutputFile();                                       
 g := Universe(wds); // how is this related to G?
 sg := sub<g|wds>; // actually got 40 the first time
@@ -2737,33 +2717,33 @@ sg := sub<g|wds>; // actually got 40 the first time
 
 
 ///////////////
-intrinsic stabilizer_infty(SL2O::GrpPSL2Cliff)->GrpFP,Map,Setq
+intrinsic StabilizerInfty(SL2O::GrpPSL2Cliff)->GrpFP,Map,Setq
 ///////////////
 {Return the stabilizer of infinity as a finitely presented group (as a subgroup of SL2(O)) and a map to the finitely presented version of PSL2(O) with its generators as matrices.}
-    O:=clifford_order(SL2O);
-    psl2_quo:=fp_group(SL2O);
-    sl2_infty,gens_infty:=stabilizer_infty(O);
-    gens_infty_fp:=[matrix_to_fp_element(SL2O,g) : g in gens_infty];
+    O:=CliffordOrder(SL2O);
+    psl2_quo:=FPGroup(SL2O);
+    sl2_infty,gens_infty:=StabilizerInfty(O);
+    gens_infty_fp:=[MatrixToFPElement(SL2O,g) : g in gens_infty];
     stab_to_psl2:=hom<sl2_infty->psl2_quo|gens_infty_fp>;
     return sl2_infty,stab_to_psl2,gens_infty;
 end intrinsic;
 
 
 //////////////////////////
-intrinsic torsion(O::CliffOrd) -> SeqEnum, SetIndx, GrphUnd, CliffOrd
+intrinsic Torsion(O::CliffOrd) -> SeqEnum, SetIndx, GrphUnd, CliffOrd
 {Compute the torsion elements of the Clifford-Bianchi group associated to O. Returns a sequence of conjugacy class representatives of finite-order elements, an indexed set of all finite-order elements found, an undirected graph whose connected components encode conjugacy classes, and the order O (returned to preserve cached data).}
 //////////////////////////
     if assigned O`torsion_cache then
         return O`torsion_cache[1], O`torsion_cache[2], O`torsion_cache[3], O;
     end if;
-    psl2 := clifford_bianchi_group(O);
+    psl2 := CliffordBianchiGroup(O);
     ofd := O`fundamental_domain;
     gens := {@x^i: x in Generators(psl2), i in [0,1,-1]@};
-    verts := {@x: x in vertices(i), i in ofd@};
-    inf := infinity(Universe(verts));
+    verts := {@x: x in Vertices(i), i in ofd@};
+    inf := Infinity(Universe(verts));
     verts := {@x: x in verts|x ne inf@};
     wds := [{@{gens[1],-gens[1]}@}]; // identity
-    mas := [map_of_affine_space(Universe(verts),i): i in gens];
+    mas := [MapOfAffineSpace(Universe(verts),i): i in gens];
     acf := Parent(Eltseq(verts[1])[1]);
     An := Domain(mas[1]);
     pts := [An(acf)|Eltseq(i): i in verts];
@@ -2777,7 +2757,7 @@ intrinsic torsion(O::CliffOrd) -> SeqEnum, SetIndx, GrphUnd, CliffOrd
         vprintf Clifford, 3: "%o ", #wds[#wds];
     until #new_wds eq 0;
 
-    pairs := {@x: x in &join wds|finite_order(Rep(x)) ne 0@};
+    pairs := {@x: x in &join wds|FiniteOrder(Rep(x)) ne 0@};
     invs := [x^-1: x in gens];
     edges := {};
     for i in [1..#pairs], j in [1..#gens] do
@@ -2796,7 +2776,7 @@ end intrinsic;
 
 
 //////////////////////////
-intrinsic stab_fp(SL2O::GrpPSL2Cliff, c::SetCspCliffElt) -> SeqEnum, SeqEnum, AlgMatElt
+intrinsic StabFP(SL2O::GrpPSL2Cliff, c::SetCspCliffElt) -> SeqEnum, SeqEnum, AlgMatElt
 {Generators of the stabilizer of the cusp c in PSL2(O) as FP group elements,
 and a matrix M in SL2(O) with M(c) = infinity.
 
@@ -2815,28 +2795,28 @@ Results are cached in SL2O`stab_dict.}
         return cached[1], cached[2], cached[3];
     end if;
 
-    O  := clifford_order(SL2O);
-    cl := clifford_algebra(O);
-    uns := units(O);
+    O  := CliffordOrder(SL2O);
+    cl := CliffAlgebra(O);
+    uns := Units(O);
 
-    if is_infinite(c) then
+    if IsInfinite(c) then
         mat := Matrix(2, 2, [cl | 1, 0, 0, 1]);
     else
-        path := get_convergents(SL2O, clifford_vector(c));
+        path := GetConvergents(SL2O, CliffordVector(c));
         mat  := &*Reverse(path);
     end if;
-    assert mat(c) eq infinity(cusps(cl));
+    assert mat(c) eq Infinity(Cusps(cl));
 
-    fpmat := matrix_to_fp_element(SL2O, mat);
+    fpmat := MatrixToFPElement(SL2O, mat);
 
-    trans_inf := [translation_matrix(b) : b in vec_basis(O)];
+    trans_inf := [TranslationMatrix(b) : b in VecBasis(O)];
     unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`star(u)^-1]) : u in uns | u ne -(cl!1)];
 
-    trans_gens := [fpmat^-1 * matrix_to_fp_element(SL2O, g) * fpmat : g in trans_inf];
-    unit_gens  := [fpmat^-1 * matrix_to_fp_element(SL2O, g) * fpmat : g in unit_inf];
+    trans_gens := [fpmat^-1 * MatrixToFPElement(SL2O, g) * fpmat : g in trans_inf];
+    unit_gens  := [fpmat^-1 * MatrixToFPElement(SL2O, g) * fpmat : g in unit_inf];
 
     assert forall{g : g in trans_gens cat unit_gens |
-        fp_element_to_matrix(SL2O, g)(c) eq c};
+        FPElementToMatrix(SL2O, g)(c) eq c};
 
     SL2O`stab_dict[c] := <trans_gens, unit_gens, mat>;
     return trans_gens, unit_gens, mat;
@@ -2844,10 +2824,10 @@ end intrinsic;
 
 
 //////////////////////////
-intrinsic cusp_stabilizer(SL2O::GrpPSL2Cliff, PGamma::GrpFP, c::SetCspCliffElt
+intrinsic CuspStabilizer(SL2O::GrpPSL2Cliff, PGamma::GrpFP, c::SetCspCliffElt
     : gamma0_defining_matrix := false, right_transversal := [], coset_perms := [])
     -> GrpFP, RngIntElt
-{Compute Stab(c) ∩ PGamma as a subgroup of fp_group(SL2O), together with its
+{Compute Stab(c) ∩ PGamma as a subgroup of FPGroup(SL2O), together with its
 index in Stab(c) (= number of PGamma-orbits on the link of c).
 Uses stab_fp for caching the stabilizer generators.
 
@@ -2856,9 +2836,9 @@ are both supplied, builds the coset action from the stored matrix transversal vi
 coset_perms / gamma0_coset_data / coset_table and recovers Stab(c) ∩ PGamma via
 Schreier's lemma — no CosetAction.}
 //////////////////////////
-    psl2 := fp_group(SL2O);
+    psl2 := FPGroup(SL2O);
 
-    trans_gens, unit_gens, _ := stab_fp(SL2O, c);
+    trans_gens, unit_gens, _ := StabFP(SL2O, c);
     stab_gen_list := trans_gens cat unit_gens;
     ng := #stab_gen_list;
     stab_sub := sub<psl2 | stab_gen_list>;
@@ -2878,17 +2858,17 @@ Schreier's lemma — no CosetAction.}
         // Coset action table: ct[j](i) = k means T[i]*mat_gens[j]*T[k]^{-1} ∈ PGamma.
         use_cached_ct := false;
         if (not has_ct) and assigned SL2O`gamma0fp_dict then
-            O_ct := get_clifford_order(SL2O);
-            alpha_ct_can, _, _ := smith_normal_form_canonical(alpha, O_ct);
+            O_ct := GetCliffordOrder(SL2O);
+            alpha_ct_can, _, _ := SmithNormalFormCanonical(alpha, O_ct);
             use_cached_ct := alpha in Keys(SL2O`gamma0fp_dict) or
                              alpha_ct_can in Keys(SL2O`gamma0fp_dict);
         end if;
         if has_ct then
             ct := coset_perms;
         elif use_cached_ct then
-            ct, _ := gamma0_coset_data(SL2O, alpha);
+            ct, _ := Gamma0CosetData(SL2O, alpha);
         else
-            ct := coset_table(SL2O, alpha, T);
+            ct := CosetTablePerms(SL2O, alpha, T);
         end if;
 
         // Permutation of T-cosets induced by each stab generator:

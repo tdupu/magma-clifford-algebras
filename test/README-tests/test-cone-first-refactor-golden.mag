@@ -15,7 +15,7 @@
 //   [B1] fundamental_domain shape: #FD = 2, every cell a HypPol
 //   [B1] polytope shape per cell: #vertices, #facets
 //   [B1] hyppolt_cone shape per cell: Dimension(C), #Rays(C)
-//   [B1] oracle: #facets(polt) == #Faces(C, Dimension(C)-1) == #extremal_rays
+//   [B1] oracle: #Facets(polt) == #Faces(C, Dimension(C)-1) == #extremal_rays
 //   [B1] every extremal ray is a TorLatElt (cone-first refactor return type)
 //   [B1] cache invariance: hyppolt_cone returns the same cone on the
 //        second call
@@ -24,7 +24,7 @@
 //   [B3] inversion:                g * (g^-1 * pt) eq pt
 //   [CR] cone_ray on the standard basepoint pt = (0,...,0,1) returns the
 //        un-normalized timelike-ray TorLatElt [2, 0, ..., 0] in the
-//        ambient lattice toric_lattice(H)
+//        ambient lattice ToricLattice(H)
 //
 // Not pinned: specific extremal-ray coordinates. Rays(C) is a set whose
 // enumeration order depends on Magma's TorCon backend; pinning a textual
@@ -51,39 +51,39 @@ procedure pin_algebra(label_str, cl,
                        expected_cone_dim,
                        expected_n_rays)
     printf "[CF] --- %o ---\n", label_str;
-    O := maximal_orders(cl)[1];
-    assert get_label(O) eq expected_order_lbl;
+    O := MaximalOrders(cl)[1];
+    assert GetLabel(O) eq expected_order_lbl;
 
     t0 := Cputime();
-    SL2O := clifford_bianchi_group(O);
+    SL2O := CliffordBianchiGroup(O);
     printf "[CF] %o SL2O build: %o sec\n", label_str, Cputime(t0);
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     assert #mat_gens eq expected_n_matgens;
-    fp := fp_group(SL2O);
+    fp := FPGroup(SL2O);
     assert Ngens(fp) eq expected_n_matgens;
     assert #Relations(fp) eq expected_n_relns;
 
     // ── FD + cone oracle on every cell ────────────────────────────────
-    FD := fundamental_domain(O);
+    FD := FundamentalDomain(O);
     assert #FD eq 2;
     for j -> pol in FD do
         assert Type(pol) eq HypPol;
-        polt := polytope(pol);
+        polt := Polytope(pol);
         assert Type(polt) eq HypPolt;
 
-        verts := vertices(polt);
+        verts := Vertices(polt);
         assert #verts eq expected_n_rays;
-        n_inf := #[v : v in verts | is_infinite(v)];
-        n_fin := #[v : v in verts | not is_infinite(v)];
+        n_inf := #[v : v in verts | IsInfinite(v)];
+        n_fin := #[v : v in verts | not IsInfinite(v)];
         // Both cells of a level-1 FD have exactly one ∞ vertex
         // (the cusp at infinity) and the rest finite UHS points.
         assert n_inf eq 1;
         assert n_fin eq expected_n_rays - 1;
 
-        fs := facets(polt);
+        fs := Facets(polt);
         assert #fs eq expected_n_rays;
 
-        C := hyppolt_cone(polt);
+        C := HyppoltCone(polt);
         assert Dimension(C) eq expected_cone_dim;
         assert #Rays(C) eq expected_n_rays;
 
@@ -93,14 +93,14 @@ procedure pin_algebra(label_str, cl,
         nf_codim1 := #Faces(C, Dimension(C) - 1);
         assert nf_codim1 eq #fs;
 
-        er := extremal_rays(polt);
+        er := ExtremalRays(polt);
         assert #er eq #Rays(C);
         assert forall{r : r in er | Type(r) eq TorLatElt};
 
         // Cache invariance: a second hyppolt_cone call must return the
         // SAME TorCon, not recompute. This catches regressions in the
         // eager-cone cache.
-        C2 := hyppolt_cone(polt);
+        C2 := HyppoltCone(polt);
         assert C eq C2;
     end for;
     printf "[CF] %o: FD/cone oracle PASS\n", label_str;
@@ -110,12 +110,12 @@ procedure pin_algebra(label_str, cl,
     // cusp; inversion round-trip; at least one generator fixes ∞.
     // Specific cusp images depend on the generator presentation, so
     // they are NOT asserted here.
-    H   := hyperbolic_space(cl);
-    Csp := cusps(cl);
-    dim_H := dimension(H);
-    pt_base := elt(H, [Q!0 : _ in [1..dim_H - 1]] cat [Q!1]);
-    c0      := cusp(Csp, cl ! 0);
-    cinf    := infinity(Csp);
+    H   := HyperbolicSpace(cl);
+    Csp := Cusps(cl);
+    dim_H := Dimension(H);
+    pt_base := Elt(H, [Q!0 : _ in [1..dim_H - 1]] cat [Q!1]);
+    c0      := Cusp(Csp, cl ! 0);
+    cinf    := Infinity(Csp);
 
     g := mat_gens[1];
     h := mat_gens[2];
@@ -124,17 +124,17 @@ procedure pin_algebra(label_str, cl,
     assert g * (h * c0)      eq (g * h) * c0;
     assert g * (g^(-1) * pt_base) eq pt_base;
 
-    fixes_inf := [i : i in [1..#mat_gens] | is_infinite(mat_gens[i] * cinf)];
+    fixes_inf := [i : i in [1..#mat_gens] | IsInfinite(mat_gens[i] * cinf)];
     assert #fixes_inf ge 1;
     printf "[GA] %o: action-hom + inversion + ∞-stabilizer PASS\n", label_str;
 
     // ── cone_ray on the UHS basepoint ─────────────────────────────────
     // Lorentz lift (Reading D, un-normalized): for pt = (u, t),
     //   (Q_u + t^2 + 1, 2u, Q_u + t^2 - 1)
-    // in the ambient lattice toric_lattice(H) of rank = cone dim.
+    // in the ambient lattice ToricLattice(H) of rank = cone dim.
     // For pt = (0,...,0,1): u = 0, t = 1, Q_u = 0
     //   -> (2, 0, ..., 0, 0)
-    cr := cone_ray(pt_base);
+    cr := ConeRay(pt_base);
     assert Type(cr) eq TorLatElt;
     seq := Eltseq(cr);
     assert #seq eq expected_cone_dim;
@@ -153,7 +153,7 @@ end procedure;
 //   cone dim 4, 5 rays
 // =====================================================================
 pin_algebra(
-    "Q(i)", clifford_algebra(2, Q),
+    "Q(i)", CliffAlgebra(2, Q),
     "2.1.m4.1.2.1.1.2.1.1",
     6,    // mat gens
     28,   // fp relations
@@ -168,7 +168,7 @@ pin_algebra(
 //   cone dim 4, 5 rays
 // =====================================================================
 pin_algebra(
-    "Q(sqrt(-7))", clifford_algebra(Q, [-7]),
+    "Q(sqrt(-7))", CliffAlgebra(Q, [-7]),
     "2.7.m7.28.14.1.7.7.1.1",
     8,    // mat gens
     39,   // fp relations
@@ -185,7 +185,7 @@ pin_algebra(
 //   cone_ray succeeds because of the Reading D un-normalized lift.
 // =====================================================================
 pin_algebra(
-    "Hurwitz", clifford_algebra(3, Q),
+    "Hurwitz", CliffAlgebra(3, Q),
     "3.1_1.m64.1.2.1.4.2.1.1",
     8,    // mat gens
     46,   // fp relations

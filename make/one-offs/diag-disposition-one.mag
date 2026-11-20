@@ -20,7 +20,7 @@
 //
 // This worker calls ONLY read-only intrinsics:
 //   certify_gamma0_stored_matrix_presentation  (fast streaming certify)
-//   repair_gamma0_generators(..., detect_only := true) (cyclic-sweep detect, no DATA mutation)
+//   RepairGamma0Generators(..., detect_only := true) (cyclic-sweep detect, no DATA mutation)
 // It NEVER calls write_lmfdb_gamma0 or Gamma0_fp.
 //
 // Env: TARGETS TARGET_INDEX RESULT_LOG SOLVER_TIMEB [VERBOSE]
@@ -102,7 +102,7 @@ dot := Index(order_label, ".");
 dim_str := (dot gt 0) select order_label[1..dot-1] else order_label;
 dim := StringToInteger(dim_str);
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 item_path   := data_folder * "gamma0/" * order_label * "/" * item_label;
 
 emit(Sprintf("START index=%o dim=%o order=%o label=%o timeb=%o",
@@ -116,10 +116,10 @@ if exists_item ne "yes" then
 end if;
 
 try
-    SL2O := clifford_bianchi_group(order_label);
+    SL2O := CliffordBianchiGroup(order_label);
 
     is_clean, np, nf, first_fail :=
-        certify_gamma0_stored_matrix_presentation(SL2O, item_label
+        CertifyGamma0StoredMatrixPresentation(SL2O, item_label
             : verbose := false, fail_fast := true);
 
     if is_clean then
@@ -127,7 +127,7 @@ try
                      target_index, dim, order_label, item_label, np, nf));
     else
         t0 := Cputime();
-        found := repair_gamma0_generators(SL2O, item_label
+        found := RepairGamma0Generators(SL2O, item_label
             : verbose := verbose, detect_only := true);
         solver_s := Cputime(t0);
 

@@ -25,20 +25,20 @@ do_over    := false;
 batch_size := 20;   // rebuild SL2O every this many subgroups
 
 // ---- Initial setup: load dict once to collect all defining-element labels ----
-cl   := clifford_algebra(Q, [-1]);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(get_label(O));
-load_gamma0_data(SL2O);
+cl   := CliffAlgebra(Q, [-1]);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(GetLabel(O));
+LoadGamma0Data(SL2O);
 n := #Keys(SL2O`gamma0fp_dict);
 "Gamma0 subgroups loaded:", n;
 
 // Build AlgMatElt coercion ring from initial SL2O
-O_init  := clifford_order(SL2O);
-cl_init := clifford_algebra(O_init);
-M2_init := MatrixAlgebra(magma_algebra(cl_init), 2);
+O_init  := CliffordOrder(SL2O);
+cl_init := CliffAlgebra(O_init);
+M2_init := MatrixAlgebra(MagmaAlgebra(cl_init), 2);
 
 // Sort defining-element labels for deterministic, restart-safe batching
-all_def_labels := Sort([get_label(M2_init!alpha) : alpha in Keys(SL2O`gamma0fp_dict)]);
+all_def_labels := Sort([GetLabel(M2_init!alpha) : alpha in Keys(SL2O`gamma0fp_dict)]);
 n_batches := (n + batch_size - 1) div batch_size;
 
 // ---- Main loop: rebuild SL2O fresh for each batch ----
@@ -49,19 +49,19 @@ for batch_start in [1..n by batch_size] do
     printf "Batch %o/%o: items %o..%o\n", batch_num, n_batches, batch_start, batch_end;
 
     // Rebuild SL2O from scratch to reset coset table state
-    cl   := clifford_algebra(Q, [-1]);
-    O    := get_maximal_orders(cl)[1];
-    SL2O := clifford_bianchi_group(get_label(O));
-    O    := clifford_order(SL2O);
-    cl   := clifford_algebra(O);
-    psl2 := fp_group(SL2O);
-    load_gamma0_data(SL2O);
+    cl   := CliffAlgebra(Q, [-1]);
+    O    := GetMaximalOrders(cl)[1];
+    SL2O := CliffordBianchiGroup(GetLabel(O));
+    O    := CliffordOrder(SL2O);
+    cl   := CliffAlgebra(O);
+    psl2 := FPGroup(SL2O);
+    LoadGamma0Data(SL2O);
 
     // Build defining-element label -> alpha (GrpMatElt) mapping for this fresh SL2O
-    M2_loc := MatrixAlgebra(magma_algebra(cl), 2);
+    M2_loc := MatrixAlgebra(MagmaAlgebra(cl), 2);
     label_to_alpha := AssociativeArray();
     for alpha in Keys(SL2O`gamma0fp_dict) do
-        label_to_alpha[get_label(M2_loc!alpha)] := alpha;
+        label_to_alpha[GetLabel(M2_loc!alpha)] := alpha;
     end for;
 
     for i in [batch_start..batch_end] do
@@ -76,11 +76,11 @@ for batch_start in [1..n by batch_size] do
         psl2_sub   := sub<psl2 | [psl2 ! g : g in Generators(gamma0_sub)]>;
 
         // Compute Schreier presentation
-        pres, incl, _ := schreier_present_sub(SL2O, psl2_sub);
+        pres, incl, _ := SchreierPresentSub(SL2O, psl2_sub);
 
         // Check label / skip if already written
-        sub_label := get_subgroup_label(SL2O, pres, incl);
-        path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, sub_label);
+        sub_label := GetSubgroupLabel(SL2O, pres, incl);
+        path := GetLMFDBPSL2GrpCliffSubPath(SL2O, sub_label);
         exists_f, _ := OpenTest(path, "r");
         if exists_f and not do_over then
             printf "Skipping (exists): %o\n", sub_label;
@@ -89,9 +89,9 @@ for batch_start in [1..n by batch_size] do
 
         printf "Computing: %o\n", sub_label;
         T0 := Cputime();
-        X  := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl, alpha
+        X  := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl, alpha
               : timing := Sprintf("%o", Cputime(T0)));
-        write_lmfdb_psl2_grp_cliff_sub(X : overwrite := do_over);
+        WriteLMFDBPSL2GrpCliffSub(X : overwrite := do_over);
         printf "  -> written (%o s)\n", Cputime(T0);
     end for;
 end for;

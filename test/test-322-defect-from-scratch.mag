@@ -8,16 +8,16 @@ Three tests run on each target group:
 
   TEST 1 - PSigma-action invariance:
     For each coset rep R_i and PSigma generator sigma, check:
-      manin_symbol(principal_symbol(MS, sigma * R_i))
-      == manin_symbol(principal_symbol(MS, R_i))
+      ManinSymbol(PrincipalSymbol(MS, sigma * R_i))
+      == ManinSymbol(PrincipalSymbol(MS, R_i))
     Missing {a,b} - {sigma(a),sigma(b)} relations show up as failures here.
 
   TEST 2 - Round-trip:
-    manin_symbol(manin_to_modular_symbol(MS, v)) == v  for all generators.
+    ManinSymbol(ManinToModularSymbol(MS, v)) == v  for all generators.
     Tests the abs<->man conversion, not the relations.
 
   TEST 3 - Repair verification:
-    Quotient manin_symbols(MS) by the missing relations from Test 1.
+    Quotient ManinSymbols(MS) by the missing relations from Test 1.
     TorsionFreeRank of the repaired module should equal hom_rank + cusps - 1.
 
 TARGET GROUPS (all Q(sqrt(-7)), order 2.7.m7.28.14.1.7.7.1.1):
@@ -42,13 +42,13 @@ order_label := "2.7.m7.28.14.1.7.7.1.1";
 printf "=== test-322-defect-from-scratch ===\n";
 printf "Order: %o\n\n", order_label;
 
-SL2O   := clifford_bianchi_group(order_label);
-O      := get_clifford_order(SL2O);
-cl     := get_clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O   := CliffordBianchiGroup(order_label);
+O      := GetCliffordOrder(SL2O);
+cl     := GetCliffordAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
-psl2   := fp_group(SL2O);
-sl2quo := sl2_fp(SL2O);
+psl2   := FPGroup(SL2O);
+sl2quo := SL2FP(SL2O);
 if not assigned SL2O`gamma0fp_dict then
     SL2O`gamma0fp_dict := AssociativeArray();
 end if;
@@ -73,11 +73,11 @@ for gamma0_label in target_labels do
     printf "======================================================================\n";
 
     // Load stored entry
-    fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+    fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
     if not OpenTest(fpath, "r") then
         printf "  DATA file missing -- skipping.\n\n"; continue;
     end if;
-    X := read_lmfdb_gamma0(fpath : single := true)[1];
+    X := ReadLMFDBGamma0(fpath : single := true)[1];
     hom_r        := X`homological_rank;
     cusps        := X`num_cusps;
     manin_stored := X`manin_rank;
@@ -88,13 +88,13 @@ for gamma0_label in target_labels do
         X`index, X`rank, manin_stored, expected_r, hom_r, cusps;
 
     // Reconstruct PSigma
-    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
     F_fp  := FreeGroup(#X`fp_generators);
     gamma0, _ := quo<F_fp | X`relations>;
     incl  := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
-    gm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
-    rm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+    gm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_generators)];
+    rm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives)];
     d_entry := AssociativeArray();
     d_entry["group"]                    := gamma0;
     d_entry["inclusion"]                := incl;
@@ -107,17 +107,17 @@ for gamma0_label in target_labels do
     // Build modular symbols
     printf "  Building modular_symbols (farey_cycles_v2)...\n";
     t_ms := Cputime();
-    MS := modular_symbols(PSigma, SL2O
+    MS := ModularSymbols(PSigma, SL2O
         : method                 := "farey_cycles_v2",
           gamma0_defining_matrix := D,
           right_transversal      := rm);
     printf "  Done. CPU=%.1os\n", Cputime(t_ms);
 
-    manin     := manin_symbols(MS);
+    manin     := ManinSymbols(MS);
     n_manin   := Ngens(manin);
     comp_rank := TorsionFreeRank(manin);
     rep_mats  := MS`right_transversal_matrices;
-    sig_mats  := subgroup_matrix_generators(MS);
+    sig_mats  := SubgroupMatrixGenerators(MS);
 
     printf "  Ngens(manin)=%o  TorsionFreeRank=%o  (expected %o)\n\n",
         n_manin, comp_rank, expected_r;
@@ -131,10 +131,10 @@ for gamma0_label in target_labels do
     n_pairs  := #rep_mats * #sig_mats;
     for i in [1..#rep_mats] do
         Ri  := rep_mats[i];
-        v_i := manin_symbol(principal_symbol(MS, Ri));
+        v_i := ManinSymbol(PrincipalSymbol(MS, Ri));
         for j in [1..#sig_mats] do
             sigma := sig_mats[j];
-            v_sig := manin_symbol(principal_symbol(MS, sigma * Ri));
+            v_sig := ManinSymbol(PrincipalSymbol(MS, sigma * Ri));
             d := v_sig - v_i;
             if d ne manin ! 0 then
                 printf "    FAIL i=%o j=%o: (R_i)=%o   sigma*(R_i)=%o   missing=%o\n",
@@ -155,12 +155,12 @@ for gamma0_label in target_labels do
     printf "\n";
 
     // -- TEST 2: round-trip -------------------------------------------------
-    printf "  Test 2: manin_symbol(manin_to_modular_symbol(v)) == v\n";
+    printf "  Test 2: ManinSymbol(ManinToModularSymbol(v)) == v\n";
     n_fail_2 := 0;
     for i in [1..n_manin] do
         v      := manin.i;
-        ms_elt := manin_to_modular_symbol(MS, v);
-        v_back := manin_symbol(ms_elt);
+        ms_elt := ManinToModularSymbol(MS, v);
+        v_back := ManinSymbol(ms_elt);
         if v ne v_back then n_fail_2 +:= 1; end if;
     end for;
     printf "    %o\n\n", (n_fail_2 eq 0) select Sprintf("PASSED (%o gens)", n_manin)

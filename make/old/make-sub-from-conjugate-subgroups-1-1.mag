@@ -28,17 +28,17 @@ primes     := [2, 3, 5, 7, 11, 13];   // extend to add more Hecke levels
 batch_size := 20;                       // rebuild SL2O every this many outer iterations
 
 // Load PSL2(Hurwitz) from stored data
-cl   := clifford_algebra(Q, [-1,-1]);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(get_label(O));
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
-cl_mag := get_algebra(cl);
-psl2 := fp_group(SL2O);
+cl   := CliffAlgebra(Q, [-1,-1]);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(GetLabel(O));
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
+cl_mag := GetAlgebra(cl);
+psl2 := FPGroup(SL2O);
 "Loaded SL2O:", SL2O;
 
 // Read all stored subgroups for this order
-all_subs := read_lmfdb_psl2_grp_cliff_subs(SL2O);
+all_subs := ReadLMFDBPSL2GrpCliffSubs(SL2O);
 n := #all_subs;
 "Stored subgroups:", n;
 
@@ -51,13 +51,13 @@ for batch_start in [1..n by batch_size] do
     printf "Batch %o/%o: subgroups %o..%o\n", batch_num, n_batches, batch_start, batch_end;
 
     // Rebuild SL2O from scratch to reset coset table state
-    cl     := clifford_algebra(Q, [-1,-1]);
-    O      := get_maximal_orders(cl)[1];
-    SL2O   := clifford_bianchi_group(get_label(O));
-    O      := clifford_order(SL2O);
-    cl     := clifford_algebra(O);
-    cl_mag := get_algebra(cl);
-    psl2   := fp_group(SL2O);
+    cl     := CliffAlgebra(Q, [-1,-1]);
+    O      := GetMaximalOrders(cl)[1];
+    SL2O   := CliffordBianchiGroup(GetLabel(O));
+    O      := CliffordOrder(SL2O);
+    cl     := CliffAlgebra(O);
+    cl_mag := GetAlgebra(cl);
+    psl2   := FPGroup(SL2O);
 
     for i in [batch_start..batch_end] do
         X := all_subs[i];
@@ -81,13 +81,13 @@ for batch_start in [1..n by batch_size] do
             alpha := Matrix(2, 2, [cl | p, cl!0, cl!0, cl!1]);
 
             // Compute conjugate intersection: PSigma ∩ alpha^{-1} PSigma alpha
-            CI := conjugate_intersection(SL2O, PSigma, alpha);
+            CI := ConjugateIntersection(SL2O, PSigma, alpha);
 
             // Schreier presentation of CI
-            pres, incl, _ := schreier_present_sub(SL2O, CI);
+            pres, incl, _ := SchreierPresentSub(SL2O, CI);
 
-            sub_label := get_subgroup_label(SL2O, pres, incl);
-            path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, sub_label);
+            sub_label := GetSubgroupLabel(SL2O, pres, incl);
+            path := GetLMFDBPSL2GrpCliffSubPath(SL2O, sub_label);
             exists_f, _ := OpenTest(path, "r");
             if exists_f and not do_over then
                 printf "  p=%o Skipping (exists): %o\n", p, sub_label;
@@ -96,10 +96,10 @@ for batch_start in [1..n by batch_size] do
 
             printf "  p=%o Computing: %o\n", p, sub_label;
             T0 := Cputime();
-            Y  := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl,
+            Y  := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl,
                   sigma_label, alpha
                   : timing := Sprintf("%o", Cputime(T0)));
-            write_lmfdb_psl2_grp_cliff_sub(Y : overwrite := do_over);
+            WriteLMFDBPSL2GrpCliffSub(Y : overwrite := do_over);
             printf "       -> written (%o s)\n", Cputime(T0);
         end for;
     end for;

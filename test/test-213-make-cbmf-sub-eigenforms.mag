@@ -28,16 +28,16 @@ end if;
 
 printf "Loading SL2O for %o ...\n", order_label;
 T0   := Cputime();
-cl   := clifford_algebra(2, Q);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(order_label);
+cl   := CliffAlgebra(2, Q);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(order_label);
 printf "  Loaded in %.2f s\n", Cputime(T0);
 
 // Load the sub entry and check commutativity
-X_sub := read_lmfdb_psl2_grp_cliff_sub(sub_path);
-grp, inclusion, _, _, _ := subgroup_fp(SL2O, X_sub);
+X_sub := ReadLMFDBPSL2GrpCliffSub(sub_path);
+grp, inclusion, _, _, _ := SubgroupFP(SL2O, X_sub);
 PSigma := inclusion(grp);
-is_comm := hecke_commutative(SL2O, PSigma);
+is_comm := HeckeCommutative(SL2O, PSigma);
 printf "  hecke_commutative: %o\n", is_comm;
 
 if not is_comm then
@@ -49,24 +49,24 @@ end if;
 // Run the constructor (commutative case)
 printf "Running constructor for %o ...\n", sub_label;
 T0  := Cputime();
-efs := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label, primes);
+efs := CreateLMFDBCBMFSubEigenform(SL2O, sub_label, primes);
 elapsed := Cputime(T0);
 printf "  Got %o eigenform(s) in %.2f s\n", #efs, elapsed;
 
 assert Type(efs) eq SeqEnum;
 
 // Write eigenforms to disk (overwrite=true for idempotent test)
-ef_dir := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+ef_dir := GetLMFDBCBMFSubEigenformDir(SL2O);
 for ef in efs do
     assert #ef`label gt 0;
-    write_lmfdb_cbmf_sub_eigenform(ef : overwrite := true);
+    WriteLMFDBCBMFSubEigenform(ef : overwrite := true);
     printf "  Wrote: %o\n", ef`label;
 end for;
 
 // Roundtrip: read back from disk and verify
 if #efs gt 0 then
     printf "Roundtrip check ...\n";
-    all_stored := read_lmfdb_cbmf_sub_eigenforms(SL2O);
+    all_stored := ReadLMFDBCBMFSubEigenforms(SL2O);
     stored_labels := {ef`label : ef in all_stored};
     for ef in efs do
         assert ef`label in stored_labels;

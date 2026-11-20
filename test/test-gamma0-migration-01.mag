@@ -17,8 +17,8 @@ SetLMFDBRootFolder("../");
 SetVerbose("Clifford", 0);
 
 configs := [
-    <clifford_algebra(Q, [-1]),    "../DATA/data-legacy-01/gamma0/2.1.m4.1W6TEV/">,
-    <clifford_algebra(Q, [-1,-1]), "../DATA/data-legacy-01/gamma0/3.1_1.m64.42cfVP/">
+    <CliffAlgebra(Q, [-1]),    "../DATA/data-legacy-01/gamma0/2.1.m4.1W6TEV/">,
+    <CliffAlgebra(Q, [-1,-1]), "../DATA/data-legacy-01/gamma0/3.1_1.m64.42cfVP/">
 ];
 
 all_passed := true;
@@ -27,13 +27,13 @@ for cfg in configs do
     cl       := cfg[1];
     leg_path := cfg[2];
 
-    O    := get_maximal_orders(cl)[1];
-    lab  := get_label(O);
+    O    := GetMaximalOrders(cl)[1];
+    lab  := GetLabel(O);
     Sprintf("=== Order: %o ===", lab);
 
-    SL2O := clifford_bianchi_group(lab);
-    O    := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    SL2O := CliffordBianchiGroup(lab);
+    O    := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
     // Read all new v2 files into a map: label -> LMFDBGrpSL2CliffGamma0
@@ -41,7 +41,7 @@ for cfg in configs do
     v2names := [f : f in Split(Pipe("ls " * v2_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
     v2_map  := AssociativeArray();
     for fname in v2names do
-        X := load_lmfdb_gamma0(Split(Read(v2_dir * fname), "\n")[1]);
+        X := LoadLMFDBGamma0(Split(Read(v2_dir * fname), "\n")[1]);
         v2_map[X`label] := X;
     end for;
     Sprintf("Loaded %o v2 files.", #Keys(v2_map));
@@ -55,9 +55,9 @@ for cfg in configs do
     seen_keys   := {};
 
     for fname in leg_fnames do
-        X_leg := load_lmfdb_gamma0(Split(Read(leg_path * fname), "\n")[1]);
+        X_leg := LoadLMFDBGamma0(Split(Read(leg_path * fname), "\n")[1]);
 
-        beta_grp := dejsonify_matrix(cl_mag, X_leg`defining_element);
+        beta_grp := DejsonifyMatrix(cl_mag, X_leg`defining_element);
         beta     := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
 
         if not &and[beta[i][j] in O : i in [1..2], j in [1..2]] then
@@ -65,8 +65,8 @@ for cfg in configs do
             continue;
         end if;
 
-        D, _, _ := smith_normal_form_canonical(beta, O);
-        key := get_label(O, D : method := "lmfdb");
+        D, _, _ := SmithNormalFormCanonical(beta, O);
+        key := GetLabel(O, D : method := "lmfdb");
         full_label := lab * "." * key;
 
         if full_label in seen_keys then continue; end if;

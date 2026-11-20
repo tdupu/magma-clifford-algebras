@@ -17,15 +17,15 @@ SetLMFDBRootFolder("../../");
 // Helper: load FP groups for gamma0 entries with a given integer norm.
 // Returns a sequence of <GrpFP, index> pairs.
 function load_norm_entries(SL2O, norm_val)
-    O      := get_clifford_order(SL2O);
-    dir    := get_lmfdb_gamma0_path(O);
+    O      := GetCliffordOrder(SL2O);
+    dir    := GetLMFDBGamma0Path(O);
     results := [];
     fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
     for fname in fnames do
         parts := Split(fname, ".");
         if #parts lt 2 then continue; end if;
         if StringToInteger(parts[#parts - 1]) ne norm_val then continue; end if;
-        X        := read_lmfdb_gamma0(dir * fname : single := true)[1];
+        X        := ReadLMFDBGamma0(dir * fname : single := true)[1];
         F        := FreeGroup(#X`fp_generators);
         gamma0, _ := quo<F | X`relations>;
         Append(~results, <gamma0, Z ! X`index>);
@@ -39,16 +39,16 @@ ok_qi, _ := OpenTest("../../DATA/sl2/2.1", "r");
 if not ok_qi then
     "No SL2 data for 2.1; SKIP sections A and B";
 else
-    SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-    cl_mag := get_algebra(clifford_algebra(clifford_order(SL2O)));
+    SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+    cl_mag := GetAlgebra(CliffAlgebra(CliffordOrder(SL2O)));
     M2     := MatrixAlgebra(cl_mag, 2);
     one    := cl_mag.1;  im := cl_mag.2;
 
     alpha1 := M2 ! [4*one + 7*im, 0*one, 0*one, one];   // IJ  = 4+7i
     alpha2 := M2 ! [8*one +(-1)*im, 0*one, 0*one, one];  // IJ' = 8-i
 
-    G1, _, _ := Gamma0_fp(SL2O, alpha1);
-    G2, _, _ := Gamma0_fp(SL2O, alpha2);
+    G1, _, _ := Gamma0FP(SL2O, alpha1);
+    G2, _, _ := Gamma0FP(SL2O, alpha2);
 
     assert TorsionFreeRank(AbelianQuotient(G1)) eq 1;  // infinite
     assert TorsionFreeRank(AbelianQuotient(G2)) eq 0;  // finite
@@ -66,9 +66,9 @@ end if;
 // ── C. Quaternion algebra (-1,-3)/Q: primes above 7 all give equal AQ ────────
 // SLOW
 
-cl       := clifford_algebra(Q, [-1,-3]);
-ord_quat := maximal_orders(cl)[1];
-ord_lbl  := get_label(ord_quat);
+cl       := CliffAlgebra(Q, [-1,-3]);
+ord_quat := MaximalOrders(cl)[1];
+ord_lbl  := GetLabel(ord_quat);
 parts    := Split(ord_lbl, ".");
 alg_pfx  := parts[1] cat "." cat parts[2];
 
@@ -76,9 +76,9 @@ ok_quat, _ := OpenTest("../../DATA/sl2/" cat alg_pfx, "r");
 if not ok_quat then
     Sprintf("No SL2 data for %o; SKIP section C", alg_pfx);
 else
-    assert #units(ord_quat) eq 12;
+    assert #Units(ord_quat) eq 12;
 
-    SL2O_quat := clifford_bianchi_group(ord_lbl);
+    SL2O_quat := CliffordBianchiGroup(ord_lbl);
 
     ok_g0q, _ := OpenTest("../../DATA/gamma0/" cat ord_lbl cat "/", "r");
     if ok_g0q then

@@ -29,17 +29,17 @@ SetLMFDBRootFolder(data_root);
 
 ord_label := "2.1.m4.1.2.1.1.2.1.1";
 label     := "2.1.m4.1.2.1.1.2.1.1.12.4";
-SL2O      := clifford_bianchi_group(ord_label);
-O         := clifford_order(SL2O);
-cl        := clifford_algebra(O);
-cl_mag    := get_algebra(cl);
+SL2O      := CliffordBianchiGroup(ord_label);
+O         := CliffordOrder(SL2O);
+cl        := CliffAlgebra(O);
+cl_mag    := GetAlgebra(cl);
 M2        := MatrixAlgebra(cl_mag, 2);
-data_dir  := get_lmfdb_gamma0_path(O);
+data_dir  := GetLMFDBGamma0Path(O);
 
-X := load_lmfdb_gamma0(Split(Read(data_dir * label), "\n")[1]);
-alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+X := LoadLMFDBGamma0(Split(Read(data_dir * label), "\n")[1]);
+alpha := M2 ! [DejsonifyMatrix(cl_mag, X`defining_element)[i][j]
                 : i in [1..2], j in [1..2]];
-_ := Gamma0_fp(SL2O, alpha);
+_ := Gamma0FP(SL2O, alpha);
 _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
 T_mat_raw := d_entry["right_transversal_matrix"];
 T_mat     := [M2 ! Eltseq(M) : M in T_mat_raw];
@@ -47,15 +47,15 @@ n         := #T_mat;
 Gamma0_grp := d_entry["group"];
 incl       := d_entry["inclusion"];
 PSigma_broken := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
-psl2_quo   := fp_group(SL2O);
-mem        := Gamma0_mat_test(SL2O, alpha);
+psl2_quo   := FPGroup(SL2O);
+mem        := Gamma0MatTest(SL2O, alpha);
 
 printf "Entry %o. |T|=%o.\n", label, n;
 printf "Index(psl2, PSigma_broken) = %o\n\n", Index(psl2_quo, PSigma_broken);
 
 // Build PSigma_truth via coset_table + Stabilizer construction.
 Sn := SymmetricGroup(n);
-ct := coset_table(SL2O, alpha, T_mat);
+ct := CosetTablePerms(SL2O, alpha, T_mat);
 // Build hom psl2_quo -> Sn via ct: send each psl2_quo generator to ct[i].
 truth_hom := hom<psl2_quo -> Sn |
     [ct[i] : i in [1..Ngens(psl2_quo)]]>;
@@ -84,13 +84,13 @@ printf "  matrix-Gamma0 vs PSigma_broken — same index? %o\n",
 printf "\n=== Witness search ===\n";
 
 // Use stab_fp's generators (we know matrix-level they're in Gamma0).
-c := T_mat[11](infinity(cusps(cl)));
-trans_gens, unit_gens, _ := stab_fp(SL2O, c);
+c := T_mat[11](Infinity(Cusps(cl)));
+trans_gens, unit_gens, _ := StabFP(SL2O, c);
 witnesses := [];
 for fp in trans_gens cat unit_gens do
     in_truth := truth_membership(fp);
     in_broken := fp in PSigma_broken;
-    g_mat := M2 ! Eltseq(fp_element_to_matrix(SL2O, fp));
+    g_mat := M2 ! Eltseq(FPElementToMatrix(SL2O, fp));
     in_mat := mem(g_mat);
     printf "  fp gen (T[11]-conjugated, matrix-in-Gamma0=%o):\n", in_mat;
     printf "    in PSigma_truth?  %o\n", in_truth;
@@ -106,7 +106,7 @@ if #witnesses gt 0 then
     printf "\n  First witness: %o\n", w;
     printf "  Length: %o\n", #Eltseq(w);
     // What matrix does it represent?
-    g_mat := M2 ! Eltseq(fp_element_to_matrix(SL2O, w));
+    g_mat := M2 ! Eltseq(FPElementToMatrix(SL2O, w));
     printf "  Matrix:\n  %o\n", g_mat;
     printf "  Matrix in Gamma0(alpha)? %o\n", mem(g_mat);
 end if;
@@ -116,7 +116,7 @@ printf "\n=== Reverse direction ===\n";
 for i in [1..Min(5, Ngens(PSigma_broken))] do
     g_fp := PSigma_broken.i;
     in_truth := truth_membership(g_fp);
-    g_mat := M2 ! Eltseq(fp_element_to_matrix(SL2O, g_fp));
+    g_mat := M2 ! Eltseq(FPElementToMatrix(SL2O, g_fp));
     in_mat := mem(g_mat);
     printf "  PSigma_broken.%o: matrix-in-Gamma0=%o, in_PSigma_truth=%o\n",
         i, in_mat, in_truth;

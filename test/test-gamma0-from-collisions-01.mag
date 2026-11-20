@@ -29,33 +29,33 @@ SetLMFDBRootFolder("../");
 
 // ---- Setup: Hurwitz order ----
 // Use stored label from DATA/orders to avoid Hash instability across machines.
-cl          := clifford_algebra(3, Q);
-stored_ords := read_lmfdb_clifford_orders(cl);
+cl          := CliffAlgebra(3, Q);
+stored_ords := ReadLMFDBCliffordOrders(cl);
 ord_label   := stored_ords[1]`label;
-SL2O        := clifford_bianchi_group(ord_label);
-O           := get_clifford_order(SL2O);
+SL2O        := CliffordBianchiGroup(ord_label);
+O           := GetCliffordOrder(SL2O);
 
 // ---- Load stored prime-power Gamma0 data ----
 "Loading gamma0 data from disk...";
-load_gamma0_data(SL2O);
+LoadGamma0Data(SL2O);
 "  Done. Keys in gamma0fp_dict:", #Keys(SL2O`gamma0fp_dict);
 
-sl2 := sl2_fp(SL2O);
+sl2 := SL2FP(SL2O);
 
 // ---- Compute collision data ----
 "Computing snf_collision_data...";
 bound_det := 10;
-col_data := snf_collision_data(O, bound_det);
+col_data := SNFCollisionData(O, bound_det);
 Sprintf("  Found %o composite non-prime-power SNF classes.", #Keys(col_data));
 
 // ---- Helper: conjugate matrix generator set and return FP subgroup ----
 // Given generators as matrices and a conjugating matrix C,
-// returns sub<sl2 | [matrix_to_fp_element(SL2O, C^{-1} * m * C) : m in gens_mats]>.
+// returns sub<sl2 | [MatrixToFPElement(SL2O, C^{-1} * m * C) : m in gens_mats]>.
 function conjugated_subgroup(SL2O_arg, sl2_arg, gens_mats, C, C_inv)
     conj_gens := [];
     for m in gens_mats do
         conj_m := C_inv * m * C;
-        fp_m   := matrix_to_fp_element(SL2O_arg, conj_m);
+        fp_m   := MatrixToFPElement(SL2O_arg, conj_m);
         Append(~conj_gens, sl2_arg ! fp_m);
     end for;
     if #conj_gens eq 0 then
@@ -86,7 +86,7 @@ for key in Keys(col_data) do
     L_ab        := entry[20];
     // R_ab     := entry[21]; (not needed)
 
-    n := Z ! Eltseq(pdet(D_n))[1];
+    n := Z ! Eltseq(Pdet(D_n))[1];
 
     // Check that D_alpha and D_beta_prime are keys in gamma0fp_dict.
     dict := SL2O`gamma0fp_dict;
@@ -102,11 +102,11 @@ for key in Keys(col_data) do
     // Retrieve stored Gamma0(D_alpha) and Gamma0(D_beta') generators as matrices.
     data_alpha  := dict[D_alpha];
     gens_alpha  := data_alpha[3];   // SeqEnum of AlgMatElt
-    idx_alpha   := Index(sl2, sub<sl2 | [sl2 ! matrix_to_fp_element(SL2O, m) : m in gens_alpha]>);
+    idx_alpha   := Index(sl2, sub<sl2 | [sl2 ! MatrixToFPElement(SL2O, m) : m in gens_alpha]>);
 
     data_beta   := dict[D_beta_prime];
     gens_beta   := data_beta[3];
-    idx_beta    := Index(sl2, sub<sl2 | [sl2 ! matrix_to_fp_element(SL2O, m) : m in gens_beta]>);
+    idx_beta    := Index(sl2, sub<sl2 | [sl2 ! MatrixToFPElement(SL2O, m) : m in gens_beta]>);
 
     // Conjugating matrices (AlgMatElt, multiply directly):
     //   C1 = L_ab * L_alpha^{-1},   C1^{-1} = L_alpha * L_ab^{-1}

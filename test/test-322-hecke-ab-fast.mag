@@ -28,9 +28,9 @@ SetVerbose("Clifford", 0);
 T0 := Cputime();
 ORDER_LABEL := "2.1.m4.1.2.1.1.2.1.1";
 printf "Loading SL2O for %o ...\n", ORDER_LABEL;
-SL2O   := clifford_bianchi_group(ORDER_LABEL);
-O_ord  := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O_ord));
+SL2O   := CliffordBianchiGroup(ORDER_LABEL);
+O_ord  := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O_ord));
 M2     := MatrixAlgebra(cl_mag, 2);
 printf "  Done. CPU=%.2os\n\n", Cputime(T0);
 
@@ -38,18 +38,18 @@ printf "  Done. CPU=%.2os\n\n", Cputime(T0);
 procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, n)
     order_label  := ORDER_LABEL;
     gamma0_label := order_label * "." * IntegerToString(n) * ".1";
-    fpath        := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-    X            := read_lmfdb_gamma0(fpath : single := true)[1];
-    beta_grp     := dejsonify_matrix(cl_mag, X`defining_element);
+    fpath        := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+    X            := ReadLMFDBGamma0(fpath : single := true)[1];
+    beta_grp     := DejsonifyMatrix(cl_mag, X`defining_element);
     beta         := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
-    sl2quo       := sl2_fp(SL2O);
+    sl2quo       := SL2FP(SL2O);
     F            := FreeGroup(#X`fp_generators);
     gamma0, _    := quo<F | X`relations>;
     imgs         := [&*[sl2quo.x : x in y] : y in X`fp_generators];
     inclusion    := hom<gamma0->sl2quo | imgs>;
-    raw_gens     := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+    raw_gens     := DejsonifyMatrixList(cl_mag, X`matrix_generators);
     gens_mats    := [M2 ! Eltseq(m) : m in raw_gens];
-    raw_reps     := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+    raw_reps     := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
     mat_reps     := [M2 ! Eltseq(m) : m in raw_reps];
     if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray(); end if;
     d := AssociativeArray();
@@ -63,9 +63,9 @@ end procedure;
 
 // ── Matrix-space coset table BFS ───────────────────────────────────────────
 function matrix_ct_bfs(SL2O, mem0)
-    G  := fp_group(SL2O);
+    G  := FPGroup(SL2O);
     ng := Ngens(G);
-    gen_mats     := [fp_element_to_matrix(SL2O, G.j) : j in [1..ng]];
+    gen_mats     := [FPElementToMatrix(SL2O, G.j) : j in [1..ng]];
     gen_inv_mats := [g^(-1) : g in gen_mats];
     all_mats     := gen_mats cat gen_inv_mats;
     id_mat := gen_mats[1]^0;
@@ -118,14 +118,14 @@ end function;
 //   where U = [u_1|...|u_7] (r×7), V = [v_1|...|v_7] (r×7)
 //
 function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
-    O_ord    := clifford_order(SL2O);
+    O_ord    := CliffordOrder(SL2O);
     d        := SL2O`gamma0fp_dict[D];
     G_sig    := d["group"];
     gens_mats := d["matrix_generators"];
     sg_inv   := [g^(-1) : g in gens_mats];
-    G        := fp_group(SL2O);
-    mem0     := Gamma0_mat_test(SL2O, D);
-    test_mem := func<x | mem0(fp_element_to_matrix(SL2O, x))>;
+    G        := FPGroup(SL2O);
+    mem0     := Gamma0MatTest(SL2O, D);
+    test_mem := func<x | mem0(FPElementToMatrix(SL2O, x))>;
     ng_gsig  := #gens_mats;
 
     // ── Step 1: Coset table via matrix BFS ───────────────────────────────
@@ -135,7 +135,7 @@ function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
 
     // ── Step 2: Schreier presentation ─────────────────────────────────────
     if verbose then printf "  presentation ..."; end if;
-    pres, pres_to_h, rewrite := presentation(G, ct, tv, test_mem);
+    pres, pres_to_h, rewrite := Presentation(G, ct, tv, test_mem);
     if verbose then printf " %o gens. CPU=%.2os\n", Ngens(pres), Cputime(T0); end if;
 
     // ── Step 3: Abelianize pres ───────────────────────────────────────────
@@ -158,14 +158,14 @@ function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
         return pi(to_pres_ab(c_h_pres));
     end function;
     function phi_mat_from_matrix(mat)
-        return phi_mat(matrix_to_fp_element(SL2O, mat));
+        return phi_mat(MatrixToFPElement(SL2O, mat));
     end function;
 
     // ── Step 5: G1 transversal ────────────────────────────────────────────
-    mem_inv   := Gamma0_mat_test(SL2O, alpha^(-1));
+    mem_inv   := Gamma0MatTest(SL2O, alpha^(-1));
     alpha_inv := alpha^(-1);
-    G1_test   := func<m | is_integral(O_ord, m) and mem0(m) and mem_inv(m)>;
-    T         := right_transversal_matrices(gens_mats, sg_inv, G1_test);
+    G1_test   := func<m | IsIntegral(O_ord, m) and mem0(m) and mem_inv(m)>;
+    T         := RightTransversalMatrices(gens_mats, sg_inv, G1_test);
     T_inv     := [t^(-1) : t in T];
     if verbose then printf "  G1 transversal: %o cosets. CPU=%.2os\n",
         #T, Cputime(T0); end if;

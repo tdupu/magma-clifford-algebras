@@ -19,30 +19,30 @@ print "test-301-order-snfs-roundtrip — starting";
 
 // ---------- Gaussian (pdet_max=10, integer SNFs only) ----------
 print "[GAUSSIAN] building cl + O";
-cl_gauss := clifford_algebra(2, Q);
-O_gauss  := get_maximal_orders(cl_gauss)[1];
-print "[GAUSSIAN] order label:", get_label(O_gauss);
+cl_gauss := CliffAlgebra(2, Q);
+O_gauss  := GetMaximalOrders(cl_gauss)[1];
+print "[GAUSSIAN] order label:", GetLabel(O_gauss);
 
-X_gauss := create_lmfdb_order_snfs(O_gauss, 10 : timing := "0.0");
-assert X_gauss`label    eq get_label(O_gauss);
+X_gauss := CreateLMFDBOrderSNFs(O_gauss, 10 : timing := "0.0");
+assert X_gauss`label    eq GetLabel(O_gauss);
 assert X_gauss`pdet_max eq 10;
 print "[GAUSSIAN] create_lmfdb_order_snfs OK; entries:",
     #X_gauss`snfs_by_det, "snf buckets,", #X_gauss`snf_collisions, "collisions";
 
-path_gauss := get_lmfdb_order_snfs_path(O_gauss);
+path_gauss := GetLMFDBOrderSNFsPath(O_gauss);
 print "[GAUSSIAN] writing to", path_gauss;
 _ := Pipe("rm -f " * path_gauss, "");
-write_lmfdb_order_snfs(X_gauss : overwrite := true);
+WriteLMFDBOrderSNFs(X_gauss : overwrite := true);
 
-Y_gauss := read_lmfdb_order_snfs(O_gauss);
+Y_gauss := ReadLMFDBOrderSNFs(O_gauss);
 assert Y_gauss`label    eq X_gauss`label;
 assert Y_gauss`pdet_max eq X_gauss`pdet_max;
 assert Y_gauss eq X_gauss;
 
 // Reconstruct AssocArrays from the read object and compare with the live ones
-O_gauss_fresh := get_maximal_orders(cl_gauss)[1];
-attach_lmfdb_order_snfs(O_gauss_fresh, Y_gauss);
-snfs_live, coll_live := snfs_up_to(O_gauss_fresh, 10);  // populates if absent
+O_gauss_fresh := GetMaximalOrders(cl_gauss)[1];
+AttachLMFDBOrderSNFs(O_gauss_fresh, Y_gauss);
+snfs_live, coll_live := SNFsUpTo(O_gauss_fresh, 10);  // populates if absent
 assert Sort([k : k in Keys(snfs_live)]) eq Sort([k : k in Keys(O_gauss_fresh`snfs_by_det)]);
 for k in Keys(snfs_live) do
     assert [M : M in O_gauss_fresh`snfs_by_det[k]] eq [M : M in snfs_live[k]];
@@ -55,21 +55,21 @@ print "[GAUSSIAN] roundtrip OK — snf_collisions key count matches:",
 
 // ---------- Hurwitz (pdet_max=5, exercises half-integer SNFs per #304) ----------
 print "[HURWITZ] building cl + O";
-cl_hurw := clifford_algebra(3, Q);
-hurw_orders := get_maximal_orders(cl_hurw);
+cl_hurw := CliffAlgebra(3, Q);
+hurw_orders := GetMaximalOrders(cl_hurw);
 // First star-invariant maximal order:
-O_hurw := [O : O in hurw_orders | is_star_invariant(O)][1];
-print "[HURWITZ] order label:", get_label(O_hurw);
+O_hurw := [O : O in hurw_orders | IsStarInvariant(O)][1];
+print "[HURWITZ] order label:", GetLabel(O_hurw);
 
-X_hurw := create_lmfdb_order_snfs(O_hurw, 5 : timing := "0.0");
-assert X_hurw`label    eq get_label(O_hurw);
+X_hurw := CreateLMFDBOrderSNFs(O_hurw, 5 : timing := "0.0");
+assert X_hurw`label    eq GetLabel(O_hurw);
 assert X_hurw`pdet_max eq 5;
 print "[HURWITZ] create_lmfdb_order_snfs OK; entries:",
     #X_hurw`snfs_by_det, "snf buckets,", #X_hurw`snf_collisions, "collisions";
 
 // Verify at least one half-integer entry exists in the live snfs_by_det
 // (i.e. the #304 MRE shape — a rational with denominator > 1 in some Eltseq).
-snfs_live_hurw, _ := snfs_up_to(O_hurw, 5);
+snfs_live_hurw, _ := SNFsUpTo(O_hurw, 5);
 has_half := false;
 for k in Keys(snfs_live_hurw) do
     for M in snfs_live_hurw[k] do
@@ -83,17 +83,17 @@ end for;
 assert has_half;
 print "[HURWITZ] confirmed: SNFs include half-integer entries (the #304 MRE shape)";
 
-path_hurw := get_lmfdb_order_snfs_path(O_hurw);
+path_hurw := GetLMFDBOrderSNFsPath(O_hurw);
 print "[HURWITZ] writing to", path_hurw;
 _ := Pipe("rm -f " * path_hurw, "");
-write_lmfdb_order_snfs(X_hurw : overwrite := true);
+WriteLMFDBOrderSNFs(X_hurw : overwrite := true);
 
-Y_hurw := read_lmfdb_order_snfs(O_hurw);
+Y_hurw := ReadLMFDBOrderSNFs(O_hurw);
 assert Y_hurw eq X_hurw;
 print "[HURWITZ] read-back equality OK";
 
-O_hurw_fresh := [O : O in get_maximal_orders(cl_hurw) | is_star_invariant(O)][1];
-attach_lmfdb_order_snfs(O_hurw_fresh, Y_hurw);
+O_hurw_fresh := [O : O in GetMaximalOrders(cl_hurw) | IsStarInvariant(O)][1];
+AttachLMFDBOrderSNFs(O_hurw_fresh, Y_hurw);
 assert Sort([k : k in Keys(snfs_live_hurw)]) eq Sort([k : k in Keys(O_hurw_fresh`snfs_by_det)]);
 for k in Keys(snfs_live_hurw) do
     assert [M : M in O_hurw_fresh`snfs_by_det[k]] eq [M : M in snfs_live_hurw[k]];

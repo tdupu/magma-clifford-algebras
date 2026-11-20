@@ -1,7 +1,7 @@
 // test-halfspace-cone-hurwitz-dim5.mag
 // High-dimensional coverage: halfspace_to_cone in the Hurwitz H^4 ambient (ℝ^5).
 //
-// Hurwitz: clifford_algebra(3, Q), arity d=2, sqs=[-1,-1].
+// Hurwitz: CliffAlgebra(3, Q), arity d=2, sqs=[-1,-1].
 // Ambient UHS: H^4 (4D upper-half-space). Lorentz space: ℝ^{d+3} = ℝ^5.
 // Toric lattice: Z^5 = Z^{d+3} with coordinates [top, u0, u1, u2, bot].
 // halfspace_to_cone normal formula: n = sgn*(c_val+lam, b0, b1, b2, lam-c_val).
@@ -14,7 +14,7 @@
 //                  toric_lattice rank-5; Dual(Cone) construction; LCM normalization.
 //   Cost:          <10s wall (Hurwitz FD ~2-4s; no DATA needed).
 //   Pitfalls:      Do not confuse d with the number of u-variables.
-//                  For d=#squares(cl)=2: R.1=u0, R.2=u1, R.3=u2, R.4=t.
+//                  For d=#Squares(cl)=2: R.1=u0, R.2=u1, R.3=u2, R.4=t.
 //                  Normal vector has d+3=5 components.
 //   Failure plan:  Exit 1 on any failed assertion.
 //
@@ -33,16 +33,16 @@ printf "==================================\n";
 // -----------------------------------------------------------------------
 // Setup: Hurwitz (d=2, sqs=[-1,-1], Z^5 toric lattice).
 // -----------------------------------------------------------------------
-cl := clifford_algebra(3, Q);
-H  := hyperbolic_space(cl);
-C  := cusps(cl);
-L  := toric_lattice(H);
-AN := affine_space(H);
+cl := CliffAlgebra(3, Q);
+H  := HyperbolicSpace(cl);
+C  := Cusps(cl);
+L  := ToricLattice(H);
+AN := AffineSpace(H);
 R  := CoordinateRing(AN);
 u0 := R.1; u1 := R.2; u2 := R.3; t := R.4;
-d  := #squares(cl);   // = 2
+d  := #Squares(cl);   // = 2
 
-printf "d = #squares(cl) = %o\n", d;
+printf "d = #Squares(cl) = %o\n", d;
 printf "Toric lattice rank = %o (expected %o)\n", Dimension(L), d+3;
 require Dimension(L) eq d+3 : "Hurwitz toric lattice should have rank d+3 = 5";
 require Dimension(L) eq 5 : "Hurwitz toric lattice should have rank 5";
@@ -54,19 +54,19 @@ require Dimension(L) eq 5 : "Hurwitz toric lattice should have rank 5";
 //   n = (const+lam, 0, 0, 0, lam-const) = (0, 0, 0, 0, 2).
 // -----------------------------------------------------------------------
 printf "\n§A. Hurwitz exterior bubble: n = (0,0,0,0,2) in Z^5\n";
-// Exterior halfspace: Q(u)+t^2 >= 1, i.e., curved_halfspace(H, f, +1).
-// bubble(H) = flip(curved_halfspace(pt_cusp,1)) has sgn=-1 (INTERIOR) — different.
+// Exterior halfspace: Q(u)+t^2 >= 1, i.e., CurvedHalfspace(H, f, +1).
+// Bubble(H) = Flip(CurvedHalfspace(pt_cusp,1)) has sgn=-1 (INTERIOR) — different.
 // This section tests the EXTERIOR equation path and sign-flip invariance.
 f_bub := u0^2 + u1^2 + u2^2 + t^2 - 1;
-hs_ext := curved_halfspace(H, f_bub, +1);
-C_ext  := cone(hs_ext);
+hs_ext := CurvedHalfspace(H, f_bub, +1);
+C_ext  := Cone(hs_ext);
 printf "  exterior bubble cone: Dim=%o, #Rays=%o\n", Dimension(C_ext), #Rays(C_ext);
 require Dimension(C_ext) eq 5 : "Hurwitz exterior bubble: ambient dim should be 5";
 require #Rays(C_ext) eq 0 : "Hurwitz exterior bubble: non-pointed (halfspace)";
 
 // Sign-flip: (f,+1) and (-f,-1) represent the same exterior halfspace.
-hs_mn := curved_halfspace(H, -f_bub, -1);
-C_mn  := cone(hs_mn);
+hs_mn := CurvedHalfspace(H, -f_bub, -1);
+C_mn  := Cone(hs_mn);
 require C_ext eq C_mn :
     "Hurwitz bubble: sign-flip invariance fails";
 printf "  sign-flip (f,+1)=(-f,-1): PASS\n";
@@ -86,13 +86,13 @@ printf "  PASS: n=(0,0,0,0,2), Dim=5, #Rays=0\n";
 // -----------------------------------------------------------------------
 printf "\n§B. Sphere at c0=(1,0,0), rho=1: n=(1,-2,0,0,1) in Z^5\n";
 f_B := u0^2 + u1^2 + u2^2 + t^2 - 2*u0;    // const=-rho^2+Q(c0)=0-1+1=0
-hs_B := curved_halfspace(H, f_B, +1);
+hs_B := CurvedHalfspace(H, f_B, +1);
 n_B  := L ! [1, -2, 0, 0, 1];
-require cone(hs_B) eq Dual(Cone([n_B])) :
+require Cone(hs_B) eq Dual(Cone([n_B])) :
     "Sphere c0=(1,0,0) rho=1: n != (1,-2,0,0,1)";
 // Sign-flip cross-check.
-hs_B_mn := curved_halfspace(H, -f_B, -1);
-require cone(hs_B) eq cone(hs_B_mn) :
+hs_B_mn := CurvedHalfspace(H, -f_B, -1);
+require Cone(hs_B) eq Cone(hs_B_mn) :
     "Sphere c0=(1,0,0): sign-flip invariance fails";
 printf "  PASS: n=(1,-2,0,0,1), sign-flip agrees\n";
 
@@ -105,8 +105,8 @@ printf "  PASS: n=(1,-2,0,0,1), sign-flip agrees\n";
 //   n_std = (0, 0, 1, 0, 0).
 // -----------------------------------------------------------------------
 printf "\n§C. Flat halfspace u1>=0: n=(0,0,1,0,0) in Z^5\n";
-hs_u1 := flat_halfspace(H, u1, +1);
-C_u1  := cone(hs_u1);
+hs_u1 := FlatHalfspace(H, u1, +1);
+C_u1  := Cone(hs_u1);
 require Dimension(C_u1) eq 5 : "flat hs u1>=0: dim should be 5";
 require #Rays(C_u1) eq 0 : "flat hs u1>=0: half-space is non-pointed";
 n_u1 := L ! [0, 0, 1, 0, 0];
@@ -121,9 +121,9 @@ printf "  PASS: n=(0,0,1,0,0) confirmed\n";
 // -----------------------------------------------------------------------
 printf "\n§D. Flat halfspace 3+2*u0-u2>=0: n=(3,2,0,-1,-3) in Z^5\n";
 f_D := 3 + 2*u0 - u2;
-hs_D := flat_halfspace(H, f_D, +1);
+hs_D := FlatHalfspace(H, f_D, +1);
 n_D  := L ! [3, 2, 0, -1, -3];
-require cone(hs_D) eq Dual(Cone([n_D])) :
+require Cone(hs_D) eq Dual(Cone([n_D])) :
     "flat hs 3+2u0-u2: cone != Dual(Cone([(3,2,0,-1,-3)]))";
 printf "  PASS: n=(3,2,0,-1,-3)\n";
 
@@ -133,13 +133,13 @@ printf "  PASS: n=(3,2,0,-1,-3)\n";
 // but as a focused dim-5 check with explicit ray-count expectation.
 // -----------------------------------------------------------------------
 printf "\n§E. Hurwitz FD cell: meet gives Dim=5 cone with exactly 6 rays\n";
-O_h := maximal_orders(cl)[1];
-FD  := fundamental_domain(O_h);
+O_h := MaximalOrders(cl)[1];
+FD  := FundamentalDomain(O_h);
 require #FD gt 0 : "Hurwitz FD must be nonempty";
 pol := FD[1];
-require #halfspaces(pol) eq 6 :
+require #Halfspaces(pol) eq 6 :
     "Hurwitz FD cell should have exactly 6 halfspaces";
-C_fd := cone(pol);
+C_fd := Cone(pol);
 printf "  Hurwitz FD cell: Dim=%o, #Rays=%o\n", Dimension(C_fd), #Rays(C_fd);
 require Dimension(C_fd) eq 5 :
     "Hurwitz FD cell: cone should have ambient dim 5";
@@ -152,11 +152,11 @@ printf "  PASS: Dim=5, 6 rays\n";
 // -----------------------------------------------------------------------
 printf "\n§F. Sign-flip invariance for Hurwitz FD halfspaces\n";
 n_flips := 0;
-for hs in halfspaces(pol) do
-    if is_curved_halfspace(hs) then
-        eqn := equation(hs);
-        C_pp := cone(curved_halfspace(H, eqn, +1));
-        C_mn := cone(curved_halfspace(H, -eqn, -1));
+for hs in Halfspaces(pol) do
+    if IsCurvedHalfspace(hs) then
+        eqn := Equation(hs);
+        C_pp := Cone(CurvedHalfspace(H, eqn, +1));
+        C_mn := Cone(CurvedHalfspace(H, -eqn, -1));
         require C_pp eq C_mn :
             "Hurwitz FD curved hs: sign-flip invariance fails";
         n_flips +:= 1;
@@ -170,7 +170,7 @@ printf "  PASS: %o curved halfspace sign-flips checked\n", n_flips;
 if #FD ge 2 then
     printf "\n§G. Hurwitz FD[2] cone\n";
     pol2 := FD[2];
-    C2   := cone(pol2);
+    C2   := Cone(pol2);
     printf "  FD[2]: Dim=%o, #Rays=%o\n", Dimension(C2), #Rays(C2);
     require Dimension(C2) eq 5 : "FD[2]: cone dim should be 5";
     require #Rays(C2) gt 0 : "FD[2]: cone should have rays";

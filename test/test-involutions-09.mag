@@ -14,14 +14,14 @@ SetLMFDBRootFolder("../");
 
 
 // Setup: Hurwitz order and PSL2(O)
-cl := clifford_algebra(Q, [-1,-1]);
-ords := load_clifford_orders(cl);
+cl := CliffAlgebra(Q, [-1,-1]);
+ords := LoadCliffordOrders(cl);
 O := ords[1];
-SL2O := clifford_bianchi_group(get_label(O));
-O := clifford_order(SL2O);   // rebind to SL2O's internal order instance
-cl := clifford_algebra(O);   // rebind to SL2O's internal algebra instance
+SL2O := CliffordBianchiGroup(GetLabel(O));
+O := CliffordOrder(SL2O);   // rebind to SL2O's internal order instance
+cl := CliffAlgebra(O);   // rebind to SL2O's internal algebra instance
 
-psl2 := fp_group(SL2O);
+psl2 := FPGroup(SL2O);
 
 
 // Contravariant involution names (parallel to contravariant_involutions)
@@ -35,12 +35,12 @@ con_names := ["adj", "x*adj", "y*adj", "z*adj",
 // These already have generators computed -- avoids running LowIndexSubgroups.
 upf_dir := "../DATA/data-legacy-01/data-upf/subgroups/3.1_1.m64.42cfVP";
 fnames := Split(Pipe("ls " * upf_dir, ""), "\n");
-stored_recs := [read_lmfdb_psl2_grp_cliff_sub(upf_dir * "/" * f)
+stored_recs := [ReadLMFDBPSL2GrpCliffSub(upf_dir * "/" * f)
                 : f in fnames | #f gt 4 and f[#f-3..#f] eq ".txt"];
 printf "Loaded %o stored subgroup records.\n\n", #stored_recs;
 
 // Helper: GrpMatElt -> AlgMatElt (dejsonify_matrix returns GrpMatElt via GL2)
-cl_mag := get_magma_algebra(clifford_algebra(O));
+cl_mag := GetMagmaAlgebra(CliffAlgebra(O));
 function to_alg_mat(M)
     return Matrix(2, 2, [M[1][1], M[1][2], M[2][1], M[2][2]]);
 end function;
@@ -53,16 +53,16 @@ for s_idx in [1..#stored_recs] do
     idx := Get(X, "index");
 
     gen_mats := [to_alg_mat(m) : m in
-                 dejsonify_matrix_list(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
-    PSigma := sub<psl2 | [matrix_to_fp_element(SL2O, m) : m in gen_mats]>;
+                 DejsonifyMatrixList(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
+    PSigma := sub<psl2 | [MatrixToFPElement(SL2O, m) : m in gen_mats]>;
 
     printf "=== Record %o  (index %o, %o generators) ===\n",
         s_idx, idx, #gen_mats;
 
     con_inv := [];
     for i in [1..8] do
-        phi_gens := [contravariant_involutions(g)[i] : g in gen_mats];
-        is_inv := &and[matrix_to_fp_element(SL2O, m) in PSigma : m in phi_gens];
+        phi_gens := [ContravariantInvolutions(g)[i] : g in gen_mats];
+        is_inv := &and[MatrixToFPElement(SL2O, m) in PSigma : m in phi_gens];
         if is_inv then Append(~con_inv, con_names[i]); end if;
     end for;
 
@@ -84,11 +84,11 @@ for s_idx in [1..#stored_recs] do
     idx := Get(X, "index");
 
     gen_mats := [to_alg_mat(m) : m in
-                 dejsonify_matrix_list(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
-    PSigma := sub<psl2 | [matrix_to_fp_element(SL2O, m) : m in gen_mats]>;
+                 DejsonifyMatrixList(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
+    PSigma := sub<psl2 | [MatrixToFPElement(SL2O, m) : m in gen_mats]>;
 
-    pl := get_prelabel(SL2O, PSigma);
-    ct := jsonify_coset_table(SL2O, PSigma);
+    pl := GetPrelabel(SL2O, PSigma);
+    ct := JsonifyCosetTable(SL2O, PSigma);
     printf "Record %o  index=%o\n  prelabel    = %o\n  coset_table = %o\n\n",
         s_idx, idx, pl, ct;
 end for;
@@ -100,15 +100,15 @@ records := [];
 for s_idx in [1..#stored_recs] do
     X := stored_recs[s_idx];
     gen_mats := [to_alg_mat(m) : m in
-                 dejsonify_matrix_list(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
-    PSigma := sub<psl2 | [matrix_to_fp_element(SL2O, m) : m in gen_mats]>;
-    pres, incl, _ := schreier_present_sub(SL2O, PSigma);
-    Y := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl
+                 DejsonifyMatrixList(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
+    PSigma := sub<psl2 | [MatrixToFPElement(SL2O, m) : m in gen_mats]>;
+    pres, incl, _ := SchreierPresentSub(SL2O, PSigma);
+    Y := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl
              : low_index_number := Get(X, "low_index_number"));
     Append(~records, Y);
 end for;
 
-assign_provisional_ordinals(~records);
+AssignProvisionalOrdinals(~records);
 
 for i in [1..#records] do
     printf "Record %o: %o\n", i, records[i]`label;

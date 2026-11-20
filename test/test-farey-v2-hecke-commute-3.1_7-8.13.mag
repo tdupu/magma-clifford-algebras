@@ -269,26 +269,26 @@ printf "expected: h=%o cusps=%o manin=%o\n", expected_h, expected_cusps, expecte
 printf "Clifford verbose level: %o\n", clifford_verbose_level;
 printf "Hecke primes: %o\n\n", hecke_primes;
 
-SL2O  := clifford_bianchi_group(order_label);
-O     := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O  := CliffordBianchiGroup(order_label);
+O     := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2    := MatrixAlgebra(cl_mag, 2);
 tick("loaded SL2O");
 
-D_grp := dejsonify_matrix(cl_mag, LoadJsonb(defining_json));
+D_grp := DejsonifyMatrix(cl_mag, LoadJsonb(defining_json));
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-D_can, _, _ := smith_normal_form_canonical(D, O);
+D_can, _, _ := SmithNormalFormCanonical(D, O);
 printf "[snf] defining matrix is canonical: %o\n", D eq D_can;
 
-fpath := get_lmfdb_gamma0_path(O) * gamma0_label;
-X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
-D_stored_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+fpath := GetLMFDBGamma0Path(O) * gamma0_label;
+X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
+D_stored_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
 D_stored := M2 ! [D_stored_grp[i][j] : i in [1..2], j in [1..2]];
 printf "[stored] defining matrix matches embedded: %o\n", D_stored eq D;
 error if D_stored ne D, "stored defining_element does not match embedded defining_json";
 
 tick("loading Gamma0_fp from stored row by exact label");
-_, _, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+_, _, _ := LoadGamma0FPFromLabel(SL2O, gamma0_label);
 
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
 error if not ok, "Gamma0_fp dict miss for embedded defining matrix";
@@ -298,8 +298,8 @@ error if X_stored`num_cusps ne expected_cusps,
         X_stored`num_cusps, expected_cusps);
 d_entry["homological_rank"] := expected_h;
 d_entry["num_cusps"] := expected_cusps;
-csp_set_for_cache := cusps(get_clifford_algebra(SL2O));
-dummy_cusps := [infinity(csp_set_for_cache) : i in [1..expected_cusps]];
+csp_set_for_cache := Cusps(GetCliffordAlgebra(SL2O));
+dummy_cusps := [Infinity(csp_set_for_cache) : i in [1..expected_cusps]];
 dummy_cusp_mats := [D_can^0 : i in [1..expected_cusps]];
 d_entry["cusps"] := dummy_cusps;
 d_entry["cusp_matrices"] := dummy_cusp_mats;
@@ -317,14 +317,14 @@ error if #T_mat ne X_stored`index,
 printf "[gamma0] stored index=%o right_transversal=%o\n",
     X_stored`index, #T_mat;
 
-R_stored := [matrix_to_fp_element(SL2O, M) : M in T_mat];
-PSL2Oquo := fp_group(SL2O);
+R_stored := [MatrixToFPElement(SL2O, M) : M in T_mat];
+PSL2Oquo := FPGroup(SL2O);
 T_inv := [M^-1 : M in T_mat];
-mem_D := Gamma0_mat_test(SL2O, D_can);
+mem_D := Gamma0MatTest(SL2O, D_can);
 
 function stored_get_rep(g)
     gg := PSL2Oquo ! g;
-    g_mat := M2 ! fp_element_to_matrix(SL2O, gg);
+    g_mat := M2 ! FPElementToMatrix(SL2O, gg);
     for i in [1..#T_mat] do
         if mem_D(g_mat * T_inv[i]) then
             return R_stored[i];
@@ -343,7 +343,7 @@ if run_abelianization_operator then
     for p in hecke_primes do
         alpha_p := M2 ! [cl_mag | p, 0, 0, 1];
         tick(Sprintf("computing abelianization T_%o via hecke_operator_gamma0_fast", p));
-        T_ab[p] := ChangeRing(hecke_operator_gamma0_fast(SL2O, D_can, alpha_p), Q);
+        T_ab[p] := ChangeRing(HeckeOperatorGamma0Fast(SL2O, D_can, alpha_p), Q);
         printf "[ab T_%o] size=%ox%o trace=%o charpoly=%o matrix=%o\n",
             p, Nrows(T_ab[p]), Ncols(T_ab[p]),
             Trace(T_ab[p]), CharacteristicPolynomial(T_ab[p]), T_ab[p];
@@ -399,26 +399,26 @@ if ok2 and IsDefined(d2, "modular_symbols") then
 end if;
 
 tick(Sprintf("computing modular_symbols farey_cycles_v2 via stored get_rep with homological_rank := %o", expected_h));
-MS := modular_symbols(PSigma, SL2O
+MS := ModularSymbols(PSigma, SL2O
     : method := "farey_cycles_v2",
       gamma0_defining_matrix := D_can,
       right_transversal := T_mat,
       get_rep := stored_get_rep,
       homological_rank := expected_h);
 
-TF, _ := manin_symbols_tf(MS);
+TF, _ := ManinSymbolsTf(MS);
 actual_manin := TorsionFreeRank(TF);
 printf "[manin] actual=%o expected=%o gap=%o\n\n",
     actual_manin, expected_manin, actual_manin - expected_manin;
 
-// Manin-symbol Hecke operators. Since MS has gamma0_alpha0, hecke_matrix_tf(MS, alpha)
+// Manin-symbol Hecke operators. Since MS has gamma0_alpha0, HeckeMatrixTf(MS, alpha)
 // routes through hecke_double_cosets_gamma0_fast.
 T_manin := AssociativeArray();
 computed_primes := [Z | ];
 for p in hecke_primes do
     alpha_p := M2 ! [cl_mag | p, 0, 0, 1];
-    tick(Sprintf("computing Manin-module T_%o via hecke_matrix_tf(MS, alpha)", p));
-    T_manin[p] := ChangeRing(hecke_matrix_tf(MS, alpha_p), Q);
+    tick(Sprintf("computing Manin-module T_%o via HeckeMatrixTf(MS, alpha)", p));
+    T_manin[p] := ChangeRing(HeckeMatrixTf(MS, alpha_p), Q);
     printf "[manin T_%o] size=%ox%o trace=%o charpoly=%o\n",
         p, Nrows(T_manin[p]), Ncols(T_manin[p]),
         Trace(T_manin[p]), CharacteristicPolynomial(T_manin[p]);

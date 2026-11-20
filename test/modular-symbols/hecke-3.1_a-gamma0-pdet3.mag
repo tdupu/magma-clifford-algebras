@@ -22,45 +22,45 @@ order_label := "3.1_a.m1600.160.80.1.100.10.1.1";
 gamma0_label := order_label * ".3.1";
 
 print "Loading SL2O for", order_label, "...";
-SL2O   := clifford_bianchi_group(order_label);
-O      := clifford_order(SL2O);
-cl     := get_clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O   := CliffordBianchiGroup(order_label);
+O      := CliffordOrder(SL2O);
+cl     := GetCliffordAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
 print "Loaded SL2O.";
 
 // Load the stored Gamma0 entry
-dir   := get_data_folder() * "gamma0/" * order_label * "/";
+dir   := GetDataFolder() * "gamma0/" * order_label * "/";
 fpath := dir * gamma0_label;
 print "Reading:", gamma0_label;
-X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+X := LoadLMFDBGamma0(Split(Read(fpath), "\n")[1]);
 printf "  stored hrank=%o  index=%o  manin=%o  cusps=%o  level_norm=%o\n",
     X`homological_rank, X`index, X`manin_rank, X`num_cusps, X`level_norm;
 
 // Reconstruct PSigma via Gamma0_fp
 print "Building Gamma0_fp ...";
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_     := Gamma0_fp(SL2O, D);
+_     := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 assert ok;
 
 Gamma0_grp := d_entry["group"];
 incl       := d_entry["inclusion"];
 PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
-printf "  Index(PSL2O, PSigma) = %o\n", Index(fp_group(SL2O), PSigma);
+printf "  Index(PSL2O, PSigma) = %o\n", Index(FPGroup(SL2O), PSigma);
 
 // Verify hrank via relative_h1
 print "Computing relative_h1 ...";
-H1X, hrank := relative_h1(SL2O, PSigma);
+H1X, hrank := RelativeH1(SL2O, PSigma);
 printf "  computed hrank = %o\n", hrank;
 
 // Modular symbols
 print "Building modular symbols (farey_cycles_v2) ...";
-MS    := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-MS_tf := manin_symbols_tf(MS);
+MS    := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS_tf := ManinSymbolsTf(MS);
 n     := TorsionFreeRank(MS_tf);
-nc    := #cusps(SL2O, PSigma);
+nc    := #Cusps(SL2O, PSigma);
 printf "  manin_rank=%o  num_cusps=%o  expected=%o\n", n, nc, hrank + nc - 1;
 assert n eq hrank + nc - 1;
 
@@ -73,7 +73,7 @@ print "";
 print "=== Hecke matrices T(p) for p =", primes, " ===";
 Tmats := [];
 for k in [1..#alpha_list] do
-    T := hecke_matrix_tf(MS, alpha_list[k]);
+    T := HeckeMatrixTf(MS, alpha_list[k]);
     printf "T(%o):\n%o\n", primes[k], T;
     Append(~Tmats, T);
 end for;

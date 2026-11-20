@@ -19,13 +19,13 @@ function gamma0_fp(G,beta,psl,cl,ord)
 computes the presentation using only FP-group information
 */
   test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(G!g)]>;
-  ct,tv := coset_table(G,test:limit := 10^6);
+  ct,tv := CosetTablePerms(G,test:limit := 10^6);
   assert IsSatisfied(Relations(G),ct);
   h := hom<G->SymmetricGroup(#tv)|ct>;
   gamma0 := sub<G|h>;
   assert forall{x: x in Generators(gamma0)|test(x)};
   // This presents the finite-index subgroup, such as Gamma_0(p).
-  pres,pres_to := presentation(G,ct,tv,test);
+  pres,pres_to := Presentation(G,ct,tv,test);
   assert Image(pres_to) eq gamma0;
   // make sure that the relations are as expected
   assert forall{x: x in Relations(pres)|&*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(pres_to(LHS(x)*RHS(x)^-1))] in [ScalarMatrix(2,cl!i): i in [1,-1]]};
@@ -41,14 +41,14 @@ function gamma0_mat(G,beta,psl,cl,ord)
 
   test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(G!g)]>;
   test_m := func<m|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord}>;
-  ctm,tvm := coset_table_matrices(G,test_m,psl`sl2quo_to_mat,cl);
+  ctm,tvm := CosetTableMatrices(G,test_m,psl`sl2quo_to_mat,cl);
   tvm_comb := [<&*[G|G.(i gt Ngens(G) select Ngens(G)-i else i): i in t[2]],t[2]>: t in tvm];
   h := hom<G->SymmetricGroup(#tvm)|ctm[1..Ngens(G)]>;
   gamma0 := sub<G|h>;
   // The Reidemeister-Schreier algorithm wants things to be in an FP-group,
   // not a group of matrices.  tvm_comb is a combinatorial version of the
   // transversal calculated in terms of matrices.
-  pres,pres_to := presentation(G,ctm,tvm_comb,test);
+  pres,pres_to := Presentation(G,ctm,tvm_comb,test);
 
   assert Image(pres_to) eq gamma0;
   // make sure that the relations are as expected
@@ -60,9 +60,9 @@ end function;
 /*
 AttachSpec("../hecke.spec");
 load "coset-table.mag";
-cl := clifford_algebra(3,Q);
-ord := get_maximal_orders(cl)[1];
-psl := clifford_bianchi_group(ord);
+cl := CliffAlgebra(3,Q);
+ord := GetMaximalOrders(cl)[1];
+psl := CliffordBianchiGroup(ord);
 G := psl`sl2_fp_group;   
 beta := Matrix(2,2,[cl|1+cl.2+cl.3,0,0,1-cl.2-cl.3]); 
 // don't really need to do both
@@ -92,8 +92,8 @@ function test_manin(beta,G,psl,cl,ord)
   sub_g := sub<G|[(lg.i)@@lgto@@sgto@pres_to: i in [1..Ngens(lg)]]>;
   quot_map:=psl`sl2_to_psl2_fp;
   psub_g := quot_map(sub_g);
-  ms := modular_symbols(psub_g,psl);
-  mans := manin_symbols(ms);
+  ms := ModularSymbols(psub_g,psl);
+  mans := ManinSymbols(ms);
   aq := {*x: x in AQInvariants(lg)*};
   return TorsionFreeRank(mans),Multiplicity(aq,0);
 end function;
@@ -109,9 +109,9 @@ end function;
 /*
 AttachSpec("../hecke.spec");
 load "coset-table.mag";
-cl := clifford_algebra(3,Q);
-ord := get_maximal_orders(cl)[1];
-psl := clifford_bianchi_group(ord);
+cl := CliffAlgebra(3,Q);
+ord := GetMaximalOrders(cl)[1];
+psl := CliffordBianchiGroup(ord);
 G := psl`sl2_fp_group;   
 beta := Matrix(2,2,[cl|1+cl.2+cl.3,0,0,1-cl.2-cl.3]); 
 test_manin(beta,G,psl,cl,ord); // should return 2 and 0
@@ -120,7 +120,7 @@ test_manin(beta,G,psl,cl,ord); // returns 3 and 0, indicating that something is 
 */
 
 /*
-betas := [DiagonalMatrix([i,prime(i)]): i in [1+cl.2,1+cl.2+cl.3,2+cl.2,2+cl.2+cl.3+cl.4,3+cl.2+cl.3]];
+betas := [DiagonalMatrix([i,Prime(i)]): i in [1+cl.2,1+cl.2+cl.3,2+cl.2,2+cl.2+cl.3+cl.4,3+cl.2+cl.3]];
 for b in betas do     
   test_manin(b,G,psl,cl,ord);
 end for;

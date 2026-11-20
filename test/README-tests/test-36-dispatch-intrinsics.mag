@@ -10,10 +10,10 @@ GAUSS_ORD := "2.1.m4.1.2.1.1.2.1.1";
 FAKE_ORD  := "99.not.a.real.label";
 
 // --- try_clifford_bianchi_group ---
-ok2, _ := try_clifford_bianchi_group(FAKE_ORD);
+ok2, _ := TryCliffordBianchiGroup(FAKE_ORD);
 assert not ok2;
 
-ok, SL2O := try_clifford_bianchi_group(GAUSS_ORD);
+ok, SL2O := TryCliffordBianchiGroup(GAUSS_ORD);
 if ok then
     assert Type(SL2O) eq GrpPSL2Cliff;
     printf "try_clifford_bianchi_group: ok (Gaussian SL2O loaded)\n";
@@ -22,24 +22,24 @@ else
 end if;
 
 // --- sl2_exists ---
-assert not sl2_exists(FAKE_ORD);
+assert not SL2Exists(FAKE_ORD);
 if ok then
-    assert sl2_exists(GAUSS_ORD);
+    assert SL2Exists(GAUSS_ORD);
 end if;
 
 // --- gamma0_fp_exists + gamma0_prerequisites_met ---
 if ok then
-    O    := clifford_order(SL2O);
-    cl_m := get_magma_algebra(get_clifford_algebra(O));
+    O    := CliffordOrder(SL2O);
+    cl_m := GetMagmaAlgebra(GetCliffordAlgebra(O));
     M2   := MatrixAlgebra(cl_m, 2);
     alpha_5 := M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!5];   // diag(1,5), prime-power pdet
-    alpha_5, _, _ := smith_normal_form_canonical(alpha_5, O);
+    alpha_5, _, _ := SmithNormalFormCanonical(alpha_5, O);
 
     // prime-power pdet: prerequisites always met
-    assert gamma0_prerequisites_met(SL2O, alpha_5);
+    assert Gamma0PrerequisitesMet(SL2O, alpha_5);
 
     // gamma0_fp_exists returns a BoolElt (value depends on stored data)
-    assert Type(gamma0_fp_exists(SL2O, alpha_5)) eq BoolElt;
+    assert Type(Gamma0FPExists(SL2O, alpha_5)) eq BoolElt;
     printf "gamma0_fp_exists/prerequisites_met: ok\n";
 end if;
 
@@ -48,17 +48,17 @@ end if;
 // composite level whose component files are already stored, preparation must
 // populate the in-memory cache; otherwise Gamma0_fp silently recomputes them.
 if ok then
-    O    := clifford_order(SL2O);
+    O    := CliffordOrder(SL2O);
     SL2O`gamma0fp_dict := AssociativeArray();
-    assert gamma0_prepare_prerequisites(SL2O, alpha_5);
+    assert Gamma0PreparePrerequisites(SL2O, alpha_5);
     assert #Keys(SL2O`gamma0fp_dict) eq 0;
 
-    col6 := snf_collision_data(O, 6);
-    D6s  := [D : D in Keys(col6) | Z ! Eltseq(pdet(D))[1] eq 6];
+    col6 := SNFCollisionData(O, 6);
+    D6s  := [D : D in Keys(col6) | Z ! Eltseq(Pdet(D))[1] eq 6];
 
-    if #D6s gt 0 and gamma0_prerequisites_met(SL2O, D6s[1]) then
+    if #D6s gt 0 and Gamma0PrerequisitesMet(SL2O, D6s[1]) then
         SL2O`gamma0fp_dict := AssociativeArray();
-        assert gamma0_prepare_prerequisites(SL2O, D6s[1]);
+        assert Gamma0PreparePrerequisites(SL2O, D6s[1]);
         assert exists{cert : cert in col6[D6s[1]] |
             IsDefined(SL2O`gamma0fp_dict, cert[1]) and
             IsDefined(SL2O`gamma0fp_dict, cert[3])};
@@ -70,14 +70,14 @@ end if;
 
 // --- make_gamma0_single (skip-only test) ---
 if ok then
-    O    := clifford_order(SL2O);
-    cl_m := get_magma_algebra(get_clifford_algebra(O));
+    O    := CliffordOrder(SL2O);
+    cl_m := GetMagmaAlgebra(GetCliffordAlgebra(O));
     M2   := MatrixAlgebra(cl_m, 2);
     alpha_5 := M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!5];
-    alpha_5, _, _ := smith_normal_form_canonical(alpha_5, O);
+    alpha_5, _, _ := SmithNormalFormCanonical(alpha_5, O);
 
-    if gamma0_fp_exists(SL2O, alpha_5) then
-        r := make_gamma0_single(SL2O, alpha_5 : do_over := false);
+    if Gamma0FPExists(SL2O, alpha_5) then
+        r := MakeGamma0Single(SL2O, alpha_5 : do_over := false);
         assert r eq 0;
         printf "make_gamma0_single: skip when exists (pdet=5) ok\n";
     else
@@ -86,33 +86,33 @@ if ok then
 end if;
 
 // --- try_parse_dispatch_matrix ---
-cl := clifford_algebra(Q, [-1]);
-cl_m2 := get_magma_algebra(cl);
+cl := CliffAlgebra(Q, [-1]);
+cl_m2 := GetMagmaAlgebra(cl);
 M2g := MatrixAlgebra(cl_m2, 2);
 
 // Integer entry
-ok_p, alpha_p := try_parse_dispatch_matrix(M2g, "[[1,0],[0,5]]");
+ok_p, alpha_p := TryParseDispatchMatrix(M2g, "[[1,0],[0,5]]");
 assert ok_p;
-assert Z ! Eltseq(pdet(alpha_p))[1] eq 5;
+assert Z ! Eltseq(Pdet(alpha_p))[1] eq 5;
 
 // Clifford entry [3,2] = 3+2i
-ok_q, alpha_q := try_parse_dispatch_matrix(M2g, "[[1,0],[0,[3,2]]]");
+ok_q, alpha_q := TryParseDispatchMatrix(M2g, "[[1,0],[0,[3,2]]]");
 assert ok_q;
 assert Z ! Eltseq(alpha_q[2][2])[1] eq 3;
 
 // Bad format → false
-ok_bad, _ := try_parse_dispatch_matrix(M2g, "not_a_matrix");
+ok_bad, _ := TryParseDispatchMatrix(M2g, "not_a_matrix");
 assert not ok_bad;
 
 // Wrong shape → false
-ok_sh, _ := try_parse_dispatch_matrix(M2g, "[[1,2,3],[4,5,6]]");
+ok_sh, _ := TryParseDispatchMatrix(M2g, "[[1,2,3],[4,5,6]]");
 assert not ok_sh;
 
 printf "try_parse_dispatch_matrix: ok\n";
 
 // --- dispatch_request ---
 // No DISPATCH_DIR set → no-op (no file written, no error)
-dispatch_request("cbmf-gamma0", GAUSS_ORD, GAUSS_ORD * ".5.1");
+DispatchRequest("cbmf-gamma0", GAUSS_ORD, GAUSS_ORD * ".5.1");
 printf "dispatch_request: no-op without DISPATCH_DIR ok\n";
 
 printf "test-36-dispatch-intrinsics.mag: OK\n";

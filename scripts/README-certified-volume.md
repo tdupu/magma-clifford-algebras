@@ -10,7 +10,7 @@ From Magma, use a full-dimensional `HypPolt` and an exact rational tolerance:
 
 ```magma
 SetColumns(0);
-print volume_certificate_input(P, Rationals()!1/10);
+print VolumeCertificateInput(P, Rationals()!1/10);
 ```
 
 Save that JSON string to a file (without Magma prompts or progress output),
@@ -32,7 +32,7 @@ rays. Alternatively supply exact Klein vertices:
 }
 ```
 
-Supply exactly one of `vertices` or `rays`. Use integers or rational strings;
+Supply exactly one of `Vertices` or `rays`. Use integers or rational strings;
 floating-point inputs are rejected. The hull must have full dimension and
 lie in the closed Klein ball. The JSON result includes rational `lower`,
 `upper`, `width`, the original tolerance, the truncation vertices and

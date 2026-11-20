@@ -19,25 +19,25 @@ item_lbl  := "2.1.m4.1.2.1.1.2.1.1.2.1";  // index=6, small Gaussian integer Gam
 printf "=== test-335-roundtrip-write-certify: %o ===\n\n", item_lbl;
 
 // --- Step 1: Load order and stored record (pre-fix, may be corrupt) ---
-SL2O   := clifford_bianchi_group(order_lbl);
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(order_lbl);
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-fpath := get_lmfdb_gamma0_path(O) * item_lbl;
-X_old := read_lmfdb_gamma0(fpath : single := true)[1];
+fpath := GetLMFDBGamma0Path(O) * item_lbl;
+X_old := ReadLMFDBGamma0(fpath : single := true)[1];
 printf "Stored record: index=%o  hom=%o  cusps=%o  manin=%o\n\n",
     X_old`index, X_old`homological_rank, X_old`num_cusps, X_old`manin_rank;
 
 // --- Step 2: Build fresh Gamma0 (uses the fixed indexed-G.i path) ---
-D_grp := dejsonify_matrix(cl_mag, X_old`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X_old`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 printf "Running Gamma0_fp (uses fixed indexed G.i path)...\n";
 T0 := Cputime();
-_, _, _ := Gamma0_fp(SL2O, D);
+_, _, _ := Gamma0FP(SL2O, D);
 printf "Gamma0_fp done.  CPU=%.2os\n\n", Cputime(T0);
 
-alpha_can, _, _ := smith_normal_form_canonical(D, O);
+alpha_can, _, _ := SmithNormalFormCanonical(D, O);
 d_entry := SL2O`gamma0fp_dict[alpha_can];
 PSigma  := d_entry["group"];
 incl    := d_entry["inclusion"];
@@ -48,19 +48,19 @@ printf "Writing corrected record...\n";
 // from the fixed in-memory dict (which now has correct G.i ordering).
 // write_lmfdb_gamma0 serialises SL2O`gamma0fp_dict[alpha_can] directly.
 X_new := X_old;
-write_lmfdb_gamma0(X_new : overwrite := true);
+WriteLMFDBGamma0(X_new : overwrite := true);
 printf "Written.\n\n";
 
 // --- Step 4: Reload ---
-X_check := read_lmfdb_gamma0(fpath : single := true)[1];
+X_check := ReadLMFDBGamma0(fpath : single := true)[1];
 
 // --- Step 5: Inline certify — evaluate every stored relator with INDEXED mats ---
 PSigma2 := d_entry["group"];
 ng      := Ngens(PSigma2);
 rels    := Relations(PSigma2);
 
-correct_mats    := [fp_element_to_matrix(SL2O, incl(PSigma2.i))    : i in [1..ng]];
-correct_matsinv := [fp_element_to_matrix(SL2O, incl(PSigma2.i)^-1) : i in [1..ng]];
+correct_mats    := [FPElementToMatrix(SL2O, incl(PSigma2.i))    : i in [1..ng]];
+correct_matsinv := [FPElementToMatrix(SL2O, incl(PSigma2.i)^-1) : i in [1..ng]];
 one       := correct_mats[1] * correct_matsinv[1];
 minus_one := -one;
 

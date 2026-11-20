@@ -22,16 +22,16 @@ squares:=squares1 cat squares2 cat squares3;
 
 
 for sq in squares do
-    cl:=clifford_algebra(Q,sq);
+    cl:=CliffAlgebra(Q,sq);
     
     //check for orders that exist starting with the ones of low dimension
-    fname:=get_lmfdb_clifford_order_path(cl);
+    fname:=GetLMFDBCliffordOrderPath(cl);
     fname;
     existing := OpenTest(fname, "r");//maybe we need to close this too
     if existing then
         //do something
         lines := {@ H : H in Split(Read(fname), "\n") @};
-        ords:={@ clifford_order(load_lmfdb_clifford_order(line)) : line in lines @};
+        ords:={@ CliffordOrder(LoadLMFDBCliffordOrder(line)) : line in lines @};
     else
         ords:={@ @};
     end if;
@@ -42,40 +42,40 @@ for sq in squares do
         
         printf "starting order %o \n", O;
         
-        if is_norm_euclidean(O) and is_star_euclidean(O) then
+        if IsNormEuclidean(O) and is_star_euclidean(O) then
         
             //look for order
-            fname:=get_lmfdb_sl2_path(cl);
+            fname:=GetLMFDBSL2Path(cl);
             existing:=OpenTest(fname, "r");
             
             if existing then
                 //close the file;
                 delete existing;
                 //do something
-                lab:=get_label(O);
-                SL2O:=clifford_bianchi_group(lab);
-                O1:=clifford_order(SL2O);
-                cl1:=clifford_algebra(SL2O);
+                lab:=GetLabel(O);
+                SL2O:=CliffordBianchiGroup(lab);
+                O1:=CliffordOrder(SL2O);
+                cl1:=CliffAlgebra(SL2O);
                 SL2O;
             
-                primes:=primes_up_to(O1,bound_p);
+                primes:=PrimesUpTo(O1,bound_p);
 
                 //see if a gamma0 exists for that prime
-                fname:=get_lmfdb_gamma0_path(O1);
+                fname:=GetLMFDBGamma0Path(O1);
                 fname;
                 existing := OpenTest(fname, "r");
                 if existing then
                     //extract labels:
                     lines := {@ H : H in Split(Read(fname), "\n") @};
-                    labels:={@ load_lmfdb_gamma0(line)`label : line in lines @};
+                    labels:={@ LoadLMFDBGamma0(line)`label : line in lines @};
                     //close the file;
                     delete existing;
                 else
                     labels:={@ @};
             end if;
                 
-                primes:=primes_up_to(O,bound_p);
-                alpha_diag:=[Matrix(2,2,[cl|pi,0,0,prime(pi)]) : pi in primes];
+                primes:=PrimesUpTo(O,bound_p);
+                alpha_diag:=[Matrix(2,2,[cl|pi,0,0,Prime(pi)]) : pi in primes];
                 alpha_rational:=[Matrix(2,2,[cl|p,0,0,1]) : p in PrimesUpTo(bound_p)];
 
                 A:={@ a : a in alpha_diag cat alpha_rational @};
@@ -91,16 +91,16 @@ for sq in squares do
                 C:=C1 join C2 join C3 join C4;
                 alphas0:=A join B join C;
                 alphas_full:=alphas0 join {@ a^-1 : a in alphas0 @};
-                alphas:=[a : a in alphas| pdet(a)[1] le bound_size and pdet(a)[1] ge 1/bound_size ];
+                alphas:=[a : a in alphas| Pdet(a)[1] le bound_size and Pdet(a)[1] ge 1/bound_size ];
                 
                 for alpha in alphas do
-                    lab:=get_label(SL2O,alpha);
+                    lab:=GetLabel(SL2O,alpha);
                     if (not lab in labels) or do_over then
                         T0:=Cputime();
-                        Gamma0_fp(SL2O,alpha);
+                        Gamma0FP(SL2O,alpha);
                         T1:=Sprintf("%o",Cputime(T0)); //later make this into an option, see #96
-                        gamma0_lmfdb:=create_lmfdb_object(SL2O,alpha);
-                        write_lmfdb_gamma0(gamma0_lmfdb: overwrite := do_over, timing:=T1);
+                        gamma0_lmfdb:=CreateLMFDBObject(SL2O,alpha);
+                        WriteLMFDBGamma0(gamma0_lmfdb: overwrite := do_over, timing:=T1);
                     end if;
                 end for;
             end if;

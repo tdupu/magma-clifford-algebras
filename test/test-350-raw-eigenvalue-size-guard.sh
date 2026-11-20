@@ -157,7 +157,7 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 # (E) The guard emits the named DISPATCH sentinel before it raises
 # ─────────────────────────────────────────────────────────────────────────────
-# dispatch-hecke-gamma0-ab.mag:90 calls create_lmfdb_gamma0_hecke_packet with no
+# dispatch-hecke-gamma0-ab.mag:90 calls CreateLMFDBGamma0HeckePacket with no
 # try/catch, so a bare `error` exits the worker with no reason= fingerprint --
 # indistinguishable in history.log from an OOM kill, after ~4h of recompute.
 # The eight other loud-error sites in package-LMFDB.mag (#274) all print

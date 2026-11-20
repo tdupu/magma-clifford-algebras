@@ -20,10 +20,10 @@ SetVerbose("Clifford", 0);
 Q := Rationals();
 printf "=== test-vertices-irrational-fallback ===\n\n";
 
-cl<[I]> := clifford_algebra(Q, [-1, -3]);
-O  := maximal_orders(cl)[1];
-H  := hyperbolic_space(cl);
-TL := toric_lattice(H);
+cl<[I]> := CliffAlgebra(Q, [-1, -3]);
+O  := MaximalOrders(cl)[1];
+H  := HyperbolicSpace(cl);
+TL := ToricLattice(H);
 
 // ---------------------------------------------------------------
 // Sub-test A: synthetic cone with known irrational-height ray.
@@ -33,32 +33,32 @@ printf "Sub-test A: synthetic irrational-height cone\n";
 r_irr := TL ! [2,1,0,0,0];
 r_inf := TL ! [1,0,0,0,1];
 
-nrm_irr := lorentz_inner_product(r_irr, r_irr, cl);
-nrm_inf := lorentz_inner_product(r_inf, r_inf, cl);
+nrm_irr := LorentzInnerProduct(r_irr, r_irr, cl);
+nrm_inf := LorentzInnerProduct(r_inf, r_inf, cl);
 printf "  r_irr = [2,1,0,0,0], nrm = %o\n", nrm_irr;
 printf "  r_inf = [1,0,0,0,1], nrm = %o\n", nrm_inf;
 
 assert nrm_irr lt 0;   // timelike
 assert nrm_inf eq 0;   // null
-assert not is_rational_height(r_irr, cl);   // irrational height
+assert not IsRationalHeight(r_irr, cl);   // irrational height
 
 C_synth := Cone([r_irr, r_inf]);
 
-polt_synth := cone_to_hyppolt(C_synth, H);
+polt_synth := ConeToHyppolt(C_synth, H);
 assert assigned polt_synth`vertices;   // FAIL pre-fix; PASS post-fix
 
-verts_synth := vertices(polt_synth);
-n_finite_synth := #[v : v in verts_synth | not is_infinite(v)];
-n_inf_synth    := #[v : v in verts_synth | is_infinite(v)];
+verts_synth := Vertices(polt_synth);
+n_finite_synth := #[v : v in verts_synth | not IsInfinite(v)];
+n_inf_synth    := #[v : v in verts_synth | IsInfinite(v)];
 printf "  Vertices: %o finite, %o infinite\n", n_finite_synth, n_inf_synth;
 assert n_finite_synth eq 1;
 assert n_inf_synth    eq 1;
 
 // Finite vertex must have positive real height.
 for v in verts_synth do
-    if not is_infinite(v) then
-        rpt := real_algebraic_point(v);
-        n   := dimension(H);
+    if not IsInfinite(v) then
+        rpt := RealAlgebraicPoint(v);
+        n   := Dimension(H);
         assert Eltseq(rpt)[n] gt 0;
     end if;
 end for;
@@ -68,25 +68,25 @@ printf "PASS A: vertices assigned, height > 0.\n\n";
 // Sub-test B: FD cone sweep for cl(Q,[-1,-3]).
 // ---------------------------------------------------------------
 printf "Sub-test B: FD cone sweep for cl(Q,[-1,-3])\n";
-FD  := fundamental_domain_infty(O);
-bub := flip(bubble(H));
+FD  := FundamentalDomainInfty(O);
+bub := Flip(Bubble(H));
 printf "  FD has %o pieces.\n", #FD;
 
 n_total_irrational := 0;
 for i in [1..#FD] do
-    pol := polyhedron(H, FD[i]) meet bub;
-    C   := cone(pol);
+    pol := Polyhedron(H, FD[i]) meet bub;
+    C   := Cone(pol);
 
     n_irr_rays := #[r : r in Rays(C) |
-        lorentz_inner_product(r, r, cl) lt 0 and not is_rational_height(r, cl)];
+        LorentzInnerProduct(r, r, cl) lt 0 and not IsRationalHeight(r, cl)];
     n_total_irrational +:= n_irr_rays;
 
-    polt := cone_to_hyppolt(C, H);
+    polt := ConeToHyppolt(C, H);
     assert assigned polt`vertices;   // FAIL pre-fix for any irrational ray
 
-    verts := vertices(polt);
-    n_timelike := #[r : r in Rays(C) | lorentz_inner_product(r, r, cl) lt 0];
-    n_finite   := #[v : v in verts | not is_infinite(v)];
+    verts := Vertices(polt);
+    n_timelike := #[r : r in Rays(C) | LorentzInnerProduct(r, r, cl) lt 0];
+    n_finite   := #[v : v in verts | not IsInfinite(v)];
     assert n_finite eq n_timelike;
 end for;
 

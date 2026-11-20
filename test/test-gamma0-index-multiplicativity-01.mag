@@ -4,19 +4,19 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford",0);
 SetLMFDBRootFolder("../");
 
-cl:=clifford_algebra(Q,[-1,-1]);
-ords:=load_clifford_orders(cl);
+cl:=CliffAlgebra(Q,[-1,-1]);
+ords:=LoadCliffordOrders(cl);
 O:=ords[1];
-SL2O:=clifford_bianchi_group(get_label(O));
-O:=clifford_order(SL2O);
-cl:=clifford_algebra(O);
+SL2O:=CliffordBianchiGroup(GetLabel(O));
+O:=CliffordOrder(SL2O);
+cl:=CliffAlgebra(O);
 
 id_mat:=Matrix(2,2,[cl|1,0,0,1]);
 
 function generate_alphas(O, bound_p, num_factors, bound_det)
-    cl:=clifford_algebra(O);
+    cl:=CliffAlgebra(O);
     avoid_loc:={Matrix(2,2,[cl|1,0,0,1]), Matrix(2,2,[cl|-1,0,0,-1])};
-    alpha_diag:=[Matrix(2,2,[cl|pi,0,0,prime(pi)]) : pi in primes_up_to(O,bound_p)];
+    alpha_diag:=[Matrix(2,2,[cl|pi,0,0,Prime(pi)]) : pi in PrimesUpTo(O,bound_p)];
     alpha_rat1:=[Matrix(2,2,[cl|p,0,0,1]) : p in PrimesUpTo(bound_p)];
     gens:={@ a : a in alpha_diag cat alpha_rat1 @};
     words:={@ id_mat @};
@@ -27,8 +27,8 @@ function generate_alphas(O, bound_p, num_factors, bound_det)
     result:=[];
     for w in words do
         if w in avoid_loc then continue; end if;
-        d:=Eltseq(pdet(w))[1];
-        if d ge 1 and d le bound_det and is_integral(O,w) then
+        d:=Eltseq(Pdet(w))[1];
+        if d ge 1 and d le bound_det and IsIntegral(O,w) then
             Append(~result, w);
         end if;
     end for;
@@ -42,14 +42,14 @@ function snf_collision_data(O, bound_det)
     alphas:=generate_alphas(O, bound_det, 1, bound_det);
     collision_dict:=AssociativeArray();
     for alpha in alphas do
-        a:=Z!Eltseq(pdet(alpha))[1];
+        a:=Z!Eltseq(Pdet(alpha))[1];
         for bp in alphas do
-            b:=Z!Eltseq(pdet(bp))[1];
+            b:=Z!Eltseq(Pdet(bp))[1];
             if GCD(a,b) ne 1 then continue; end if;
             ab:=alpha*bp;
-            D_n:=smith_normal_form_canonical(ab, O);
-            D_a:=smith_normal_form_canonical(alpha, O);
-            D_b:=smith_normal_form_canonical(bp, O);
+            D_n:=SmithNormalFormCanonical(ab, O);
+            D_a:=SmithNormalFormCanonical(alpha, O);
+            D_b:=SmithNormalFormCanonical(bp, O);
             key:=<D_n, D_a, D_b>;
             if not IsDefined(collision_dict, key) then
                 collision_dict[key]:=<D_n, a, b, alpha, bp>;
@@ -71,9 +71,9 @@ for entry in Values(collision_dict) do
     D_n:=entry[1]; a:=entry[2]; b:=entry[3];
     alpha:=entry[4]; bp:=entry[5];
 
-    sub_a:=Gamma0_fp(SL2O, alpha);
-    sub_b:=Gamma0_fp(SL2O, bp);
-    sub_n:=Gamma0_fp(SL2O, alpha*bp);
+    sub_a:=Gamma0FP(SL2O, alpha);
+    sub_b:=Gamma0FP(SL2O, bp);
+    sub_n:=Gamma0FP(SL2O, alpha*bp);
 
     idx_a:=Index(sl2, sub_a);
     idx_b:=Index(sl2, sub_b);

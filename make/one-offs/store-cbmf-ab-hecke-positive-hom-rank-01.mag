@@ -121,23 +121,23 @@ function coerce_mats(M2, S)
 end function;
 
 function gamma0_record_and_key(SL2O, label)
-    O_loc      := clifford_order(SL2O);
-    cl_mag_loc := get_algebra(get_clifford_algebra(O_loc));
+    O_loc      := CliffordOrder(SL2O);
+    cl_mag_loc := GetAlgebra(GetCliffordAlgebra(O_loc));
     M2_loc     := MatrixAlgebra(cl_mag_loc, 2);
-    fpath      := get_lmfdb_gamma0_path(O_loc) * label;
+    fpath      := GetLMFDBGamma0Path(O_loc) * label;
     ok_f, _    := OpenTest(fpath, "r");
     error if not ok_f, "missing Gamma0 data file: " * fpath;
 
-    X     := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_raw := dejsonify_matrix(cl_mag_loc, X`defining_element);
+    X     := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_raw := DejsonifyMatrix(cl_mag_loc, X`defining_element);
     D     := M2_loc ! [D_raw[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D, O_loc);
+    D_can, _, _ := SmithNormalFormCanonical(D, O_loc);
     return X, D_can;
 end function;
 
 function transversal_with_identity_first(SL2O, alpha, T_in)
     T := T_in;
-    mem := Gamma0_mat_test(SL2O, alpha);
+    mem := Gamma0MatTest(SL2O, alpha);
     id := T[1]^0;
     pos := 0;
     for i in [1..#T] do
@@ -157,7 +157,7 @@ function transversal_with_identity_first(SL2O, alpha, T_in)
 end function;
 
 function gamma0_diag_1_p_mat_test(SL2O, p)
-    O_loc := clifford_order(SL2O);
+    O_loc := CliffordOrder(SL2O);
     return func<m | (m[2][1] / p) in O_loc>;
 end function;
 
@@ -182,7 +182,7 @@ function transversal_with_identity_first_mem(mem, T_in)
 end function;
 
 function psl_transversal_paths_from_ct(SL2O, ct, n)
-    G_loc := fp_group(SL2O);
+    G_loc := FPGroup(SL2O);
     ng := Ngens(G_loc);
     tv := [<G_loc.0, [Z|]> : i in [1..n]];
     seen := {1};
@@ -207,25 +207,25 @@ end function;
 
 function stored_gamma0_presentation_data(SL2O, D, T)
     t_ct := Cputime();
-    ct := coset_table(SL2O, D, T);
+    ct := CosetTablePerms(SL2O, D, T);
     printf "  base coset table: %.2os\n", Cputime(t_ct);
     tv := psl_transversal_paths_from_ct(SL2O, ct, #T);
-    test_fp := PGamma0_fp_test(SL2O, D);
-    pres, _, rewrite := presentation(fp_group(SL2O), ct, tv, test_fp);
+    test_fp := PGamma0FPTest(SL2O, D);
+    pres, _, rewrite := Presentation(FPGroup(SL2O), ct, tv, test_fp);
     return pres, rewrite, ct, tv;
 end function;
 
 function ensure_exact_gamma0_entry(SL2O, delta)
-    _, _, _ := load_Gamma0_fp(SL2O, delta);
+    _, _, _ := LoadGamma0FP(SL2O, delta);
     if not IsDefined(SL2O`gamma0fp_dict, delta) then
-        _, _, _ := Gamma0_fp(SL2O, delta);
+        _, _, _ := Gamma0FP(SL2O, delta);
     end if;
     assert IsDefined(SL2O`gamma0fp_dict, delta);
     return delta;
 end function;
 
 function coset_table_from_stored_transversal(SL2O, mem, T)
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n := #T;
     Sn := SymmetricGroup(n);
     T_inv := [t^(-1) : t in T];
@@ -268,13 +268,13 @@ function relative_transversal_from_stored_delta(SL2O, M2, Sigma_gens, delta, p)
     t_ct := Cputime();
     ct_delta := coset_table_from_stored_transversal(SL2O, mem_delta, T_delta);
     printf "    delta coset table total step=%.2os\n", Cputime(t_ct);
-    G_loc := fp_group(SL2O);
+    G_loc := FPGroup(SL2O);
 
     id_mat := Sigma_gens[1]^0;
 
     t_words := Cputime();
     all_gens := Sigma_gens cat [g^(-1) : g in Sigma_gens];
-    all_words := [Eltseq(G_loc ! matrix_to_fp_element(SL2O, g)) : g in all_gens];
+    all_words := [Eltseq(G_loc ! MatrixToFPElement(SL2O, g)) : g in all_gens];
     printf "    Sigma words step=%.2os\n", Cputime(t_words);
 
     function apply_delta_word(i, word)
@@ -409,13 +409,13 @@ function eigenform_from_eigs(SL2O, order_label, gamma0_label, primes, eigs, pdet
     ef`hecke_ring_index         := 1;
     ef`lmfdb_associated_objects := [];
     ef`timing                   := "fast abelianization Hecke batch";
-    ef`is_cuspidal := is_cusp_form_candidate(ef, pdet : order_label := order_label);
+    ef`is_cuspidal := IsCuspFormCandidate(ef, pdet : order_label := order_label);
     return ef;
 end function;
 
 function cbmf_exists_for_label(SL2O, gamma0_label)
-    path_a := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, gamma0_label * "-a");
-    path_e1 := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, gamma0_label * "-e1");
+    path_a := GetLMFDBCBMFGamma0EigenformPath(SL2O, gamma0_label * "-a");
+    path_e1 := GetLMFDBCBMFGamma0EigenformPath(SL2O, gamma0_label * "-e1");
     return OpenTest(path_a, "r") or OpenTest(path_e1, "r");
 end function;
 
@@ -471,11 +471,11 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
     printf "order=%o index=%o pdet=%o primes=%o\n", order_label, index, pdet_value, primes;
 
     setup_t := Cputime();
-    SL2O := clifford_bianchi_group(order_label);
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    SL2O := CliffordBianchiGroup(order_label);
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
-    G := fp_group(SL2O);
+    G := FPGroup(SL2O);
     X, D := gamma0_record_and_key(SL2O, gamma0_label);
     level_pdet := Z ! Eltseq(pdet(D))[1];
     assert level_pdet eq pdet_value;
@@ -488,7 +488,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
         return;
     end if;
 
-    _, _, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+    _, _, _ := LoadGamma0FPFromLabel(SL2O, gamma0_label);
     assert IsDefined(SL2O`gamma0fp_dict, D);
     d := SL2O`gamma0fp_dict[D];
     assert d["index"] eq index;
@@ -521,7 +521,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
     end if;
 
     function phi_mat(mat)
-        fp_w := matrix_to_fp_element(SL2O, mat);
+        fp_w := MatrixToFPElement(SL2O, mat);
         word, tail := rewrite(G ! fp_w);
         assert tail[1] eq G.0;
         if #word eq 0 then
@@ -567,7 +567,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
         T_rel_inv := [t^(-1) : t in T_rel];
 
         V_cols := [];
-        mem_D := Gamma0_mat_test(SL2O, D);
+        mem_D := Gamma0MatTest(SL2O, D);
         transfer_t := Cputime();
         for jj in [1..#basis_cols] do
             j := basis_cols[jj];
@@ -658,7 +658,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
         ef := eigenform_from_eigs(SL2O, order_label, gamma0_label, primes, eigs, pdet_value);
         Append(~eigenforms, ef);
     end for;
-    eigenforms := assign_eigenform_suffixes(SL2O, gamma0_label, eigenforms);
+    eigenforms := AssignEigenformSuffixes(SL2O, gamma0_label, eigenforms);
     decomp_s := Cputime(decomp_t);
 
     write_t := Cputime();
@@ -670,7 +670,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
             ef`timing := Sprintf("fast abelianization Hecke batch; setup=%.2os; hecke=%.2os; decomp=%.2os; primes=%o; prime_timings=%o",
                 setup_s, hecke_s, decomp_s, Sprint(primes), Join(prime_timings, ";"));
             printf "  writing %o with eigs %o at primes %o\n", ef`label, ef`hecke_eigs, ef`hecke_primes;
-            write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := false);
+            WriteLMFDBCBMFGamma0Eigenform(ef : overwrite := false);
         end for;
     end if;
     write_s := Cputime(write_t);

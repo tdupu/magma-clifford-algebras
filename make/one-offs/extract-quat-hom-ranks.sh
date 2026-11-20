@@ -67,7 +67,7 @@ n_pos=0
     echo "# DATA/gamma0/<order>/<label> file. Use this when a previous Magma"
     echo "# scan already wrote ranks to disk but the stdout log was lost."
     echo "# Entries with hom_rank=\\N have NEVER been computed and require a"
-    echo "# fresh Magma run of make_gamma0_ranks_single (or scan-quaternion-hom-ranks.mag)"
+    echo "# fresh Magma run of MakeGamma0RanksSingle (or scan-quaternion-hom-ranks.mag)"
     echo "# to populate. RESULT lines below preserve the bead's evidence trail;"
     echo "# the canonical truth for any single group is the gamma0 file on disk."
     echo "DATA_DIR=$DATA_DIR"
@@ -112,7 +112,7 @@ n_zero=$(grep -E '^RESULT.*hom_rank=0 ' "$OUT_LOG" | wc -l | tr -d ' ')
     echo "=== DONE: $n_done/$n_total emitted; $n_pos positive, $n_zero zero, $n_null NULL (uncomputed) ==="
     echo ""
     if [ "$n_pos" -gt 0 ]; then
-        echo "Groups with confirmed positive homological rank (cusp forms):"
+        echo "Groups with confirmed positive homological Rank (cusp forms):"
         grep -E '^RESULT.*hom_rank=[1-9]' "$OUT_LOG" \
             | perl -ne 'if (/\|\s*(\S+)\s*\|\s*index=(\d+)\s*\|\s*hom_rank=(\S+)\s*\|/) { print "  $1  index=$2  hom_rank=$3\n" }'
         echo ""

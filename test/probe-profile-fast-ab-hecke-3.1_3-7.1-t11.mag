@@ -29,11 +29,11 @@ printf "=== profile fast abelianization T_%o ===\n", P_HEC;
 printf "order  = %o\n", ORDER_LABEL;
 printf "Gamma0 = %o\n\n", GAMMA0_LABEL;
 
-SL2O   := clifford_bianchi_group(ORDER_LABEL);
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(ORDER_LABEL);
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-G      := fp_group(SL2O);
+G      := FPGroup(SL2O);
 
 procedure tick(label, ~last)
     now := Cputime();
@@ -46,23 +46,23 @@ function coerce_mats(M2, S)
 end function;
 
 function gamma0_record_and_key(SL2O, label)
-    O_loc      := clifford_order(SL2O);
-    cl_mag_loc := get_algebra(get_clifford_algebra(O_loc));
+    O_loc      := CliffordOrder(SL2O);
+    cl_mag_loc := GetAlgebra(GetCliffordAlgebra(O_loc));
     M2_loc     := MatrixAlgebra(cl_mag_loc, 2);
-    fpath      := get_lmfdb_gamma0_path(O_loc) * label;
+    fpath      := GetLMFDBGamma0Path(O_loc) * label;
     ok_f, _    := OpenTest(fpath, "r");
     error if not ok_f, "missing Gamma0 data file: " * fpath;
 
-    X     := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_raw := dejsonify_matrix(cl_mag_loc, X`defining_element);
+    X     := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_raw := DejsonifyMatrix(cl_mag_loc, X`defining_element);
     D     := M2_loc ! [D_raw[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D, O_loc);
+    D_can, _, _ := SmithNormalFormCanonical(D, O_loc);
     return X, D_can;
 end function;
 
 function transversal_with_identity_first(SL2O, alpha, T_in)
     T   := T_in;
-    mem := Gamma0_mat_test(SL2O, alpha);
+    mem := Gamma0MatTest(SL2O, alpha);
     id  := T[1]^0;
     pos := 0;
     for i in [1..#T] do
@@ -82,7 +82,7 @@ function transversal_with_identity_first(SL2O, alpha, T_in)
 end function;
 
 function gamma0_diag_1_p_mat_test(SL2O, p)
-    O_loc := clifford_order(SL2O);
+    O_loc := CliffordOrder(SL2O);
     return func<m | (m[2][1] / p) in O_loc>;
 end function;
 
@@ -107,7 +107,7 @@ function transversal_with_identity_first_mem(mem, T_in)
 end function;
 
 function psl_transversal_paths_from_ct(SL2O, ct, n)
-    G_loc := fp_group(SL2O);
+    G_loc := FPGroup(SL2O);
     ng    := Ngens(G_loc);
     tv    := [<G_loc.0, [Z|]> : i in [1..n]];
     seen  := {1};
@@ -131,10 +131,10 @@ function psl_transversal_paths_from_ct(SL2O, ct, n)
 end function;
 
 function stored_gamma0_presentation_data(SL2O, D, T)
-    ct      := coset_table(SL2O, D, T);
+    ct      := CosetTablePerms(SL2O, D, T);
     tv      := psl_transversal_paths_from_ct(SL2O, ct, #T);
-    test_fp := PGamma0_fp_test(SL2O, D);
-    pres, _, rewrite := presentation(fp_group(SL2O), ct, tv, test_fp);
+    test_fp := PGamma0FPTest(SL2O, D);
+    pres, _, rewrite := Presentation(FPGroup(SL2O), ct, tv, test_fp);
     return pres, rewrite, ct, tv;
 end function;
 
@@ -156,7 +156,7 @@ end function;
 // Base setup: outside the profiler.  This is known to cost about a minute.
 last_setup := Cputime();
 X, D := gamma0_record_and_key(SL2O, GAMMA0_LABEL);
-_, _, _ := load_Gamma0_fp_from_label(SL2O, GAMMA0_LABEL);
+_, _, _ := LoadGamma0FPFromLabel(SL2O, GAMMA0_LABEL);
 assert IsDefined(SL2O`gamma0fp_dict, D);
 tick("load base Gamma0", ~last_setup);
 
@@ -165,7 +165,7 @@ d["matrix_generators"]        := coerce_mats(M2, d["matrix_generators"]);
 d["right_transversal_matrix"] := coerce_mats(M2, d["right_transversal_matrix"]);
 SL2O`gamma0fp_dict[D] := d;
 
-level_pdet := Z ! Eltseq(pdet(D))[1];
+level_pdet := Z ! Eltseq(Pdet(D))[1];
 printf "loaded index=%o pdet=%o stored_ab_rank=%o hom_rank=%o cusps=%o\n",
     d["index"], level_pdet, X`rank, X`homological_rank, X`num_cusps;
 assert level_pdet eq 7;
@@ -183,7 +183,7 @@ assert r eq X`rank;
 tick("base abelian quotient", ~last_setup);
 
 function phi_mat(mat)
-    fp_w := matrix_to_fp_element(SL2O, mat);
+    fp_w := MatrixToFPElement(SL2O, mat);
     word, tail := rewrite(G ! fp_w);
     assert tail[1] eq G.0;
     if #word eq 0 then
@@ -210,9 +210,9 @@ m0 := GetMemoryUsage();
 
 SetProfile(true);
 
-_, _, _ := load_Gamma0_fp(SL2O, delta);
+_, _, _ := LoadGamma0FP(SL2O, delta);
 if not IsDefined(SL2O`gamma0fp_dict, delta) then
-    _, _, _ := Gamma0_fp(SL2O, delta);
+    _, _, _ := Gamma0FP(SL2O, delta);
 end if;
 assert IsDefined(SL2O`gamma0fp_dict, delta);
 tick("load/derive delta Gamma0", ~last);
@@ -225,13 +225,13 @@ assert mem_delta(T_delta[1]);
 printf "delta ambient index=%o\n", #T_delta;
 tick("coerce/normalize delta T", ~last);
 
-rep_delta := right_transversal_rep_func(SL2O, mem_delta, T_delta);
+rep_delta := RightTransversalRepFunc(SL2O, mem_delta, T_delta);
 printf "starting delta coset_table...\n";
-ct_delta := coset_table(SL2O, rep_delta, T_delta);
+ct_delta := CosetTablePerms(SL2O, rep_delta, T_delta);
 tick("delta coset_table", ~last);
 
 all_gens := Sigma_gens cat [g^(-1) : g in Sigma_gens];
-all_words := [Eltseq(G ! matrix_to_fp_element(SL2O, g)) : g in all_gens];
+all_words := [Eltseq(G ! MatrixToFPElement(SL2O, g)) : g in all_gens];
 tick("matrix_to_fp words for Sigma", ~last);
 
 function apply_delta_word(i, word)
@@ -284,7 +284,7 @@ printf "relative degree=%o\n", #T_rel;
 tick("relative BFS", ~last);
 
 T_rel_inv := [t^(-1) : t in T_rel];
-mem_D := Gamma0_mat_test(SL2O, D);
+mem_D := Gamma0MatTest(SL2O, D);
 V_cols := [];
 for j in [1..ng_sigma] do
     gen_start := Cputime();

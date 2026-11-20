@@ -29,10 +29,10 @@ else
 // that running make_gamma0_ranks with do_over skips the cbmf call when
 // an eigenform file already exists.
 //------------------------------------------------------------
-SL2O := clifford_bianchi_group(order_label);
+SL2O := CliffordBianchiGroup(order_label);
 
 // Write a sentinel eigenform file so skip-if-exists fires.
-cbmf_dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+cbmf_dir := GetLMFDBCBMFGamma0EigenformDir(SL2O);
 sentinel  := cbmf_dir * "/" * gamma0_label * "-sentinel";
 System("mkdir -p " * cbmf_dir * " && touch " * sentinel);
 
@@ -40,7 +40,7 @@ System("mkdir -p " * cbmf_dir * " && touch " * sentinel);
 // fire (skip-if-exists) and must not error.
 ok_err := true;
 try
-    make_gamma0_ranks(SL2O : do_over := true);
+    MakeGamma0Ranks(SL2O : do_over := true);
 catch e
     ok_err := false;
     printf "  FAIL make_gamma0_ranks with sentinel: %o\n", e`Object;
@@ -56,7 +56,7 @@ System("rm -f " * sentinel);
 // Remove any cbmf files, rewrite the gamma0 entry with manin_rank = \N
 // so make_gamma0_ranks recomputes, and verify eigenform files appear.
 //------------------------------------------------------------
-X := load_lmfdb_gamma0(Split(Read(g0_path), "\n")[1]);
+X := LoadLMFDBGamma0(Split(Read(g0_path), "\n")[1]);
 if X`homological_rank ne None() and X`homological_rank gt 0 then
     // Erase eigenform files so the trigger fires.
     System("rm -f " * cbmf_dir * "/" * gamma0_label * "-*");
@@ -65,10 +65,10 @@ if X`homological_rank ne None() and X`homological_rank gt 0 then
     saved_hr  := X`homological_rank;
     saved_nc  := X`num_cusps;
     X`manin_rank := None(); X`homological_rank := None();
-    write_lmfdb_gamma0(X : overwrite := true);
+    WriteLMFDBGamma0(X : overwrite := true);
 
     T0 := Cputime();
-    make_gamma0_ranks(SL2O);
+    MakeGamma0Ranks(SL2O);
     printf "  inline fire elapsed: %.2f s\n", Cputime(T0);
 
     // Check eigenform files were written.
@@ -77,9 +77,9 @@ if X`homological_rank ne None() and X`homological_rank gt 0 then
     printf "  PASS: inline trigger wrote %o eigenform file(s) for %o\n", #efs_s, gamma0_label;
 
     // Restore.
-    X2 := load_lmfdb_gamma0(Split(Read(g0_path), "\n")[1]);
+    X2 := LoadLMFDBGamma0(Split(Read(g0_path), "\n")[1]);
     X2`manin_rank := saved_mr; X2`homological_rank := saved_hr; X2`num_cusps := saved_nc;
-    write_lmfdb_gamma0(X2 : overwrite := true);
+    WriteLMFDBGamma0(X2 : overwrite := true);
 else
     printf "  SKIP inline-fire test: hrank=0 for %o (no eigenforms expected)\n", gamma0_label;
 end if;
@@ -96,14 +96,14 @@ ok_sub, _ := OpenTest(sub_path, "r");
 if not ok_sub then
     printf "DATA/subgroups absent — skipping inline-trigger sub test\n";
 else
-    SL2O2    := clifford_bianchi_group(order_label);
-    cbmf_dir2 := get_lmfdb_cbmf_sub_eigenform_dir(SL2O2);
+    SL2O2    := CliffordBianchiGroup(order_label);
+    cbmf_dir2 := GetLMFDBCBMFSubEigenformDir(SL2O2);
     sentinel2 := cbmf_dir2 * "/" * sub_label * "-sentinel";
     System("mkdir -p " * cbmf_dir2 * " && touch " * sentinel2);
 
     ok_err2 := true;
     try
-        make_subgroups_ranks(SL2O2 : do_over := true);
+        MakeSubgroupsRanks(SL2O2 : do_over := true);
     catch e
         ok_err2 := false;
         printf "  FAIL make_subgroups_ranks with sentinel: %o\n", e`Object;

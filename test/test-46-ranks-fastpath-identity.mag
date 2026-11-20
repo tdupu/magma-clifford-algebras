@@ -49,18 +49,18 @@ n_pass := 0; n_fail := 0;
 
 // Helper: load a gamma0 item file and prepare the objects needed for path
 // comparisons.  Returns the LMFDB record X, defining matrix D (AlgMatElt),
-// PSigma (GrpFP subgroup of fp_group(SL2O)), stored right transversal T_mat,
+// PSigma (GrpFP subgroup of FPGroup(SL2O)), stored right transversal T_mat,
 // and the Gamma0 FP group Gamma0_grp.  Calls load_Gamma0_fp (loud-fail on
 // missing or legacy-shape stored records).
 function load_item(SL2O, fname)
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    X      := read_lmfdb_gamma0(fname : single := true)[1];
-    D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+    X      := ReadLMFDBGamma0(fname : single := true)[1];
+    D_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
     D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    alpha_can, _, _ := smith_normal_form_canonical(D, O);
-    _      := load_Gamma0_fp(SL2O, D);
+    alpha_can, _, _ := SmithNormalFormCanonical(D, O);
+    _      := LoadGamma0FP(SL2O, D);
     ok, d  := IsDefined(SL2O`gamma0fp_dict, alpha_can);
     error if not ok, "load_item: gamma0fp_dict missing after load_Gamma0_fp for " * fname;
     Gamma0_grp := d["group"];
@@ -87,11 +87,11 @@ SL2O_A   := false;
 for item in section_a do
     ord_lbl, item_lbl, exp_hom, exp_cusps := Explode(item);
     if ord_lbl ne prev_ord then
-        SL2O_A   := clifford_bianchi_group(ord_lbl);
+        SL2O_A   := CliffordBianchiGroup(ord_lbl);
         prev_ord := ord_lbl;
     end if;
-    O_A      := clifford_order(SL2O_A);
-    ddir     := get_lmfdb_gamma0_path(O_A);
+    O_A      := CliffordOrder(SL2O_A);
+    ddir     := GetLMFDBGamma0Path(O_A);
     X, D, PSigma, T_mat, Gamma0_grp := load_item(SL2O_A, ddir * item_lbl);
 
     printf "--- %o  (index=%o stored_hom=%o) ---\n",
@@ -100,17 +100,17 @@ for item in section_a do
     // Slow path: no transversal params — cusps via Transversal(TC) and
     // cusp_stabilizer via CosetAction(TC).
     t0 := Cputime();
-    csp_slow  := cusps(SL2O_A, PSigma);
-    _, hrank_slow := relative_h1(SL2O_A, PSigma);
+    csp_slow  := Cusps(SL2O_A, PSigma);
+    _, hrank_slow := RelativeH1(SL2O_A, PSigma);
     t_slow := Cputime(t0);
     printf "  slow: cusps=%o  hom=%o  (%.1os)\n", #csp_slow, hrank_slow, t_slow;
 
     // Fast path: stored transversal — cusps via coset-table, cusp_stabilizer
     // via Schreier lemma (he-6g3f.2).
     t0 := Cputime();
-    csp_fast := cusps(SL2O_A, PSigma
+    csp_fast := Cusps(SL2O_A, PSigma
         : gamma0_defining_matrix := D, right_transversal := T_mat);
-    _, hrank_fast := relative_h1(SL2O_A, PSigma
+    _, hrank_fast := RelativeH1(SL2O_A, PSigma
         : gamma0_defining_matrix := D, right_transversal := T_mat);
     t_fast := Cputime(t0);
     printf "  fast: cusps=%o  hom=%o  (%.1os)\n", #csp_fast, hrank_fast, t_fast;
@@ -138,16 +138,16 @@ for item in section_a do
     // Rank formula: manin_rank = hom_rank + num_cusps - 1 (only when ab_rank > 0)
     ab_rank := TorsionFreeRank(AbelianQuotient(Gamma0_grp));
     if ab_rank gt 0 then
-        ms    := modular_symbols(PSigma, SL2O_A
+        ms    := ModularSymbols(PSigma, SL2O_A
             : method := "farey_cycles_v2",
               gamma0_defining_matrix := D, right_transversal := T_mat);
-        ms_tf := manin_symbols_tf(ms);
+        ms_tf := ManinSymbolsTf(ms);
         manin := Ngens(ms_tf);
         if manin eq hrank_fast + #csp_fast - 1 then
             printf "  [PASS] rank formula: manin=%o = hom+cusps-1\n", manin;
             n_pass +:= 1;
         else
-            printf "  [FAIL] rank formula: manin=%o but hom(%o)+cusps(%o)-1=%o\n",
+            printf "  [FAIL] rank formula: manin=%o but hom(%o)+Cusps(%o)-1=%o\n",
                 manin, hrank_fast, #csp_fast, hrank_fast + #csp_fast - 1;
             n_fail +:= 1;
         end if;
@@ -161,9 +161,9 @@ end for;
 printf "=== Section B: positive-hom_rank Gaussian fast-path calibration ===\n";
 printf "(CosetAction too expensive at these indices; fast path only.)\n\n";
 
-SL2O_B := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O_B    := clifford_order(SL2O_B);
-ddir_B := get_lmfdb_gamma0_path(O_B);
+SL2O_B := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O_B    := CliffordOrder(SL2O_B);
+ddir_B := GetLMFDBGamma0Path(O_B);
 
 // <item_label, exp_hom, exp_cusps, exp_manin>
 section_b := [
@@ -179,14 +179,14 @@ for item in section_b do
         item_lbl, X`index, X`homological_rank;
 
     t0 := Cputime();
-    csp   := cusps(SL2O_B, PSigma
+    csp   := Cusps(SL2O_B, PSigma
         : gamma0_defining_matrix := D, right_transversal := T_mat);
-    _, hrank := relative_h1(SL2O_B, PSigma
+    _, hrank := RelativeH1(SL2O_B, PSigma
         : gamma0_defining_matrix := D, right_transversal := T_mat);
-    ms    := modular_symbols(PSigma, SL2O_B
+    ms    := ModularSymbols(PSigma, SL2O_B
         : method := "farey_cycles_v2",
           gamma0_defining_matrix := D, right_transversal := T_mat);
-    ms_tf := manin_symbols_tf(ms);
+    ms_tf := ManinSymbolsTf(ms);
     manin := Ngens(ms_tf);
     printf "  fast: cusps=%o  hom=%o  manin=%o  (%.1os)\n",
         #csp, hrank, manin, Cputime(t0);
@@ -199,7 +199,7 @@ for item in section_b do
         n_pass +:= 1;
     else
         if not formula_ok then
-            printf "  [FAIL] rank formula: manin=%o but hom(%o)+cusps(%o)-1=%o\n",
+            printf "  [FAIL] rank formula: manin=%o but hom(%o)+Cusps(%o)-1=%o\n",
                 manin, hrank, #csp, hrank + #csp - 1;
         end if;
         if not vals_ok then
@@ -217,9 +217,9 @@ end for;
 printf "=== Section C: 3.1_7 fast-path-only (index-120 items) ===\n";
 printf "(CosetAction on 3.1_7 PSL2 group exhausts RAM — fast path only.)\n\n";
 
-SL2O_C := clifford_bianchi_group("3.1_7.m784.112.56.1.49.7.1.1");
-O_C    := clifford_order(SL2O_C);
-ddir_C := get_lmfdb_gamma0_path(O_C);
+SL2O_C := CliffordBianchiGroup("3.1_7.m784.112.56.1.49.7.1.1");
+O_C    := CliffordOrder(SL2O_C);
+ddir_C := GetLMFDBGamma0Path(O_C);
 
 // --- 16.3: Taylor-accepted hom=0 ---
 // Stored value (hom=1, manin=13) is stale: it was written 2026-07-01 by the
@@ -234,14 +234,14 @@ printf "stored: hom=%o cusps=%o manin=%o index=%o\n",
     X163`homological_rank, X163`num_cusps, X163`manin_rank, X163`index;
 
 t0 := Cputime();
-csp163 := cusps(SL2O_C, PS163
+csp163 := Cusps(SL2O_C, PS163
     : gamma0_defining_matrix := D163, right_transversal := T163);
-_, hrank163 := relative_h1(SL2O_C, PS163
+_, hrank163 := RelativeH1(SL2O_C, PS163
     : gamma0_defining_matrix := D163, right_transversal := T163);
-ms163    := modular_symbols(PS163, SL2O_C
+ms163    := ModularSymbols(PS163, SL2O_C
     : method := "farey_cycles_v2",
       gamma0_defining_matrix := D163, right_transversal := T163);
-ms_tf163 := manin_symbols_tf(ms163);
+ms_tf163 := ManinSymbolsTf(ms163);
 manin163 := Ngens(ms_tf163);
 printf "fast path: cusps=%o  hom=%o  manin=%o  (%.1os)\n",
     #csp163, hrank163, manin163, Cputime(t0);
@@ -253,7 +253,7 @@ if formula163 and accepted163 then
     n_pass +:= 1;
 else
     if not formula163 then
-        printf "  [FAIL] 16.3: rank formula: manin=%o but hom(%o)+cusps(%o)-1=%o\n",
+        printf "  [FAIL] 16.3: rank formula: manin=%o but hom(%o)+Cusps(%o)-1=%o\n",
             manin163, hrank163, #csp163, hrank163 + #csp163 - 1;
     end if;
     if not accepted163 then
@@ -274,14 +274,14 @@ printf "stored: hom=%o cusps=%o manin=%o index=%o\n",
     X41`homological_rank, X41`num_cusps, X41`manin_rank, X41`index;
 
 t0 := Cputime();
-csp41 := cusps(SL2O_C, PS41
+csp41 := Cusps(SL2O_C, PS41
     : gamma0_defining_matrix := D41, right_transversal := T41);
-_, hrank41 := relative_h1(SL2O_C, PS41
+_, hrank41 := RelativeH1(SL2O_C, PS41
     : gamma0_defining_matrix := D41, right_transversal := T41);
-ms41    := modular_symbols(PS41, SL2O_C
+ms41    := ModularSymbols(PS41, SL2O_C
     : method := "farey_cycles_v2",
       gamma0_defining_matrix := D41, right_transversal := T41);
-ms_tf41 := manin_symbols_tf(ms41);
+ms_tf41 := ManinSymbolsTf(ms41);
 manin41 := Ngens(ms_tf41);
 printf "fast path: cusps=%o  hom=%o  manin=%o  (%.1os)\n",
     #csp41, hrank41, manin41, Cputime(t0);
@@ -289,11 +289,11 @@ printf "  INFO: 4.1 fast_hom=%o stored_hom=%o (pending arbitration)\n",
     hrank41, X41`homological_rank;
 
 if manin41 eq hrank41 + #csp41 - 1 then
-    printf "  [PASS] 4.1: rank formula: manin=%o = hom(%o)+cusps(%o)-1\n",
+    printf "  [PASS] 4.1: rank formula: manin=%o = hom(%o)+Cusps(%o)-1\n",
         manin41, hrank41, #csp41;
     n_pass +:= 1;
 else
-    printf "  [FAIL] 4.1: rank formula: manin=%o but hom(%o)+cusps(%o)-1=%o\n",
+    printf "  [FAIL] 4.1: rank formula: manin=%o but hom(%o)+Cusps(%o)-1=%o\n",
         manin41, hrank41, #csp41, hrank41 + #csp41 - 1;
     n_fail +:= 1;
 end if;

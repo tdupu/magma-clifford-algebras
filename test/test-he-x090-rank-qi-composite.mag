@@ -23,7 +23,7 @@ composite pdets in Z[i] and checks that the CORRECTED rank formula holds:
 
   manin_rank  =  homological_rank + num_cusps - 1
 
-WARNING: snfs_up_to(O, 12) + Gamma0_fp for composite pdets can take
+WARNING: SNFsUpTo(O, 12) + Gamma0_fp for composite pdets can take
 10-30 minutes on a laptop.  On the UPF server (warm caches) it's <5 min.
 To run only the fast sanity gate (pdet=6), pass:
   magma test-he-x090-rank-qi-composite.mag 1
@@ -44,10 +44,10 @@ printf "=== test-he-x090-rank-qi-composite ===\n";
 printf "Order: %o\n\n", order_label;
 
 // -- Load SL2(O) for Gaussian integers ----------------------------------------
-SL2O   := clifford_bianchi_group(order_label);
-O      := clifford_order(SL2O);
-cl     := clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O   := CliffordBianchiGroup(order_label);
+O      := CliffordOrder(SL2O);
+cl     := CliffAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
 if not assigned SL2O`gamma0fp_dict then
     SL2O`gamma0fp_dict := AssociativeArray();
@@ -55,9 +55,9 @@ end if;
 printf "SL2O loaded. CPU=%.2os\n\n", Cputime(T0);
 
 // -- Enumerate composite-pdet SNF classes (pdet ≤ 12) -------------------------
-printf "Computing snfs_up_to(O, 12)...\n";
+printf "Computing SNFsUpTo(O, 12)...\n";
 t_snf := Cputime();
-snfs_by_det, _ := snfs_up_to(O, 12);
+snfs_by_det, _ := SNFsUpTo(O, 12);
 printf "  Done. CPU=%.2os\n\n", Cputime(t_snf);
 
 // Collect composite (non-prime-power) pdets that have SNF entries.
@@ -79,7 +79,7 @@ for pdet_n in composite_pdets do
         // -- Compute Gamma0_fp (fresh, no DATA) --------------------------------
         t := Cputime();
         try
-            _ := Gamma0_fp(SL2O, alpha);
+            _ := Gamma0FP(SL2O, alpha);
         catch e
             printf "  Gamma0_fp FAILED: %o\n", e`Object;
             n_fail +:= 1;
@@ -105,14 +105,14 @@ for pdet_n in composite_pdets do
 
         // -- Compute num_cusps and homological_rank ----------------------------
         t := Cputime();
-        cusp_reps := cusps(SL2O, PSigma
+        cusp_reps := Cusps(SL2O, PSigma
             : gamma0_defining_matrix := alpha,
               right_transversal := rm);
         num_cusps := #cusp_reps;
         printf "  cusps=%o  (%.2os)\n", num_cusps, Cputime(t);
 
         t := Cputime();
-        _, hom_rank := relative_h1(SL2O, PSigma
+        _, hom_rank := RelativeH1(SL2O, PSigma
             : gamma0_defining_matrix := alpha,
               right_transversal := rm);
         printf "  hom_rank=%o  (%.2os)\n", hom_rank, Cputime(t);
@@ -122,7 +122,7 @@ for pdet_n in composite_pdets do
         // -- Compute modular symbols (farey_cycles_v2) -------------------------
         t := Cputime();
         try
-            MS := modular_symbols(PSigma, SL2O
+            MS := ModularSymbols(PSigma, SL2O
                 : method                 := "farey_cycles_v2",
                   gamma0_defining_matrix := alpha,
                   right_transversal      := rm);
@@ -132,7 +132,7 @@ for pdet_n in composite_pdets do
             Append(~results, <lbl, "ms-fail", hom_rank, num_cusps, expected, 0>);
             continue;
         end try;
-        ms_tf   := manin_symbols_tf(MS);
+        ms_tf   := ManinSymbolsTf(MS);
         computed := Ngens(ms_tf);
         t_ms := Cputime(t);
         printf "  modular_symbols: computed=%o  expected=%o  (%.2os)\n",

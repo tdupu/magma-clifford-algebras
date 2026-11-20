@@ -3,13 +3,13 @@ Q:=Rationals();
 AttachSpec("../hecke.spec");
 
 d:=2;
-cl := clifford_algebra(d,Q);
-O:=get_maximal_orders(cl)[1];
-PSL2O:=clifford_bianchi_group(O: word_length:=6);
+cl := CliffAlgebra(d,Q);
+O:=GetMaximalOrders(cl)[1];
+PSL2O:=CliffordBianchiGroup(O: word_length:=6);
 
 
 SetVerbose("Clifford",2);
-PSL2O_quo:=fp_group(PSL2O);
+PSL2O_quo:=FPGroup(PSL2O);
 
 // this is the group into which you can coerce elements of Gamma0_p, etc.
 psl_fp := PSL2O`sl2_fp_group;
@@ -21,7 +21,7 @@ good_list:=PrimesUpTo(41,Qi);
 good_gens := [x where _,x is IsPrincipal(i): i in good_list]; 
 alpha_list:= [Matrix(2,2,[cl|Eltseq(p),0,0,1]): p in good_gens];
 beta:=Matrix(2,2,[cl|1, 0, 0 , level]);
-Gamma0_p:=Gamma0_fp(PSL2O,beta:batch_size:=10000,num_rels:=100000,len:=50);
+Gamma0_p:=Gamma0FP(PSL2O,beta:batch_size:=10000,num_rels:=100000,len:=50);
 rgp,rgpto := ReduceGenerators(Gamma0_p);
 assert Index(psl_fp,rgp) eq 54; // level is p_53, so 54
 
@@ -29,7 +29,7 @@ assert Index(psl_fp,rgp) eq 54; // level is p_53, so 54
 t := Cputime();
 for alpha in alpha_list do
   // don't need to print the groups, but the index should be N(alpha)+1
-    time <Norm(alpha[1,1]),Index(psl_fp,ReduceGenerators(Gamma0_fp(PSL2O,alpha:batch_size:=5000,num_rels:=40000,len:=30)))>;
+    time <Norm(alpha[1,1]),Index(psl_fp,ReduceGenerators(Gamma0FP(PSL2O,alpha:batch_size:=5000,num_rels:=40000,len:=30)))>;
 end for;
 Cputime(t);
 
@@ -37,14 +37,14 @@ SL2O_quo:=PSL2O`sl2_fp_group;
 quot_map:=PSL2O`sl2_to_psl2_fp;
 PGamma0_p:=quot_map(Gamma0_p);
 prgp := quot_map(rgp);
-MSp:=modular_symbols(prgp,PSL2O);
-maninp:=manin_symbols(MSp);
+MSp:=ModularSymbols(prgp,PSL2O);
+maninp:=ManinSymbols(MSp);
 TorsionFreeRank(maninp);
 TFp,tf_map:=FreeAbelianQuotient(maninp);
 
 
 function hecke_matrix_torsion_free(alpha)
-    Talpha:=hecke_matrix(MSp,alpha);
+    Talpha:=HeckeMatrix(MSp,alpha);
     rows:=[];
     for i in [1..Ngens(TFp)] do
         v:=TFp.i;

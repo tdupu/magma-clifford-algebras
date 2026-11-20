@@ -43,18 +43,18 @@ for order_entry in ORDER_LIST do
     printf "=== Order: %o  (pdet_max=%o) ===\n", ORDER_LABEL, PDET_MAX;
 
     // Set up deserialization for this order.
-    O      := clifford_order(ORDER_LABEL);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(ORDER_LABEL);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    snfs_path  := get_lmfdb_order_snfs_path(O);
-    gamma0_dir := get_data_folder() * "gamma0/" * ORDER_LABEL * "/";
+    snfs_path  := GetLMFDBOrderSNFsPath(O);
+    gamma0_dir := GetDataFolder() * "gamma0/" * ORDER_LABEL * "/";
 
     ok_snfs, _ := OpenTest(snfs_path, "r");
     if not ok_snfs then
         printf "  WARNING: order_snfs cache missing: %o -- skipping order\n", snfs_path;
         continue;
     end if;
-    X := read_lmfdb_order_snfs(snfs_path);
+    X := ReadLMFDBOrderSNFs(snfs_path);
     error if X`label ne ORDER_LABEL,
         Sprintf("order_snfs label mismatch: file=%o stored=%o expected=%o",
             snfs_path, X`label, ORDER_LABEL);
@@ -63,7 +63,7 @@ for order_entry in ORDER_LIST do
             snfs_path, X`pdet_max, PDET_MAX;
         continue;
     end if;
-    attach_lmfdb_order_snfs(O, X);
+    AttachLMFDBOrderSNFs(O, X);
 
     // Build SNF lookup from attached order_snfs data.
     snf_lookup := AssociativeArray();
@@ -71,7 +71,7 @@ for order_entry in ORDER_LIST do
     for pd in Sort([k : k in Keys(O`snfs_by_det)]) do
         if pd gt PDET_MAX then continue; end if;
         for alpha in O`snfs_by_det[pd] do
-            snf_lookup[alpha] := get_label(O, alpha);
+            snf_lookup[alpha] := GetLabel(O, alpha);
             snf_count +:= 1;
         end for;
     end for;
@@ -120,10 +120,10 @@ for order_entry in ORDER_LIST do
         de_json_str := raw[t1+1..t2-1];
         stored_lbl  := raw[t2+1..t3-1];
 
-        D_grp := dejsonify_matrix(cl_mag, LoadJsonb(de_json_str));
+        D_grp := DejsonifyMatrix(cl_mag, LoadJsonb(de_json_str));
         D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
-        D_can, _, _ := smith_normal_form_canonical(D, O);
+        D_can, _, _ := SmithNormalFormCanonical(D, O);
         is_canon := (D_can eq D);
         if not is_canon then n_not_canon +:= 1; end if;
 

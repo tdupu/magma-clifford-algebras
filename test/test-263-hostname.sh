@@ -66,7 +66,7 @@ shim_out="$(PATH='' /bin/bash -c 'echo "subject1=[dispatch] 6h digest — ${HOST
 shim_rc=$?
 
 if [[ $shim_rc -ne 0 ]]; then
-    echo "FAIL: shim exited non-zero ($shim_rc)"
+    echo "FAIL: shim exited non-Zero ($shim_rc)"
     cat /tmp/test-263-shim.err
     fail=1
 else

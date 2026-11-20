@@ -30,7 +30,7 @@ declare attributes HypFundDom:
 ///////////////////////////////////////////////////////////////////
 
 //#############################
-intrinsic fund_dom(order_label :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
+intrinsic FundDom(order_label :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
 //#############################
 {Create a HypFundDom for the order with given label, in hyperbolic space H.
 Other attributes must be assigned explicitly after construction.
@@ -98,7 +98,7 @@ function hyppol_from_json(s, H)
     // may have trailing JSON; use prefix check, not equality.
     empty_pat := "{\"flat\":[],\"curved\":[]}";
     if s eq "null" or (#s ge #empty_pat and s[1..#empty_pat] eq empty_pat) then
-        return empty_polyhedron(H);
+        return EmptyPolyhedron(H);
     end if;
     error "hyppol_from_json: non-empty HypPol reconstruction deferred to Sub-issue G; got: "
           * s[1..Minimum(#s, 80)];
@@ -109,15 +109,15 @@ end function;
 ///////////////////////////////////////////////////////////////////
 
 //#############################
-intrinsic jsonify(fd :: HypFundDom) -> MonStgElt
+intrinsic Jsonify(fd :: HypFundDom) -> MonStgElt
 //#############################
 {Serialize a HypFundDom to a JSON string.  Attributes that are not yet assigned
 are recorded as null.  Halfspaces are serialized as coefficient lists.}
     Q := Rationals();
     parts := [Sprintf("\"order_label\":\"%o\"", fd`order_label)];
     // hyperbolic_space: serialize as the clifford_algebra squares
-    cl := clifford_algebra(fd`hyperbolic_space);
-    sqs := squares(cl);
+    cl := CliffAlgebra(fd`hyperbolic_space);
+    sqs := Squares(cl);
     Append(~parts, Sprintf("\"squares\":[%o]",
         join_strings([Sprintf("%o", s) : s in sqs], ",")));
     // fundamental_domain
@@ -160,7 +160,7 @@ are recorded as null.  Halfspaces are serialized as coefficient lists.}
 end intrinsic;
 
 //#############################
-intrinsic dejsonify_hyp_fund_dom(s :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
+intrinsic DejsonifyHypFundDom(s :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
 //#############################
 {Reconstruct a HypFundDom from its JSON string.  H must be the same hyperbolic
 space (clifford algebra) as when the object was serialized.}
@@ -170,7 +170,7 @@ space (clifford algebra) as when the object was serialized.}
     if sq_pos gt 0 then
         sq_end := Position(s[sq_pos+#sq_tag..#s], "]") + sq_pos + #sq_tag - 1;
         json_squares := s[sq_pos+#sq_tag..sq_end-1];
-        h_squares := join_strings([Sprintf("%o", x) : x in squares(clifford_algebra(H))], ",");
+        h_squares := join_strings([Sprintf("%o", x) : x in Squares(CliffAlgebra(H))], ",");
         require json_squares eq h_squares :
             "dejsonify_hyp_fund_dom: H squares " * h_squares *
             " does not match JSON squares " * json_squares;
@@ -182,7 +182,7 @@ space (clifford algebra) as when the object was serialized.}
     label_start := pos + #tag;  // first char of the label value
     label_end   := Position(s[label_start..#s], "\"") + label_start - 2;
     label := s[label_start..label_end];
-    fd := fund_dom(label, H);
+    fd := FundDom(label, H);
     // fundamental_domain: reconstruct if not null
     fd_tag := "\"fundamental_domain\":";
     fd_pos := Position(s, fd_tag);
@@ -206,19 +206,19 @@ function fund_dom_path(label, lmfdb_root)
 end function;
 
 //#############################
-intrinsic save_hyp_fund_dom(label :: MonStgElt, fd :: HypFundDom
+intrinsic SaveHypFundDom(label :: MonStgElt, fd :: HypFundDom
                              : lmfdb_root := GetLMFDBRootFolder())
 //#############################
 {Serialize fd and write atomically to DATA/fund_domains/<label>/fund_dom.json.
 Delegates to print_file (package-LMFDB.mag) which handles mkdir, absolute paths,
 and the #276 atomic-rename pattern.}
     fname := fund_dom_path(label, lmfdb_root);
-    data  := jsonify(fd);
-    print_file(fname, data : overwrite := true);
+    data  := Jsonify(fd);
+    PrintFileSafe(fname, data : overwrite := true);
 end intrinsic;
 
 //#############################
-intrinsic load_hyp_fund_dom(label :: MonStgElt, H :: SpcHypCliff
+intrinsic LoadHypFundDom(label :: MonStgElt, H :: SpcHypCliff
                              : lmfdb_root := GetLMFDBRootFolder()) -> HypFundDom
 //#############################
 {Load and reconstruct a HypFundDom from DATA/fund_domains/<label>/fund_dom.json.
@@ -234,5 +234,5 @@ H must match the hyperbolic space used when saving.}
     end while;
     // Strip trailing newline if present
     if #s gt 0 and s[#s] eq "\n" then s := s[1..#s-1]; end if;
-    return dejsonify_hyp_fund_dom(s, H);
+    return DejsonifyHypFundDom(s, H);
 end intrinsic;

@@ -90,28 +90,28 @@ tee("");
 // ---- helpers ---------------------------------------------------------------
 
 function run_certify_gates(SL2O, label)
-    ok1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(SL2O, label
+    ok1, np1, nf1, _ := CertifyGamma0StoredMatrixPresentation(SL2O, label
         : verbose := false);
-    ok2, np2, nf2 := certify_gamma0_presentation(SL2O, label
+    ok2, np2, nf2 := CertifyGamma0Presentation(SL2O, label
         : verbose := false);
-    ok3 := certify_defining_element_canonical(SL2O, label
+    ok3 := CertifyDefiningElementCanonical(SL2O, label
         : verbose := false);
-    ok4 := certify_subgroup(SL2O, label
+    ok4 := CertifySubgroup(SL2O, label
         : verbose := false);
 
     // Gate 5: transversal.  Checks matrix_coset_representatives is a valid
     // right transversal for Gamma0(D) after any frame-change (he-4hghs).
-    cl_t   := get_algebra(get_clifford_algebra(clifford_order(SL2O)));
+    cl_t   := GetAlgebra(GetCliffordAlgebra(CliffordOrder(SL2O)));
     M2_t   := MatrixAlgebra(cl_t, 2);
     parts  := Split(label, ".");
     ord_t  := Join(parts[1..#parts-2], ".");
-    fpath_t := get_data_folder() * "gamma0/" * ord_t * "/" * label;
-    g0_t   := read_lmfdb_gamma0(fpath_t : single := true)[1];
-    D_t_g  := dejsonify_matrix(cl_t, g0_t`defining_element);
+    fpath_t := GetDataFolder() * "gamma0/" * ord_t * "/" * label;
+    g0_t   := ReadLMFDBGamma0(fpath_t : single := true)[1];
+    D_t_g  := DejsonifyMatrix(cl_t, g0_t`defining_element);
     D_t    := M2_t ! [D_t_g[i][j] : i in [1..2], j in [1..2]];
-    T_t_r  := dejsonify_matrix_list(cl_t, g0_t`matrix_coset_representatives);
+    T_t_r  := DejsonifyMatrixList(cl_t, g0_t`matrix_coset_representatives);
     T_t    := [M2_t ! Eltseq(m) : m in T_t_r];
-    ok5    := certify_gamma0_transversal(SL2O, D_t, T_t : method := "spot_check");
+    ok5    := CertifyGamma0Transversal(SL2O, D_t, T_t : method := "spot_check");
 
     all_pass := ok1 and ok2 and ok3 and ok4 and ok5;
     detail := Sprintf(
@@ -125,8 +125,8 @@ function run_certify_gates(SL2O, label)
 end function;
 
 function build_ct_from_transversal(SL2O, D, T)
-    ord      := clifford_order(SL2O);
-    mat_gens := matrix_generators(SL2O);
+    ord      := CliffordOrder(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n  := #T;  ng := #mat_gens;
     Sn := SymmetricGroup(n);
     Dinv  := D^-1;
@@ -157,11 +157,11 @@ end function;
 
 gate_results := [* *];
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 gamma0_dir  := data_folder * "gamma0/";
 
 // Load the shared order (all 4 items use 2.1 or 2.2 orders).
-SL2O_21 := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+SL2O_21 := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
 
 // ====================================================================
 // Item 1: ALREADY_CLEAN
@@ -174,7 +174,7 @@ tee("  expected: certify passes immediately; no write");
 tee("------------------------------------------------------------");
 t0 := Realtime();
 
-ok_init1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(SL2O_21,
+ok_init1, np1, nf1, _ := CertifyGamma0StoredMatrixPresentation(SL2O_21,
     "2.1.m4.1.2.1.1.2.1.1.10.1" : verbose := false);
 tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)",
     ok_init1 select "PASS" else "FAIL", np1, np1 + nf1));
@@ -203,19 +203,19 @@ tee("  (see FINDINGS section at end of log)");
 tee("------------------------------------------------------------");
 t0 := Realtime();
 
-ok_init2, np2i, nf2i, _ := certify_gamma0_stored_matrix_presentation(SL2O_21,
+ok_init2, np2i, nf2i, _ := CertifyGamma0StoredMatrixPresentation(SL2O_21,
     "2.1.m4.1.2.1.1.2.1.1.5.2" : verbose := false);
 tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)",
     ok_init2 select "PASS" else "FAIL", np2i, np2i + nf2i));
 
 if dry_run then
-    was_rep2 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2"
+    was_rep2 := RepairGamma0Generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2"
         : verbose := true, detect_only := true);
     tee(Sprintf("  DRY_RUN detect_only: cyclic_sweep_found=%o", was_rep2));
     all_pass_2 := was_rep2 or ok_init2;
     detail_2 := "DRY_RUN — post-write certify skipped";
 else
-    was_rep2 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2"
+    was_rep2 := RepairGamma0Generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2"
         : verbose := true);
     tee(Sprintf("  repair_gamma0_generators: repaired=%o", was_rep2));
     all_pass_2, detail_2 := run_certify_gates(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2");
@@ -238,13 +238,13 @@ tee("  expected: stored_mat_pres FAILS → transversal rebuild produces clean pr
 tee("------------------------------------------------------------");
 t0 := Realtime();
 
-SL2O_22 := clifford_bianchi_group("2.2.m8.2.4.1.2.4.1.1");
-O_22    := clifford_order(SL2O_22);
-cl_22   := get_algebra(get_clifford_algebra(O_22));
+SL2O_22 := CliffordBianchiGroup("2.2.m8.2.4.1.2.4.1.1");
+O_22    := CliffordOrder(SL2O_22);
+cl_22   := GetAlgebra(GetCliffordAlgebra(O_22));
 M2_22   := MatrixAlgebra(cl_22, 2);
-sl2_22  := sl2_fp(SL2O_22);
+sl2_22  := SL2FP(SL2O_22);
 
-ok_init3, np3i, nf3i, _ := certify_gamma0_stored_matrix_presentation(SL2O_22,
+ok_init3, np3i, nf3i, _ := CertifyGamma0StoredMatrixPresentation(SL2O_22,
     "2.2.m8.2.4.1.2.4.1.1.12.1" : verbose := false);
 tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)",
     ok_init3 select "PASS" else "FAIL", np3i, np3i + nf3i));
@@ -254,14 +254,14 @@ if ok_init3 then
 end if;
 
 fpath3 := gamma0_dir * "2.2.m8.2.4.1.2.4.1.1" * "/" * "2.2.m8.2.4.1.2.4.1.1.12.1";
-g0_3   := read_lmfdb_gamma0(fpath3 : single := true)[1];
+g0_3   := ReadLMFDBGamma0(fpath3 : single := true)[1];
 n3     := g0_3`index;
-D3_grp := dejsonify_matrix(cl_22, g0_3`defining_element);
+D3_grp := DejsonifyMatrix(cl_22, g0_3`defining_element);
 D3     := M2_22 ! [D3_grp[i][j] : i in [1..2], j in [1..2]];
-T3     := dejsonify_matrix_list(cl_22, g0_3`matrix_coset_representatives);
+T3     := DejsonifyMatrixList(cl_22, g0_3`matrix_coset_representatives);
 assert #T3 eq n3;
 
-mem3 := Gamma0_mat_test(SL2O_22, D3);
+mem3 := Gamma0MatTest(SL2O_22, D3);
 if not mem3(T3[1]) then
     for p in [1..#T3] do
         if mem3(T3[p]) then
@@ -273,24 +273,24 @@ if not mem3(T3[1]) then
 end if;
 
 ng_sl2_22 := Ngens(sl2_22);
-assert #matrix_generators(SL2O_22) eq ng_sl2_22;
+assert #MatrixGenerators(SL2O_22) eq ng_sl2_22;
 assert forall{j : j in [1..ng_sl2_22] |
-    matrix_generators(SL2O_22)[j] eq fp_element_to_matrix(SL2O_22, sl2_22.j)};
+    MatrixGenerators(SL2O_22)[j] eq FPElementToMatrix(SL2O_22, sl2_22.j)};
 
 tee(Sprintf("  Building coset table from transversal (n=%o, ng=%o)...", n3, ng_sl2_22));
 ct3 := build_ct_from_transversal(SL2O_22, D3, T3);
 assert IsSatisfied(Relations(sl2_22), ct3);
 
-tv3 := intersection_transversal_paths(SL2O_22, ct3, n3);
+tv3 := IntersectionTransversalPaths(SL2O_22, ct3, n3);
 tee("  Running Reidemeister-Schreier...");
-mem_fp3 := func<w | mem3(fp_element_to_matrix(SL2O_22, w))>;
-H3, H3_to_sl2, _ := presentation(sl2_22, ct3, tv3, mem_fp3);
+mem_fp3 := func<w | mem3(FPElementToMatrix(SL2O_22, w))>;
+H3, H3_to_sl2, _ := Presentation(sl2_22, ct3, tv3, mem_fp3);
 
 sg3, sgto3 := Simplify(H3);
 lg3, lgto3 := SimplifyLength(sg3);
 incl_imgs3 := [H3_to_sl2(sgto3(lgto3(lg3.i))) : i in [1..Ngens(lg3)]];
 incl3      := hom<lg3 -> sl2_22 | incl_imgs3>;
-gmats3     := [fp_element_to_matrix(SL2O_22, incl3(lg3.i)) : i in [1..Ngens(lg3)]];
+gmats3     := [FPElementToMatrix(SL2O_22, incl3(lg3.i)) : i in [1..Ngens(lg3)]];
 
 A3 := AbelianQuotient(lg3);
 assert Invariants(A3) eq [Z!x : x in g0_3`abelianization];
@@ -302,16 +302,16 @@ tee(Sprintf("  RS done: ng_old=%o ng_new=%o", ng_old3, ng_new3));
 
 g0_3`fp_generators     := [Eltseq(sl2_22 ! incl3(lg3.i)) : i in [1..Ngens(lg3)]];
 g0_3`relations         := [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(lg3)];
-g0_3`matrix_generators := jsonify_matrix_list(cl_22, gmats3);
+g0_3`matrix_generators := JsonifyMatrixList(cl_22, gmats3);
 
-D3_can, _, _ := smith_normal_form_canonical(D3, O_22);
+D3_can, _, _ := SmithNormalFormCanonical(D3, O_22);
 if D3_can ne D3 then
-    g0_3`defining_element       := jsonify_matrix(D3_can);
-    g0_3`defining_element_label := get_label(O_22, D3_can);
+    g0_3`defining_element       := JsonifyMatrix(D3_can);
+    g0_3`defining_element_label := GetLabel(O_22, D3_can);
     tee("  defining_element canonicalized (SNF patch).");
 end if;
 
-ok_mem3, nm3, nfm3, _ := certify_gamma0_stored_matrix_presentation(SL2O_22, g0_3
+ok_mem3, nm3, nfm3, _ := CertifyGamma0StoredMatrixPresentation(SL2O_22, g0_3
     : verbose := false);
 tee(Sprintf("  In-memory stored_mat_pres: %o (%o/%o)",
     ok_mem3 select "PASS" else "FAIL", nm3, nm3 + nfm3));
@@ -325,7 +325,7 @@ if dry_run then
     all_pass_3 := ok_mem3;
     detail_3 := "DRY_RUN — in-memory certify: PASS";
 else
-    write_lmfdb_gamma0(g0_3 : overwrite := true, timing := g0_3`timing);
+    WriteLMFDBGamma0(g0_3 : overwrite := true, timing := g0_3`timing);
     tee("  Written to disk.");
     all_pass_3, detail_3 := run_certify_gates(SL2O_22, "2.2.m8.2.4.1.2.4.1.1.12.1");
     tee("  Post-certify: " * detail_3);
@@ -350,9 +350,9 @@ tee("------------------------------------------------------------");
 t0 := Realtime();
 
 // (a) Initial state: both #335 and SNF drift present.
-ok_smp4, np4i, nf4i, _ := certify_gamma0_stored_matrix_presentation(SL2O_21,
+ok_smp4, np4i, nf4i, _ := CertifyGamma0StoredMatrixPresentation(SL2O_21,
     "2.1.m4.1.2.1.1.2.1.1.10.4" : verbose := false);
-ok_snf4_init := certify_defining_element_canonical(SL2O_21,
+ok_snf4_init := CertifyDefiningElementCanonical(SL2O_21,
     "2.1.m4.1.2.1.1.2.1.1.10.4" : verbose := false);
 tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)  snf_canon: %o",
     ok_smp4 select "PASS" else "FAIL", np4i, np4i + nf4i,
@@ -360,60 +360,60 @@ tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)  snf_canon: %o",
 
 // (b) Repair fp_generators via cyclic sweep.
 if dry_run then
-    was_rep4 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.4"
+    was_rep4 := RepairGamma0Generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.4"
         : verbose := false, detect_only := true);
     tee(Sprintf("  DRY_RUN: detect_only cyclic_sweep_found=%o", was_rep4));
 else
-    was_rep4 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.4"
+    was_rep4 := RepairGamma0Generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.4"
         : verbose := true);
     tee(Sprintf("  repair_gamma0_generators: repaired=%o", was_rep4));
 end if;
 
 // Check certify_defining_element_canonical after fp_generators repair.
 if not dry_run then
-    ok_snf4_mid := certify_defining_element_canonical(SL2O_21,
+    ok_snf4_mid := CertifyDefiningElementCanonical(SL2O_21,
         "2.1.m4.1.2.1.1.2.1.1.10.4" : verbose := false);
     tee(Sprintf("  After #335 repair — snf_canon: %o (expected FAIL = still stale)",
         ok_snf4_mid select "PASS" else "FAIL"));
 end if;
 
 // (c) SNF canonicalize.
-O_21    := clifford_order(SL2O_21);
-cl_21   := get_algebra(get_clifford_algebra(O_21));
+O_21    := CliffordOrder(SL2O_21);
+cl_21   := GetAlgebra(GetCliffordAlgebra(O_21));
 M2_21   := MatrixAlgebra(cl_21, 2);
-sl2q_21 := sl2_fp(SL2O_21);
+sl2q_21 := SL2FP(SL2O_21);
 fpath4  := gamma0_dir * "2.1.m4.1.2.1.1.2.1.1" * "/" * "2.1.m4.1.2.1.1.2.1.1.10.4";
-g0_4    := read_lmfdb_gamma0(fpath4 : single := true)[1];
-D4_grp  := dejsonify_matrix(cl_21, g0_4`defining_element);
+g0_4    := ReadLMFDBGamma0(fpath4 : single := true)[1];
+D4_grp  := DejsonifyMatrix(cl_21, g0_4`defining_element);
 D4      := M2_21 ! [D4_grp[i][j] : i in [1..2], j in [1..2]];
-D4_can, L4_snf, _ := smith_normal_form_canonical(D4, O_21);
+D4_can, L4_snf, _ := SmithNormalFormCanonical(D4, O_21);
 
 T4_D := [];  // set below; used for in-memory transversal certify
 if D4_can eq D4 then
     tee("  SNF is already canonical after #335 repair (unexpected for stale item).");
     tee("  Checking if certify_defining_element_canonical detects stale via different D...");
-    T4_raw := dejsonify_matrix_list(cl_21, g0_4`matrix_coset_representatives);
+    T4_raw := DejsonifyMatrixList(cl_21, g0_4`matrix_coset_representatives);
     T4_D := [M2_21 ! Eltseq(m) : m in T4_raw];
 else
     tee("  SNF differs — canonicalizing all 3 frame-dependent field groups.");
-    g0_4`defining_element       := jsonify_matrix(D4_can);
-    g0_4`defining_element_label := get_label(O_21, D4_can);
+    g0_4`defining_element       := JsonifyMatrix(D4_can);
+    g0_4`defining_element_label := GetLabel(O_21, D4_can);
     // Conjugate fp_generators.
-    L4_fp   := matrix_to_sl2_fp_element(SL2O_21, L4_snf);
+    L4_fp   := MatrixToSL2FPElement(SL2O_21, L4_snf);
     fp_w4   := g0_4`fp_generators;
     imgs4   := [&*[sl2q_21.x : x in y] : y in fp_w4];
     imgs4_D := [img^(L4_fp^-1) : img in imgs4];
     g0_4`fp_generators := [Eltseq(img) : img in imgs4_D];
     // Conjugate matrix_generators.
-    mats4 := dejsonify_matrix_list(cl_21, g0_4`matrix_generators);
-    g0_4`matrix_generators := jsonify_matrix_list(cl_21, [L4_snf * m * L4_snf^-1 : m in mats4]);
+    mats4 := DejsonifyMatrixList(cl_21, g0_4`matrix_generators);
+    g0_4`matrix_generators := JsonifyMatrixList(cl_21, [L4_snf * m * L4_snf^-1 : m in mats4]);
     // Conjugate matrix_coset_representatives.
-    T4_raw := dejsonify_matrix_list(cl_21, g0_4`matrix_coset_representatives);
+    T4_raw := DejsonifyMatrixList(cl_21, g0_4`matrix_coset_representatives);
     T4_snf := [M2_21 ! Eltseq(m) : m in T4_raw];
     T4_D   := [L4_snf * t * L4_snf^-1 : t in T4_snf];
-    g0_4`matrix_coset_representatives := jsonify_matrix_list(cl_21, T4_D);
+    g0_4`matrix_coset_representatives := JsonifyMatrixList(cl_21, T4_D);
     if not dry_run then
-        write_lmfdb_gamma0(g0_4 : overwrite := true, timing := g0_4`timing);
+        WriteLMFDBGamma0(g0_4 : overwrite := true, timing := g0_4`timing);
         tee("  SNF written to disk.");
     else
         tee("  DRY_RUN: SNF write skipped.");
@@ -422,8 +422,8 @@ end if;
 
 // (d) All gates.
 if dry_run then
-    ok_snf4_mem := certify_defining_element_canonical(SL2O_21, g0_4 : verbose := false);
-    ok_tv4_mem  := certify_gamma0_transversal(SL2O_21, D4_can, T4_D : method := "spot_check");
+    ok_snf4_mem := CertifyDefiningElementCanonical(SL2O_21, g0_4 : verbose := false);
+    ok_tv4_mem  := CertifyGamma0Transversal(SL2O_21, D4_can, T4_D : method := "spot_check");
     tee(Sprintf("  DRY_RUN in-memory snf_canon: %o  transversal: %o",
         ok_snf4_mem select "PASS" else "FAIL", ok_tv4_mem select "PASS" else "FAIL"));
     all_pass_4 := ok_snf4_mem and ok_tv4_mem;

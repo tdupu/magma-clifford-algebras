@@ -3,14 +3,14 @@ Q:=Rationals();
 AttachSpec("../hecke.spec");
 SetLMFDBRootFolder("../");
 
-cl:=clifford_algebra(Q,[-1,-1]);
-ords:=load_clifford_orders(cl);
+cl:=CliffAlgebra(Q,[-1,-1]);
+ords:=LoadCliffordOrders(cl);
 O:=ords[1];
 zero := cl!0;
 
 function snf_coord_key(D, O)
-    c11 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[1][1]))));
-    c22 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[2][2]))));
+    c11 := Eltseq(GetOrderCoordinates(O ! (CliffAlgebra(O) ! (D[1][1]))));
+    c22 := Eltseq(GetOrderCoordinates(O ! (CliffAlgebra(O) ! (D[2][2]))));
     return <c11, c22>;
 end function;
 
@@ -25,7 +25,7 @@ procedure sort_reps(~reps, O)
 end procedure;
 
 function canonicalize_partition_reps(parts, O)
-    reps := [canonical_snf_of_diagonal(part[1], O) : part in parts];
+    reps := [CanonicalSNFOfDiagonal(part[1], O) : part in parts];
     sort_reps(~reps, O);
     return reps;
 end function;
@@ -35,39 +35,39 @@ function snf_reps_for_det(O, d)
     fac := Factorization(d);
     max_p := Maximum([f[1] : f in fac]);
     omega  := &+[f[2] : f in fac];
-    alphas := generate_alphas(O, max_p, omega, d);
-    alphas := [a : a in alphas | Z ! Eltseq(pdet(a))[1] eq d];
+    alphas := GenerateAlphas(O, max_p, omega, d);
+    alphas := [a : a in alphas | Z ! Eltseq(Pdet(a))[1] eq d];
     if #alphas eq 0 then return []; end if;
-    parts := smith_normal_form_partitions(alphas, O : method := "canonical");
+    parts := SmithNormalFormPartitions(alphas, O : method := "canonical");
     return canonicalize_partition_reps(parts, O);
 end function;
 
 // New algorithm: enumerate SNF classes directly via norm enumeration.
 //
-// For diag(f,g) with pdet = f*star(g) = d: taking norms gives Nrd(f)*Nrd(g) = d^2.
-// From f*star(g) = d we get g = (d/Nrd(f)) * prime(f) (a rational Clifford element).
-// g is in O iff (d/Nrd(f)) * prime(f) is integral, which requires Nrd(f) | d^2
-// and (d/Nrd(f)) * prime(f) to land in O (checked via IsCoercible).
+// For diag(f,g) with pdet = f*Star(g) = d: taking norms gives Nrd(f)*Nrd(g) = d^2.
+// From f*Star(g) = d we get g = (d/Nrd(f)) * Prime(f) (a rational Clifford element).
+// g is in O iff (d/Nrd(f)) * Prime(f) is integral, which requires Nrd(f) | d^2
+// and (d/Nrd(f)) * Prime(f) to land in O (checked via IsCoercible).
 // So we enumerate all f in O with Nrd(f) | d^2 and filter by integrality of g.
 //
-// cg_up_to(O, d^2) gives all f in O with Nrd(f) <= d^2 via ShortVectors (one call).
+// CgUpTo(O, d^2) gives all f in O with Nrd(f) <= d^2 via ShortVectors (one call).
 function snf_reps_by_norm_enum(O, d)
-    cl := clifford_algebra(O);
+    cl := CliffAlgebra(O);
     zero := cl!0;
     seen_keys := {@ @};
     reps := [];
     d_sq := d^2;
-    all_elts := cg_up_to(O, d_sq);
+    all_elts := CgUpTo(O, d_sq);
     total_f := #all_elts;
     for pair in all_elts do
         f_ord := pair[1];
         k     := pair[2];            // Nrd(f)
         if d_sq mod k ne 0 then continue; end if;   // Nrd(f) must divide d^2
-        g_cl := (d/k) * prime(cl ! f_ord);
+        g_cl := (d/k) * Prime(cl ! f_ord);
         ok, g_ord := IsCoercible(O, g_cl);
         if not ok then continue; end if;
         D := Matrix(2, 2, [cl | cl!f_ord, zero, zero, cl!g_ord]);
-        can := canonical_snf_of_diagonal(D, O);
+        can := CanonicalSNFOfDiagonal(D, O);
         key := snf_coord_key(can, O);
         if not (key in seen_keys) then
             Include(~seen_keys, key);

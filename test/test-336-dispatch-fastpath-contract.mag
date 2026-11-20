@@ -40,15 +40,15 @@ dispatch_enum := Read("../make/dispatch/dispatch-enum.mag");
 dispatch_gamma0 := Read("../make/dispatch/dispatch-gamma0.mag");
 gen_tables := Read("../scripts/gen-tables.py");
 
-printf "=== A. make_gamma0_ranks_single fast-path contract ===\n";
-rank_body := intrinsic_window(package_make, "make_gamma0_ranks_single(");
-ok(~n_pass, ~n_fail, has(rank_body, "load_Gamma0_fp(SL2O, alpha_can)"),
+printf "=== A. MakeGamma0RanksSingle fast-path contract ===\n";
+rank_body := intrinsic_window(package_make, "MakeGamma0RanksSingle(");
+ok(~n_pass, ~n_fail, has(rank_body, "LoadGamma0FP(SL2O, alpha_can)"),
    "rank worker loads Gamma0 by canonical alpha");
 ok(~n_pass, ~n_fail,
    has(rank_body, "D ne alpha_can") and has(rank_body, "stored_defining_element_not_canonical"),
    "rank worker asserts stored defining_element is canonical");
-ok(~n_pass, ~n_fail, has(rank_body, "relative_h1(SL2O, PSigma"),
-   "rank worker computes homological_rank with relative_h1");
+ok(~n_pass, ~n_fail, has(rank_body, "RelativeH1(SL2O, PSigma"),
+   "rank worker computes homological_rank with RelativeH1");
 ok(~n_pass, ~n_fail,
    has(rank_body, "gamma0_defining_matrix := alpha_can") and
    has(rank_body, "right_transversal := T_mat"),
@@ -56,10 +56,10 @@ ok(~n_pass, ~n_fail,
 ok(~n_pass, ~n_fail, has(rank_body, "X`manin_rank := None()"),
    "rank worker clears manin_rank instead of storing inferred value");
 for forbidden in [
-    "modular_symbols(",
-    "manin_symbols_tf",
-    "create_lmfdb_cbmf_gamma0_eigenform",
-    "Gamma0_fp(SL2O, D)",
+    "ModularSymbols(",
+    "ManinSymbolsTf",
+    "CreateLMFDBCBMFGamma0Eigenform",
+    "Gamma0FP(SL2O, D)",
     "X`manin_rank := X`homological_rank",
     "X`manin_rank := X`num_cusps"
 ] do
@@ -68,8 +68,8 @@ for forbidden in [
 end for;
 
 printf "=== B. Gamma0 CBMF fast-loader contract ===\n";
-gamma0_cbmf_body := intrinsic_window(package_lmfdb, "create_lmfdb_cbmf_gamma0_eigenform(");
-ok(~n_pass, ~n_fail, has(gamma0_cbmf_body, "load_Gamma0_fp(SL2O, alpha_can)"),
+gamma0_cbmf_body := intrinsic_window(package_lmfdb, "CreateLMFDBCBMFGamma0Eigenform(");
+ok(~n_pass, ~n_fail, has(gamma0_cbmf_body, "LoadGamma0FP(SL2O, alpha_can)"),
    "CBMF constructor loads stored Gamma0 by canonical alpha");
 ok(~n_pass, ~n_fail,
    has(gamma0_cbmf_body, "D ne alpha_can") and
@@ -79,21 +79,21 @@ ok(~n_pass, ~n_fail,
    has(gamma0_cbmf_body, "gamma0_defining_matrix := alpha_can") and
    has(gamma0_cbmf_body, "right_transversal := T_mat") and
    has(gamma0_cbmf_body, "homological_rank := hrank"),
-   "Gamma0 CBMF modular_symbols call receives fast-path rank arguments");
-ok(~n_pass, ~n_fail, not has(gamma0_cbmf_body, "Gamma0_fp(SL2O, D)"),
-   "CBMF constructor avoids slow Gamma0_fp(SL2O, D)");
+   "Gamma0 CBMF ModularSymbols call receives fast-path rank arguments");
+ok(~n_pass, ~n_fail, not has(gamma0_cbmf_body, "Gamma0FP(SL2O, D)"),
+   "CBMF constructor avoids slow Gamma0FP(SL2O, D)");
 ok(~n_pass, ~n_fail,
    has(gamma0_cbmf_body, "expected_manin_rank := hrank + nc - 1") and
    has(gamma0_cbmf_body, "manin_rank_identity_violation"),
    "Gamma0 CBMF constructor preserves inferred-vs-computed Manin-rank guard");
 
 printf "=== B2. Subgroup CBMF fast-loader contract ===\n";
-sub_cbmf_body := intrinsic_window(package_lmfdb, "create_lmfdb_cbmf_sub_eigenform(");
+sub_cbmf_body := intrinsic_window(package_lmfdb, "CreateLMFDBCBMFSubEigenform(");
 ok(~n_pass, ~n_fail,
-   has(sub_cbmf_body, "grp, inclusion, _, _, T_mat := subgroup_fp") and
+   has(sub_cbmf_body, "grp, inclusion, _, _, T_mat := SubgroupFP") and
    has(sub_cbmf_body, "right_transversal := T_mat") and
    has(sub_cbmf_body, "homological_rank := hrank"),
-   "subgroup CBMF modular_symbols call receives stored transversal and rank target");
+   "subgroup CBMF ModularSymbols call receives stored transversal and rank target");
 ok(~n_pass, ~n_fail,
    has(sub_cbmf_body, "expected_manin_rank := hrank + nc - 1") and
    has(sub_cbmf_body, "manin_rank_identity_violation"),
@@ -113,13 +113,13 @@ ok(~n_pass, ~n_fail,
 ok(~n_pass, ~n_fail,
    has(dispatch_enum, "DATA/order_snfs is the authoritative label universe") and
    has(dispatch_enum, "item_s := \"matrix=\" cat mat_to_dispatch_item(D)") and
-   not has(dispatch_enum, "D_can, _, _ := smith_normal_form_canonical(D, O)"),
+   not has(dispatch_enum, "D_can, _, _ := SmithNormalFormCanonical(D, O)"),
    "dispatch enumerator emits cached SNF rows without silent re-canonicalization");
 ok(~n_pass, ~n_fail,
    has(dispatch_enum, "reason=order_snfs_missing") and
    has(dispatch_enum, "reason=order_snfs_too_small") and
-   not has(dispatch_enum, "create_lmfdb_order_snfs") and
-   not has(dispatch_enum, "write_lmfdb_order_snfs"),
+   not has(dispatch_enum, "CreateLMFDBOrderSNFs") and
+   not has(dispatch_enum, "WriteLMFDBOrderSNFs"),
    "dispatch enumerator requires authoritative order_snfs cache instead of regenerating it");
 ok(~n_pass, ~n_fail,
    has(dispatch_gamma0, "attach_order_snfs_for_pdet(O, pd)") and
@@ -127,14 +127,14 @@ ok(~n_pass, ~n_fail,
    has(dispatch_gamma0, "order_snfs_too_small") and
    has(dispatch_gamma0, "order_snfs_missing_pdet"),
    "Gamma0 worker requires attached order_snfs cache before labeling");
-prep_body := intrinsic_window(package_make, "gamma0_prepare_prerequisites(");
+prep_body := intrinsic_window(package_make, "Gamma0PreparePrerequisites(");
 ok(~n_pass, ~n_fail,
-   has(prep_body, "load_Gamma0_fp(SL2O, D_a)") and
-   has(prep_body, "load_Gamma0_fp(SL2O, D_b)"),
+   has(prep_body, "LoadGamma0FP(SL2O, D_a)") and
+   has(prep_body, "LoadGamma0FP(SL2O, D_b)"),
    "Gamma0 preparation loads both stored component presentations");
 ok(~n_pass, ~n_fail,
-   has(dispatch_gamma0, "gamma0_prepare_prerequisites(SL2O, alpha)") and
-   not has(dispatch_gamma0, "gamma0_prerequisites_met(SL2O, alpha)"),
+   has(dispatch_gamma0, "Gamma0PreparePrerequisites(SL2O, alpha)") and
+   not has(dispatch_gamma0, "Gamma0PrerequisitesMet(SL2O, alpha)"),
    "Gamma0 worker prepares the cache instead of only checking files");
 ok(~n_pass, ~n_fail,
    has(package_grpcliff, "cached_idxs :=") and

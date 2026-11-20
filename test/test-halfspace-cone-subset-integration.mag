@@ -9,7 +9,7 @@
 //   Question:      Is subset(P1, P2) representation-stable — invariant under
 //                  sign-flip or scalar-scaling of the halfspace equations?
 //   Outcomes:      PASS = all subsets agree across presentations.
-//   Coverage:      subset(::HypPol,::HypPol) intrinsic; cone(::HypPol) lazy path;
+//   Coverage:      subset(::HypPol,::HypPol) intrinsic; Cone(::HypPol) lazy path;
 //                  halfspace_to_cone for sign-flipped equations; TorCon 'subset'.
 //   Cost:          <5s wall (no DATA; all halfspaces constructed live).
 //   Pitfalls:      is_full/is_empty fast-paths guard the cone path — test both
@@ -31,11 +31,11 @@ printf "=========================================\n";
 // -----------------------------------------------------------------------
 // Setup: Gaussian (d=1, Z^4 toric lattice).
 // -----------------------------------------------------------------------
-cl := clifford_algebra(2, Q);
-H  := hyperbolic_space(cl);
-C  := cusps(cl);
-L  := toric_lattice(H);
-AN := affine_space(H);
+cl := CliffAlgebra(2, Q);
+H  := HyperbolicSpace(cl);
+C  := Cusps(cl);
+L  := ToricLattice(H);
+AN := AffineSpace(H);
 R  := CoordinateRing(AN);
 u0 := R.1; u1 := R.2; t := R.3;
 
@@ -49,10 +49,10 @@ u0 := R.1; u1 := R.2; t := R.3;
 // -----------------------------------------------------------------------
 printf "§A. Subset under sign-flip presentation\n";
 f_A := u0^2 + u1^2 + t^2 - 1;
-P_A_pos := curved_halfspace(H, f_A, +1);
-P_A_neg := curved_halfspace(H, -f_A, -1);
+P_A_pos := CurvedHalfspace(H, f_A, +1);
+P_A_neg := CurvedHalfspace(H, -f_A, -1);
 
-require cone(P_A_pos) eq cone(P_A_neg) :
+require Cone(P_A_pos) eq Cone(P_A_neg) :
     "§A: sign-flip should give same cone (precondition for test)";
 // Now check subset on polyhedra level.
 require P_A_pos subset P_A_neg :
@@ -73,10 +73,10 @@ printf "  PASS: P_pos subset P_neg and P_neg subset P_pos (same halfspace)\n";
 //   halfspaces must give different cones.
 // -----------------------------------------------------------------------
 printf "§B. Different halfspace equations give different cones\n";
-P_bubble := curved_halfspace(H, f_A, +1);
-P_large  := curved_halfspace(H, u0^2+u1^2+t^2-4, +1);
+P_bubble := CurvedHalfspace(H, f_A, +1);
+P_large  := CurvedHalfspace(H, u0^2+u1^2+t^2-4, +1);
 
-require cone(P_bubble) ne cone(P_large) :
+require Cone(P_bubble) ne Cone(P_large) :
     "§B: distinct sphere equations must give distinct halfspace cones";
 printf "  PASS: distinct sphere equations give distinct cones\n";
 
@@ -87,13 +87,13 @@ printf "  PASS: distinct sphere equations give distinct cones\n";
 //   P12 = P1 meet P2 = {Q(u)+t^2 >= 1 AND u0 >= 0}.
 // -----------------------------------------------------------------------
 printf "§C. Antimonotonicity: (P1 meet P2) subset P1 and P2\n";
-P1 := curved_halfspace(H, f_A, +1);
-P2 := flat_halfspace(H, u0, +1);
+P1 := CurvedHalfspace(H, f_A, +1);
+P2 := FlatHalfspace(H, u0, +1);
 P12 := P1 meet P2;
 
 require P12 subset P1 : "§C: (P1 meet P2) must be subset of P1";
 require P12 subset P2 : "§C: (P1 meet P2) must be subset of P2";
-require cone(P1) ne cone(P12) :
+require Cone(P1) ne Cone(P12) :
     "§C: P1 cone must be strictly larger than (P1 meet P2) cone";
 printf "  PASS: (P1 meet P2) ⊆ P1 ∩ P2, not vice-versa\n";
 
@@ -103,8 +103,8 @@ printf "  PASS: (P1 meet P2) ⊆ P1 ∩ P2, not vice-versa\n";
 //   FD[1] meet FD[2] ⊆ FD[1] and ⊆ FD[2].
 // -----------------------------------------------------------------------
 printf "§D. Subset on Gaussian FD cells\n";
-O := maximal_orders(cl)[1];
-FD := fundamental_domain(O);
+O := MaximalOrders(cl)[1];
+FD := FundamentalDomain(O);
 require #FD ge 2 : "§D requires at least 2 FD cells";
 
 P_fd1 := FD[1];
@@ -124,22 +124,22 @@ printf "§E. HypPol subset cross-check against TorCon subset\n";
 // Region E1: two halfspaces {u0+1 >= 0, u1+1 >= 0} (first quadrant shifted).
 f_e1a := u0 + 1;
 f_e1b := u1 + 1;
-P_e1a := flat_halfspace(H, f_e1a, +1);
-P_e1b := flat_halfspace(H, f_e1b, +1);
+P_e1a := FlatHalfspace(H, f_e1a, +1);
+P_e1b := FlatHalfspace(H, f_e1b, +1);
 P_E1  := P_e1a meet P_e1b;
 
 // Region E2: one halfspace {u0+1 >= 0} — larger than E1.
-P_E2  := flat_halfspace(H, f_e1a, +1);
+P_E2  := FlatHalfspace(H, f_e1a, +1);
 
 // E1 ⊆ E2 (E1 has an extra constraint).
 require P_E1 subset P_E2 :
     "§E: P_E1 = (u0>=−1 ∩ u1>=−1) must be subset of P_E2 = (u0>=−1)";
-require cone(P_E2) ne cone(P_E1) :
+require Cone(P_E2) ne Cone(P_E1) :
     "§E: P_E2 cone must be strictly larger than P_E1 cone (P_E1 has extra constraint)";
 
 // TorCon cross-check.
-C_e1 := cone(P_E1);
-C_e2 := cone(P_E2);
+C_e1 := Cone(P_E1);
+C_e2 := Cone(P_E2);
 require C_e1 subset C_e2 :
     "§E: TorCon subset should agree: C(E1) ⊆ C(E2)";
 printf "  PASS: E1⊆E2 by both HypPol and TorCon subset\n";
@@ -150,10 +150,10 @@ printf "  PASS: E1⊆E2 by both HypPol and TorCon subset\n";
 // -----------------------------------------------------------------------
 printf "§F. Subset stability under equation scaling\n";
 f_base := u0 + Q!1/2;
-P_base := flat_halfspace(H, f_base, +1);
+P_base := FlatHalfspace(H, f_base, +1);
 
 for k in [2, 5, Q!1/3] do
-    P_scaled := flat_halfspace(H, k * f_base, +1);
+    P_scaled := FlatHalfspace(H, k * f_base, +1);
     require P_base subset P_scaled :
         Sprintf("§F: P_base should be subset of P_scaled (k=%o)", k);
     require P_scaled subset P_base :
@@ -166,8 +166,8 @@ end for;
 //   Non-trivial because subset(P, P) goes through the cone path.
 // -----------------------------------------------------------------------
 printf "§G. Subset idempotency: P subset P\n";
-O_g := maximal_orders(cl)[1];
-FD_g := fundamental_domain(O_g);
+O_g := MaximalOrders(cl)[1];
+FD_g := FundamentalDomain(O_g);
 for j in [1..Minimum(#FD_g, 3)] do
     pol := FD_g[j];
     require pol subset pol :

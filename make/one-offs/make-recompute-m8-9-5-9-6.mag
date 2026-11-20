@@ -10,7 +10,7 @@
 //
 // Strategy: for each label
 //   1. Read the defining_element from the existing disk record (trusted field)
-//   2. Call Gamma0_fp(SL2O, D : redo := true) -- forces full fresh rs_fp recompute,
+//   2. Call Gamma0FP(SL2O, D : redo := true) -- forces full fresh rs_fp recompute,
 //      bypassing the Case A/B shortcuts and any stale cache.
 //   3. Update g0 fields in-place from the freshly populated gamma0fp_dict[D]:
 //      fp_generators, matrix_generators, relations, abelianization, rank, index,
@@ -20,10 +20,10 @@
 //   4. Write back to disk with overwrite := true.
 //   5. Certify with certify_gamma0_presentation.
 //
-// NOTE: create_lmfdb_object(SL2O, D) is intentionally NOT used here.
+// NOTE: CreateLMFDBObject(SL2O, D) is intentionally NOT used here.
 // The .9.6 defining element D_6 = diag(-1+2i, -1-2i) may not be canonical under
 // the current smith_normal_form_canonical (the swap-extended SNF collapses it to the
-// sibling D_5), so get_label(O, D_6) would fail the "alpha must be in canonical SNF"
+// sibling D_5), so GetLabel(O, D_6) would fail the "alpha must be in canonical SNF"
 // require. We update g0 in-place to avoid that code path (he-rujz).
 //
 // Run from magma/make/one-offs/:  magma make-recompute-m8-9-5-9-6.mag
@@ -51,13 +51,13 @@ tee("=======================================================");
 ord_lbl := "2.2.m8.2.4.1.2.4.1.1";
 tee("Loading SL2O for " * ord_lbl * " ...");
 T_load := Cputime();
-SL2O   := clifford_bianchi_group(ord_lbl);
+SL2O   := CliffordBianchiGroup(ord_lbl);
 tee(Sprintf("  Loaded in %.1os CPU", Cputime(T_load)));
 
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-sl2_quo := sl2_fp(SL2O);
+sl2_quo := SL2FP(SL2O);
 
 labels := ["2.2.m8.2.4.1.2.4.1.1.9.5", "2.2.m8.2.4.1.2.4.1.1.9.6"];
 
@@ -66,23 +66,23 @@ for lbl in labels do
     tee("--- " * lbl * " ---");
 
     // Step 1: Read the trusted defining_element from the existing disk record.
-    fpath := get_lmfdb_gamma0_path(O) * lbl;
+    fpath := GetLMFDBGamma0Path(O) * lbl;
     tee("  Reading disk record from " * fpath);
-    g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+    g0    := ReadLMFDBGamma0(fpath : single := true)[1];
 
     // Reconstruct the defining matrix D from the stored json.
-    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    tee(Sprintf("  defining_element recovered; pdet = %o", pdet(D)[1]));
+    tee(Sprintf("  defining_element recovered; pdet = %o", Pdet(D)[1]));
 
     // Step 2: Force full fresh recompute.
     // redo := true bypasses: (a) the dict cache-hit guard at line 1666,
     // (b) the Case A SNF conjugation shortcut at line 1674,
     // (c) the Case B composite-pdet intersection shortcut at line 1690.
     // The rs_fp method is used (default).
-    tee("  Calling Gamma0_fp( ... : redo := true) -- full rs_fp recompute ...");
+    tee("  Calling Gamma0FP( ... : redo := true) -- full rs_fp recompute ...");
     T0 := Cputime();
-    _, _, _, idx_fresh, T_fresh := Gamma0_fp(SL2O, D : redo := true);
+    _, _, _, idx_fresh, T_fresh := Gamma0FP(SL2O, D : redo := true);
     cpu := Cputime(T0);
     tee(Sprintf("  Gamma0_fp completed: index=%o, CPU=%.1os", idx_fresh, cpu));
 
@@ -113,21 +113,21 @@ for lbl in labels do
     // Replaced: fp_generators, matrix_generators, relations, abelianization, rank,
     //           index, matrix_coset_representatives, fp_coset_representatives.
     g0`fp_generators              := gens_fp;
-    g0`matrix_generators          := jsonify_matrix_list(cl_mag, gens_mat);
+    g0`matrix_generators          := JsonifyMatrixList(cl_mag, gens_mat);
     g0`relations                  := rels;
     g0`abelianization             := abinv;
     g0`rank                       := ab_rank;
     g0`index                      := idx;
-    g0`matrix_coset_representatives := jsonify_matrix_list(cl_mag, stored_T);
+    g0`matrix_coset_representatives := JsonifyMatrixList(cl_mag, stored_T);
     g0`fp_coset_representatives   := [];
 
     // Write back to disk.
     tee("  Writing to disk (overwrite := true) ...");
-    write_lmfdb_gamma0(g0 : overwrite := true, timing := Sprintf("%.1os", cpu));
+    WriteLMFDBGamma0(g0 : overwrite := true, timing := Sprintf("%.1os", cpu));
     tee("  Written.");
 
     // Step 5: Certify the freshly written record.
-    ok, np, nf := certify_gamma0_presentation(SL2O, lbl : verbose := false);
+    ok, np, nf := CertifyGamma0Presentation(SL2O, lbl : verbose := false);
     tee(Sprintf("  certify_gamma0_presentation: ok=%o  npass=%o  nfail=%o", ok, np, nf));
 
     if not ok then

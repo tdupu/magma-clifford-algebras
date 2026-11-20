@@ -35,6 +35,12 @@ Sage notebook users may prefer to use a [Jupyter](https://jupyter.org/install) n
 
 There are comments in the code for how to run things but these need to be updated. It would be a helpful contribution to update the examples. 
 
+**Intrinsic names**
+
+Intrinsic names follow the Magma convention: they start with a capital letter and are written in CamelCase (`CliffAlgebra`, `GetMaximalOrders`, `CliffordBianchiGroup`). Older scripts used snake_case names such as `clifford_algebra`; there are no aliases for the old names. The table [docs/camelcase-mapping.csv](docs/camelcase-mapping.csv) gives the new name for every old name.
+
+The constructor is `CliffAlgebra`, not `CliffordAlgebra`, because Magma already has a builtin `CliffordAlgebra` that returns its own `AlgClff` type. `CliffAlgebra(A)` converts a Magma `AlgClff` into this package's `CliffAlg`.
+
 
 # Contents
 
@@ -116,14 +122,14 @@ We have some functionality for making clifford algebras with our CliffAlg and Cl
 
 ```
 d:=4;
-cl := clifford_algebra(d,Q); //there are other ways to specify >clifford algebras in the code
-O:=get_maximal_orders(cl)[1];
-PSL2O:=clifford_bianchi_group(O) //this will take a while
+cl := CliffAlgebra(d,Q); //there are other ways to specify >clifford algebras in the code
+O:=GetMaximalOrders(cl)[1];
+PSL2O:=CliffordBianchiGroup(O) //this will take a while
 ```
 
 We can extract magmas FPGrp using fp_group. We also have some functionality for converting between matrix elements and finite group elements. This is mostly used in our for modular symbol algorithms which we are currently developing. 
 ```
->fp_group(PSL2O);
+>FPGroup(PSL2O);
 ```
 ```
 LARGE OUTPUT 
@@ -131,7 +137,7 @@ LARGE OUTPUT
 
 One can extract the lattice of clifford vectors as a Magma Lat object. There is also some functionality for getting the basis as CliffOrdElt types. 
 ```
-vec(O);
+Vec(O);
 ```
 ```
 Lattice of rank 4 and degree 8
@@ -148,14 +154,14 @@ Basis Denominator: 2
 
 We have some ways of working with explicit elements. 
 ```
-I:=get_I(cl); //cl<I> :=clifford_algebra(d,Q) is not implemented. This gives you the generators as an algebra.
+I:=GetI(cl); //cl<I> :=CliffAlgebra(d,Q) is not implemented. This gives you the generators as an algebra.
 a:=2+2*I[2]/2;
-b:=closest_vector(O,a);
+b:=ClosestVector(O,a);
 Eltseq(a)[1]; // Eltseq returns a magma sequence
-star(a);
-prime(a);
-bar(a);
-nm(a); //returns a clifford vector 
+Star(a);
+Prime(a);
+Bar(a);
+ReducedNorm(a); //returns a clifford vector 
 Type(b);
 Type(a);
 ```
@@ -173,7 +179,7 @@ We also make matrices. We can take pseudodeterminants and inverses. As stated pr
 ```
 mat:=Matrix(2,2, [cl| 1,2*I[1],0,1]);
 sig:=Matrix(2,2,[cl|0,-1,1,0]);
-pdet(mat);
+Pdet(mat);
 mat^(-1);
 ```
 ```
@@ -184,10 +190,10 @@ mat^(-1);
 
 We also have some functionality for working with cusps. One can use a `*` notation or an operator notation for actions on cusps.
 ```
->cusp_set:=cusps(cl);
+>cusp_set:=Cusps(cl);
 >my_cusp:=cusp_set!a; // the exclaimation point is magma's version of coercion
->infty:=infinity(cusp_set);
->zero:=zero(cusp_set);
+>infty:=Infinity(cusp_set);
+>zero:=Zero(cusp_set);
 >mat*my_cusp;
 >mat(infty);
 >sig*infty eq zero; //there is some functionality for equality and comparison le,lt etc
@@ -196,15 +202,15 @@ infinity
 true
 ```
 
-There are a bunch of other standard functions. There are the conjugations `prime`,`star`,`bar`; testing for membership of the Clifford vectors `is_vec`; the norm `nm` which is $x \bar{x}$.
+There are a bunch of other standard functions. There are the conjugations `Prime`,`Star`,`Bar`; testing for membership of the Clifford vectors `IsVec`; the norm `ReducedNorm` which is $x \bar{x}$.
 
 There is also some functionality for extending Clifford algebras. 
 This is useful for actions on hyperbolic space. 
-The intrinsic `extend` will add an extra generator $j$ with $j^2=-1$. 
+The intrinsic `Extend` will add an extra generator $j$ with $j^2=-1$. 
 ```
-cl<[I]> := clifford_algebra(Q,[-1,-3]);
-cl_big:=extend(cl); cl_big;
-is_extension(cl_big,cl);
+cl<[I]> := CliffAlgebra(Q,[-1,-3]);
+cl_big:=Extend(cl); cl_big;
+IsExtension(cl_big,cl);
 a:=cl.2;
 b:=cl_big.1;
 cl_big!Eltseq(cl_big,a) eq cl_big!a;
@@ -226,14 +232,14 @@ true
 
 There is some functionality for computing maximal orders in a given rational clifford algebra. 
 ```
-cl<[I]>:=clifford_algebra(Q,[-1,-1,-1]);
-ord := maximal_orders(cl)[1];
+cl<[I]>:=CliffAlgebra(Q,[-1,-1,-1]);
+ord := MaximalOrders(cl)[1];
 ```
 
-There is functionality for working with the underlying 2^3 dimensional lattice of the order and the 4-dimensional lattice of Clifford vectors. The function `clifford_vector` will take a lattice element and convert it back into an order element. 
+There is functionality for working with the underlying 2^3 dimensional lattice of the order and the 4-dimensional lattice of Clifford vectors. The function `CliffordVector` will take a lattice element and convert it back into an order element. 
 ```
-time lattice(ord);
-time vec(ord);
+time Lattice(ord);
+time Vec(ord);
 ```
 ```
 Lattice of rank 8 and degree 8
@@ -265,7 +271,7 @@ Time: 0.000
 
 The coverting radius of the Clifford vectors determines if an order is norm-Euclidean or not. This determines if division algorithms are available for the order.  In this example the covering radius is less than 1 so the order is norm-Euclidean.
 ```
-time CoveringRadius(vec(ord));
+time CoveringRadius(Vec(ord));
 ```
 ```
 1/2
@@ -274,7 +280,7 @@ Time: 0.000
 
 For working with Hecke operators or $\Gamma_0$ subgroups it is often important to enumerate elements of the Clifford group which have a prime norm.
 ```
-time primes_up_to_sample(ord,20);
+time PrimesUpToSample(ord,20);
 ```
 ```
 {@
@@ -292,19 +298,19 @@ Time: 0.010
 
 We also have options for working with integral lattices. Here there is a second output and `(1/den)*lat` will be the original lattice output.
 ```
-lat,den:=vec(O:small:=true,integral:=true);
+lat,den:=Vec(O:small:=true,integral:=true);
 ```
 
 ### Units
 
 Important in working with Clifford algebras are the units and Clifford units. The Clifford units are actually more important. Over a field of characteristic zero the Clifford units are the subgroup of the group of units generated by non-zero Clifford vectors. Elements of this group which are members of an order whose inverse is also a member of the order are Clifford group elements of the order. 
 
-The intrinsic `units` is a simplified version of the `cliff_units` function.
+The intrinsic `Units` is a simplified version of the `cliff_units` function.
 
 ```
-cl:=clifford_algebra(Q,[-1,-1,-1]);
-time O:=get_maximal_orders(cl)[1];
-time c_units:=units(O);
+cl:=CliffAlgebra(Q,[-1,-1,-1]);
+time O:=GetMaximalOrders(cl)[1];
+time c_units:=Units(O);
 ```
 ```
 Time: 0.700
@@ -324,8 +330,8 @@ We can write this in is standard basis. Magma uses a right-multiplication-by-mat
 u1:=c_units[10];
 u2:=c_units[7];
 u1*u2 eq u2*u1;
-pi_repn(u1)*pi_repn(u2) eq pi_repn(u1*u2);
-pi_repn_right(u2)*pi_repn_right(u1) eq pi_repn_right(u1*u2);
+PiRepn(u1)*PiRepn(u2) eq PiRepn(u1*u2);
+PiRepnRight(u2)*PiRepnRight(u1) eq PiRepnRight(u1*u2);
 ```
 ```
 false
@@ -338,14 +344,14 @@ true
 
 ### Division Algorithms
 
-Orders in Clifford algebras which are norm-Euclidean have Euclidean algorithms which are implemented. These algorithms are central to `closest_vector` our modular symbol algorithms 
+Orders in Clifford algebras which are norm-Euclidean have Euclidean algorithms which are implemented. These algorithms are central to `ClosestVector` our modular symbol algorithms 
 
 ```
 d := 3;
-C:=clifford_algebra(d);
-mygens:=generators(C);
+C:=CliffAlgebra(d);
+mygens:=Generators(C);
 ord := Order(Z,mygens); //Lipschitz Order
-mos := maximal_orders(mygens); //There is a unique maximal order containing the Lipschitz order
+mos := MaximalOrders(mygens); //There is a unique maximal order containing the Lipschitz order
 O:=mos[1];
 c:=(1+I[1]+2*I[2]+20*I[3]);
 b:=c;
@@ -353,23 +359,23 @@ a:=10;
 clifford_gcd(a,b);
 ```
 
-ord := get_maximal_orders(cl)[1];
-time lattice(ord);
-time vec(ord);
-time CoveringRadius(vec(ord));
-time primes_up_to_sample(ord,20);
-time irreds:=primes_of_size(ord,3);
+ord := GetMaximalOrders(cl)[1];
+time Lattice(ord);
+time Vec(ord);
+time CoveringRadius(Vec(ord));
+time PrimesUpToSample(ord,20);
+time irreds:=PrimesOfSize(ord,3);
 
 ### Cusps and Hyperbolic Space
 
 ```
-cl<[I]> := clifford_algebra(Q,[-1,-3]);
-cusp_set:=cusps(cl);
-H:=hyperbolic_space_with_cusps(cl);
-pt:=elt(H,[1,1,1,1]);
+cl<[I]> := CliffAlgebra(Q,[-1,-3]);
+cusp_set:=Cusps(cl);
+H:=HyperbolicSpaceWithCusps(cl);
+pt:=Elt(H,[1,1,1,1]);
 pt eq H!Eltseq(pt);
-pt eq H!vector(pt);
-pt eq H!clifford_vector(pt);
+pt eq H!VectorCoordinates(pt);
+pt eq H!CliffordVector(pt);
 ```
 ```
 true
@@ -381,7 +387,7 @@ true
 We can also action on points of hyperbolic space by elements of SL2(cl).
 ```
 inv:=Matrix(2,2,[cl|0,-1,1,0]);
-Cusps:=cusps(cl);
+Cusps:=Cusps(cl);
 pt:=H!Cusps!cl!1;
 pti:=H!Cusps!I[1];
 pti eq inv*pti;
@@ -400,16 +406,16 @@ For an already instantiated Clifford-Euclidean order there is support for find c
 
 ```
 a:=I[1]+I[2]/4;
-alpha:=closest_vector(O,a);
-alpha_quo:=vec_to_psl2quo(PSL2O,alpha);
-alpha_matrix:=fp_element_to_matrix(PSL2O,alpha_quo);
-translation_matrix(alpha) eq alpha_matrix;
+alpha:=ClosestVector(O,a);
+alpha_quo:=VecToPsl2quo(PSL2O,alpha);
+alpha_matrix:=FPElementToMatrix(PSL2O,alpha_quo);
+TranslationMatrix(alpha) eq alpha_matrix;
 ```
 There was an issue at one point with negative exponents so we added this test case.
 
 ```
 alpha := I[1]-2*I[2];
-vec_to_psl2quo(PSL2O,alpha);
+VecToPsl2quo(PSL2O,alpha);
 y[3]^-1 * y[2]^-1 * y[3]^2 * y[2]^-2 * y[3]^-1 // output varies
 ```
         
@@ -417,16 +423,16 @@ Here is another case where we had to add something to test zero.
 
 ```
 x:=I[1]/5-I[2]/4;
-z:=closest_vector(O,x);
+z:=ClosestVector(O,x);
 z eq 0;
-vec_to_psl2quo(PSL2O,z) eq Identity(fp_group(PSL2O));
+VecToPsl2quo(PSL2O,z) eq Identity(FPGroup(PSL2O));
 ```
 
 ### Basic Operations On Polyhedra
 
 When computing fundamental domains we sometimes need to act on polyhedron in the space of Clifford vectors by element of the clifford group or by translation. We have implemented some functions for working with this. You can create polytopes and polyhedron from clifford vectors and you can act on them by exponentiating. The right action of some Clifford group element $u$ on a clifford vector $x$ is given $x\mapsto u^* x u$ and we have used the notation `x^u$ to do this. 
 ```
-cl<[I]>:=clifford_algebra(Q,[-1,-1]);
+cl<[I]>:=CliffAlgebra(Q,[-1,-1]);
 v1:=1+I[1]+2*I[2];
 v2:=I[2];
 v3:=I[1];
@@ -439,16 +445,16 @@ true
 
 We can also convert between Magma's `ModTupFldElt` for vectors and clifford vectors and act on those.
 ```
-vector(v3)^(v1*v2) eq vector(v3^(v1*v2));
+VectorCoordinates(v3)^(v1*v2) eq VectorCoordinates(v3^(v1*v2));
 ```
 ```
 true
 ```
 
-We also have support for polyhedron (Magma's `TorPol`) from Clifford vectors and actions on the polyhedron.
+We also have support for Polyhedron (Magma's `TorPol`) from Clifford vectors and actions on the polyhedron.
 ```
-ph:=polyhedron([v1,v2,v3]);
-pt:=polytope([v1,v2,v3]);
+ph:=Polyhedron([v1,v2,v3]);
+pt:=Polytope([v1,v2,v3]);
 pt^v3;
 ```
 ```
@@ -461,18 +467,18 @@ Note that vertices of Polyhedron are a `TorPolElt` type which are different from
 
 ### Fundamental Domains For Stabilizers Of Infinity
 
-WARNING: `side_pairing_infty` was formerly named `side_pairing`.
+WARNING: `SidePairingInfty` was formerly named `SidePairing`.
 
-In order to compute the stability of $\infty$ under $PSL_2(O)$ we first compute a fundamental domain for an extension of $\lbrace \pi_u : u \in O^{\times}\rbrace \subset PSL_2(O)$ by $inv$ where $inv(x)=-\bar{x}$. We work with `units_matrix_group(O:action:=right)` to get actions on polyhedra. Also there is an element `inv_matrix(cl)` if `cl:=clifford_algebra(O)` where `O` is the order in the Clifford algebra we are working with. The map $inv$ is important because it is the map $x\mapsto -x^{-1}$ when $\vert x \vert=1$.
+In order to compute the stability of $\infty$ under $PSL_2(O)$ we first compute a fundamental domain for an extension of $\lbrace \pi_u : u \in O^{\times}\rbrace \subset PSL_2(O)$ by $inv$ where $inv(x)=-\bar{x}$. We work with `units_matrix_group(O:action:=right)` to get actions on polyhedra. Also there is an element `inv_matrix(cl)` if `cl:=CliffAlgebra(O)` where `O` is the order in the Clifford algebra we are working with. The map $inv$ is important because it is the map $x\mapsto -x^{-1}$ when $\vert x \vert=1$.
 
 ```
-cl<[I]> := clifford_algebra(Q,[-1,-3]);
-O:=load_clifford_orders(cl)[1];
-is_norm_euclidean(O);
-cl<[I]>:=clifford_algebra(O); //we have to redo this when we load from file
-inv:=func<x|inversion_inv(cl,x)>;
-M:=inv_matrix(cl);
-M in units_matrix_group(O:action:=`right`,include_inv:=true);
+cl<[I]> := CliffAlgebra(Q,[-1,-3]);
+O:=LoadCliffordOrders(cl)[1];
+IsNormEuclidean(O);
+cl<[I]>:=CliffAlgebra(O); //we have to redo this when we load from file
+inv:=func<x|InversionInv(cl,x)>;
+M:=InvMatrix(cl);
+M in UnitsMatrixGroup(O:action:=`right`,include_inv:=true);
 ```
 ```
 true
@@ -483,16 +489,16 @@ We have `include_inv` which computes the fundamental domain $F$ for the extended
 To compute the fundamental domain we take the Voronoi cell and then partition it into cones for each of the facets. 
 When the `include_inv` option is included extra subdivisions of the facets are included so that we have no cones which have a non-trivial intersection its image under $inv$.
 ```
-FD_inv:=fundamental_domain_infty(O:include_inv:=true,inv_stable:=false);
-FD_full,FD_half:=fundamental_domain_infty(O:include_inv:=false,inv_stable:=true);
+FD_inv:=FundamentalDomainInfty(O:include_inv:=true,inv_stable:=false);
+FD_full,FD_half:=FundamentalDomainInfty(O:include_inv:=false,inv_stable:=true);
 FD_inv eq FD_half;
 ```
 ```
 true
 ```
-We can also compute the side pairing. The intrinsic `side_pairing_infty` return an associative array which for each facet $S_1$ of the fundamental domain returns $(g,S_2)$. The $g$ is the "step" across the facet $S_1$. That is $g(F) \cap F= S_1$. The facet $S_2$ is what you get from pulling back the intersection $g(F) \cap F$ to the original fundamental domain $F$. We always have $S_1=g*S_2$ since $S_2 = (g^-1)*S_1$.
+We can also compute the side pairing. The intrinsic `SidePairingInfty` return an associative array which for each facet $S_1$ of the fundamental domain returns $(g,S_2)$. The $g$ is the "step" across the facet $S_1$. That is $g(F) \cap F= S_1$. The facet $S_2$ is what you get from pulling back the intersection $g(F) \cap F$ to the original fundamental domain $F$. We always have $S_1=g*S_2$ since $S_2 = (g^-1)*S_1$.
 ```
-time side_pair:=side_pairing_infty(O,FD_full);
+time side_pair:=SidePairingInfty(O,FD_full);
 ```
 ```
 Time: 23.610
@@ -510,7 +516,7 @@ true
 ```
 Here is a call for the stabilizer of infinity:
 ```
-stab,to_stab,gens:=stabilizer_infty(O,FD_full,side_pair);
+stab,to_stab,gens:=StabilizerInfty(O,FD_full,side_pair);
 ```
 
 We can see that the generators come from the side pairing:
@@ -523,7 +529,7 @@ true
 We can also check that the relations are satisfied
 ```
 rels:=[Eltseq(rel[1]*rel[2]^-1) : rel in Relations(stab)];
-{evaluate_relation(gens,rel) : rel in rels};
+{EvaluateRelation(gens,rel) : rel in rels};
 ```
 ```
 {
@@ -544,33 +550,33 @@ Q:=Rationals();
 RR:=RealField();
 AttachSpec("hecke.spec");
 SetLMFDBRootFolder(".");
-cl<[I]> := clifford_algebra(Q,[-1,-3]);
-O:=load_clifford_orders(cl)[1];
-cl<[I]>:=clifford_algebra(O);
-FD:=fundamental_domain(O);
+cl<[I]> := CliffAlgebra(Q,[-1,-3]);
+O:=LoadCliffordOrders(cl)[1];
+cl<[I]>:=CliffAlgebra(O);
+FD:=FundamentalDomain(O);
 ```
 
 
 
 ### Polyhedra and Polytopes part 2
-Polyhedra are defined to be a finite intersections of halfspaces. Some polyhedra are polytopes which are the (hyperbolic) convex hull of finitely many points. As an example we look at the output of `fundamental_domain` which outputs a finite number of polyhedra which make up the polyhedral complex that is the fundamental domain. 
+Polyhedra are defined to be a finite intersections of halfspaces. Some polyhedra are polytopes which are the (hyperbolic) convex hull of finitely many points. As an example we look at the output of `FundamentalDomain` which outputs a finite number of polyhedra which make up the polyhedral complex that is the fundamental domain. 
 ```
 Z:=Integers();
 Q:=Rationals();
 RR:=RealField();
 AttachSpec("hecke.spec");
 SetLMFDBRootFolder(".");
-cl<[I]> := clifford_algebra(Q,[-1,-3]);
-O:=load_clifford_orders(cl)[1];
-cl<[I]>:=clifford_algebra(O);
-FD_SL2:=fundamental_domain(O);
+cl<[I]> := CliffAlgebra(Q,[-1,-3]);
+O:=LoadCliffordOrders(cl)[1];
+cl<[I]>:=CliffAlgebra(O);
+FD_SL2:=FundamentalDomain(O);
 pol:=FD_SL2[1];
 pol2:=FD_SL2[2];
 ```
 
 We can take all of the halfspaces that define a given polyhedron.
 ```
-halfspaces(pol)
+Halfspaces(pol)
 ```
 ```
 {
@@ -583,9 +589,9 @@ Hyperbolic halfspace defined by $.1^2 + $.2^2 + 3*$.3^2 + $.4^2 - 1>=0
 }
 ```
 
-The cluster is the zero dimensional scheme determined by intersection of finitely many sides of the polyhedron (provided they exist). 
+The cluster is the zero dimensional scheme determined by intersection of finitely many sides of the Polyhedron (provided they exist). 
 ```
-cluster(pol);
+Cluster(pol);
 ```
 ```
 Scheme over Rational Field defined by
@@ -603,7 +609,7 @@ $.1 - 8/13*$.2*$.3 + 4/13*$.2 - 144/13*$.3^2 - 37/13*$.3 - 12/13*$.4^2 + 12/13
 
 There is support for computing the vertices of a polyhedron.
 ```
-vertices(pol);
+Vertices(pol);
 ```
 ```
 [
@@ -621,7 +627,7 @@ infinity
 ```
 Given the vertices of a polyhedron we can then throw away the halfspaces whose defining hyperplane doesn't contain any of the vertices.
 ```
-prune(pol);
+Prune(pol);
 ```
 ```
 Hyperbolic convex polyhedra defined by -$.1 + 2*$.2 - 3*$.3>=0
@@ -634,7 +640,7 @@ $.1^2 + $.2^2 + 3*$.3^2 + $.4^2 - 1>=0
 
 We can take the polytope of a polyhedron. 
 ```
-polt:=polytope(pol);
+polt:=Polytope(pol);
 ```
 ```
 Convex hyperbolic polytope of dimension 4. Convex hull of [
@@ -680,31 +686,31 @@ We eventually move on past the free module representation and to do that we need
 
 # Magma fixes
 
-Some stuff for `TransferMap`,`AbelianQuotient` (of a morphism), `AbelianGeneratorLifts`,`canonical_cosets`,`presentation`,`coset_table` have been implemented. Some are to replace bugs in Magma.  
+Some stuff for `TransferMap`,`AbelianQuotient` (of a morphism), `AbelianGeneratorLifts`,`CanonicalCosets`,`Presentation`,`CosetTablePerms` have been implemented. Some are to replace bugs in Magma.  
 
 ### Coset Tables and Presentations
 
-The intrinsic `coset_table`,`presentation`,`coset_table_matrix` are an implementation of the Reidemeister-Schreier algorithm. Magma's version of this seems buggy. 
+The intrinsic `CosetTablePerms`,`Presentation`,`coset_table_matrix` are an implementation of the Reidemeister-Schreier algorithm. Magma's version of this seems buggy. 
 ```
 test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(G!g)]>;
 // weirdly much faster when I don't also test m (not just a factor of 2)
-ct,tv := coset_table(G,test:limit := 10^6);
+ct,tv := CosetTablePerms(G,test:limit := 10^6);
 assert IsSatisfied(Relations(G),ct);
 h := hom<G->SymmetricGroup(#tv)|ct>;
 gamma0 := sub<G|h>;
 assert forall{x: x in Generators(gamma0)|test(x)};
 //time Rewrite(G,~gamma0); // sadly slow, and no longer needed
 // This presents the finite-index subgroup, such as Gamma_0(p).
-pres,pres_to := presentation(G,ct,tv,test);
+pres,pres_to := Presentation(G,ct,tv,test);
 
 // again, faster without testing m
 test_m := func<m|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord}>;
-ctm,tvm := coset_table_matrices(G,test_m,psl`sl2quo_to_mat,cl);
+ctm,tvm := CosetTableMatrices(G,test_m,psl`sl2quo_to_mat,cl);
 tvm_comb := [<&*[G|G.(i gt Ngens(G) select Ngens(G)-i else i): i in t[2]],t[2]>: t in tvm];
 // The Reidemeister-Schreier algorithm wants things to be in an FP-group,
 // not a group of matrices.  tvm_comb is a combinatorial version of the
 // transversal calculated in terms of matrices.
-pres,pres_to := presentation(ctm,tvm_comb);
+pres,pres_to := Presentation(ctm,tvm_comb);
 
 assert Image(pres_to) eq gamma0;
 // make sure that the relations are as expected
@@ -719,7 +725,7 @@ a:=S6.1;
 b:=S6.2;
 H:=sub<S6|a^2,b>;
 R,get_rep:=RightTransversal(S6,H);
-#canonical_cosets(S6,G,get_rep,lex_comparison);
+#CanonicalCosets(S6,G,get_rep,lex_comparison);
 Index(S6,H);
 ```
 
@@ -757,14 +763,14 @@ In this note we assume that you have successfully stored orders, Clifford-Bianch
 
 ```
 d:=3;
-cl := clifford_algebra(d,Q);
-O:=load_clifford_orders(cl)[1];
-PSL2O:=load_clifford_bianchi_group(O);
-cl:=clifford_algebra(PSL2O);
-O:=clifford_order(PSL2O);
+cl := CliffAlgebra(d,Q);
+O:=LoadCliffordOrders(cl)[1];
+PSL2O:=LoadCliffordBianchiGroup(O);
+cl:=CliffAlgebra(PSL2O);
+O:=CliffordOrder(PSL2O);
 beta := Matrix(2,2,[cl|2*(1+cl.2+cl.3),0,0,1-cl.2-cl.3]);
 T1:=Cputime();
-Gamma0,mapp:=load_Gamma0_fp(PSL2O,beta);
+Gamma0,mapp:=LoadGamma0FP(PSL2O,beta);
 Cputime(T1);
 ```
 
@@ -780,8 +786,8 @@ entering load_lmfdb_clifford_order
 
 We now create the modular symbols. 
 ```
-psl_fp := fp_group(PSL2O);
-SL2O_quo:=sl2_fp(PSL2O);
+psl_fp := FPGroup(PSL2O);
+SL2O_quo:=SL2FP(PSL2O);
 quot_map:=PSL2O`sl2_to_psl2_fp;
 PGamma0:=quot_map(mapp(Gamma0));
 assert Index(psl_fp,PGamma0) eq 480; // 3*4*40
@@ -789,13 +795,13 @@ assert Index(psl_fp,PGamma0) eq 480; // 3*4*40
 There is no output from this cell. 
 
 ```
-MS:=modular_symbols(PGamma0,PSL2O);
+MS:=ModularSymbols(PGamma0,PSL2O);
 
 ```
 
 We select a group of 2x2 matrices in our clifford algebra which we will use to construct our Hecke operators from. 
 ```
-primes:=primes_up_to(O,3);
+primes:=PrimesUpTo(O,3);
 alpha_list := [Matrix(2,2,[cl|pi,0,0,cl`prime(Eltseq(pi))]) : pi in primes];
 ```
 
@@ -804,7 +810,7 @@ We then precompute our Hecke matrices. They are then stored as an associative ar
 Talpha_tf_list:=[];
 t1:=Cputime();
 for alpha in alpha_list[1..2] do
-  time Append(~Talpha_tf_list,hecke_matrix_tf(MS,alpha));
+  time Append(~Talpha_tf_list,HeckeMatrixTf(MS,alpha));
 end for;
 t2:=Cputime(t1);
 ```

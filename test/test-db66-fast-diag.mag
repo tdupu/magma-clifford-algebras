@@ -4,7 +4,7 @@ test-db66-fast-diag.mag
 Fast diagnostic for gt-db66: confirm hom_rank and cusps for
 3.1_2.m64.32.16.1.4.2.1.1.12.5 WITHOUT running modular_symbols.
 
-Also times the cusps() and relative_h1() calls individually to locate
+Also times the Cusps() and RelativeH1() calls individually to locate
 the bottleneck that makes the full farey_cycles_v2 so slow for index=400.
 
 Run from magma/test/:  magma test-db66-fast-diag.mag
@@ -26,39 +26,39 @@ printf "Order:  %o\n", order_label;
 printf "Group:  %o\n\n", gamma0_label;
 
 // -- Load SL2(O) for the 3.1_2 order ------------------------------------------
-SL2O   := clifford_bianchi_group(order_label);
-O      := get_clifford_order(SL2O);
-cl     := get_clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O   := CliffordBianchiGroup(order_label);
+O      := GetCliffordOrder(SL2O);
+cl     := GetCliffordAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
-psl2   := fp_group(SL2O);
-sl2quo := sl2_fp(SL2O);
+psl2   := FPGroup(SL2O);
+sl2quo := SL2FP(SL2O);
 if not assigned SL2O`gamma0fp_dict then
     SL2O`gamma0fp_dict := AssociativeArray();
 end if;
 printf "SL2O loaded. CPU=%.2os\n\n", Cputime(T0);
 
 // -- Load stored Gamma0 entry --------------------------------------------------
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
 if not OpenTest(fpath, "r") then
     printf "ERROR: DATA file not found: %o\n", fpath;
     quit;
 end if;
 
-X            := read_lmfdb_gamma0(fpath : single := true)[1];
+X            := ReadLMFDBGamma0(fpath : single := true)[1];
 printf "index=%o  ab=[%o]  hom_stored=%o  cusps_stored=%o\n\n",
     X`index,
     &cat[Sprintf("%o", v) cat "," : v in X`abelianization],
     X`homological_rank, X`num_cusps;
 
 // -- Reconstruct PSigma (with cache for cusps/relative_h1) --------------------
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 F_fp  := FreeGroup(#X`fp_generators);
 gamma0, _ := quo<F_fp | X`relations>;
 incl  := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
-gm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
-rm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+gm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_generators)];
+rm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives)];
 d_entry := AssociativeArray();
 d_entry["group"]                    := gamma0;
 d_entry["inclusion"]                := incl;
@@ -69,18 +69,18 @@ SL2O`gamma0fp_dict[D] := d_entry;
 PSigma := SL2O`sl2_to_psl2_fp(incl(gamma0));
 printf "PSigma reconstructed (%o coset reps). CPU=%.2os\n\n", #rm, Cputime(T0);
 
-// -- Time cusps() call --------------------------------------------------------
-printf "Computing cusps(SL2O, PSigma)... ";
+// -- Time Cusps() call --------------------------------------------------------
+printf "Computing Cusps(SL2O, PSigma)... ";
 t1 := Cputime();
-cusp_reps := cusps(SL2O, PSigma
+cusp_reps := Cusps(SL2O, PSigma
     : gamma0_defining_matrix := D, right_transversal := rm);
 t_cusps := Cputime(t1);
 printf "done in %.2os.  num_cusps=%o\n\n", t_cusps, #cusp_reps;
 
-// -- Time relative_h1() call --------------------------------------------------
-printf "Computing relative_h1(SL2O, PSigma)... ";
+// -- Time RelativeH1() call --------------------------------------------------
+printf "Computing RelativeH1(SL2O, PSigma)... ";
 t2 := Cputime();
-_, hom_rank := relative_h1(SL2O, PSigma
+_, hom_rank := RelativeH1(SL2O, PSigma
     : gamma0_defining_matrix := D, right_transversal := rm);
 t_h1 := Cputime(t2);
 printf "done in %.2os.  hom_rank=%o\n\n", t_h1, hom_rank;

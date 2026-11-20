@@ -51,7 +51,7 @@ ord_lines := read_lines("/tmp/db_test_orders.txt");
 check("orders: got 2 rows", #ord_lines eq 2);
 
 // Gaussian integers
-X_qi := load_lmfdb_clifford_order(ord_lines[1]);
+X_qi := LoadLMFDBCliffordOrder(ord_lines[1]);
 check("qi order: field count",        #Split(ord_lines[1], "|": IncludeEmpty := true) eq 9);
 check("qi order: label",              X_qi`label eq "2.1.m4.1W6TEV");
 check("qi order: dimension",          X_qi`dimension eq 2);
@@ -63,13 +63,13 @@ check("qi order: basis non-empty",    #X_qi`basis eq 2);
 check("qi order: clifford_algebra non-empty", #X_qi`clifford_algebra eq 1);
 
 // Reconstruct native CliffOrd
-O_qi := clifford_order(X_qi);
-check("qi order native: dimension",    dimension(get_clifford_algebra(O_qi)) eq 2);
-check("qi order native: discriminant", discriminant(O_qi) eq -4);
+O_qi := CliffordOrder(X_qi);
+check("qi order native: dimension",    Dimension(GetCliffordAlgebra(O_qi)) eq 2);
+check("qi order native: discriminant", Discriminant(O_qi) eq -4);
 // legacy-01 label roundtrip removed (issue #252): hash-form labels are abolished.
 
 // Hurwitz order
-X_hurwitz := load_lmfdb_clifford_order(ord_lines[2]);
+X_hurwitz := LoadLMFDBCliffordOrder(ord_lines[2]);
 check("hurwitz order: field count",        #Split(ord_lines[2], "|": IncludeEmpty := true) eq 9);
 check("hurwitz order: label",              X_hurwitz`label eq "3.1_1.m64.42cfVP");
 check("hurwitz order: dimension",          X_hurwitz`dimension eq 4);
@@ -80,9 +80,9 @@ check("hurwitz order: is_star_invariant",  X_hurwitz`is_star_invariant);
 check("hurwitz order: basis non-empty",    #X_hurwitz`basis eq 4);
 check("hurwitz order: clifford_algebra",   #X_hurwitz`clifford_algebra eq 2);
 
-O_hurwitz := clifford_order(X_hurwitz);
-check("hurwitz order native: dimension",    dimension(get_clifford_algebra(O_hurwitz)) eq 4);
-check("hurwitz order native: discriminant", discriminant(O_hurwitz) eq -64);
+O_hurwitz := CliffordOrder(X_hurwitz);
+check("hurwitz order native: dimension",    Dimension(GetCliffordAlgebra(O_hurwitz)) eq 4);
+check("hurwitz order native: discriminant", Discriminant(O_hurwitz) eq -64);
 // legacy-01 label roundtrip removed (issue #252): hash-form labels are abolished.
 
 printf "\n";
@@ -95,7 +95,7 @@ sl2_lines := read_lines("/tmp/db_test_sl2.txt");
 check("sl2: got 2 rows", #sl2_lines eq 2);
 
 // Gaussian SL2
-X_sl2_qi := load_lmfdb_sl2(sl2_lines[1]);
+X_sl2_qi := LoadLMFDBSL2(sl2_lines[1]);
 check("qi sl2: field count",            #Split(sl2_lines[1], "|": IncludeEmpty := true) eq 6);
 check("qi sl2: label",                  X_sl2_qi`label eq "2.1.m4.1W6TEV");
 check("qi sl2: order field",            X_sl2_qi`order eq "2.1.m4.1W6TEV");
@@ -104,24 +104,24 @@ check("qi sl2: matrix_generators count gt 0", #X_sl2_qi`matrix_generators gt 0);
 check("qi sl2: relations type",         Type(X_sl2_qi`relations) eq SeqEnum);
 
 // Verify matrix generators parse into actual Clifford matrices
-cl_qi     := get_clifford_algebra(O_qi);
-cl_mag_qi := get_magma_algebra(cl_qi);
-gens_qi   := dejsonify_matrix_list(cl_mag_qi, X_sl2_qi`matrix_generators);
+cl_qi     := GetCliffordAlgebra(O_qi);
+cl_mag_qi := GetMagmaAlgebra(cl_qi);
+gens_qi   := DejsonifyMatrixList(cl_mag_qi, X_sl2_qi`matrix_generators);
 check("qi sl2: generators parse to matrices", #gens_qi gt 0);
 check("qi sl2: each generator is 2x2",
     &and[NumberOfRows(g) eq 2 and NumberOfColumns(g) eq 2 : g in gens_qi]);
 
 // Hurwitz SL2
-X_sl2_hurwitz := load_lmfdb_sl2(sl2_lines[2]);
+X_sl2_hurwitz := LoadLMFDBSL2(sl2_lines[2]);
 check("hurwitz sl2: field count",            #Split(sl2_lines[2], "|": IncludeEmpty := true) eq 6);
 check("hurwitz sl2: label",                  X_sl2_hurwitz`label eq "3.1_1.m64.42cfVP");
 check("hurwitz sl2: order field",            X_sl2_hurwitz`order eq "3.1_1.m64.42cfVP");
 check("hurwitz sl2: matrix_generators type", Type(X_sl2_hurwitz`matrix_generators) eq SeqEnum);
 check("hurwitz sl2: matrix_generators count gt 0", #X_sl2_hurwitz`matrix_generators gt 0);
 
-cl_hurwitz     := get_clifford_algebra(O_hurwitz);
-cl_mag_hurwitz := get_magma_algebra(cl_hurwitz);
-gens_hurwitz   := dejsonify_matrix_list(cl_mag_hurwitz, X_sl2_hurwitz`matrix_generators);
+cl_hurwitz     := GetCliffordAlgebra(O_hurwitz);
+cl_mag_hurwitz := GetMagmaAlgebra(cl_hurwitz);
+gens_hurwitz   := DejsonifyMatrixList(cl_mag_hurwitz, X_sl2_hurwitz`matrix_generators);
 check("hurwitz sl2: generators parse to matrices", #gens_hurwitz gt 0);
 check("hurwitz sl2: each generator is 2x2",
     &and[NumberOfRows(g) eq 2 and NumberOfColumns(g) eq 2 : g in gens_hurwitz]);
@@ -146,7 +146,7 @@ gamma0_qi_expected := [
 
 for i in [1..5] do
     line := gamma0_qi_lines[i];
-    X    := load_lmfdb_gamma0(line);
+    X    := LoadLMFDBGamma0(line);
     exp  := gamma0_qi_expected[i];
     check(Sprintf("qi gamma0[%o]: field count", i),
         #Split(line, "|": IncludeEmpty := true) eq 14);
@@ -179,7 +179,7 @@ gamma0_hurwitz_expected := [
 
 for i in [1..5] do
     line := gamma0_hurwitz_lines[i];
-    X    := load_lmfdb_gamma0(line);
+    X    := LoadLMFDBGamma0(line);
     exp  := gamma0_hurwitz_expected[i];
     check(Sprintf("hurwitz gamma0[%o]: field count", i),
         #Split(line, "|": IncludeEmpty := true) eq 14);
@@ -212,7 +212,7 @@ subs_qi_expected := [
 
 for i in [1..5] do
     line := subs_qi_lines[i];
-    X    := load_lmfdb_psl2_grp_cliff_sub(line);
+    X    := LoadLMFDBPSL2GrpCliffSub(line);
     exp  := subs_qi_expected[i];
     check(Sprintf("qi sub[%o]: field count", i),
         #Split(line, "|": IncludeEmpty := true) eq 22);
@@ -248,7 +248,7 @@ subs_hurwitz_expected := [
 
 for i in [1..5] do
     line := subs_hurwitz_lines[i];
-    X    := load_lmfdb_psl2_grp_cliff_sub(line);
+    X    := LoadLMFDBPSL2GrpCliffSub(line);
     exp  := subs_hurwitz_expected[i];
     check(Sprintf("hurwitz sub[%o]: field count", i),
         #Split(line, "|": IncludeEmpty := true) eq 22);

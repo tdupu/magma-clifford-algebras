@@ -1,12 +1,12 @@
 /*
 test-322-q7-12-2-hecke-eigenspaces.mag
   Investigate Hecke eigenspaces for Q(sqrt(-7)) Gamma0(.12.2) via two methods:
-    (A) Manin symbols  — hecke_matrix_tf(MS, alpha)
-    (B) Fast abelianization — hecke_operator_gamma0_fast(SL2O, D, alpha)
+    (A) Manin symbols  — HeckeMatrixTf(MS, alpha)
+    (B) Fast abelianization — HeckeOperatorGamma0Fast(SL2O, D, alpha)
 
   The group: Q(sqrt(-7)) Gamma0([-6,0;0,-2]), label 2.7.m7.28.14.1.7.7.1.1.12.2
     index = 10, ab_rank = 2, hom_rank = 1, manin_rank = 2, cusps = 2
-    conductor = pdet(α) = 12 = 2^2 * 3
+    conductor = Pdet(α) = 12 = 2^2 * 3
       (per Taylor 2026-06-18 conjecture, he-2zv / project_hecke_commute_conjecture;
        |Disc(O)| = 28 is no longer in the conductor — informational only.)
     good primes: p coprime to 12, e.g. 5, 7, 11, 13, ...
@@ -34,24 +34,24 @@ gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
 
 printf "=== Q(sqrt(-7)) Gamma0(.12.2) Hecke eigenspace experiment ===\n\n";
 
-SL2O   := clifford_bianchi_group(order_label);
-O      := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(order_label);
+O      := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-psl2   := fp_group(SL2O);
-sl2quo := sl2_fp(SL2O);
+psl2   := FPGroup(SL2O);
+sl2quo := SL2FP(SL2O);
 printf "SL2O loaded. CPU=%.2os\n", Cputime(T0);
 
 // ── Load .12.2 gamma0 entry (single file; avoids bulk load) ──────────────────
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
 ok_f, _ := OpenTest(fpath, "r");
 error if not ok_f, "DATA file missing: " * fpath;
 
-X := read_lmfdb_gamma0(fpath : single := true)[1];
+X := ReadLMFDBGamma0(fpath : single := true)[1];
 printf "Loaded %o: index=%o ab_rank=%o hom_rank=%o manin_rank=%o cusps=%o\n\n",
     gamma0_label, X`index, X`rank, X`homological_rank, X`manin_rank, X`num_cusps;
 
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 printf "Defining element D = %o\n", D;
 
@@ -60,8 +60,8 @@ if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray()
 F        := FreeGroup(#X`fp_generators);
 gamma0, _ := quo<F | X`relations>;
 incl     := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
-gm       := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
-rm       := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+gm       := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_generators)];
+rm       := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives)];
 d_entry  := AssociativeArray();
 d_entry["group"] := gamma0; d_entry["inclusion"] := incl;
 d_entry["matrix_generators"] := gm; d_entry["index"] := X`index;
@@ -87,16 +87,16 @@ a17 := M2 ! [cl_mag | 17, 0, 0, 1];
 // ════════════════════════════════════════════════════════════════════════════
 printf "══ Method A: Manin symbols ══\n";
 ta := Cputime();
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-manin_rank := TorsionFreeRank(manin_symbols_tf(MS));
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+manin_rank := TorsionFreeRank(ManinSymbolsTf(MS));
 printf "  modular_symbols built. manin_rank=%o  CPU=%.2os\n", manin_rank, Cputime(T0);
 
 ta := Cputime();
-A5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
-A7  := ChangeRing(hecke_matrix_tf(MS, a7),  Q);
-A11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
-A13 := ChangeRing(hecke_matrix_tf(MS, a13), Q);
-A17 := ChangeRing(hecke_matrix_tf(MS, a17), Q);
+A5  := ChangeRing(HeckeMatrixTf(MS, a5),  Q);
+A7  := ChangeRing(HeckeMatrixTf(MS, a7),  Q);
+A11 := ChangeRing(HeckeMatrixTf(MS, a11), Q);
+A13 := ChangeRing(HeckeMatrixTf(MS, a13), Q);
+A17 := ChangeRing(HeckeMatrixTf(MS, a17), Q);
 printf "  T_5,T_7,T_11,T_13,T_17 built (%ox%o). step CPU=%.2os\n\n",
     Nrows(A5), Ncols(A5), Cputime(ta);
 
@@ -142,7 +142,7 @@ printf "\n";
 // ════════════════════════════════════════════════════════════════════════════
 printf "══ Method B: hecke_operator_gamma0_fast ══\n";
 tb := Cputime();
-H5  := hecke_operator_gamma0_fast(SL2O, D, a5);   // SLOW first call: BFS+Schreier
+H5  := HeckeOperatorGamma0Fast(SL2O, D, a5);   // SLOW first call: BFS+Schreier
 printf "  T_5  done (%ox%o). step CPU=%.2os  total CPU=%.2os\n",
     Nrows(H5), Ncols(H5), Cputime(tb), Cputime(T0);
 r := Nrows(H5);
@@ -150,16 +150,16 @@ printf "  r = TorsionFreeRank(pres^ab) = %o  (stored ab_rank=%o, hom_rank=%o)\n\
     r, X`rank, X`homological_rank;
 
 tb := Cputime();
-H7  := hecke_operator_gamma0_fast(SL2O, D, a7);   // p=7: divides disc but NOT level
+H7  := HeckeOperatorGamma0Fast(SL2O, D, a7);   // p=7: divides disc but NOT level
 printf "  T_7  done. step CPU=%.2os\n", Cputime(tb);
 tb := Cputime();
-H11 := hecke_operator_gamma0_fast(SL2O, D, a11);
+H11 := HeckeOperatorGamma0Fast(SL2O, D, a11);
 printf "  T_11 done. step CPU=%.2os\n", Cputime(tb);
 tb := Cputime();
-H13 := hecke_operator_gamma0_fast(SL2O, D, a13);
+H13 := HeckeOperatorGamma0Fast(SL2O, D, a13);
 printf "  T_13 done. step CPU=%.2os\n", Cputime(tb);
 tb := Cputime();
-H17 := hecke_operator_gamma0_fast(SL2O, D, a17);  // 17 inert: predict H17=34*I
+H17 := HeckeOperatorGamma0Fast(SL2O, D, a17);  // 17 inert: predict H17=34*I
 printf "  T_17 done. step CPU=%.2os  total CPU=%.2os\n\n", Cputime(tb), Cputime(T0);
 
 printf "  B: T_5  = %o\n", H5;
@@ -219,7 +219,7 @@ printf "=== done: CPU=%.2os ===\n", Cputime(T0);
 // T_7 is tested above (both methods).
 // If [T5,T7]=0 and [T11,T7]=0 on Manin symbols, then T_7 commutes despite
 // p=7 dividing the discriminant — confirming the Taylor 2026-06-18 conjecture
-// (he-2zv / project_hecke_commute_conjecture): conductor = pdet(α) only;
+// (he-2zv / project_hecke_commute_conjecture): conductor = Pdet(α) only;
 // discriminant primes are NOT bad primes for Bianchi T_p commutativity.
 // The earlier conductor = level*|disc| rule was overly strict.
 quit;

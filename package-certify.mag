@@ -5,8 +5,8 @@ Randomized and exhaustive certifiers for Gamma0(D) right-transversals.
 
 Public entry points:
 
-    certify_right_transversal(SL2O, mem, T : method, k_min, seed)
-    certify_gamma0_transversal(SL2O, D, T  : method, k_min, seed)
+    CertifyRightTransversal(SL2O, mem, T : method, k_min, seed)
+    CertifyGamma0Transversal(SL2O, D, T  : method, k_min, seed)
     certify_gamma0_entry      (SL2O, D     : method, k_min, seed)
 
 The `method` parameter selects the verification strategy:
@@ -37,14 +37,14 @@ Parameters:
 
 The "spot_check" path does not use the SL2O argument; it is kept in the
 signature for symmetry with is_right_transversal and to allow "full"
-mode to access matrix_generators(SL2O).
+mode to access MatrixGenerators(SL2O).
 */
 
 
 //#######################################
 // spot_check_sample_size
 //#######################################
-intrinsic spot_check_sample_size(n::RngIntElt : k_min := 0) -> RngIntElt, RngIntElt, RngIntElt
+intrinsic SpotCheckSampleSize(n::RngIntElt : k_min := 0) -> RngIntElt, RngIntElt, RngIntElt
 {Return <M, N, K_min_effective> where N = n*(n-1)/2 is the total pair
 count, K_min_effective is the resolved K_min (k_min, or ceil(N/10000)
 when k_min = 0), and M = ceil(4.6 * N / K_min_effective) clamped to
@@ -71,7 +71,7 @@ end intrinsic;
 //#######################################
 // certify_right_transversal
 //#######################################
-intrinsic certify_right_transversal(SL2O::GrpPSL2Cliff, mem::UserProgram,
+intrinsic CertifyRightTransversal(SL2O::GrpPSL2Cliff, mem::UserProgram,
     T::SeqEnum[AlgMatElt]
     : method := "spot_check", k_min := 0, seed := 0) -> BoolElt
 {Certify that T is a valid right transversal for the subgroup defined by
@@ -83,7 +83,7 @@ the meaning of method, k_min, seed.}
         "method must be one of \"spot_check\", \"distinct_cosets\", \"full\"";
 
     if method eq "full" then
-        return is_right_transversal(SL2O, mem, T);
+        return IsRightTransversal(SL2O, mem, T);
     end if;
 
     if method eq "distinct_cosets" then
@@ -102,7 +102,7 @@ the meaning of method, k_min, seed.}
     // method = "spot_check"
     if seed ne 0 then SetSeed(seed); end if;
 
-    M, N, kmin_eff := spot_check_sample_size(n : k_min := k_min);
+    M, N, kmin_eff := SpotCheckSampleSize(n : k_min := k_min);
 
     vprintf Clifford, 1:
         "certify_right_transversal[spot_check]: |T|=%o, N=%o, K_min=%o, M=%o\n",
@@ -131,14 +131,14 @@ end intrinsic;
 //#######################################
 // certify_gamma0_transversal
 //#######################################
-intrinsic certify_gamma0_transversal(SL2O::GrpPSL2Cliff, D::AlgMatElt,
+intrinsic CertifyGamma0Transversal(SL2O::GrpPSL2Cliff, D::AlgMatElt,
     T::SeqEnum[AlgMatElt]
     : method := "spot_check", k_min := 0, seed := 0) -> BoolElt
 {Certify that T is a valid right transversal for Gamma0(D) inside SL2O,
-using Gamma0_mat_test(SL2O, D) as the membership oracle.  See the
+using Gamma0MatTest(SL2O, D) as the membership oracle.  See the
 package-certify.mag header for the meaning of method, k_min, seed.}
-    mem := Gamma0_mat_test(SL2O, D);
-    return certify_right_transversal(SL2O, mem, T
+    mem := Gamma0MatTest(SL2O, D);
+    return CertifyRightTransversal(SL2O, mem, T
         : method := method, k_min := k_min, seed := seed);
 end intrinsic;
 
@@ -146,7 +146,7 @@ end intrinsic;
 //#######################################
 // certify_gamma0_entry
 //#######################################
-intrinsic certify_gamma0_entry(SL2O::GrpPSL2Cliff, D::AlgMatElt
+intrinsic CertifyGamma0Entry(SL2O::GrpPSL2Cliff, D::AlgMatElt
     : method := "spot_check", k_min := 0, seed := 0) -> BoolElt
 {Certify the stored right transversal for Gamma0(D) in SL2O`gamma0fp_dict.
 Looks up T := SL2O`gamma0fp_dict[D]["right_transversal_matrix"] and
@@ -156,7 +156,7 @@ delegates to certify_gamma0_transversal.}
         "no gamma0fp_dict entry for D";
     T := SL2O`gamma0fp_dict[D]["right_transversal_matrix"];
     require #T ge 1: "stored right_transversal_matrix is empty";
-    return certify_gamma0_transversal(SL2O, D, T
+    return CertifyGamma0Transversal(SL2O, D, T
         : method := method, k_min := k_min, seed := seed);
 end intrinsic;
 
@@ -164,7 +164,7 @@ end intrinsic;
 //#######################################
 // certify_gamma0_fp_presentation
 //#######################################
-intrinsic certify_gamma0_fp_presentation(SL2O::GrpPSL2Cliff, alpha::AlgMatElt
+intrinsic CertifyGamma0FPPresentation(SL2O::GrpPSL2Cliff, alpha::AlgMatElt
     : method := "spot_check", coverage := 0.95)
     -> BoolElt, MonStgElt
 {Certify that the FP-presentation of Gamma0(alpha) built by Gamma0_fp
@@ -179,15 +179,15 @@ isolate the bug -- direct-vs-cusp-stab, per-cusp-ind, fp-presentation-diff):
 
   (1) Direct check.  For each Stab(infty)-orbit on T of size 1, the
       orbit-stabilizer theorem gives [Stab(c) : Stab(c) cap PSigma] = 1
-      at the matrix level, so cusp_stabilizer(SL2O, PSigma, c) MUST
+      at the matrix level, so CuspStabilizer(SL2O, PSigma, c) MUST
       return ind = 1.  Any size-1 orbit returning ind > 1 is a witness
       for the bug.
 
   (2) Per-cusp consistency (the relative_h1 invariant).
       sum_c [Stab(c) : Stab(c) cap PSigma] = Index(psl2, PSigma).
 
-  (3) FP/matrix membership coherence.  For each generator g of stab_fp(c)
-      for a chosen cusp c, the matrix fp_element_to_matrix(SL2O, g) is in
+  (3) FP/matrix membership coherence.  For each generator g of StabFP(c)
+      for a chosen cusp c, the matrix FPElementToMatrix(SL2O, g) is in
       Gamma0(alpha) (matrix oracle) iff g is in PSigma (FP coset action).
 
 method:
@@ -214,31 +214,31 @@ to write entries with broken presentations.}
     T_raw     := d_entry["right_transversal_matrix"];
     require #T_raw ge 1: "stored right_transversal_matrix is empty";
 
-    O      := clifford_order(SL2O);
-    cl     := clifford_algebra(O);
-    cl_mag := get_algebra(cl);
+    O      := CliffordOrder(SL2O);
+    cl     := CliffAlgebra(O);
+    cl_mag := GetAlgebra(cl);
     M2     := MatrixAlgebra(cl_mag, 2);
     T      := [M2 ! Eltseq(M) : M in T_raw];
     n      := #T;
     Gamma0_grp := d_entry["group"];
     incl   := d_entry["inclusion"];
     PSigma := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
-    psl2   := fp_group(SL2O);
+    psl2   := FPGroup(SL2O);
     target_ind := Index(psl2, PSigma);
 
     // Build Stab(infty) matrix generators (same as fast cusps in
     // package-cusp.mag).
-    uns       := units(O);
-    trans_inf := [translation_matrix(b) : b in vec_basis(O)];
+    uns       := Units(O);
+    trans_inf := [TranslationMatrix(b) : b in VecBasis(O)];
     unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`star(u)^-1])
                   : u in uns | u ne -(cl ! 1)];
     stab_mats := trans_inf cat unit_inf;
     Sn := SymmetricGroup(n);
-    ct := coset_table(SL2O, alpha, T);
+    ct := CosetTablePerms(SL2O, alpha, T);
 
     infty_perms := [];
     for g in stab_mats do
-        word := Eltseq(matrix_to_sl2_fp_element(SL2O, g));
+        word := Eltseq(MatrixToSL2FPElement(SL2O, g));
         p := Sn ! [1..n];
         for i in word do
             if i gt 0 then p := p * ct[i];
@@ -277,8 +277,8 @@ to write entries with broken presentations.}
 
     for o in check1_targets do
         i_min := Rep(o);
-        c := T[i_min](infinity(cusps(cl)));
-        _, ind_c := cusp_stabilizer(SL2O, PSigma, c);
+        c := T[i_min](Infinity(Cusps(cl)));
+        _, ind_c := CuspStabilizer(SL2O, PSigma, c);
         if ind_c ne 1 then
             return false,
                 Sprintf("check (1) FAIL: size-1 orbit gives cusp_stabilizer ind=%o, expected 1 (cusp at T[%o])",
@@ -293,8 +293,8 @@ to write entries with broken presentations.}
     ind_sum := 0;
     for o in orbs do
         i_min := Rep(o);
-        c := T[i_min](infinity(cusps(cl)));
-        _, ind_c := cusp_stabilizer(SL2O, PSigma, c);
+        c := T[i_min](Infinity(Cusps(cl)));
+        _, ind_c := CuspStabilizer(SL2O, PSigma, c);
         ind_sum +:= ind_c;
     end for;
     if ind_sum ne target_ind then
@@ -304,12 +304,12 @@ to write entries with broken presentations.}
     end if;
 
     // ---- Check (3): FP/matrix membership coherence on stab_fp generators
-    // For each chosen cusp c, for each generator g of stab_fp(c), the
+    // For each chosen cusp c, for each generator g of StabFP(c), the
     // matrix-membership in Gamma0(alpha) must agree with the FP-membership
     // in PSigma.  If method="spot_check", sample cusps.
-    mem := Gamma0_mat_test(SL2O, alpha);
+    mem := Gamma0MatTest(SL2O, alpha);
     if method eq "full" then
-        check3_cusps := [T[Rep(o)](infinity(cusps(cl))) : o in orbs];
+        check3_cusps := [T[Rep(o)](Infinity(Cusps(cl))) : o in orbs];
     else
         Nc := #orbs;
         kmin3 := Max(1, Ceiling(Nc / 10));
@@ -317,18 +317,18 @@ to write entries with broken presentations.}
         M3 := Ceiling(log_factor * Nc / kmin3);
         M3 := Min(M3, Nc);
         if M3 ge Nc then
-            check3_cusps := [T[Rep(o)](infinity(cusps(cl))) : o in orbs];
+            check3_cusps := [T[Rep(o)](Infinity(Cusps(cl))) : o in orbs];
         else
             perm := Random(SymmetricGroup(Nc));
-            check3_cusps := [T[Rep(orbs[Image(perm, k)])](infinity(cusps(cl)))
+            check3_cusps := [T[Rep(orbs[Image(perm, k)])](Infinity(Cusps(cl)))
                              : k in [1..M3]];
         end if;
     end if;
 
     for c in check3_cusps do
-        trans_gens, unit_gens, _ := stab_fp(SL2O, c);
+        trans_gens, unit_gens, _ := StabFP(SL2O, c);
         for fp in trans_gens cat unit_gens do
-            g_mat := M2 ! Eltseq(fp_element_to_matrix(SL2O, fp));
+            g_mat := M2 ! Eltseq(FPElementToMatrix(SL2O, fp));
             in_matrix := mem(g_mat);
             in_fp     := fp in PSigma;
             if in_matrix ne in_fp then
@@ -356,8 +356,8 @@ end intrinsic;
 // the stored relators.  This certifier detects the misalignment.
 //
 // Two overloads:
-//   certify_gamma0_presentation(SL2O, label  : verbose) -> BoolElt, RngIntElt, RngIntElt
-//   certify_gamma0_presentation(SL2O, g0     : verbose) -> BoolElt, RngIntElt, RngIntElt
+//   CertifyGamma0Presentation(SL2O, label  : verbose) -> BoolElt, RngIntElt, RngIntElt
+//   CertifyGamma0Presentation(SL2O, g0     : verbose) -> BoolElt, RngIntElt, RngIntElt
 //#######################################
 
 // Build (gamma0, inclusion, mat_gens) directly from a stored LMFDB Gamma0
@@ -371,7 +371,7 @@ end intrinsic;
 // file than the one addressed by label.  Building from the record itself
 // makes certify/repair self-contained per file.  No coset enumeration; cheap.
 function _gamma0_from_record(SL2O, g0)
-    sl2quo    := sl2_fp(SL2O);
+    sl2quo    := SL2FP(SL2O);
     fp_gens   := g0`fp_generators;
     relations := g0`relations;
     F := FreeGroup(#fp_gens);
@@ -379,7 +379,7 @@ function _gamma0_from_record(SL2O, g0)
     imgs := [&*[sl2quo.x : x in y] : y in fp_gens];
     inclusion := hom< gamma0 -> sl2quo | imgs >;
     // Indexed G.i form — Generators(G) on GrpFP iterates set-hash order (he-qbrp).
-    mat_gens := [fp_element_to_matrix(SL2O, inclusion(gamma0.i)) : i in [1..Ngens(gamma0)]];
+    mat_gens := [FPElementToMatrix(SL2O, inclusion(gamma0.i)) : i in [1..Ngens(gamma0)]];
     return gamma0, inclusion, mat_gens;
 end function;
 
@@ -395,8 +395,8 @@ function _certify_gamma0_pres_impl(SL2O, g0 : verbose := true, fail_fast := fals
     rels := Relations(gamma0);
 
     // Correct matrix list: use G.i indexing (not Generators(G) set-hash).
-    correct_mats := [fp_element_to_matrix(SL2O, incl(gamma0.i))    : i in [1..ng]];
-    correct_invs := [fp_element_to_matrix(SL2O, incl(gamma0.i)^-1) : i in [1..ng]];
+    correct_mats := [FPElementToMatrix(SL2O, incl(gamma0.i))    : i in [1..ng]];
+    correct_invs := [FPElementToMatrix(SL2O, incl(gamma0.i)^-1) : i in [1..ng]];
     one       := correct_mats[1] * correct_invs[1];
     minus_one := -one;
 
@@ -426,7 +426,7 @@ function _certify_gamma0_pres_impl(SL2O, g0 : verbose := true, fail_fast := fals
         printf "  ... (%o further failing relators suppressed)\n", nfail - 5;
     end if;
     if verbose then
-        printf "certify_gamma0_presentation(%o): %o/%o pass, %o FAIL  [%o]\n",
+        printf "CertifyGamma0Presentation(%o): %o/%o pass, %o FAIL  [%o]\n",
             g0`label, npass, #rels, nfail,
             nfail eq 0 select "CLEAN" else "CORRUPT";
     end if;
@@ -435,7 +435,7 @@ function _certify_gamma0_pres_impl(SL2O, g0 : verbose := true, fail_fast := fals
 end function;
 
 
-intrinsic certify_gamma0_presentation(SL2O::GrpPSL2Cliff, label::MonStgElt
+intrinsic CertifyGamma0Presentation(SL2O::GrpPSL2Cliff, label::MonStgElt
     : verbose := true, quick_only := false) -> BoolElt, RngIntElt, RngIntElt
 {Check that the stored Gamma0 FP presentation for the given label is internally
 consistent: every stored relator evaluates to +-I under the correct indexed
@@ -445,14 +445,14 @@ Reproduces hecke#335 corruption on pre-fix records; serves as a regression gate
 on repaired or freshly-written records.
 quick_only := true  breaks on the first failing relator (fail-fast); npass/nfail
 counts reflect only relators evaluated before the early exit.}
-    O     := clifford_order(SL2O);
-    fpath := get_lmfdb_gamma0_path(O) * label;
-    g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+    O     := CliffordOrder(SL2O);
+    fpath := GetLMFDBGamma0Path(O) * label;
+    g0    := ReadLMFDBGamma0(fpath : single := true)[1];
     return _certify_gamma0_pres_impl(SL2O, g0 : verbose := verbose, fail_fast := quick_only);
 end intrinsic;
 
 
-intrinsic certify_gamma0_presentation(SL2O::GrpPSL2Cliff,
+intrinsic CertifyGamma0Presentation(SL2O::GrpPSL2Cliff,
     g0::LMFDBGrpSL2CliffGamma0 : verbose := true, quick_only := false) -> BoolElt, RngIntElt, RngIntElt
 {Check that the stored Gamma0 FP presentation in g0 is internally consistent:
 every stored relator evaluates to +-I under the correct indexed generator
@@ -486,7 +486,7 @@ function _stored_gamma0_raw_matrix_data_from_line(SL2O, line)
     if #data eq 14 then
         attrs := _gamma0_legacy_attrs();
     else
-        attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+        attrs := GetTypenameAttrs("LMFDBGrpSL2CliffGamma0");
         error if #data ne #attrs,
             Sprintf("Wrong size Gamma0 data line: got %o fields, expected %o or 14",
                 #data, #attrs);
@@ -497,9 +497,9 @@ function _stored_gamma0_raw_matrix_data_from_line(SL2O, line)
     error if mat_idx eq 0 or rel_idx eq 0,
         "Gamma0 attrs do not contain matrix_generators and relations";
 
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
-    mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
+    mat_gens := DejsonifyMatrixList(cl_mag, LoadJsonb(data[mat_idx]));
     return mat_gens, data[rel_idx];
 end function;
 
@@ -511,25 +511,25 @@ end function;
 
 
 function _stored_gamma0_matrix_data_from_label(SL2O, label)
-    O     := clifford_order(SL2O);
-    fpath := get_lmfdb_gamma0_path(O) * label;
+    O     := CliffordOrder(SL2O);
+    fpath := GetLMFDBGamma0Path(O) * label;
     line  := Split(Read(fpath), "\n")[1];
     return _stored_gamma0_matrix_data_from_line(SL2O, line);
 end function;
 
 
 function _stored_gamma0_raw_matrix_data_from_label(SL2O, label)
-    O     := clifford_order(SL2O);
-    fpath := get_lmfdb_gamma0_path(O) * label;
+    O     := CliffordOrder(SL2O);
+    fpath := GetLMFDBGamma0Path(O) * label;
     line  := Split(Read(fpath), "\n")[1];
     return _stored_gamma0_raw_matrix_data_from_line(SL2O, line);
 end function;
 
 
 function _stored_gamma0_matrix_data_from_record(SL2O, g0)
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
-    mat_gens := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
+    mat_gens := DejsonifyMatrixList(cl_mag, g0`matrix_generators);
     return mat_gens, g0`relations;
 end function;
 
@@ -553,7 +553,7 @@ function check_relations(mat_gens, rels, one, minus_one)
     for ri in [1..#rels] do
         w := [Z ! x : x in rels[ri]];
         if #w eq 0 then continue; end if;
-        m := evaluate_relation(mat_gens, w);
+        m := EvaluateRelation(mat_gens, w);
         if not (m eq one or m eq minus_one) then
             return false, ri, w;
         end if;
@@ -631,7 +631,7 @@ end function;
 function _certify_gamma0_stored_matrix_impl(SL2O, label, mat_gens, rels
     : verbose := true, fail_fast := false)
     error if #mat_gens eq 0,
-        Sprintf("certify_gamma0_stored_matrix_presentation(%o): no stored matrix_generators",
+        Sprintf("CertifyGamma0StoredMatrixPresentation(%o): no stored matrix_generators",
             label);
 
     one       := mat_gens[1] * mat_gens[1]^-1;
@@ -640,7 +640,7 @@ function _certify_gamma0_stored_matrix_impl(SL2O, label, mat_gens, rels
 
     for ri in [1..#rels] do
         w := [Integers() ! x : x in rels[ri]];
-        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        m := (#w eq 0) select one else EvaluateRelation(mat_gens, w);
         if (m eq one) or (m eq minus_one) then
             npass +:= 1;
         else
@@ -661,7 +661,7 @@ function _certify_gamma0_stored_matrix_impl(SL2O, label, mat_gens, rels
         printf "  ... (%o further failing relators suppressed)\n", nfail - 5;
     end if;
     if verbose then
-        printf "certify_gamma0_stored_matrix_presentation(%o): %o/%o checked pass, %o FAIL  [%o]%o\n",
+        printf "CertifyGamma0StoredMatrixPresentation(%o): %o/%o checked pass, %o FAIL  [%o]%o\n",
             label, npass, npass + nfail, nfail,
             nfail eq 0 select "CLEAN" else "CORRUPT",
             fail_fast select " fail_fast" else "";
@@ -674,7 +674,7 @@ end function;
 function _certify_gamma0_stored_matrix_raw_rels_impl(SL2O, label, mat_gens, rels_raw
     : verbose := true, fail_fast := true)
     error if #mat_gens eq 0,
-        Sprintf("certify_gamma0_stored_matrix_presentation(%o): no stored matrix_generators",
+        Sprintf("CertifyGamma0StoredMatrixPresentation(%o): no stored matrix_generators",
             label);
 
     one       := mat_gens[1] * mat_gens[1]^-1;
@@ -687,7 +687,7 @@ function _certify_gamma0_stored_matrix_raw_rels_impl(SL2O, label, mat_gens, rels
         i +:= 1;
     end while;
     error if i gt k or rels_raw[i] ne "[",
-        Sprintf("certify_gamma0_stored_matrix_presentation(%o): malformed relations JSON",
+        Sprintf("CertifyGamma0StoredMatrixPresentation(%o): malformed relations JSON",
             label);
     i +:= 1;
 
@@ -703,7 +703,7 @@ function _certify_gamma0_stored_matrix_raw_rels_impl(SL2O, label, mat_gens, rels
             break;
         end if;
         error if rels_raw[i] ne "[",
-            Sprintf("certify_gamma0_stored_matrix_presentation(%o): malformed relator JSON near byte %o",
+            Sprintf("CertifyGamma0StoredMatrixPresentation(%o): malformed relator JSON near byte %o",
                 label, i);
 
         start := i;
@@ -721,12 +721,12 @@ function _certify_gamma0_stored_matrix_raw_rels_impl(SL2O, label, mat_gens, rels
             end if;
         end for;
         error if finish eq 0,
-            Sprintf("certify_gamma0_stored_matrix_presentation(%o): unterminated relator JSON near byte %o",
+            Sprintf("CertifyGamma0StoredMatrixPresentation(%o): unterminated relator JSON near byte %o",
                 label, start);
 
         ri +:= 1;
         w := [Integers() ! x : x in LoadJsonb(rels_raw[start..finish])];
-        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        m := (#w eq 0) select one else EvaluateRelation(mat_gens, w);
         if (m eq one) or (m eq minus_one) then
             npass +:= 1;
         else
@@ -749,7 +749,7 @@ function _certify_gamma0_stored_matrix_raw_rels_impl(SL2O, label, mat_gens, rels
         printf "  ... (%o further failing relators suppressed)\n", nfail - 5;
     end if;
     if verbose then
-        printf "certify_gamma0_stored_matrix_presentation(%o): %o/%o checked pass, %o FAIL  [%o]%o\n",
+        printf "CertifyGamma0StoredMatrixPresentation(%o): %o/%o checked pass, %o FAIL  [%o]%o\n",
             label, npass, npass + nfail, nfail,
             nfail eq 0 select "CLEAN" else "CORRUPT",
             fail_fast select " fail_fast" else "";
@@ -759,7 +759,7 @@ function _certify_gamma0_stored_matrix_raw_rels_impl(SL2O, label, mat_gens, rels
 end function;
 
 
-intrinsic certify_gamma0_stored_matrix_presentation(SL2O::GrpPSL2Cliff,
+intrinsic CertifyGamma0StoredMatrixPresentation(SL2O::GrpPSL2Cliff,
     label::MonStgElt : verbose := true, fail_fast := false)
     -> BoolElt, RngIntElt, RngIntElt, RngIntElt
 {Fast read-only Gamma0 check: load only the stored matrix_generators and
@@ -777,7 +777,7 @@ stops after the first failing relator.}
 end intrinsic;
 
 
-intrinsic certify_gamma0_stored_matrix_presentation(SL2O::GrpPSL2Cliff,
+intrinsic CertifyGamma0StoredMatrixPresentation(SL2O::GrpPSL2Cliff,
     g0::LMFDBGrpSL2CliffGamma0 : verbose := true, fail_fast := false)
     -> BoolElt, RngIntElt, RngIntElt, RngIntElt
 {Fast read-only Gamma0 check for an in-memory LMFDB Gamma0 record. Evaluates
@@ -799,36 +799,36 @@ end intrinsic;
 //#######################################
 
 function _certify_defining_element_canonical_impl(SL2O, label, g0 : verbose := true)
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    D_grp  := dejsonify_matrix(cl_mag, g0`defining_element);
+    D_grp  := DejsonifyMatrix(cl_mag, g0`defining_element);
     D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D, O);
+    D_can, _, _ := SmithNormalFormCanonical(D, O);
     is_canonical := (D eq D_can);
     if verbose then
         status := is_canonical select "CANONICAL" else "STALE (SNF drift)";
-        printf "certify_defining_element_canonical(%o): %o\n", label, status;
+        printf "CertifyDefiningElementCanonical(%o): %o\n", label, status;
     end if;
     return is_canonical;
 end function;
 
 
-intrinsic certify_defining_element_canonical(SL2O::GrpPSL2Cliff,
+intrinsic CertifyDefiningElementCanonical(SL2O::GrpPSL2Cliff,
     label::MonStgElt : verbose := true) -> BoolElt
 {Check that the stored defining_element of the gamma0 record identified by
 label is a fixed point of smith_normal_form_canonical. Returns false iff the
 record has SNF drift (written under the pre-2026-06-11 algorithm). Does not
 modify the record.}
-    O     := clifford_order(SL2O);
-    fpath := get_lmfdb_gamma0_path(O) * label;
-    g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+    O     := CliffordOrder(SL2O);
+    fpath := GetLMFDBGamma0Path(O) * label;
+    g0    := ReadLMFDBGamma0(fpath : single := true)[1];
     return _certify_defining_element_canonical_impl(SL2O, label, g0
         : verbose := verbose);
 end intrinsic;
 
 
-intrinsic certify_defining_element_canonical(SL2O::GrpPSL2Cliff,
+intrinsic CertifyDefiningElementCanonical(SL2O::GrpPSL2Cliff,
     g0::LMFDBGrpSL2CliffGamma0 : verbose := true) -> BoolElt
 {Check that the stored defining_element of the in-memory gamma0 record g0 is
 a fixed point of smith_normal_form_canonical. Returns false iff the record has
@@ -847,22 +847,22 @@ end intrinsic;
 //#######################################
 
 function _certify_gamma0_label_consistency_impl(SL2O, file_label, g0 : verbose := true)
-    O           := clifford_order(SL2O);
-    order_label := get_label(O);
-    cl_mag      := get_algebra(get_clifford_algebra(O));
+    O           := CliffordOrder(SL2O);
+    order_label := GetLabel(O);
+    cl_mag      := GetAlgebra(GetCliffordAlgebra(O));
     M2          := MatrixAlgebra(cl_mag, 2);
-    D_grp       := dejsonify_matrix(cl_mag, g0`defining_element);
+    D_grp       := DejsonifyMatrix(cl_mag, g0`defining_element);
     D           := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D, O);
+    D_can, _, _ := SmithNormalFormCanonical(D, O);
 
     if D ne D_can then
         if verbose then
-            printf "certify_gamma0_label_consistency(%o): SNF_DRIFT\n", file_label;
+            printf "CertifyGamma0LabelConsistency(%o): SNF_DRIFT\n", file_label;
         end if;
         return false, "snf_drift", "";
     end if;
 
-    expected_label := get_label(SL2O, D);
+    expected_label := GetLabel(SL2O, D);
     expected_suffix := expected_label[#order_label + 2..#expected_label];
     ok := file_label eq expected_label
         and g0`label eq expected_label
@@ -871,7 +871,7 @@ function _certify_gamma0_label_consistency_impl(SL2O, file_label, g0 : verbose :
 
     if verbose then
         status := ok select "OK" else "LABEL_MISMATCH";
-        printf "certify_gamma0_label_consistency(%o): %o expected=%o stored=%o def=%o order=%o\n",
+        printf "CertifyGamma0LabelConsistency(%o): %o expected=%o stored=%o def=%o order=%o\n",
             file_label, status, expected_label, g0`label,
             g0`defining_element_label, g0`order;
     end if;
@@ -880,22 +880,22 @@ function _certify_gamma0_label_consistency_impl(SL2O, file_label, g0 : verbose :
 end function;
 
 
-intrinsic certify_gamma0_label_consistency(SL2O::GrpPSL2Cliff,
+intrinsic CertifyGamma0LabelConsistency(SL2O::GrpPSL2Cliff,
     label::MonStgElt : verbose := true) -> BoolElt, MonStgElt, MonStgElt
 {Check that the Gamma0 record at DATA/gamma0/<order>/<label> is filed under
 the canonical label derived from its stored defining_element, and that the
 serialized label and defining_element_label agree. If the defining_element is
 not itself canonical, returns (false, "snf_drift", "") rather than deriving a
 relabel target.}
-    O     := clifford_order(SL2O);
-    fpath := get_lmfdb_gamma0_path(O) * label;
-    g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+    O     := CliffordOrder(SL2O);
+    fpath := GetLMFDBGamma0Path(O) * label;
+    g0    := ReadLMFDBGamma0(fpath : single := true)[1];
     return _certify_gamma0_label_consistency_impl(SL2O, label, g0
         : verbose := verbose);
 end intrinsic;
 
 
-intrinsic certify_gamma0_label_consistency(SL2O::GrpPSL2Cliff,
+intrinsic CertifyGamma0LabelConsistency(SL2O::GrpPSL2Cliff,
     g0::LMFDBGrpSL2CliffGamma0, label::MonStgElt : verbose := true)
     -> BoolElt, MonStgElt, MonStgElt
 {Check an in-memory Gamma0 record against the supplied filesystem label.
@@ -906,7 +906,7 @@ or "snf_drift".}
 end intrinsic;
 
 
-intrinsic certify_gamma0_label_consistency(SL2O::GrpPSL2Cliff,
+intrinsic CertifyGamma0LabelConsistency(SL2O::GrpPSL2Cliff,
     g0::LMFDBGrpSL2CliffGamma0 : verbose := true)
     -> BoolElt, MonStgElt, MonStgElt
 {Check an in-memory Gamma0 record using g0`label as the filesystem label.}
@@ -923,22 +923,22 @@ end intrinsic;
 // this codebase is not in the Bianchi case.
 //#######################################
 
-intrinsic certify_subgroup(SL2O::GrpPSL2Cliff,
+intrinsic CertifySubgroup(SL2O::GrpPSL2Cliff,
     label::MonStgElt : verbose := true) -> BoolElt
 {Check that every stored matrix generator of the gamma0 record identified by
-label passes the general Clifford membership test Gamma0_mat_test(SL2O, alpha),
+label passes the general Clifford membership test Gamma0MatTest(SL2O, alpha),
 where alpha is the stored defining_element. Tests forall r in
 Eltseq(alpha^-1 * m * alpha) | r in O. NOT the lower-left-entry shortcut;
 this codebase is not in the Bianchi case.}
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    fpath  := get_lmfdb_gamma0_path(O) * label;
-    g0     := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_grp  := dejsonify_matrix(cl_mag, g0`defining_element);
+    fpath  := GetLMFDBGamma0Path(O) * label;
+    g0     := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_grp  := DejsonifyMatrix(cl_mag, g0`defining_element);
     D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    mem    := Gamma0_mat_test(SL2O, D);
-    mats   := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+    mem    := Gamma0MatTest(SL2O, D);
+    mats   := DejsonifyMatrixList(cl_mag, g0`matrix_generators);
     npass := 0; nfail := 0;
     for i in [1..#mats] do
         if mem(mats[i]) then
@@ -946,7 +946,7 @@ this codebase is not in the Bianchi case.}
         else
             nfail +:= 1;
             if verbose and nfail le 3 then
-                printf "  certify_subgroup(%o): generator %o fails membership test\n",
+                printf "  CertifySubgroup(%o): generator %o fails membership test\n",
                     label, i;
             end if;
         end if;
@@ -954,7 +954,7 @@ this codebase is not in the Bianchi case.}
     is_clean := (nfail eq 0);
     if verbose then
         status := is_clean select "CLEAN" else "CORRUPT";
-        printf "certify_subgroup(%o): %o/%o pass, %o FAIL  [%o]\n",
+        printf "CertifySubgroup(%o): %o/%o pass, %o FAIL  [%o]\n",
             label, npass, #mats, nfail, status;
     end if;
     return is_clean;
@@ -978,7 +978,7 @@ end intrinsic;
 // false if already clean.  In detect_only mode no DATA is mutated.
 //#######################################
 
-intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
+intrinsic RepairGamma0Generators(SL2O::GrpPSL2Cliff, label::MonStgElt
     : verbose := true, detect_only := false, time_limit := 0, quick_only := false) -> BoolElt
 {Reorder the fp_generators and matrix_generators fields of the stored Gamma0
  record into the correct indexed G.i ordering, recovering the permutation from
@@ -1006,22 +1006,22 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
  Use this in the repair sweep to route non-cyclic-fixable items to RECOMPUTE_IQ
  without paying the cost of an exhaustive search.}
 
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
     // Step 1: check if record is already clean — skip if so (idempotent).
     // quick_only here: fail-fast certify is sufficient to decide clean vs. corrupt.
-    is_clean, npass, nfail := certify_gamma0_presentation(SL2O, label : verbose := false, quick_only := true);
+    is_clean, npass, nfail := CertifyGamma0Presentation(SL2O, label : verbose := false, quick_only := true);
     if is_clean then
         if verbose then
-            printf "repair_gamma0_generators(%o): already clean (%o/%o relators pass) — no repair needed.\n",
+            printf "RepairGamma0Generators(%o): already clean (%o/%o relators pass) — no repair needed.\n",
                 label, npass, npass;
         end if;
         return false;
     end if;
     if verbose then
-        printf "repair_gamma0_generators(%o): CORRUPT — %o/%o relators fail. Recovering generator permutation (no recompute)...\n",
+        printf "RepairGamma0Generators(%o): CORRUPT — %o/%o relators fail. Recovering generator permutation (no recompute)...\n",
             label, nfail, npass + nfail;
     end if;
 
@@ -1037,8 +1037,8 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
     end if;
 
     // Step 2: read the stored record from disk.
-    fpath := get_lmfdb_gamma0_path(O) * label;
-    g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+    fpath := GetLMFDBGamma0Path(O) * label;
+    g0    := ReadLMFDBGamma0(fpath : single := true)[1];
 
     // Step 3: build the group + inclusion + matrices from the record ITSELF.
     // _gamma0_from_record builds quo<F | relations> + hom<...> only — cheap (ms),
@@ -1057,9 +1057,9 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
     // Step 4: reconstruct D / alpha_can (used for cache eviction in step 8).
     // Skipped in detect_only mode (no writeback, no cache to evict).
     if not detect_only then
-        D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+        D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
         D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-        alpha_can, _, _ := smith_normal_form_canonical(D, O);
+        alpha_can, _, _ := SmithNormalFormCanonical(D, O);
         if not assigned SL2O`gamma0fp_dict then
             SL2O`gamma0fp_dict := AssociativeArray();
         end if;
@@ -1077,7 +1077,7 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
     if not perm_found then
         if detect_only then return false; end if;
         if lh_timed_out then
-            if verbose then printf "repair_gamma0_generators(%o): look_here_perm TIMED OUT (limit=%o s)\n", label, effective_limit; end if;
+            if verbose then printf "RepairGamma0Generators(%o): look_here_perm TIMED OUT (limit=%o s)\n", label, effective_limit; end if;
             return false;
         end if;
         error Sprintf("repair_gamma0_generators: sigma_bad for %o — Generators(quo<F|rels>) not atomic. Manual investigation required.", label);
@@ -1091,7 +1091,7 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
         if detect_only then return false; end if;
         if effective_limit gt 0 then
             if verbose then
-                printf "repair_gamma0_generators(%o): cyclic sweep TIMED OUT — returning false.\n", label;
+                printf "RepairGamma0Generators(%o): cyclic sweep TIMED OUT — returning false.\n", label;
             end if;
             return false;
         end if;
@@ -1099,7 +1099,7 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
         // Skipped when quick_only := true — caller routes to RECOMPUTE_IQ instead.
         if quick_only then return false; end if;
         if verbose then
-            printf "repair_gamma0_generators(%o): cyclic sweep exhausted <perm> — escalating to exhaustive Sym(%o) search.\n",
+            printf "RepairGamma0Generators(%o): cyclic sweep exhausted <perm> — escalating to exhaustive Sym(%o) search.\n",
                 label, ng;
         end if;
         found_ex, fixing_sigma_ex := find_exhaustive_fix(mat_gens, rels, one_mat, minus_one_mat);
@@ -1108,24 +1108,24 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
             // no Todd-Coxeter enumeration.  Handles entries where stored matrices are invalid
             // (not merely permuted) but the stored transversal is still correct.
             if verbose then
-                printf "repair_gamma0_generators(%o): Sym(%o) failed — escalating to transversal Reidemeister-Schreier.\n",
+                printf "RepairGamma0Generators(%o): Sym(%o) failed — escalating to transversal Reidemeister-Schreier.\n",
                     label, ng;
             end if;
-            transv_ok := repair_gamma0_from_transversal(SL2O, label : verbose := verbose);
+            transv_ok := RepairGamma0FromTransversal(SL2O, label : verbose := verbose);
             if transv_ok then
                 return true;
             end if;
-            error Sprintf("repair_gamma0_generators: all stages (cyclic + Sym(%o) + transversal R-S) FAILED for %o — record is genuinely corrupt; needs full Gamma0_fp(:redo:=true).", ng, label);
+            error Sprintf("repair_gamma0_generators: all stages (cyclic + Sym(%o) + transversal R-S) FAILED for %o — record is genuinely corrupt; needs full Gamma0FP(:redo:=true).", ng, label);
         end if;
         if verbose then
-            printf "repair_gamma0_generators(%o): exhaustive Sym(%o) found fixing permutation.\n", label, ng;
+            printf "RepairGamma0Generators(%o): exhaustive Sym(%o) found fixing permutation.\n", label, ng;
         end if;
         fixing_sigma := fixing_sigma_ex;
     end if;
 
     if detect_only then
         if verbose then
-            printf "repair_gamma0_generators(%o): detect_only — cyclic sweep found a fixing permutation.\n", label;
+            printf "RepairGamma0Generators(%o): detect_only — cyclic sweep found a fixing permutation.\n", label;
         end if;
         return true;
     end if;
@@ -1140,10 +1140,10 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
     repaired_mat := [mat_gens[perm[i]]   : i in [1..ng]];
 
     g0`fp_generators     := repaired_fp;
-    g0`matrix_generators := jsonify_matrix_list(cl_mag, repaired_mat);
+    g0`matrix_generators := JsonifyMatrixList(cl_mag, repaired_mat);
 
     // Step 7: write back to disk (overwrite := true since the file exists).
-    write_lmfdb_gamma0(g0 : overwrite := true);
+    WriteLMFDBGamma0(g0 : overwrite := true);
     if verbose then
         printf "  Written corrected record to disk (permutation %o).\n", perm;
     end if;
@@ -1158,19 +1158,19 @@ intrinsic repair_gamma0_generators(SL2O::GrpPSL2Cliff, label::MonStgElt
     if IsDefined(SL2O`gamma0fp_dict, D) then
         Remove(~SL2O`gamma0fp_dict, D);
     end if;
-    is_clean2, npass2, nfail2 := certify_gamma0_presentation(SL2O, label : verbose := false);
+    is_clean2, npass2, nfail2 := CertifyGamma0Presentation(SL2O, label : verbose := false);
     require is_clean2:
         Sprintf("repair_gamma0_generators: post-repair certify FAILED for %o — %o/%o relators still fail. This is a bug in the repair logic.",
             label, nfail2, npass2 + nfail2);
     if verbose then
-        printf "repair_gamma0_generators(%o): REPAIRED. Post-repair certify: %o/%o relators pass.\n",
+        printf "RepairGamma0Generators(%o): REPAIRED. Post-repair certify: %o/%o relators pass.\n",
             label, npass2, npass2;
     end if;
     return true;
 end intrinsic;
 
 
-intrinsic repair_gamma0_from_transversal(SL2O::GrpPSL2Cliff, label::MonStgElt
+intrinsic RepairGamma0FromTransversal(SL2O::GrpPSL2Cliff, label::MonStgElt
     : verbose := true) -> BoolElt
 {Fast-track repair: regenerate the Gamma0 FP presentation from the stored
  transversal (matrix_coset_representatives), bypassing Todd-Coxeter coset
@@ -1185,63 +1185,63 @@ intrinsic repair_gamma0_from_transversal(SL2O::GrpPSL2Cliff, label::MonStgElt
 
  Returns true if repair succeeded (record rewritten on disk).
  Returns false if the stored transversal is empty or the coset action cannot
- be constructed — genuinely corrupt, needs full Gamma0_fp(:redo:=true).}
+ be constructed — genuinely corrupt, needs full Gamma0FP(:redo:=true).}
 
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
 
-    fpath := get_lmfdb_gamma0_path(O) * label;
-    g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+    fpath := GetLMFDBGamma0Path(O) * label;
+    g0    := ReadLMFDBGamma0(fpath : single := true)[1];
 
-    T := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+    T := DejsonifyMatrixList(cl_mag, g0`matrix_coset_representatives);
     if #T eq 0 then
         if verbose then
-            printf "repair_gamma0_from_transversal(%o): stored transversal is empty — cannot use fast track.\n", label;
+            printf "RepairGamma0FromTransversal(%o): stored transversal is empty — cannot use fast track.\n", label;
         end if;
         return false;
     end if;
 
-    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
     // Build coset action table from stored transversal.  O(|T| * ng) matrix
     // multiplications; no Todd-Coxeter enumeration.
     if verbose then
-        printf "repair_gamma0_from_transversal(%o): coset action from stored transversal (|T|=%o).\n",
+        printf "RepairGamma0FromTransversal(%o): coset action from stored transversal (|T|=%o).\n",
             label, #T;
     end if;
     try
-        ct := coset_table(SL2O, D, T);
+        ct := CosetTablePerms(SL2O, D, T);
     catch e
         if verbose then
-            printf "repair_gamma0_from_transversal(%o): coset_table failed — %o\n", label, e`Object;
+            printf "RepairGamma0FromTransversal(%o): coset_table failed — %o\n", label, e`Object;
         end if;
         return false;
     end try;
 
-    sl2_quo := sl2_fp(SL2O);
+    sl2_quo := SL2FP(SL2O);
     h       := hom<sl2_quo -> SymmetricGroup(#T) | ct>;
     gamma0  := sub<sl2_quo | h>;
 
-    // Build transversal in FP form for presentation().
+    // Build transversal in FP form for Presentation().
     // tv[i] = <FP element for T[i], its word as signed sl2_quo generator indices>.
     tv := [];
     for M in T do
-        fp_elt := matrix_to_sl2_fp_element(SL2O, M);
+        fp_elt := MatrixToSL2FPElement(SL2O, M);
         Append(~tv, <fp_elt, Eltseq(fp_elt)>);
     end for;
 
-    test := Gamma0_fp_test(SL2O, D);
+    test := Gamma0FPTest(SL2O, D);
 
     if verbose then
-        printf "repair_gamma0_from_transversal(%o): running Reidemeister-Schreier.\n", label;
+        printf "RepairGamma0FromTransversal(%o): running Reidemeister-Schreier.\n", label;
     end if;
     try
-        pres, pres_to, _ := presentation(sl2_quo, ct, tv, test);
+        pres, pres_to, _ := Presentation(sl2_quo, ct, tv, test);
     catch e
         if verbose then
-            printf "repair_gamma0_from_transversal(%o): presentation() failed — %o\n", label, e`Object;
+            printf "RepairGamma0FromTransversal(%o): Presentation() failed — %o\n", label, e`Object;
         end if;
         return false;
     end try;
@@ -1252,17 +1252,17 @@ intrinsic repair_gamma0_from_transversal(SL2O::GrpPSL2Cliff, label::MonStgElt
     // Use indexed G.i form — Generators(G) on GrpFP iterates set-hash order (he-qbrp, hecke#335).
     incl_imgs := [pres_to(sgto(lgto(lg.i))) : i in [1..Ngens(lg)]];
     incl      := hom<lg -> sl2_quo | incl_imgs>;
-    gmats     := [fp_element_to_matrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
+    gmats     := [FPElementToMatrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
     fp_gens   := [Eltseq(incl(lg.i)) : i in [1..Ngens(lg)]];
     rels      := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(lg)];
 
     g0`fp_generators     := fp_gens;
-    g0`matrix_generators := jsonify_matrix_list(cl_mag, gmats);
+    g0`matrix_generators := JsonifyMatrixList(cl_mag, gmats);
     g0`relations         := rels;
-    write_lmfdb_gamma0(g0 : overwrite := true);
+    WriteLMFDBGamma0(g0 : overwrite := true);
 
     if verbose then
-        printf "repair_gamma0_from_transversal(%o): written (%o gens, %o rels).\n",
+        printf "RepairGamma0FromTransversal(%o): written (%o gens, %o rels).\n",
             label, #fp_gens, #rels;
     end if;
 
@@ -1272,7 +1272,7 @@ intrinsic repair_gamma0_from_transversal(SL2O::GrpPSL2Cliff, label::MonStgElt
         end if;
     end if;
 
-    is_clean, npass, nfail := certify_gamma0_presentation(SL2O, label : verbose := false);
+    is_clean, npass, nfail := CertifyGamma0Presentation(SL2O, label : verbose := false);
     require is_clean:
         Sprintf("repair_gamma0_from_transversal: post-repair certify FAILED for %o — %o/%o relators fail.",
             label, nfail, npass + nfail);

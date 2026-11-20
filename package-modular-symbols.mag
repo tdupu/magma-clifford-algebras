@@ -25,7 +25,7 @@ random_integer:=func<|Z ! Random([-1000..1000])>;
 //#####################
 
 ////////////////////
-intrinsic relative_h1(SL2O::GrpPSL2Cliff, PSigma::GrpFP
+intrinsic RelativeH1(SL2O::GrpPSL2Cliff, PSigma::GrpFP
     : gamma0_defining_matrix := false, right_transversal := [],
       diagnostics := false, stop_before_aq := false)
     -> GrpFP, RngIntElt
@@ -44,7 +44,7 @@ Returns:
 Diagnostic parameters (issue #338 -- silent-kill / memory-blowup isolation).
 Both default to false, so every existing caller is bit-for-bit unchanged.
 
-  diagnostics    -- when true, emit dispatch_stage() counter lines to stdout:
+  diagnostics    -- when true, emit DispatchStage() counter lines to stdout:
                     the number of cusp representatives; each cusp stabilizer
                     index and the running ind_sum; the number of cusp-link
                     elements; Ngens and #Relations of the cached Gamma0
@@ -57,14 +57,14 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
                     as H1X has been built, BEFORE calling AQInvariants(H1X),
                     and reports homology_rank = -1. Callers MUST treat -1 as
                     "not computed" and must never store it as a rank.}
-    O    := clifford_order(SL2O);
-    cl   := clifford_algebra(O);
-    psl2 := fp_group(SL2O);
+    O    := CliffordOrder(SL2O);
+    cl   := CliffAlgebra(O);
+    psl2 := FPGroup(SL2O);
 
     // #338: stop_before_aq is a dry run, so it always wants the counters.
     diag := diagnostics or stop_before_aq;
 
-    I_cl := get_I(cl);
+    I_cl := GetI(cl);
     vs   := [cl!1] cat I_cl;
 
     use_gamma0_coset_data := false;
@@ -75,28 +75,28 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
        not (right_transversal cmpeq []) and
        assigned SL2O`gamma0fp_dict
     then
-        O_key := get_clifford_order(SL2O);
-        alpha_can_key, _, _ := smith_normal_form_canonical(gamma0_defining_matrix, O_key);
+        O_key := GetCliffordOrder(SL2O);
+        alpha_can_key, _, _ := SmithNormalFormCanonical(gamma0_defining_matrix, O_key);
         if gamma0_defining_matrix in Keys(SL2O`gamma0fp_dict) or
            alpha_can_key in Keys(SL2O`gamma0fp_dict)
         then
-            gamma0_key := gamma0_fp_dict_key(SL2O, gamma0_defining_matrix);
-            gamma0_ct, gamma0_tv := gamma0_coset_data(SL2O, gamma0_key);
+            gamma0_key := Gamma0FPDictKey(SL2O, gamma0_defining_matrix);
+            gamma0_ct, gamma0_tv := Gamma0CosetData(SL2O, gamma0_key);
             use_gamma0_coset_data := true;
         end if;
     end if;
 
     if diag then
-        dispatch_stage(Sprintf("relative_h1 computing cusps (cached_gamma0=%o)",
+        DispatchStage(Sprintf("relative_h1 computing cusps (cached_gamma0=%o)",
                                use_gamma0_coset_data));
     end if;
-    cusp_reps := cusps(SL2O, PSigma
+    cusp_reps := Cusps(SL2O, PSigma
         : gamma0_defining_matrix := gamma0_defining_matrix,
           right_transversal := right_transversal,
           coset_perms := gamma0_ct,
           coset_tv := gamma0_tv);
     if diag then
-        dispatch_stage(Sprintf("relative_h1 cusp_reps=%o", #cusp_reps));
+        DispatchStage(Sprintf("relative_h1 cusp_reps=%o", #cusp_reps));
     end if;
     ind_sum   := 0;
     ker_list  := [];
@@ -106,21 +106,21 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
         c := cusp_reps[ci];
         ker_elts := [PSigma|];
 
-        _, _, mat      := stab_fp(SL2O, c);
-        cusp_stab, ind := cusp_stabilizer(SL2O, PSigma, c
+        _, _, mat      := StabFP(SL2O, c);
+        cusp_stab, ind := CuspStabilizer(SL2O, PSigma, c
             : gamma0_defining_matrix := gamma0_defining_matrix,
               right_transversal := right_transversal,
               coset_perms := gamma0_ct);
         ind_sum       +:= ind;
         if diag then
-            dispatch_stage(Sprintf("relative_h1 cusp %o/%o stab_index=%o ind_sum=%o",
+            DispatchStage(Sprintf("relative_h1 cusp %o/%o stab_index=%o ind_sum=%o",
                                    ci, #cusp_reps, ind, ind_sum));
         end if;
 
         trans_lat, mult_part, _, _ :=
-            langlands_decomposition(SL2O, cusp_stab, mat);
+            LanglandsDecomposition(SL2O, cusp_stab, mat);
 
-        unit_mats := [pi_repn(u) : u in mult_part];
+        unit_mats := [PiRepn(u) : u in mult_part];
         e1 := Basis(&meet [Eigenspace(A, 1) : A in unit_mats]);
 
         for b in e1 do
@@ -128,7 +128,7 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
             nb_cl  := cl ! &+[nb[j] * vs[j] : j in [1..#vs]];
             tr_mat := mat^-1 * Matrix(2, 2, [cl | 1, nb_cl, 0, 1]) * mat;
             assert tr_mat(c) eq c;
-            tr_fp  := psl2!matrix_to_fp_element(SL2O, tr_mat);
+            tr_fp  := psl2!MatrixToFPElement(SL2O, tr_mat);
             // Fast path: tr_mat is in cusp_stab ⊂ PSigma by construction; skip TC membership check.
             if right_transversal cmpeq [] then assert tr_fp in PSigma; end if;
             if use_gamma0_coset_data then
@@ -150,7 +150,7 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
     assert ind_sum eq expected_ind;
 
     if diag then
-        dispatch_stage(Sprintf("relative_h1 ind_sum=%o expected_ind=%o cusp_link_elts=%o",
+        DispatchStage(Sprintf("relative_h1 ind_sum=%o expected_ind=%o cusp_link_elts=%o",
             ind_sum, expected_ind,
             (use_gamma0_coset_data select #ker_ambient_list
                                    else &+[Z | #k : k in ker_list])));
@@ -160,9 +160,9 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
         vprintf Clifford, 2:
             "relative_h1: rewriting %o cusp-link elements through cached Gamma0 presentation\n",
             #ker_ambient_list;
-        gamma0_pres, rewrite_gamma0 := gamma0_presentation_data(SL2O, gamma0_key);
+        gamma0_pres, rewrite_gamma0 := Gamma0PresentationData(SL2O, gamma0_key);
         if diag then
-            dispatch_stage(Sprintf("relative_h1 gamma0_pres ngens=%o nrels=%o",
+            DispatchStage(Sprintf("relative_h1 gamma0_pres ngens=%o nrels=%o",
                                    Ngens(gamma0_pres), #Relations(gamma0_pres)));
         end if;
 
@@ -176,7 +176,7 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
             if diag then
                 max_word_len := Max(max_word_len, #word_g);
                 tot_word_len +:= #word_g;
-                dispatch_stage(Sprintf(
+                DispatchStage(Sprintf(
                     "relative_h1 rewrite %o/%o word_len=%o max_word_len=%o tot_word_len=%o",
                     gi, #ker_ambient_list, #word_g, max_word_len, tot_word_len));
             end if;
@@ -185,36 +185,36 @@ Both default to false, so every existing caller is bit-for-bit unchanged.
         end for;
 
         if diag then
-            dispatch_stage(Sprintf("relative_h1 ker_pres=%o before quotient", #ker_pres));
+            DispatchStage(Sprintf("relative_h1 ker_pres=%o before quotient", #ker_pres));
         end if;
         H1X := (#ker_pres eq 0 select gamma0_pres
                                   else gamma0_pres/sub<gamma0_pres|ker_pres>);
     else
         if diag then
-            dispatch_stage(Sprintf("relative_h1 ker_list=%o before quotient (uncached path)",
+            DispatchStage(Sprintf("relative_h1 ker_list=%o before quotient (uncached path)",
                                    &+[Z | #k : k in ker_list]));
         end if;
         H1X := (#&cat ker_list eq 0 select PSigma
                                      else PSigma/sub<PSigma|&cat ker_list>);
     end if;
     if diag then
-        dispatch_stage("relative_h1 quotient H1X formed");
+        DispatchStage("relative_h1 quotient H1X formed");
     end if;
 
     // #338 dry run: bail out immediately before the suspected blow-up so the
     // counters above survive on disk and the machine keeps its RAM.
     // -1 is a sentinel meaning "not computed"; it must never be stored.
     if stop_before_aq then
-        dispatch_stage("relative_h1 stop_before_aq: returning without AQInvariants");
+        DispatchStage("relative_h1 stop_before_aq: returning without AQInvariants");
         return H1X, -1;
     end if;
 
     if diag then
-        dispatch_stage("relative_h1 calling AQInvariants(H1X)");
+        DispatchStage("relative_h1 calling AQInvariants(H1X)");
     end if;
     homology_rank := Multiplicity(AQInvariants(H1X), 0);
     if diag then
-        dispatch_stage(Sprintf("relative_h1 AQInvariants done homology_rank=%o",
+        DispatchStage(Sprintf("relative_h1 AQInvariants done homology_rank=%o",
                                homology_rank));
     end if;
 
@@ -344,12 +344,12 @@ function cell_deg(sigma_cone, tau_cone, edge_canon)
 end function;
 
 ////////////////////
-intrinsic betti_numbers(O::CliffOrd : Gammaquo := false) -> SeqEnum[RngIntElt]
+intrinsic BettiNumbers(O::CliffOrd : Gammaquo := false) -> SeqEnum[RngIntElt]
 ////////////////////
 {Rational Betti numbers [b_0, b_1, ..., b_n_plus_1] of the orbifold
 quotient Gamma_quot H, where Gamma is the finite-index subgroup of
 PSL2(O) corresponding to Gammaquo (default: Gamma = full PSL2(O), i.e.
-level 1) and H = hyperbolic space of dim n+1 = #squares(cl) + 1.
+level 1) and H = hyperbolic space of dim n+1 = #Squares(cl) + 1.
 
 Uses the CW-cellular chain complex of the Clifford-Bianchi fundamental
 domain. Per Sub-issue H spec (v3): cells enumerated at the cone level
@@ -359,7 +359,7 @@ ordering (issue #1); stabilizer-weighted transfer correction for
 orbifold isotropy.
 
 Cross-check (defining): b[2] (= b_1) should equal homological_rank
-from relative_h1(SL2O, PSigma).
+from RelativeH1(SL2O, PSigma).
 
 Implementation status (Sub-issue H Part 1):
   - Step 1 (enumeration) DONE
@@ -379,26 +379,26 @@ Implementation status (Sub-issue H Part 1):
       section 3.3.1 general orientation-comparison formula and wire in
       polygon_cyclic_boundary with a verified sign convention.
   - Step 5 (Betti from rank) DONE.
-  - b_1 (Option B): relative_h1(SL2O, PSigma) — correct for all finite-index subgroups.
+  - b_1 (Option B): RelativeH1(SL2O, PSigma) — correct for all finite-index subgroups.
   - Gammaquo != false: now supported for b_1; cellular b_2..b_n deferred to Part 3.}
 
-    cl   := clifford_algebra(O);
+    cl   := CliffAlgebra(O);
     // Hyperbolic space dim = #squares + 2 (n+1 where n = d+1, d = #squares):
     // Gaussian d=1 -> H^3, Hurwitz d=2 -> H^4.
-    n_p1 := #squares(cl) + 2;
-    SL2O := clifford_bianchi_group(O);
+    n_p1 := #Squares(cl) + 2;
+    SL2O := CliffordBianchiGroup(O);
 
     // ----- Option B: b_1 via relative_h1 (correct for all finite-index subgroups) -----
     // Step 2 orbit collapse is not yet wired, so the cellular chain-complex
     // estimate for b_1 is wrong. Use relative_h1 directly instead.
     // For Gammaquo != false, relative_h1 is called with PSigma = Gammaquo.
     // (Cellular b_2..b_n still use level-1 FD unconditionally; Part 3 will fix.)
-    PSigma := Gammaquo cmpeq false select fp_group(SL2O) else Gammaquo;
-    _, b1_correct := relative_h1(SL2O, PSigma);
+    PSigma := Gammaquo cmpeq false select FPGroup(SL2O) else Gammaquo;
+    _, b1_correct := RelativeH1(SL2O, PSigma);
 
     // ----- Step 0: inputs -----
-    FD        := fundamental_domain(O);   // SeqEnum[HypPol]
-    side_pair := side_pairing(O);         // Assoc
+    FD        := FundamentalDomain(O);   // SeqEnum[HypPol]
+    side_pair := SidePairing(O);         // Assoc
 
     // ----- Step 1: cell enumeration at the cone level -----
     // all_cells[k] = SeqEnum[<cone, source_polytope_index>] of k-cells
@@ -408,8 +408,8 @@ Implementation status (Sub-issue H Part 1):
     for k in [0..n_p1] do all_cells[k] := []; end for;
 
     for j -> pol in FD do
-        polt := polytope(pol);
-        C    := hyppolt_cone(polt);
+        polt := Polytope(pol);
+        C    := HyppoltCone(polt);
         for k in [0..n_p1] do
             cells_k := k eq 0     select [Cone([r]) : r in Rays(C)]
                   else k eq n_p1  select [C]
@@ -609,19 +609,19 @@ Implementation status (Sub-issue H Part 1):
 end intrinsic;
 
 ////////////////////
-intrinsic modular_symbols(SL2O::GrpPSL2Cliff,PSigma::GrpFP)->ModSymCliff
+intrinsic ModularSymbols(SL2O::GrpPSL2Cliff,PSigma::GrpFP)->ModSymCliff
 ////////////////////
 {Alias for modular symbols with the signature flipped.}
-    return modular_symbols(PSigma,SL2O);
+    return ModularSymbols(PSigma,SL2O);
 end intrinsic;
 
 //#############################
-intrinsic modular_symbols(Gammaquo::GrpFP,PSL2O::GrpPSL2Cliff : method:="farey_cycles_v2", cycle_sample_size:=1000,
+intrinsic ModularSymbols(Gammaquo::GrpFP,PSL2O::GrpPSL2Cliff : method:="farey_cycles_v2", cycle_sample_size:=1000,
         action_percentage:=0.3, num_rels:=10000, len:=20, coset_method:="fp_group", scramble:=false, torsion_reps := [], torsion_paths := [], torsion_path_mats := [], farey_depth:=4,
         gamma0_defining_matrix := false, right_transversal := [], get_rep := false, homological_rank := -1,
         use_farey_cache := true) -> ModSymCliff
 //#############################
-{FAST PATH: after load_Gamma0_fp(SL2O, alpha), call modular_symbols(PSigma, SL2O : gamma0_defining_matrix := alpha_can, right_transversal := SL2O`gamma0fp_dict[alpha_can]["right_transversal_matrix"]); skips Todd-Coxeter, caches result at gamma0fp_dict[alpha_can]["modular_symbols"]. SLOW PATH: just modular_symbols(PSigma, SL2O) for arbitrary subgroups. Computes Manin symbols for a finite-index Gammaquo of PSL2(O). Default method "farey_cycles_v2" (only fast+correct). Correctness: rank Manin(PSigma) = homological_rank(PSigma) + #cusps(SL2O, PSigma) - 1. Parameters: method -- relation method. cycle_sample_size, action_percentage -- "random_sample" only (deprecated). num_rels, len -- dead. coset_method -- only "fp_group" implemented. scramble -- dangerous. torsion_reps, torsion_paths, torsion_path_mats -- for unimplemented method "torsion". gamma0_defining_matrix -- AlgMatElt alpha enabling #170 acceleration; pairs with right_transversal. right_transversal -- SeqEnum[AlgMatElt] populated by load_Gamma0_fp; skips RightTransversal (no certification; use is_right_transversal externally). get_rep -- UserProgram coset-rep override, requires right_transversal. homological_rank -- optional corrected H1 rank; when >= 0, farey_cycles_v2 uses it instead of recomputing relative_h1. use_farey_cache -- reuse the Farey graph cached on PSL2O`farey_graph_cache (#323); set false to force a from-scratch build, e.g. when investigating a rank defect.}
+{FAST PATH: after LoadGamma0FP(SL2O, alpha), call ModularSymbols(PSigma, SL2O : gamma0_defining_matrix := alpha_can, right_transversal := SL2O`gamma0fp_dict[alpha_can]["right_transversal_matrix"]); skips Todd-Coxeter, caches result at gamma0fp_dict[alpha_can]["modular_symbols"]. SLOW PATH: just ModularSymbols(PSigma, SL2O) for arbitrary subgroups. Computes Manin symbols for a finite-index Gammaquo of PSL2(O). Default method "farey_cycles_v2" (only fast+correct). Correctness: rank Manin(PSigma) = homological_rank(PSigma) + #Cusps(SL2O, PSigma) - 1. Parameters: method -- relation method. cycle_sample_size, action_percentage -- "random_sample" only (deprecated). num_rels, len -- dead. coset_method -- only "fp_group" implemented. scramble -- dangerous. torsion_reps, torsion_paths, torsion_path_mats -- for unimplemented method "torsion". gamma0_defining_matrix -- AlgMatElt alpha enabling #170 acceleration; pairs with right_transversal. right_transversal -- SeqEnum[AlgMatElt] populated by load_Gamma0_fp; skips RightTransversal (no certification; use is_right_transversal externally). get_rep -- UserProgram coset-rep override, requires right_transversal. homological_rank -- optional corrected H1 rank; when >= 0, farey_cycles_v2 uses it instead of recomputing relative_h1. use_farey_cache -- reuse the Farey graph cached on PSL2O`farey_graph_cache (#323); set false to force a from-scratch build, e.g. when investigating a rank defect.}
 
 /*
 ================================================================================
@@ -817,7 +817,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     if not (gamma0_defining_matrix cmpeq false) then
         alpha_cache := gamma0_defining_matrix;
         if assigned PSL2O`gamma0fp_dict then
-            alpha_cache_can, _, _ := smith_normal_form_canonical(alpha_cache, get_clifford_order(PSL2O));
+            alpha_cache_can, _, _ := SmithNormalFormCanonical(alpha_cache, GetCliffordOrder(PSL2O));
             if not (alpha_cache in Keys(PSL2O`gamma0fp_dict)) and
                alpha_cache_can in Keys(PSL2O`gamma0fp_dict)
             then
@@ -834,20 +834,20 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
 
     MS:=New(ModSymCliff);
 
-    PSL2Oquo:=fp_group(PSL2O);   //improvement for abstract class PSL2O:=supergroup(Gamma);
-    cl:=get_clifford_algebra(PSL2O);
-    cusp_set:=cusps(cl);
+    PSL2Oquo:=FPGroup(PSL2O);   //improvement for abstract class PSL2O:=supergroup(Gamma);
+    cl:=GetCliffordAlgebra(PSL2O);
+    cusp_set:=Cusps(cl);
     act:=cusp_set`action;
-    //zero:=cusp(cl!0);
-    //infty:=cusp(infty);
-    O:=get_clifford_order(PSL2O);
-    cl_mag:=get_magma_algebra(cl);
-    O_mag:=get_magma_order(O);
-    Inds:=get_vector_indices(cl);
-    Zn:=get_clifford_lattice(cl);
-    Qn:=get_vector_space(cl);
-    zero_c:=zero(cusp_set);
-    infty_c:=infinity(cusp_set);
+    //zero:=Cusp(cl!0);
+    //infty:=Cusp(infty);
+    O:=GetCliffordOrder(PSL2O);
+    cl_mag:=GetMagmaAlgebra(cl);
+    O_mag:=GetMagmaOrder(O);
+    Inds:=GetVectorIndices(cl);
+    Zn:=GetCliffordLattice(cl);
+    Qn:=GetVectorSpace(cl);
+    zero_c:=Zero(cusp_set);
+    infty_c:=Infinity(cusp_set);
   
     if coset_method eq "fp_group" then
 
@@ -857,9 +857,9 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
       //   (3) default: RightTransversal (Todd-Coxeter).
       //
       // In (2), when gamma0_defining_matrix is also set, we use the live
-      // coset_table(PSL2O, alpha, T) (matrix-membership) to build psl2-FP
+      // CosetTablePerms(PSL2O, alpha, T) (matrix-membership) to build psl2-FP
       // perms via matrix_to_sl2_fp_element; otherwise we fall back to the
-      // O(n^2 * ngens) FP-membership variant get_get_rep_fp(PSL2O, Gammaquo, T_fp).
+      // O(n^2 * ngens) FP-membership variant GetGetRepFP(PSL2O, Gammaquo, T_fp).
       // NOTE: coset_table here is the LIVE intrinsic at package-grpcliff.mag,
       // not the canonical_tuple_string identifier stored on LMFDB records.
 
@@ -879,29 +879,29 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         require use_T:
             "get_rep override requires right_transversal to also be set";
         rep_mats := [M2_T ! M : M in right_transversal];
-        R        := [matrix_to_fp_element(PSL2O, M) : M in rep_mats];
+        R        := [MatrixToFPElement(PSL2O, M) : M in rep_mats];
 
       elif use_T then
         use_gamma0_ct_fast := false;
         gamma0_ct_fast := [];
         gamma0_tv_fast := [];
         if use_alpha and assigned PSL2O`gamma0fp_dict then
-          alpha_fast_can, _, _ := smith_normal_form_canonical(gamma0_defining_matrix, O);
+          alpha_fast_can, _, _ := SmithNormalFormCanonical(gamma0_defining_matrix, O);
           if gamma0_defining_matrix in Keys(PSL2O`gamma0fp_dict) or
              alpha_fast_can in Keys(PSL2O`gamma0fp_dict)
           then
-            alpha_fast := gamma0_fp_dict_key(PSL2O, gamma0_defining_matrix);
-            gamma0_ct_fast, gamma0_tv_fast := gamma0_coset_data(PSL2O, alpha_fast);
+            alpha_fast := Gamma0FPDictKey(PSL2O, gamma0_defining_matrix);
+            gamma0_ct_fast, gamma0_tv_fast := Gamma0CosetData(PSL2O, alpha_fast);
             use_gamma0_ct_fast := true;
           end if;
         end if;
 
         if use_gamma0_ct_fast then
           R        := [gamma0_tv_fast[i][1] : i in [1..#gamma0_tv_fast]];
-          rep_mats := [M2_T ! fp_element_to_matrix(PSL2O, R[i]) : i in [1..#R]];
+          rep_mats := [M2_T ! FPElementToMatrix(PSL2O, R[i]) : i in [1..#R]];
         else
           rep_mats := [M2_T ! M : M in right_transversal];
-          R        := [matrix_to_fp_element(PSL2O, M) : M in rep_mats];
+          R        := [MatrixToFPElement(PSL2O, M) : M in rep_mats];
         end if;
         n_T      := #R;
 
@@ -911,7 +911,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             ct_fast := gamma0_ct_fast;
           else
             alpha_fast := gamma0_defining_matrix;
-            ct_fast    := coset_table(PSL2O, alpha_fast, rep_mats);
+            ct_fast    := CosetTablePerms(PSL2O, alpha_fast, rep_mats);
           end if;
           Sn_fast    := SymmetricGroup(n_T);
           M2_fast    := MatrixAlgebra(cl`alg, 2);
@@ -920,8 +920,8 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             // fp_element_to_matrix is declared -> AlgMatElt but returns a
             // GrpMatElt at runtime; coerce into M2 so matrix_to_sl2_fp_element
             // accepts it.
-            g_mat_j := M2_fast ! fp_element_to_matrix(PSL2O, PSL2Oquo.j_gen);
-            word_j  := Eltseq(matrix_to_sl2_fp_element(PSL2O, g_mat_j));
+            g_mat_j := M2_fast ! FPElementToMatrix(PSL2O, PSL2Oquo.j_gen);
+            word_j  := Eltseq(MatrixToSL2FPElement(PSL2O, g_mat_j));
             p_j := Sn_fast ! [1..n_T];
             for k_let in word_j do
               if k_let gt 0 then p_j := p_j * ct_fast[k_let];
@@ -930,10 +930,10 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             end for;
             Append(~perms_fast, p_j);
           end for;
-          get_rep := get_get_rep_fp(PSL2O, Gammaquo, R, perms_fast);
+          get_rep := GetGetRepFP(PSL2O, Gammaquo, R, perms_fast);
         else
           // No alpha supplied: build perms via O(n^2 * ngens) FP membership.
-          get_rep, _ := get_get_rep_fp(PSL2O, Gammaquo, R);
+          get_rep, _ := GetGetRepFP(PSL2O, Gammaquo, R);
         end if;
 
       else
@@ -946,7 +946,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         for r in R do
           vprintf Clifford, 6: ".";
             r_quo:=PSL2Oquo!r;
-            r_mat:=fp_element_to_matrix(PSL2O,r_quo);
+            r_mat:=FPElementToMatrix(PSL2O,r_quo);
             PSL2O`psl2quo_to_mat[r_quo]:=r_mat;
             PSL2O`psl2quo_to_mat[r_quo^-1]:=r_mat^-1;
             PSL2O`mat_to_psl2quo[r_mat]:=r_quo;
@@ -980,7 +980,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     free_to_quo:=AssociativeArray();
     
     id_mat:=Matrix(2,2,[cl! 1,cl! 0,cl! 0,cl ! 1]);
-    id_sl2:=matrix_to_fp_element(PSL2O,id_mat);
+    id_sl2:=MatrixToFPElement(PSL2O,id_mat);
     
     vprint Clifford, 5: "creating some coercions";
     for i in [1..#R] do
@@ -1011,7 +1011,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         if g_mat in Keys(aa) then
             i := aa[g_mat];
         else
-            g_fp := matrix_to_fp_element(PSL2O, g_mat);
+            g_fp := MatrixToFPElement(PSL2O, g_mat);
             r_g  := get_rep(g_fp);
             i    := Index(R, r_g);
             aa[g_mat] := i;
@@ -1068,7 +1068,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
 
     // AML: the next line is slow because Gammaquo comes with a massive pile
     // of generators.  It can be improved by reducing the generators first.
-    // subgroup_mats:=[fp_element_to_matrix(PSL2O,g) : g in Generators(Gammaquo)];
+    // subgroup_mats:=[FPElementToMatrix(PSL2O,g) : g in Generators(Gammaquo)];
     // but it's annoying that apparently you can only do this once.
     vprint Clifford, 4: "trying to reduce the group";
     try
@@ -1077,9 +1077,9 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
       red_gammaquo := Gammaquo; red_to_gammaquo := hom<Gammaquo->Gammaquo|[Gammaquo.i: i in [1..Ngens(Gammaquo)]]>;
     end try;
     // I suspect that we should just use red_gammaquo instead of Gammaquo.
-    subgroup_mats_red := [fp_element_to_matrix(PSL2O,red_gammaquo.i): i in [1..Ngens(red_gammaquo)]];
+    subgroup_mats_red := [FPElementToMatrix(PSL2O,red_gammaquo.i): i in [1..Ngens(red_gammaquo)]];
     vprint Clifford, 4: "finding the generators as matrices";
-    vtime Clifford, 4: subgroup_mats := [evaluate_relation(subgroup_mats_red,Eltseq(red_gammaquo!red_to_gammaquo(Gammaquo.i))): i in [1..Ngens(Gammaquo)]];
+    vtime Clifford, 4: subgroup_mats := [EvaluateRelation(subgroup_mats_red,Eltseq(red_gammaquo!red_to_gammaquo(Gammaquo.i))): i in [1..Ngens(Gammaquo)]];
     
     //%%%%%%%%%%%%%%%%%%%%%%
     function free_to_abs(c)
@@ -1112,7 +1112,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         */
         
         for i in [1..#R] do
-            g:=fp_element_to_matrix(R[i]);//to matrix
+            g:=FPElementToMatrix(R[i]);//to matrix
             ci:=c[i];
             if ci ne 0 then
                 ai:=act(g,0);
@@ -1170,7 +1170,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         
         
         for i in [1..#R] do
-            g:=fp_element_to_matrix(R[i]);//to matrix
+            g:=FPElementToMatrix(R[i]);//to matrix
             ci:=c[i];
             if ci ne 0 then
                 ai:=g(zero_c);
@@ -1225,10 +1225,10 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         //-----------------
             if Type(x) eq Infty then
                 id_mat:=IdentityMatrix(cl_mag,2);
-                id_psl2:=matrix_to_fp_element(PSL2O,id_mat);
+                id_psl2:=MatrixToFPElement(PSL2O,id_mat);
                 return quo_to_free[get_rep(id_psl2)];
             else
-                M, A, M_quo, A_quo := get_convergents(PSL2O,x);
+                M, A, M_quo, A_quo := GetConvergents(PSL2O,x);
                         
                 return &+[quo_to_free[get_rep(A_quo[i])] : i in [1..#A_quo]];
             end if;
@@ -1273,7 +1273,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
                 zn_elt, aa := mat_to_free(id_mat, aa);
                 return zn_elt, aa;
             else
-                M, A, M_quo, A_quo := get_convergents(PSL2O, x);
+                M, A, M_quo, A_quo := GetConvergents(PSL2O, x);
                 total := MSfree!0;
                 for i in [1..#A] do
                     zn_elt, aa := mat_to_free(A[i], aa);
@@ -1339,11 +1339,11 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         //-----------------
         function abstract_to_free_basic(x)
         //-----------------
-            if is_infinite(x) then
+            if IsInfinite(x) then
                 return MSfree!0;
             else
                 x_cl:=cl!x;
-                M, A, M_quo, A_quo := get_convergents(PSL2O,x_cl);
+                M, A, M_quo, A_quo := GetConvergents(PSL2O,x_cl);
                         
                 return &+[quo_to_free[get_rep(A_quo[i])] : i in [1..#A_quo]];
             end if;
@@ -1360,9 +1360,9 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             vprintf Clifford, 4: "in abstract_to_free: type a=%o...\n",Type(a);
         
             // Handle the non-basic case
-            if is_infinite(a) then
+            if IsInfinite(a) then
                 return coeff*abstract_to_free_basic(b);
-            elif is_infinite(b) then
+            elif IsInfinite(b) then
                 return -coeff*abstract_to_free_basic(a);
             else
                 manin_symbol_a := abstract_to_free_basic(a);
@@ -1383,11 +1383,11 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         //-----------------
         function abstract_to_free_basic_cached(x, aa)
         //-----------------
-            if is_infinite(x) then
+            if IsInfinite(x) then
                 return MSfree!0, aa;
             else
                 x_cl := cl!x;
-                M, A, M_quo, A_quo := get_convergents(PSL2O, x_cl);
+                M, A, M_quo, A_quo := GetConvergents(PSL2O, x_cl);
                 total := MSfree!0;
                 for i in [1..#A] do
                     zn_elt, aa := mat_to_free(A[i], aa);
@@ -1403,10 +1403,10 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             a := one_symbol[1][1];
             b := one_symbol[1][2];
 
-            if is_infinite(a) then
+            if IsInfinite(a) then
                 manin_symbol_b, aa := abstract_to_free_basic_cached(b, aa);
                 total +:= coeff * manin_symbol_b;
-            elif is_infinite(b) then
+            elif IsInfinite(b) then
                 manin_symbol_a, aa := abstract_to_free_basic_cached(a, aa);
                 total +:= -coeff * manin_symbol_a;
             else
@@ -1422,8 +1422,8 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     function random_relation_basic_abs( :len:=20);
     //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-        pair:=random_basic_symbol_crude(cl);
-        g:=random_product(subgroup_mats :len:=len);
+        pair:=RandomBasicSymbolCrude(cl);
+        g:=RandomProduct(subgroup_mats :len:=len);
         gpair:=<act(g,pair[1]),act(g,pair[2])>;
         return <<pair,1>,<gpair,-1>>;
     end function;
@@ -1431,8 +1431,8 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     function random_relation_basic_abs_cusp( :len:=20);
     //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-        elts:=random_basic_symbol_crude(cl);
-        g:=random_product(subgroup_mats :len:=len);
+        elts:=RandomBasicSymbolCrude(cl);
+        g:=RandomProduct(subgroup_mats :len:=len);
         a:=cusp_set ! elts[1];
         b:=cusp_set ! elts[2];
         return <<<a,b>,1>,<<g*a,g*b>,-1>>;
@@ -1482,7 +1482,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         for i in [1..#Generators(MSfree)] do
           vprintf Clifford,6: ".";
             vi:=MSfree.i;
-            Ri:=fp_element_to_matrix(PSL2O,free_to_quo[vi]);
+            Ri:=FPElementToMatrix(PSL2O,free_to_quo[vi]);
             basici:=<<Ri*zero_c,Ri*infty_c>,1>; //these are "crude"
             my_abs:=<basici>;
             relation:= MSfree.i - abs_to_free_cusp(my_abs);
@@ -1525,7 +1525,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         
         for i in [1..#Generators(MSfree)] do
             vi:=MSfree.i;
-            Ri:=fp_element_to_matrix(PSL2O,free_to_quo[vi]);
+            Ri:=FPElementToMatrix(PSL2O,free_to_quo[vi]);
             basici:=<<Ri*zero_c,Ri*infty_c>,1>; //these are "crude"
             my_abs:=<basici>;
             relation:= MSfree.i - abs_to_free_cusp(my_abs);
@@ -1547,7 +1547,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     
         for i in [1..#Generators(MSfree)] do
             vi:=MSfree.i;
-            Ri:=fp_element_to_matrix(PSL2O,free_to_quo[vi]);
+            Ri:=FPElementToMatrix(PSL2O,free_to_quo[vi]);
             basici:=<<Ri*zero_c,Ri*infty_c>,1>; //these are "crude"
             my_abs:=<basici>;
             relation:= MSfree.i - abs_to_free_cusp(my_abs);
@@ -1575,14 +1575,14 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         // Generator relations: tie each free generator to its principal symbol
         for i in [1..#Generators(MSfree)] do
             vi     := MSfree.i;
-            Ri     := fp_element_to_matrix(PSL2O, free_to_quo[vi]);
+            Ri     := FPElementToMatrix(PSL2O, free_to_quo[vi]);
             basici := <<Ri*zero_c, Ri*infty_c>, 1>;
             relation := MSfree.i - abs_to_free_cusp(<basici>);
             Append(~relations, relation);
         end for;
 
         // Build the Farey graph over all end_points
-        V, E := get_farey_graph(PSL2O, end_points);
+        V, E := GetFareyGraph(PSL2O, end_points);
 
         // Build adjacency list: vertex index -> sequence of edge indices
         adjacent := AssociativeArray();
@@ -1634,11 +1634,11 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
 
         // -- Compute corrected Manin rank target ------------------------------
         // Issue #185: forward gamma0_defining_matrix / right_transversal so
-        // these internal cusps() and relative_h1 calls hit the gamma0fp_dict
+        // these internal Cusps() and relative_h1 calls hit the gamma0fp_dict
         // cache populated by the prior fast-path call in make_gamma0_ranks,
         // bypassing the slow Transversal that crashes Magma on large fresh
         // composite-pdet entries (e.g. 2.1.m4...12.4).
-        cusp_reps_fv2        := cusps(PSL2O, Gammaquo
+        cusp_reps_fv2        := Cusps(PSL2O, Gammaquo
             : gamma0_defining_matrix := gamma0_defining_matrix,
               right_transversal := right_transversal); //could be cached.
         num_cusps_fv2        := #cusp_reps_fv2;
@@ -1653,11 +1653,11 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             if not (gamma0_defining_matrix cmpeq false) and
                assigned PSL2O`gamma0fp_dict
             then
-                alpha_rank_can, _, _ := smith_normal_form_canonical(gamma0_defining_matrix, O);
+                alpha_rank_can, _, _ := SmithNormalFormCanonical(gamma0_defining_matrix, O);
                 if gamma0_defining_matrix in Keys(PSL2O`gamma0fp_dict) or
                    alpha_rank_can in Keys(PSL2O`gamma0fp_dict)
                 then
-                    alpha_rank_key := gamma0_fp_dict_key(PSL2O, gamma0_defining_matrix);
+                    alpha_rank_key := Gamma0FPDictKey(PSL2O, gamma0_defining_matrix);
                     d_rank_read := PSL2O`gamma0fp_dict[alpha_rank_key];
                     if "homological_rank" in Keys(d_rank_read) then
                         homology_rank_fv2 := d_rank_read["homological_rank"];
@@ -1670,7 +1670,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             end if;
 
             if not used_cached_hrank then
-                _, homology_rank_fv2 := relative_h1(PSL2O, Gammaquo
+                _, homology_rank_fv2 := RelativeH1(PSL2O, Gammaquo
                     : gamma0_defining_matrix := gamma0_defining_matrix,
                       right_transversal := right_transversal);
             end if;
@@ -1679,7 +1679,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
 
         // -- Torsion relations (opt-in via torsion_reps parameter) -------------
         // Pass torsion_reps / torsion_path_mats explicitly to add torsion-orbit
-        // relations.  Auto-compute is disabled because torsion(O) hits a broken
+        // relations.  Auto-compute is disabled because Torsion(O) hits a broken
         // assertion in fundamental-domain-functions.mag (curved eq S*curved2);
         // see the issue filed for that script.
         torsion_reps_use := torsion_reps;
@@ -1687,7 +1687,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
 
         // Each (i, r) pair contributes one relation: the sum over all (j, k).
         // This matches the .mag convention where tor_rels_t uses &+ over (j,k).
-        ord_t := func<x | finite_projective_order(x)>;
+        ord_t := func<x | FiniteProjectiveOrder(x)>;
         vprintf Clifford, 2: "fv2: torsion path relations: torsion_reps=%o reps=%o\n",
             #torsion_reps_use, #rep_mats;
         for i in [1..#torsion_reps_use] do
@@ -1864,7 +1864,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             // Empty G_old_f => new_cycles returns the WHOLE cycle basis of the
             // restored graph, which we now have to re-express in this MSfree.
             G_old_f := Graph<1 | >;
-            for cyc in new_cycles(G_f, T_f, G_old_f) do
+            for cyc in NewCycles(G_f, T_f, G_old_f) do
                 rel, aa := cycle_to_rel(cyc, matrix_dict_f, aa);
                 Append(~relations, rel);
             end for;
@@ -1899,7 +1899,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             vprintf Clifford, 2:
                 "fv2: iter=%o starting mesh expansion vertices=%o relations=%o corank=%o target=%o\n",
                 iter_fv2 + 1, #Vertices(G_f), #relations, corank_fv2, manin_rank_fv2;
-            mesh     := farey_next_mesh(PSL2O, mesh);
+            mesh     := FareyNextMesh(PSL2O, mesh);
             new_elts := {@ x[1] : x in mesh[#mesh] @};
             vprintf Clifford, 2:
                 "fv2: iter=%o new mesh layer size=%o\n",
@@ -1913,19 +1913,19 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
                 cusp_dict_f[#Vertices(G_f)] := x_c;
 
                 existing := [cusp_dict_f[j] : j in [1..#Vertices(G_f)-1]];
-                nbrs     := farey_adjacent_to(PSL2O, x_c, existing);
+                nbrs     := FareyAdjacentTo(PSL2O, x_c, existing);
 
                 for w_c in nbrs do
-                    Mv := matrix_for_cusp(PSL2O, x_c);
-                    u  := clifford_vector(Mv * w_c);
+                    Mv := MatrixForCusp(PSL2O, x_c);
+                    u  := CliffordVector(Mv * w_c);
                     B  := Matrix(2, 2, [cl | cl!u, -(cl!1), cl!1, cl!0]);
                     A  := Mv^-1 * B;
                     update_farey_edge(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
                 end for;
             end for;
 
-            T_new_f := expand_tree(T_f, G_f);
-            for cyc in new_cycles(G_f, T_new_f, G_old_f) do
+            T_new_f := ExpandTree(T_f, G_f);
+            for cyc in NewCycles(G_f, T_new_f, G_old_f) do
                 rel, aa := cycle_to_rel(cyc, matrix_dict_f, aa);
                 Append(~relations, rel);
             end for;
@@ -2068,14 +2068,14 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         // MSquo.i is not always in Keys(man_to_quo), so we avoid that lookup entirely.
         w:=(v @@ q_map);
         c:=Eltseq(w);
-        zero_c:=zero(cusp_set);
-        infty_c:=infinity(cusp_set);
+        zero_c:=Zero(cusp_set);
+        infty_c:=Infinity(cusp_set);
         for i in [1..#R] do
             ci:=c[i];
             if ci eq 0 then
                 continue;
             end if;
-            Mi:=fp_element_to_matrix(PSL2O,R[i]);
+            Mi:=FPElementToMatrix(PSL2O,R[i]);
 
             //---printing---
             vprint Clifford,5: "about to act on zero_c=%o by Mi=%o... \n",zero_c,Mi;
@@ -2130,7 +2130,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     MS`relations:=relations;
     // I don't understand--why is this not the same as subgroup_mats,
     // at least up to sign?  It's slow so I don't want to compute it again.
-    // MS`subgroup_matrix_generators:= [fp_element_to_matrix(PSL2O,PSL2Oquo!g) : g in Generators(Gammaquo)];
+    // MS`subgroup_matrix_generators:= [FPElementToMatrix(PSL2O,PSL2Oquo!g) : g in Generators(Gammaquo)];
     MS`subgroup_matrix_generators := subgroup_mats;
 
     // Issue #170 cache write: when gamma0_defining_matrix is supplied, stash
@@ -2139,7 +2139,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     if not (gamma0_defining_matrix cmpeq false) then
         alpha_write := gamma0_defining_matrix;
         if assigned PSL2O`gamma0fp_dict then
-            alpha_write_can, _, _ := smith_normal_form_canonical(alpha_write, get_clifford_order(PSL2O));
+            alpha_write_can, _, _ := SmithNormalFormCanonical(alpha_write, GetCliffordOrder(PSL2O));
             if not (alpha_write in Keys(PSL2O`gamma0fp_dict)) and
                alpha_write_can in Keys(PSL2O`gamma0fp_dict)
             then
@@ -2161,81 +2161,75 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
 end intrinsic;
 
 //#############################
-intrinsic clifford_algebra(MS:ModSymCliff)->CliffAlg
+intrinsic CliffAlgebra(MS:ModSymCliff)->CliffAlg
 //#############################
 {}
-    return clifford_algebra(clifford_bianchi_group(MS));
+    return CliffAlgebra(CliffordBianchiGroup(MS));
 end intrinsic;
 
 //#############################
-intrinsic get_clifford_algebra(MS:ModSymCliff)->CliffAlg
+intrinsic GetCliffordAlgebra(MS:ModSymCliff)->CliffAlg
 //#############################
 {}
-    return clifford_algebra(MS);
+    return CliffAlgebra(MS);
 end intrinsic;
 
 //#############################
-intrinsic magma_algebra(MS::ModSymCliff) -> AlgClff
+intrinsic MagmaAlgebra(MS::ModSymCliff) -> AlgClff
 //#############################
 {}
-  return get_magma_algebra(clifford_algebra(MS));
+  return GetMagmaAlgebra(CliffAlgebra(MS));
 end intrinsic;
 
 //#############################
-intrinsic get_magma_algebra(MS::ModSymCliff) -> AlgClff
+intrinsic GetMagmaAlgebra(MS::ModSymCliff) -> AlgClff
 //#############################
 {}
-  return magma_algebra(MS);
+  return MagmaAlgebra(MS);
 end intrinsic;
 
 //############################
-intrinsic clifford_bianchi_group(MS:ModSymCliff)->GrpPSL2Cliff
+intrinsic CliffordBianchiGroup(MS:ModSymCliff)->GrpPSL2Cliff
 //############################
 {}
     return MS`psl2o;
 end intrinsic;
 
+
 //############################
-intrinsic psl2(MS:ModSymCliff)->GrpPSL2Cliff
+intrinsic GetPSL2(MS:ModSymCliff)->GrpPSL2Cliff
 //############################
 {}
-    return clifford_bianchi_group(MS);
+    return CliffordBianchiGroup(MS);
 end intrinsic;
 
 //############################
-intrinsic get_psl2(MS:ModSymCliff)->GrpPSL2Cliff
+intrinsic CliffordOrder(MS:ModSymCliff)->GrpPSL2Cliff
 //############################
 {}
-    return clifford_bianchi_group(MS);
-end intrinsic;
-
-//############################
-intrinsic clifford_order(MS:ModSymCliff)->GrpPSL2Cliff
-//############################
-{}
-    return clifford_order(clifford_bianchi_group(MS));
+    return CliffordOrder(CliffordBianchiGroup(MS));
 end intrinsic;
 
 //#############################
-intrinsic cusps(MS:ModSymCliff)->SetCspCliff
+intrinsic Cusps(MS:ModSymCliff)->SetCspCliff
 //#############################
 {}
     if not assigned MS`cusps then
-        MS`cusps:=cusps(clifford_algebra(MS));
+        MS`cusps:=Cusps(CliffAlgebra(MS));
     end if;
     
     return MS`cusps;
 end intrinsic;
 
 //#############################
-intrinsic get_cusps(MS:ModSymCliff)->SetCspCliff
+intrinsic GetCusps(MS:ModSymCliff)->SetCspCliff
 //#############################
 {}
-    return cusps(MS);
+    return Cusps(MS);
 end intrinsic;
 
 //#############################
-intrinsic get_defining_group_fp(MS:ModSymCliff)->GrpFP
+intrinsic GetDefiningGroupFP(MS:ModSymCliff)->GrpFP
 //#############################
 {}
     return MS`finite_index_subgroup_fp;
@@ -2243,64 +2237,64 @@ end intrinsic;
 
 
 //#############################
-intrinsic zero_mod_sym(MS::ModSymCliff) -> ModSymCliffElt
+intrinsic ZeroModSym(MS::ModSymCliff) -> ModSymCliffElt
 //#############################
 {create an empty modular symbol}
-  return mod_sym(MS,<>);
+  return ModularSymbol(MS,<>);
 end intrinsic;
 
 //#############################
-intrinsic random_manin_symbol(MS::ModSymCliff) -> GrpAbElt
+intrinsic RandomManinSymbol(MS::ModSymCliff) -> GrpAbElt
 //#############################
 {Create a random manin symbol}
   return MS`random_manin_symbol();
 end intrinsic;
 
 //#############################
-intrinsic principal_symbol(MS::ModSymCliff,A::AlgMatElt) -> ModSymCliffElt
+intrinsic PrincipalSymbol(MS::ModSymCliff,A::AlgMatElt) -> ModSymCliffElt
 //#############################
 {}
-    csp:=cusps(MS);
+    csp:=Cusps(MS);
     
     //old convention
-    infty_c:=infinity(csp);
-    zero_c:=zero(csp);
+    infty_c:=Infinity(csp);
+    zero_c:=Zero(csp);
     k:=<A*zero_c,A*infty_c>;
     val:=1;
     basic:=<k,val>;
     sym:=<basic>;
-    return mod_sym(MS,sym);
+    return ModularSymbol(MS,sym);
 end intrinsic;
 
 //#############################
-intrinsic basic_symbol(MS::ModSymCliff,pair::Tup) -> ModSymCliffElt
+intrinsic BasicSymbol(MS::ModSymCliff,pair::Tup) -> ModSymCliffElt
 //#############################
 {}
     require #pair eq 2: "The tuple must have length two";
-    csp:=cusps(MS);
+    csp:=Cusps(MS);
     //old convention
     k:=<csp!pair[1],csp!pair[2]>;
     val:=1;
     basic:=<k,val>;
     sym:=<basic>;
-    return mod_sym(MS,sym);
+    return ModularSymbol(MS,sym);
 end intrinsic;
 
 //#############################
-intrinsic basic_symbol(MS::ModSymCliff,pair::SeqEnum) -> ModSymCliffElt
+intrinsic BasicSymbol(MS::ModSymCliff,pair::SeqEnum) -> ModSymCliffElt
 //#############################
 {}
     require #pair eq 2: "The sequence must have length two";
-    csp:=cusps(MS);
+    csp:=Cusps(MS);
     k:=<csp!pair[1],csp!pair[2]>;
     val:=1;
     basic:=<k,val>;
     sym:=<basic>;
-    return mod_sym(MS,sym);
+    return ModularSymbol(MS,sym);
 end intrinsic;
 
 //#############################
-intrinsic mod_sym(MS::ModSymCliff,y::Tup) -> ModSymCliffElt
+intrinsic ModularSymbol(MS::ModSymCliff,y::Tup) -> ModSymCliffElt
 //#############################
 {
 Create a modular symbol from a tuple.
@@ -2313,7 +2307,7 @@ Entries should be of the form <[x0,x1],c> where c is a rational number and x0 an
     
     ms := New(ModSymCliffElt);
     ms`parent:=MS;
-    ms`magma_algebra := get_magma_algebra(MS);
+    ms`magma_algebra := GetMagmaAlgebra(MS);
     ms`assoc := AssociativeArray();
     
     for tup in y do
@@ -2353,28 +2347,28 @@ end intrinsic;
 
 
 //###########################
-intrinsic get_abstract_symbol(ms:ModSymCliffElt)->Tup
+intrinsic GetAbstractSymbol(ms:ModSymCliffElt)->Tup
 //############################
 {}
-    return <<k,coeff(ms,k)>:k in Keys(ms`assoc)>;
+    return <<k,Coefficient(ms,k)>:k in Keys(ms`assoc)>;
     
 end intrinsic;
 
 
 //###########################
-intrinsic get_crude_abstract_symbol(ms:ModSymCliffElt)->Tup
+intrinsic GetCrudeAbstractSymbol(ms:ModSymCliffElt)->Tup
 //############################
 {}
-    return <<<get_magma_value(k[1]),get_magma_value(k[2])>,coeff(ms,k)>:k in Keys(ms`assoc)>;
+    return <<<GetMagmaValue(k[1]),GetMagmaValue(k[2])>,Coefficient(ms,k)>:k in Keys(ms`assoc)>;
     
 end intrinsic;
 
 //###########################
-intrinsic manin_symbol(ms:ModSymCliffElt)->GrpAbElt
+intrinsic ManinSymbol(ms:ModSymCliffElt)->GrpAbElt
 //############################
 {}
     MS:=Parent(ms);
-    abs := get_crude_abstract_symbol(ms);
+    abs := GetCrudeAbstractSymbol(ms);
     vprintf Clifford, 2: "manin_symbol: reducing abstract terms=%o\n", #abs;
     return MS`abs_to_man_func(abs);
 
@@ -2432,15 +2426,15 @@ end intrinsic;
 
 
 //#############################
-intrinsic cusps(ms::ModSymCliffElt) -> SetCspCliff
+intrinsic Cusps(ms::ModSymCliffElt) -> SetCspCliff
 //#############################
 {}
-    return cusps(Parent(ms));
+    return Cusps(Parent(ms));
 
 end intrinsic;
 
 //#############################
-intrinsic coeff(m::ModSymCliffElt, v::SeqEnum) -> RngElt
+intrinsic Coefficient(m::ModSymCliffElt, v::SeqEnum) -> RngElt
 //#############################
 {coefficient of a pair}
     isd,c := IsDefined(m`assoc,v);
@@ -2457,8 +2451,8 @@ intrinsic '+'(m::ModSymCliffElt, n::ModSymCliffElt) -> ModSymCliffElt
 {sum of modular symbols}
     //this needs to be fixed.
     //error if Parent(m) ne Parent(n) "must be the same Clifford algebra";
-    mn := <<k,coeff(m,k)+coeff(n,k)>: k in Keys(m`assoc) join Keys(n`assoc)>;
-    smn := mod_sym(Parent(m),mn);
+    mn := <<k,Coefficient(m,k)+Coefficient(n,k)>: k in Keys(m`assoc) join Keys(n`assoc)>;
+    smn := ModularSymbol(Parent(m),mn);
     return smn;
 end intrinsic;
 
@@ -2467,8 +2461,8 @@ intrinsic '-'(m::ModSymCliffElt, n::ModSymCliffElt) -> ModSymCliffElt
 //#############################
 {difference of modular symbols}
   //error if m`alg ne n`alg, "must be the same Clifford algebra";
-  mn := <<k,coeff(m,k)-coeff(n,k)>: k in Keys(m`assoc) join Keys(n`assoc)>;
-  smn := mod_sym(Parent(m),mn);
+  mn := <<k,Coefficient(m,k)-Coefficient(n,k)>: k in Keys(m`assoc) join Keys(n`assoc)>;
+  smn := ModularSymbol(Parent(m),mn);
   return smn;
 end intrinsic;
 
@@ -2476,8 +2470,8 @@ end intrinsic;
 intrinsic '*'(m::RngElt, n::ModSymCliffElt) -> ModSymCliffElt
 //#############################
 {multiple of modular symbol}
-  mn := <<k,m*coeff(n,k)>: k in Keys(n`assoc)>;
-  smn := mod_sym(Parent(n),mn);
+  mn := <<k,m*Coefficient(n,k)>: k in Keys(n`assoc)>;
+  smn := ModularSymbol(Parent(n),mn);
   return smn;
 end intrinsic;
 
@@ -2485,8 +2479,8 @@ end intrinsic;
 intrinsic '*'(g::AlgMatElt, ms::ModSymCliffElt) -> ModSymCliffElt
 //#############################
 {multiple of modular symbol}
-    new_abs := <<<g*k[1],g*k[2]>,coeff(ms,k)> : k in Keys(ms`assoc)>;
-    return mod_sym(Parent(ms),new_abs);
+    new_abs := <<<g*k[1],g*k[2]>,Coefficient(ms,k)> : k in Keys(ms`assoc)>;
+    return ModularSymbol(Parent(ms),new_abs);
 end intrinsic;
 
 //#############################
@@ -2494,13 +2488,13 @@ intrinsic '-'(n::ModSymCliffElt) -> ModSymCliff
 //#############################
 {negative of modular symbol}
   // could just do -1*n
-  mn := <<k,-coeff(n,k)>: k in Keys(n`assoc)>;
-  smn := mod_sym(Parent(n),mn);
+  mn := <<k,-Coefficient(n,k)>: k in Keys(n`assoc)>;
+  smn := ModularSymbol(Parent(n),mn);
   return smn;
 end intrinsic;
 
 //#############################
-intrinsic is_zero(n::ModSymCliffElt) -> BoolElt
+intrinsic IsZero(n::ModSymCliffElt) -> BoolElt
 //#############################
 {test whether symbol is 0}
   return forall{k: k in Keys(n`assoc)|n[k] eq 0};
@@ -2511,7 +2505,7 @@ intrinsic 'eq'(m::ModSymCliffElt, n::ModSymCliffElt) -> BoolElt
 //#############################
 {test whether symbols are equal}
   //error if m`alg ne n`alg, "must be the same Clifford algebra";
-  return forall{k: k in Keys(m) join Keys(n)|coeff(m,k) eq coeff(n,k)};
+  return forall{k: k in Keys(m) join Keys(n)|Coefficient(m,k) eq Coefficient(n,k)};
 end intrinsic;
 
 //#############################
@@ -2534,7 +2528,7 @@ intrinsic IsCoercible(MS::ModSymCliff, x::.)->ModSymElt
 {}
     if ISA(Type(x),GrpAbElt) then
         V:=MS`manin;
-        return manin_to_modular_symbol(MS,V!x);
+        return ManinToModularSymbol(MS,V!x);
     else
         error "not implemented";
     end if;
@@ -2543,7 +2537,7 @@ end intrinsic;
 
 
 //##########################
-intrinsic manin_to_modular_symbol(MS::ModSymCliff,v::GrpAbElt)->ModSymCliffElt
+intrinsic ManinToModularSymbol(MS::ModSymCliff,v::GrpAbElt)->ModSymCliffElt
 //##########################
 {}
     V:=MS`manin;
@@ -2554,12 +2548,12 @@ intrinsic manin_to_modular_symbol(MS::ModSymCliff,v::GrpAbElt)->ModSymCliffElt
     vprintf Clifford, 2: "manin_to_modular_symbol: abstract terms=%o\n", #v_abs;
     vprintf Clifford, 5: "returned an abstract symbol from MS`man_to_abs_func of type %o...\n",Type(v_abs);
     
-    return mod_sym(MS,v_abs);
+    return ModularSymbol(MS,v_abs);
 
 end intrinsic;
 
 
-intrinsic is_integral(O::CliffOrd,g::AlgMatElt)->BoolElt
+intrinsic IsIntegral(O::CliffOrd,g::AlgMatElt)->BoolElt
 {Determine if a matric has entries in an order}
     return forall{ x : x in Eltseq(g) | x in O};
 end intrinsic;
@@ -2567,7 +2561,7 @@ end intrinsic;
 
 
 //##############################
-intrinsic hecke_double_cosets(PSL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->SeqEnum
+intrinsic HeckeDoubleCosets(PSL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->SeqEnum
 //##############################
 {
 Let Sigma be a finite index subgroup of PSL2(O).
@@ -2579,7 +2573,7 @@ We use that there is a bijection between the cosets for the left action of Sigma
 Hence to compute the double cosets it suffices to compute Sigma^alpha cap Sigma inside of Sigma.
 }
     //M2O:=PSL2O`matrix_algebra;//needs to be written
-    PSL2O_quo:=fp_group(PSL2O);
+    PSL2O_quo:=FPGroup(PSL2O);
 
     if not assigned PSL2O`hecke_double_cosets then
       PSL2O`hecke_double_cosets:=AssociativeArray();
@@ -2592,15 +2586,15 @@ Hence to compute the double cosets it suffices to compute Sigma^alpha cap Sigma 
     if not alpha in Keys(PSL2O`hecke_double_cosets[PSigma]) then
         try
             // Fast BFS path: O(1) membership test, no conjugate_intersection, no meet.
-            hecke_cosets_double_mat := hecke_double_cosets_subgroup_fast(PSL2O, PSigma, alpha);
+            hecke_cosets_double_mat := HeckeDoubleCosetsSubgroupFast(PSL2O, PSigma, alpha);
         catch e
             // Slow fallback: conjugate_intersection -> RightTransversal.
             vprintf Clifford, 1: "hecke_double_cosets: fast path error; using slow path\n";
-            PSigma0_conj_sub := conjugate_intersection(PSL2O, PSigma, alpha);
+            PSigma0_conj_sub := ConjugateIntersection(PSL2O, PSigma, alpha);
             vprintf Clifford, 3: "Computing the intersection of PSigma and its conjugate...\n";
             PSigma_cap_PSigma_conj := PSigma0_conj_sub;
             hecke_cosets_single_quo := [PSL2O_quo ! x : x in RightTransversal(PSigma, PSigma_cap_PSigma_conj)];
-            hecke_cosets_single_mat := [fp_element_to_matrix(PSL2O, x) : x in hecke_cosets_single_quo];
+            hecke_cosets_single_mat := [FPElementToMatrix(PSL2O, x) : x in hecke_cosets_single_quo];
             hecke_cosets_double_mat := [alpha * x : x in hecke_cosets_single_mat];
         end try;
         PSL2O`hecke_double_cosets[PSigma][alpha] := hecke_cosets_double_mat;
@@ -2612,12 +2606,12 @@ end intrinsic;
 
 
 //##############################
-intrinsic hecke_double_cosets_gamma0_fast(SL2O::GrpPSL2Cliff,
+intrinsic HeckeDoubleCosetsGamma0Fast(SL2O::GrpPSL2Cliff,
     alpha0::AlgMatElt, beta::AlgMatElt) -> SeqEnum
 //##############################
 {Fast Hecke double-coset reps for Sigma = Gamma0(alpha0) and Hecke element beta.
 Requires gamma0fp_dict[alpha0] to be populated via load_gamma0_data or Gamma0_fp.
-Does not call Gamma0_fp(beta), conjugate_intersection, meet, or RightTransversal.
+Does not call Gamma0FP(beta), conjugate_intersection, meet, or RightTransversal.
 Returns [beta * gamma_i] where gamma_i runs over a right transversal for H inside
 Gamma0(alpha0), with H = Gamma0(alpha0) intersected with its conjugate by beta.}
     require assigned SL2O`gamma0fp_dict and alpha0 in Keys(SL2O`gamma0fp_dict) :
@@ -2627,15 +2621,15 @@ Gamma0(alpha0), with H = Gamma0(alpha0) intersected with its conjugate by beta.}
     sg    := entry["matrix_generators"];
     require #sg gt 0 : "gamma0fp_dict entry has empty matrix_generators";
 
-    O_ord     := clifford_order(SL2O);
-    mem0      := Gamma0_mat_test(SL2O, alpha0);
-    sigma_mem := func<m | is_integral(O_ord, m) and mem0(m)>;
+    O_ord     := CliffordOrder(SL2O);
+    mem0      := Gamma0MatTest(SL2O, alpha0);
+    sigma_mem := func<m | IsIntegral(O_ord, m) and mem0(m)>;
     test_H    := func<g | sigma_mem(beta * g * beta^(-1))>;
 
     vprintf Clifford, 2:
         "hecke_double_cosets_gamma0_fast: alpha0=%o beta=%o; BFS inside Gamma0...\n",
-        get_label(alpha0), get_label(beta);
-    T := right_transversal_matrices(sg, [g^(-1) : g in sg], test_H);
+        GetLabel(alpha0), GetLabel(beta);
+    T := RightTransversalMatrices(sg, [g^(-1) : g in sg], test_H);
     vprintf Clifford, 2: "hecke_double_cosets_gamma0_fast: |T| = %o\n", #T;
 
     return [beta * gamma : gamma in T];
@@ -2643,24 +2637,24 @@ end intrinsic;
 
 
 //##############################
-intrinsic hecke_double_cosets_subgroup_fast(SL2O::GrpPSL2Cliff,
+intrinsic HeckeDoubleCosetsSubgroupFast(SL2O::GrpPSL2Cliff,
     PSigma::GrpFP, beta::AlgMatElt) -> SeqEnum
 //##############################
-{Fast Hecke double-coset reps for a finite-index subgroup PSigma of fp_group(SL2O).
+{Fast Hecke double-coset reps for a finite-index subgroup PSigma of FPGroup(SL2O).
 Uses matrix_to_fp_element for Sigma membership; efficient for low-index subgroups.
-Does not call Gamma0_fp(beta) or conjugate_intersection.
+Does not call Gamma0FP(beta) or conjugate_intersection.
 Errors on failure — callers that need a fallback should wrap in try/catch.}
-    PSL2O_quo := fp_group(SL2O);
-    O_ord     := clifford_order(SL2O);
-    sg        := [fp_element_to_matrix(SL2O, PSL2O_quo ! PSigma.i)
+    PSL2O_quo := FPGroup(SL2O);
+    O_ord     := CliffordOrder(SL2O);
+    sg        := [FPElementToMatrix(SL2O, PSL2O_quo ! PSigma.i)
                   : i in [1..Ngens(PSigma)]];
     sigma_mem := func<m |
-        is_integral(O_ord, m) and (matrix_to_fp_element(SL2O, m) in PSigma)>;
+        IsIntegral(O_ord, m) and (MatrixToFPElement(SL2O, m) in PSigma)>;
     test_H    := func<g | sigma_mem(beta * g * beta^(-1))>;
 
     vprintf Clifford, 2:
         "hecke_double_cosets_subgroup_fast: Ngens(PSigma)=%o; BFS...\n", Ngens(PSigma);
-    T := right_transversal_matrices(sg, [g^(-1) : g in sg], test_H);
+    T := RightTransversalMatrices(sg, [g^(-1) : g in sg], test_H);
     vprintf Clifford, 2: "hecke_double_cosets_subgroup_fast: |T| = %o\n", #T;
 
     return [beta * gamma : gamma in T];
@@ -2693,25 +2687,25 @@ end intrinsic;
         /////
     
         //M2O:=PSL2O`matrix_algebra; //this was only does matrices over the rational clifford algebra
-        O:=clifford_order(PSL2O);
-        M2O:=MatrixAlgebra(2,magma_algebra(O));
-        PSL2O_quo:=fp_group(PSL2O);
+        O:=CliffordOrder(PSL2O);
+        M2O:=MatrixAlgebra(2,MagmaAlgebra(O));
+        PSL2O_quo:=FPGroup(PSL2O);
         
         //---printing---
         vprintf Clifford, 4: "Calling Gamma0(alpha), this takes three minutes when not called before on the hurwitz order... \n";
         
-        Gamma0_sub,map:=Gamma0_fp(PSL2O,alpha);
+        Gamma0_sub,map:=Gamma0FP(PSL2O,alpha);
         quot_map:=PSL2O`sl2_to_psl2_fp;
         PGamma0_sub:=quot_map(map(Gamma0_sub));//this procedure should be a call, there is an issue here.
         
         //The intersection
         PSigma0_sub:=PSigma meet PGamma0_sub;
         "Index of PSigma0_sub:", Index(PSL2O_quo,PSigma0_sub);
-        PSigma0_gens_mat:=[fp_element_to_matrix(PSL2O,g):g in Generators(PSigma0_sub)];
+        PSigma0_gens_mat:=[FPElementToMatrix(PSL2O,g):g in Generators(PSigma0_sub)];
         PSigma0_conj_gens_mat:=[alpha^(-1)*g*alpha: g in PSigma0_gens_mat];
         
         assert forall {c: c in PSigma0_conj_gens_mat| c in M2O };
-        PSigma0_conj_gens:=[ matrix_to_fp_element(PSL2O,g) : g in PSigma0_conj_gens_mat];
+        PSigma0_conj_gens:=[ MatrixToFPElement(PSL2O,g) : g in PSigma0_conj_gens_mat];
         PSigma0_conj_sub,incl1:=sub<PSL2O_quo|PSigma0_conj_gens>;
         "Index of PSigma0_conj_sub:", Index(PSL2O_quo,PSigma0_conj_sub);
         //---printing---
@@ -2722,7 +2716,7 @@ end intrinsic;
         /////
         cosets:=RightTransversal(PSigma,PSigma0_conj_sub);
         cosets:=[PSL2O_quo ! x :x in cosets];
-        cosets_mat:=[fp_element_to_matrix(PSL2O,x):x in cosets];
+        cosets_mat:=[FPElementToMatrix(PSL2O,x):x in cosets];
         
         good_cosets_mat:=[];
         for M in cosets_mat do
@@ -2731,7 +2725,7 @@ end intrinsic;
                 Append(~good_cosets_mat,Mconj);
             end if;
         end for;
-        good_cosets_quo:=[matrix_to_fp_element(c) : c in good_cosets_mat];
+        good_cosets_quo:=[MatrixToFPElement(c) : c in good_cosets_mat];
         
         //This is PSigma^{\alpha} cap PSL2O. I think good_cosets_quo, maybe this join should be cat
         PSigma_conj_int:=sub<PSL2O_quo|PSigma0_conj_gens, good_cosets_quo>;
@@ -2749,7 +2743,7 @@ end intrinsic;
 
         PSigma_cap_PSigma_conj:=PSigma meet PSigma0_conj_sub; //coset table is not closed
         hecke_cosets_single_quo:=[ PSL2O_quo ! x: x in RightTransversal(PSigma,PSigma_cap_PSigma_conj)];
-        hecke_cosets_single_mat:=[fp_element_to_matrix(PSL2O,x) : x in hecke_cosets_single_quo];
+        hecke_cosets_single_mat:=[FPElementToMatrix(PSL2O,x) : x in hecke_cosets_single_quo];
         hecke_cosets_double_mat:=[alpha*x : x in hecke_cosets_single_mat]; //using the single to double coset isomorphism
         
 
@@ -2763,7 +2757,7 @@ end intrinsic;
 */
 
 //##########################
-intrinsic hecke_double_cosets(MS::ModSymCliff,alpha::AlgMatElt)->SeqEnum
+intrinsic HeckeDoubleCosets(MS::ModSymCliff,alpha::AlgMatElt)->SeqEnum
 //##########################
 {}
     if not assigned MS`hecke_double_cosets then
@@ -2772,47 +2766,47 @@ intrinsic hecke_double_cosets(MS::ModSymCliff,alpha::AlgMatElt)->SeqEnum
 
     if alpha in Keys(MS`hecke_double_cosets) then
         vprintf Clifford, 2:
-            "hecke_double_cosets(MS): cache hit alpha=%o reps=%o\n",
-            get_label(alpha), #MS`hecke_double_cosets[alpha];
+            "HeckeDoubleCosets(MS): cache hit alpha=%o reps=%o\n",
+            GetLabel(alpha), #MS`hecke_double_cosets[alpha];
         return MS`hecke_double_cosets[alpha];
     end if;
 
-    PSL2O := get_psl2(MS);
+    PSL2O := GetPSL2(MS);
     // If this MS was built with gamma0_defining_matrix, use the fast matrix-level path.
     if assigned MS`gamma0_alpha0 then
         MS`hecke_double_cosets[alpha] :=
-            hecke_double_cosets_gamma0_fast(PSL2O, MS`gamma0_alpha0, alpha);
+            HeckeDoubleCosetsGamma0Fast(PSL2O, MS`gamma0_alpha0, alpha);
     else
-        PSigma := get_defining_group_fp(MS);
-        MS`hecke_double_cosets[alpha] := hecke_double_cosets(PSL2O, PSigma, alpha);
+        PSigma := GetDefiningGroupFP(MS);
+        MS`hecke_double_cosets[alpha] := HeckeDoubleCosets(PSL2O, PSigma, alpha);
     end if;
 
     vprintf Clifford, 2:
-        "hecke_double_cosets(MS): cached alpha=%o reps=%o\n",
-        get_label(alpha), #MS`hecke_double_cosets[alpha];
+        "HeckeDoubleCosets(MS): cached alpha=%o reps=%o\n",
+        GetLabel(alpha), #MS`hecke_double_cosets[alpha];
     return MS`hecke_double_cosets[alpha];
 
 end intrinsic;
 
 //##########################
-intrinsic get_finite_index_fp(MS::ModSymCliff)->GrpFp
+intrinsic GetFiniteIndexFP(MS::ModSymCliff)->GrpFp
 //##########################
 {}
     return MS`finite_index_subgroup_fp;
 end intrinsic;
 
 //##########################
-intrinsic hecke_action(alpha::AlgMatElt,ms::ModSymCliffElt)->ModSymCliffElt
+intrinsic HeckeAction(alpha::AlgMatElt,ms::ModSymCliffElt)->ModSymCliffElt
 //##########################
 {}
     MS:=Parent(ms);
-    hecke_mats:=hecke_double_cosets(MS,alpha);
-    total := zero_mod_sym(MS);
+    hecke_mats:=HeckeDoubleCosets(MS,alpha);
+    total := ZeroModSym(MS);
     for i in [1..#hecke_mats] do
         if i eq 1 or i mod 10 eq 0 or i eq #hecke_mats then
             vprintf Clifford, 2:
                 "hecke_action: alpha=%o rep=%o/%o\n",
-                get_label(alpha), i, #hecke_mats;
+                GetLabel(alpha), i, #hecke_mats;
         end if;
         total +:= hecke_mats[i] * ms;
     end for;
@@ -2822,10 +2816,10 @@ end intrinsic;
 
 
 //##########################
-intrinsic generators(MS::ModSymCliff)->SeqEnum
+intrinsic Generators(MS::ModSymCliff)->SeqEnum
 //##########################
 {}
-    V:=manin_symbols(MS);
+    V:=ManinSymbols(MS);
     //cache these
     return [MS.i : i in [1..Ngens(MS)]];
 end intrinsic;
@@ -2834,12 +2828,12 @@ end intrinsic;
 intrinsic '.'(MS::ModSymCliff,i::RngIntElt)->ModSymCliffElt
 //##########################
 {}
-   v:=manin_symbols(MS).i;
-   return manin_to_modular_symbol(MS,v);
+   v:=ManinSymbols(MS).i;
+   return ManinToModularSymbol(MS,v);
 end intrinsic;
 
 //##########################
-intrinsic manin_symbols(MS::ModSymCliff)->GrpAb
+intrinsic ManinSymbols(MS::ModSymCliff)->GrpAb
 //##########################
 {Return the Manin symbols of the set of modular symbols as a finitely generated abelian group.}
     return MS`manin;
@@ -2850,8 +2844,8 @@ end intrinsic;
 intrinsic 'eq'(m1::ModSymCliffElt,m2::ModSymCliffElt)->BoolElt
 //##########################
 {}
-    man1:=manin_symbol(m1);
-    man2:=manin_symbol(m2);
+    man1:=ManinSymbol(m1);
+    man2:=ManinSymbol(m2);
     //require: Parent(m1) eq Parent(m2));
     return man1 eq man2;
 end intrinsic;
@@ -2864,14 +2858,14 @@ intrinsic Ngens(MS::ModSymCliff)->RngIntElt
 end intrinsic;
 
 //##########################
-intrinsic rank(MS::ModSymCliff)->RngIntElt
+intrinsic Rank(MS::ModSymCliff)->RngIntElt
 //##########################
 {}
    return Multiplicity(Invariants(MS`manin), 0);
 end intrinsic;
 
 //##########################
-intrinsic hecke_matrix(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
+intrinsic HeckeMatrix(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
 //##########################
 {}
     if not assigned MS`hecke_matrices then
@@ -2881,7 +2875,7 @@ intrinsic hecke_matrix(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
     if not alpha in Keys(MS`hecke_matrices) then
         n:=Ngens(MS);
         vprintf Clifford, 2:
-            "hecke_matrix: alpha=%o dim=%o\n", get_label(alpha), n;
+            "hecke_matrix: alpha=%o dim=%o\n", GetLabel(alpha), n;
         if n eq 0 then
             // Issue #266: empty Manin space (n = 0) ⇒ no Hecke action.
             // Magma's Matrix(0, 0, []) raises "Illegal null sequence" because
@@ -2893,11 +2887,11 @@ intrinsic hecke_matrix(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
             for i in [1..n] do
                 vprintf Clifford, 2:
                     "hecke_matrix: alpha=%o column=%o/%o\n",
-                    get_label(alpha), i, n;
+                    GetLabel(alpha), i, n;
                 vprintf Clifford, 4: "Hecke matrix alpha=%o, column=%o...\n",alpha,i;
-                man_i:=manin_symbols(MS).i;
-                ms_i:=manin_to_modular_symbol(MS,man_i);
-                Tman_i:=manin_symbol(hecke_action(alpha,ms_i));
+                man_i:=ManinSymbols(MS).i;
+                ms_i:=ManinToModularSymbol(MS,man_i);
+                Tman_i:=ManinSymbol(HeckeAction(alpha,ms_i));
                 sequence:=sequence cat [ Eltseq(Tman_i) ];
             end for;
 
@@ -2912,21 +2906,21 @@ end intrinsic;
 
 
 //#########################
-intrinsic subgroup_matrix_generators(MS)->SeqEnum
+intrinsic SubgroupMatrixGenerators(MS)->SeqEnum
 //#########################
 {}
     if not assigned MS`subgroup_matrix_generators then
-        PSigma:=subgroup_fp(MS);
+        PSigma:=SubgroupFP(MS);
         PSL2O:=MS`psl2;
-        PSL2O_quo:=fp_group(PSL2O);
-        MS`subgroup_matrix_generators:=[fp_element_to_matrix(PSL2O,PSL2O_quo!g) : g in Generators(PSigma)];
+        PSL2O_quo:=FPGroup(PSL2O);
+        MS`subgroup_matrix_generators:=[FPElementToMatrix(PSL2O,PSL2O_quo!g) : g in Generators(PSigma)];
     end if;
     
     return MS`subgroup_matrix_generators;
 end intrinsic;
 
 //############################
-intrinsic subgroup_fp(MS::ModSymCliff)->GrpFP
+intrinsic SubgroupFP(MS::ModSymCliff)->GrpFP
 //############################
 {}
     return MS`finite_index_subgroup_fp;
@@ -2934,45 +2928,45 @@ end intrinsic;
 
 
 //############################
-intrinsic random_basic_symbol_crude(cl::CliffAlg : bound:=20)->Tup
+intrinsic RandomBasicSymbolCrude(cl::CliffAlg : bound:=20)->Tup
 //###########################
 {}
     //put optional parameters in
-    return <random_clifford_vector(cl),random_clifford_vector(cl)>;
+    return <RandomCliffordVector(cl),RandomCliffordVector(cl)>;
 end intrinsic;
 
 //#########################
-intrinsic random_basic_symbol(MS::ModSymCliff)->ModSymCliffElt
+intrinsic RandomBasicSymbol(MS::ModSymCliff)->ModSymCliffElt
 //#########################
 {}
-    cl:=get_clifford_algebra(MS);
-    return basic_symbol(MS,random_basic_symbol_crude(cl));
+    cl:=GetCliffordAlgebra(MS);
+    return BasicSymbol(MS,RandomBasicSymbolCrude(cl));
 end intrinsic;
 
 
 
 //#########################
-intrinsic random_relation_basic(MS::ModSymCliff)->ModSymCliffElt
+intrinsic RandomRelationBasic(MS::ModSymCliff)->ModSymCliffElt
 //#########################
 {}
-    mats:=subgroup_matrix_generators(MS);
-    g:=random_product(mats);
-    symb:=random_basic_symbol(MS);
+    mats:=SubgroupMatrixGenerators(MS);
+    g:=RandomProduct(mats);
+    symb:=RandomBasicSymbol(MS);
     return symb-g*symb;
 end intrinsic;
 
 //#########################
-intrinsic manin_symbols_tf(MS::ModSymCliff)->GrpAb,Map
+intrinsic ManinSymbolsTf(MS::ModSymCliff)->GrpAb,Map
 //#########################
 {}
     if not assigned MS`manin_module_tf then
-        MS`manin_module_tf,MS`manin_module_tf_map:=FreeAbelianQuotient(manin_symbols(MS));
+        MS`manin_module_tf,MS`manin_module_tf_map:=FreeAbelianQuotient(ManinSymbols(MS));
     end if;
         return MS`manin_module_tf,MS`manin_module_tf_map;
 end intrinsic;
 
 //#########################
-intrinsic hecke_matrix_tf(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
+intrinsic HeckeMatrixTf(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
 //########################
 {}
 
@@ -2982,9 +2976,9 @@ intrinsic hecke_matrix_tf(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
     
     if not alpha in Keys(MS`hecke_matrices_tf) then
         vprintf Clifford, 2:
-            "hecke_matrix_tf: alpha=%o start\n", get_label(alpha);
-        Talpha:=hecke_matrix(MS,alpha);
-        TF,tf_map:=manin_symbols_tf(MS);
+            "hecke_matrix_tf: alpha=%o start\n", GetLabel(alpha);
+        Talpha:=HeckeMatrix(MS,alpha);
+        TF,tf_map:=ManinSymbolsTf(MS);
         if Ngens(TF) eq 0 then
             // Issue #266: empty torsion-free quotient ⇒ no rows.
             // Matrix(rows) on an empty seq raises "Illegal null sequence";
@@ -2992,11 +2986,11 @@ intrinsic hecke_matrix_tf(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
             MS`hecke_matrices_tf[alpha]:=Matrix(Integers(), 0, 0, []);
         else
             rows:=[];
-            manin:=manin_symbols(MS);
+            manin:=ManinSymbols(MS);
             for i in [1..Ngens(TF)] do
                 vprintf Clifford, 2:
                     "hecke_matrix_tf: alpha=%o tf-row=%o/%o\n",
-                    get_label(alpha), i, Ngens(TF);
+                    GetLabel(alpha), i, Ngens(TF);
                 v:=TF.i;
                 prerow:=tf_map(manin!Eltseq(Vector(Eltseq(v@@tf_map))*Talpha));
                 rows:=rows cat [Eltseq(prerow)];
@@ -3006,7 +3000,7 @@ intrinsic hecke_matrix_tf(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
         end if;
         vprintf Clifford, 2:
             "hecke_matrix_tf: alpha=%o done dim=%ox%o\n",
-            get_label(alpha), Nrows(MS`hecke_matrices_tf[alpha]),
+            GetLabel(alpha), Nrows(MS`hecke_matrices_tf[alpha]),
             Ncols(MS`hecke_matrices_tf[alpha]);
     end if;
     
@@ -3015,7 +3009,7 @@ intrinsic hecke_matrix_tf(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
 end intrinsic;
 
 //#########################
-intrinsic hecke_matrices(MS::ModSymCliff)->Assoc
+intrinsic HeckeMatrices(MS::ModSymCliff)->Assoc
 //########################
 {}
     if not assigned MS`hecke_matrices then
@@ -3027,14 +3021,14 @@ intrinsic hecke_matrices(MS::ModSymCliff)->Assoc
 end intrinsic;
 
 //#########################
-intrinsic hecke_matrices_tf(MS::ModSymCliff)->SeqEnum
+intrinsic HeckeMatricesTf(MS::ModSymCliff)->SeqEnum
 //########################
 {}
     if not assigned MS`hecke_matrices_tf then
         MS`hecke_matrices_tf:=AssociativeArray();
     end if;
     
-    Mn:=MatrixAlgebra(Q,Ngens(manin_symbols_tf(MS)));
+    Mn:=MatrixAlgebra(Q,Ngens(ManinSymbolsTf(MS)));
     MS`matrix_algebra:=Mn;
     
     return [Mn!MS`hecke_matrices_tf[k] : k in Keys(MS`hecke_matrices_tf)];
@@ -3042,11 +3036,11 @@ intrinsic hecke_matrices_tf(MS::ModSymCliff)->SeqEnum
 end intrinsic;
 
 //#########################
-intrinsic hecke_algebra_tf(MS::ModSymCliff)->AlgMat
+intrinsic HeckeAlgebraTf(MS::ModSymCliff)->AlgMat
 //########################
 {}
     Mn:=MS`matrix_algebra;
-    hecke_mats_tf:=hecke_matrices_tf(MS);
+    hecke_mats_tf:=HeckeMatricesTf(MS);
     hecke_alg_tf:=sub<Mn|hecke_mats_tf>;
     MS`hecke_algebra_tf:=hecke_alg_tf;
     
@@ -3055,11 +3049,11 @@ intrinsic hecke_algebra_tf(MS::ModSymCliff)->AlgMat
 end intrinsic;
 
 //#########################
-intrinsic hecke_eigenspaces(MS::ModSymCliff : raw:=false)->SeqEnum
+intrinsic HeckeEigenspaces(MS::ModSymCliff : raw:=false)->SeqEnum
 //########################
 {}
-    manin_tf:=manin_symbols_tf(MS);
-    hecke_algebra_tf:=hecke_algebra_tf(MS);
+    manin_tf:=ManinSymbolsTf(MS);
+    hecke_algebra_tf:=HeckeAlgebraTf(MS);
     // Same splitting-field exposure as package-LMFDB.mag's packet path --
     // CommonEigenspaces works over the compositum of all orbits' splitting
     // fields, so eigenvalues taken off these spaces can be astronomically large
@@ -3087,7 +3081,7 @@ end intrinsic;
 
 
 ////////////////////
-intrinsic incremental_hecke_decomposition(
+intrinsic IncrementalHeckeDecomposition(
     MS::ModSymCliff, conductor::RngIntElt
     : seed_prime := 2, iter_max := 16, label := ""
 ) -> SeqEnum
@@ -3139,12 +3133,12 @@ intrinsic incremental_hecke_decomposition(
                  unexpected exhausted-block situation.
 
  Caller responsibilities:
-   - Pass conductor = pdet(α) only — the level-pdet for Γ₀ (Phase 6.5
+   - Pass conductor = Pdet(α) only — the level-pdet for Γ₀ (Phase 6.5
      create_lmfdb_cbmf_gamma0_eigenform passes X_stored`level_norm) and the
      known_level_pdet field for sub (create_lmfdb_cbmf_sub_eigenform). Per
      Taylor 2026-06-18 conjecture (project_hecke_commute_conjecture,
      verdict-approved bug bead he-2zv), T_p and T_q commute on the Bianchi
-     modular-symbol space iff gcd(pq, pdet(α)) = 1. |Discriminant(O)| was
+     modular-symbol space iff gcd(pq, Pdet(α)) = 1. |Discriminant(O)| was
      historically included but does NOT contribute to the bad-prime set.
    - For #280 Phase 6.5 wiring, post-process the returned eigenvalues with
      Polredabs canonicalization so the stored hecke_field_poly is the LMFDB-
@@ -3170,7 +3164,7 @@ intrinsic incremental_hecke_decomposition(
     Q := Rationals();
 
     // n = dim of the torsion-free Manin-symbol space (the cuspidal Q-piece).
-    manin_tf := manin_symbols_tf(MS);
+    manin_tf := ManinSymbolsTf(MS);
     n := TorsionFreeRank(manin_tf);
     V_full := VectorSpace(Q, n);
 
@@ -3192,7 +3186,7 @@ intrinsic incremental_hecke_decomposition(
     end if;
 
     // Build the multiplication-by-p scaling matrix factory once.
-    cl_mag := magma_algebra(MS);
+    cl_mag := MagmaAlgebra(MS);
     M2     := MatrixAlgebra(cl_mag, 2);
 
     // --- per-prime BFS --------------------------------------------------------
@@ -3222,7 +3216,7 @@ intrinsic incremental_hecke_decomposition(
             iter, prime, #workspace;
 
         T_p_full := ChangeRing(
-            hecke_matrix_tf(MS, M2 ! [cl_mag | prime, 0, 0, 1]),
+            HeckeMatrixTf(MS, M2 ! [cl_mag | prime, 0, 0, 1]),
             Q);
 
         new_workspace := [* *];
@@ -3342,7 +3336,7 @@ end intrinsic;
 ////////////////////////////////////////
 
 ////////////////////
-intrinsic conjugate_intersection(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->GrpFP
+intrinsic ConjugateIntersection(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->GrpFP
 ////////////////////
 {Given PSigma a subgroup of PSL2(O) compute alpha^-1*PSigma*alpha meet PSL2(O) symbolically.
 Note that this is not PSigma meet PSigma^alpha.
@@ -3364,34 +3358,34 @@ there, a hash-based fallback label is assigned and a warning is printed.}
         sigma_label := SL2O`psl2_sub_to_label[PSigma];
     else
         // Fallback: hash the flat word sequence of all generators.
-        O_fb := get_clifford_order(SL2O);
-        order_label_fb := get_label(O_fb);
+        O_fb := GetCliffordOrder(SL2O);
+        order_label_fb := GetLabel(O_fb);
         gen_words_fb := #Generators(PSigma) eq 0
                         select [0]
                         else &cat[Eltseq(g) : g in Generators(PSigma)];
-        sigma_label := order_label_fb cat ".g" cat integer_to_base62(Hash(gen_words_fb));
+        sigma_label := order_label_fb cat ".g" cat IntegerToBase62(Hash(gen_words_fb));
         SL2O`psl2_sub_to_label[PSigma] := sigma_label;
         vprintf Clifford, 2: "conjugate_intersection: unlabeled PSigma assigned fallback label %o\n",
             sigma_label;
     end if;
 
     // --- cache lookup ---
-    alpha_label := get_label(alpha);
+    alpha_label := GetLabel(alpha);
     ci_label    := sigma_label cat "." cat alpha_label;
     if ci_label in Keys(SL2O`conj_intersection_cache) then
         return SL2O`conj_intersection_cache[ci_label][1];
     end if;
 
     // --- compute ---
-    psl2_quo    := fp_group(SL2O);
-    gamma0,gamma0to := Gamma0_fp(SL2O,alpha);
+    psl2_quo    := FPGroup(SL2O);
+    gamma0,gamma0to := Gamma0FP(SL2O,alpha);
     quot_map    := SL2O`sl2_to_psl2_fp;
     gamma0a     := gamma0to(gamma0);
     Pgamma0a    := quot_map(gamma0a);
     PSigma0a    := PSigma meet Pgamma0a;
-    gens0a      := [fp_element_to_matrix(SL2O,g) : g in Generators(PSigma0a)];
+    gens0a      := [FPElementToMatrix(SL2O,g) : g in Generators(PSigma0a)];
     gens0a_conj := [alpha^(-1)*g*alpha : g in gens0a];
-    gens0a_conj_fp := [matrix_to_fp_element(SL2O,g) : g in gens0a_conj];
+    gens0a_conj_fp := [MatrixToFPElement(SL2O,g) : g in gens0a_conj];
     phi         := hom<PSigma0a->psl2_quo | gens0a_conj_fp>;
     PSigma0a_conj := Image(phi);
     result      := PSigma0a_conj meet PSigma;
@@ -3408,16 +3402,16 @@ If we need to lift this to SL2 we can do something like this.
 
 quot_map:=PSL2O`sl2_to_psl2_fp;
 PSigma:=quot_map(Sigma);
-PSigma0_conj,incl,mat_gens:=conjugate_intersection(PSL2O,PSigma,alpha);
+PSigma0_conj,incl,mat_gens:=ConjugateIntersection(PSL2O,PSigma,alpha);
 mat_gens_inverted:=[g^-1 : g in mat_gens];
 rels:=[Eltseq(r[1]) cat Reverse([-x : x in Eltseq(r[2])]) : r in Relations(PSigma0_conj)];
-group_generators,relations:=lift_relations(mat_gens_inverted,rels);
+group_generators,relations:=LiftRelations(mat_gens_inverted,rels);
 
 //I'm a little worried about the sign of the elements. I'm also a little worked that negative the identity is also included here.
 */
 
 ////////////////////
-intrinsic present_subgroup(G::GrpFP,H::GrpFP) -> GrpFP,HomGrp
+intrinsic PresentSubgroup(G::GrpFP,H::GrpFP) -> GrpFP,HomGrp
 ////////////////////
 {Given a finitely-presented subgroup G and a subgroup H that might have been created in a way that doesn't give explicit relations, find a presentation.}
   if #Relations(H) gt 0 then
@@ -3425,8 +3419,8 @@ intrinsic present_subgroup(G::GrpFP,H::GrpFP) -> GrpFP,HomGrp
   end if;
   
   test_h := func<x|x in H>;
-  ct,tv := coset_table(G,test_h);
-  pres1,pres_to1 := presentation(G,ct,tv,test_h);
+  ct,tv := CosetTablePerms(G,test_h);
+  pres1,pres_to1 := Presentation(G,ct,tv,test_h);
   h1 := pres_to1(pres1);
   assert h1 subset G;
   h1_simple,h1_simple_to := Simplify(h1);
@@ -3436,7 +3430,7 @@ intrinsic present_subgroup(G::GrpFP,H::GrpFP) -> GrpFP,HomGrp
 end intrinsic;
 
 ////////////////////
-intrinsic hecke_operator_gamma0_fast(SL2O::GrpPSL2Cliff,
+intrinsic HeckeOperatorGamma0Fast(SL2O::GrpPSL2Cliff,
     alpha0::AlgMatElt, alpha::AlgMatElt) -> AlgMatElt
 ////////////////////
 {Fast Hecke operator on the torsion-free H_1 abelianization of Gamma0(alpha0)
@@ -3450,8 +3444,8 @@ d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].
         "gamma0fp_dict entry missing for alpha0; call Gamma0_fp or load_gamma0_data first";
 
     d       := SL2O`gamma0fp_dict[alpha0];
-    O_ord   := clifford_order(SL2O);
-    G       := fp_group(SL2O);
+    O_ord   := CliffordOrder(SL2O);
+    G       := FPGroup(SL2O);
     ng      := Ngens(G);
 
     // Per-(alpha0, alpha) H cache; keyed by Sprint to avoid nested AlgMatElt key issues.
@@ -3467,13 +3461,13 @@ d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].
     gens_mats := d["matrix_generators"];
     sg_inv    := [g^(-1) : g in gens_mats];
     ng_gsig   := #gens_mats;
-    mem0      := Gamma0_mat_test(SL2O, alpha0);
+    mem0      := Gamma0MatTest(SL2O, alpha0);
 
     // ── Per-D setup (BFS + Schreier presentation + AbelianQuotient + U matrix) ─
     if not IsDefined(d, "hecke_ab_setup") then
         // Step 1: Matrix-space BFS coset table for Gamma0(alpha0)\PSL2(O).
         // Avoids GrpFP TC entirely; O(index^2 * 2*ng) matrix ops.
-        gen_mats := [fp_element_to_matrix(SL2O, G.j) : j in [1..ng]];
+        gen_mats := [FPElementToMatrix(SL2O, G.j) : j in [1..ng]];
         all_mats := gen_mats cat [g^(-1) : g in gen_mats];
         id_mat   := gen_mats[1]^0;
         tv_mats  := [id_mat]; tv_invs := [id_mat]; tv_paths := [[Z|]];
@@ -3514,8 +3508,8 @@ d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].
         end for;
 
         // Step 2: Schreier-Reidemeister presentation (standalone GrpFP, no TC).
-        test_mem     := func<x | mem0(fp_element_to_matrix(SL2O, x))>;
-        pres_loc, _, _ := presentation(G, ct, tv, test_mem);
+        test_mem     := func<x | mem0(FPElementToMatrix(SL2O, x))>;
+        pres_loc, _, _ := Presentation(G, ct, tv, test_mem);
 
         // Step 3: Abelianize the standalone presentation (fast: no ambient TC).
         pres_ab_loc, to_pres_ab_loc := AbelianQuotient(pres_loc);
@@ -3526,7 +3520,7 @@ d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].
         // Step 4: Build U matrix from the ng_gsig stored bounded G_sig generators.
         // phi(mat) maps a PSL2(O) matrix to Z^r via Schreier rewrite + tf-projection.
         function phi_setup(mat)
-            fp_w := matrix_to_fp_element(SL2O, mat);
+            fp_w := MatrixToFPElement(SL2O, mat);
             word := []; coset := 1;
             for ii in Eltseq(G ! fp_w) do
                 ind := (ii gt 0 select ii else ng - ii);
@@ -3582,7 +3576,7 @@ d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].
 
     // Rewrite closure built from stored ct, tv, nc (avoids storing UserProgram).
     function phi_mat(mat)
-        fp_w := matrix_to_fp_element(SL2O, mat);
+        fp_w := MatrixToFPElement(SL2O, mat);
         word := []; coset := 1;
         for ii in Eltseq(G ! fp_w) do
             ind := (ii gt 0 select ii else ng - ii);
@@ -3595,10 +3589,10 @@ d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].
     end function;
 
     // ── G1 transversal: Gamma0(alpha0) ∩ Gamma0(alpha^{-1}) ──────────────────
-    mem_ainv  := Gamma0_mat_test(SL2O, alpha^(-1));
+    mem_ainv  := Gamma0MatTest(SL2O, alpha^(-1));
     alpha_inv := alpha^(-1);
-    G1_test   := func<m | is_integral(O_ord, m) and mem0(m) and mem_ainv(m)>;
-    T     := right_transversal_matrices(gens_mats, sg_inv, G1_test);
+    G1_test   := func<m | IsIntegral(O_ord, m) and mem0(m) and mem_ainv(m)>;
+    T     := RightTransversalMatrices(gens_mats, sg_inv, G1_test);
     T_inv := [t^(-1) : t in T];
 
     // ── Build V matrix: v_j = sum_k phi(alpha * T[k] * g_j * T[sigma]^{-1} * alpha^{-1}) ─
@@ -3632,7 +3626,7 @@ d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].
 end intrinsic;
 
 ////////////////////
-intrinsic hecke_operator_gamma0_fast_stored_delta(SL2O::GrpPSL2Cliff,
+intrinsic HeckeOperatorGamma0FastStoredDelta(SL2O::GrpPSL2Cliff,
     alpha0::AlgMatElt, p::RngIntElt) -> AlgMatElt, RngIntElt, RngIntElt
 ////////////////////
 {Fast Hecke operator T_p on the torsion-free abelianization of Gamma0(alpha0)
@@ -3643,7 +3637,7 @@ Gamma0(diag(1,p)) index used by the stored-delta BFS.}
     require assigned SL2O`gamma0fp_dict :
         "gamma0fp_dict entry missing; call Gamma0_fp or load_Gamma0_fp first";
 
-    alpha0_key := gamma0_fp_dict_key(SL2O, alpha0);
+    alpha0_key := Gamma0FPDictKey(SL2O, alpha0);
     d          := SL2O`gamma0fp_dict[alpha0_key];
     require IsDefined(d, "matrix_generators") :
         "Gamma0 entry is missing matrix_generators";
@@ -3654,12 +3648,12 @@ Gamma0(diag(1,p)) index used by the stored-delta BFS.}
     require #d["right_transversal_matrix"] gt 0 :
         "Gamma0 entry has an empty right_transversal_matrix";
 
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    G      := fp_group(SL2O);
+    G      := FPGroup(SL2O);
 
-    level_pdet := Z ! Eltseq(pdet(alpha0_key))[1];
+    level_pdet := Z ! Eltseq(Pdet(alpha0_key))[1];
     require GCD(p, level_pdet) eq 1 :
         "Hecke prime p must be coprime to the Gamma0 level pdet";
 
@@ -3692,9 +3686,9 @@ Gamma0(diag(1,p)) index used by the stored-delta BFS.}
     SL2O`gamma0fp_dict[alpha0_key] := d;
 
     if not IsDefined(d, "hecke_ab_stored_delta_setup") then
-        T_base := right_transversal_identity_first(
+        T_base := RightTransversalIdentityFirst(
             SL2O, alpha0_key, d["right_transversal_matrix"]);
-        pres, rewrite, _, _ := gamma0_presentation_from_stored_transversal(
+        pres, rewrite, _, _ := Gamma0PresentationFromStoredTransversal(
             SL2O, alpha0_key, T_base);
 
         pres_ab, to_pres_ab := AbelianQuotient(pres);
@@ -3706,7 +3700,7 @@ Gamma0(diag(1,p)) index used by the stored-delta BFS.}
         ng_sigma   := #Sigma_gens;
 
         function phi_setup(mat)
-            fp_w := matrix_to_fp_element(SL2O, mat);
+            fp_w := MatrixToFPElement(SL2O, mat);
             word, tail := rewrite(G ! fp_w);
             assert tail[1] eq G.0;
             if #word eq 0 then
@@ -3783,7 +3777,7 @@ Gamma0(diag(1,p)) index used by the stored-delta BFS.}
     U_basis    := setup["U_basis"];
 
     function phi_mat(mat)
-        fp_w := matrix_to_fp_element(SL2O, mat);
+        fp_w := MatrixToFPElement(SL2O, mat);
         word, tail := rewrite(G ! fp_w);
         assert tail[1] eq G.0;
         if #word eq 0 then
@@ -3798,11 +3792,11 @@ Gamma0(diag(1,p)) index used by the stored-delta BFS.}
     alpha_inv := alpha^(-1);
 
     T_rel, ct_rel, ambient_degree :=
-        relative_transversal_from_stored_delta(SL2O, Sigma_gens, delta, p);
+        RelativeTransversalFromStoredDelta(SL2O, Sigma_gens, delta, p);
     T_rel_inv := [t^(-1) : t in T_rel];
 
     V_cols := [];
-    mem_D  := Gamma0_mat_test(SL2O, alpha0_key);
+    mem_D  := Gamma0MatTest(SL2O, alpha0_key);
     for jj in [1..#basis_cols] do
         j   := basis_cols[jj];
         v_j := Zero(Btf);
@@ -3833,13 +3827,13 @@ end intrinsic;
 
 
 ////////////////////
-intrinsic hecke_operator(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->Map
+intrinsic HeckeOperator(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->Map
 ////////////////////
 {The group theoretic version of Hecke operators on the abelianization.
 Computes T_alpha on H_1(X_Sigma, Q) via a matrix-level transfer formula.
 G1 = PSigma meet (elements g with alpha*g*alpha^(-1) in PSigma).
 
-PSigma must be a sub<psl2_fp | ...> formal subgroup of fp_group(SL2O) so that
+PSigma must be a sub<psl2_fp | ...> formal subgroup of FPGroup(SL2O) so that
 fp_element_to_matrix works for its generators.
 }
 
@@ -3854,25 +3848,25 @@ fp_element_to_matrix works for its generators.
     end if;
 
     if not alpha in Keys(SL2O`hecke_operators[PSigma]) then
-        O_loc     := get_clifford_order(SL2O);
+        O_loc     := GetCliffordOrder(SL2O);
         alpha_inv := alpha^(-1);
 
         // Matrix generators of PSigma (PSigma is a formal sub of psl2_fp_group)
-        sg     := [fp_element_to_matrix(SL2O, PSigma.i) : i in [1..Ngens(PSigma)]];
+        sg     := [FPElementToMatrix(SL2O, PSigma.i) : i in [1..Ngens(PSigma)]];
         sg_inv := [m^(-1) : m in sg];
 
         // G1 = {m in PSigma : alpha*m*alpha^{-1} also in PSigma}
         // membership in PSigma via matrix_to_fp_element + "in PSigma" test
-        sigma_mem   := func<m | is_integral(O_loc, m) and
-            (matrix_to_fp_element(SL2O, m) in PSigma)>;
+        sigma_mem   := func<m | IsIntegral(O_loc, m) and
+            (MatrixToFPElement(SL2O, m) in PSigma)>;
         G1_mat_test := func<m | sigma_mem(alpha * m * alpha_inv)>;
 
-        T     := right_transversal_matrices(sg, sg_inv, G1_mat_test);
+        T     := RightTransversalMatrices(sg, sg_inv, G1_mat_test);
         T_inv := [t^(-1) : t in T];
 
         PSigma_ab, f_ab := AbelianQuotient(PSigma);
         ab_lifts  := AbelianGeneratorLifts(PSigma);
-        lift_mats := [fp_element_to_matrix(SL2O, g) : g in ab_lifts];
+        lift_mats := [FPElementToMatrix(SL2O, g) : g in ab_lifts];
 
         T_alpha_imgs := [];
         for m in lift_mats do
@@ -3883,7 +3877,7 @@ fp_element_to_matrix works for its generators.
                 while j le #T and not G1_mat_test(prod * T_inv[j]) do j +:= 1; end while;
                 error if j gt #T, "hecke_operator: transfer coset not found — transversal incomplete";
                 c_h := alpha * (prod * T_inv[j]) * alpha_inv;
-                img +:= f_ab(matrix_to_fp_element(SL2O, c_h));
+                img +:= f_ab(MatrixToFPElement(SL2O, c_h));
             end for;
             Append(~T_alpha_imgs, img);
         end for;
@@ -3895,24 +3889,24 @@ fp_element_to_matrix works for its generators.
 end intrinsic;
 
 ////////////////////
-intrinsic hecke_matrix(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->SeqEnum,Map
+intrinsic HeckeMatrix(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->SeqEnum,Map
 ////////////////////
 {Compute the hecke matrix on the abelianization of PSigma associated to the matrix alpha.}
     
-    T:=hecke_operator(SL2O,PSigma,alpha);
+    T:=HeckeOperator(SL2O,PSigma,alpha);
     return [Eltseq(T(g)) : g in Generators(Domain(T))],T;
 end intrinsic;
 
 ////////////////////
-intrinsic hecke_matrix_tf(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->AlgMatElt
+intrinsic HeckeMatrixTf(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->AlgMatElt
 ////////////////////
 {Compute the hecke matrix on the torsion free part of the abelianization of PSigma associated to the matrix alpha.}
-    T:=hecke_operator(SL2O,PSigma,alpha);
-    return matrix_on_torsion_free(T);
+    T:=HeckeOperator(SL2O,PSigma,alpha);
+    return MatrixOnTorsionFree(T);
 end intrinsic;
 
 
-intrinsic matrix_on_torsion_free(f::Map)->AlgMatElt
+intrinsic MatrixOnTorsionFree(f::Map)->AlgMatElt
 {Given an endomorphism of abelian groups return the associated on the torsion free part of the abelian group.}
     A:=Domain(f);
     r:=TorsionFreeRank(A);
@@ -3928,7 +3922,7 @@ end intrinsic;
 
 
 ////////////////////
-intrinsic load_gamma0_data(SL2O::GrpPSL2Cliff : method := "v2", path := "")
+intrinsic LoadGamma0Data(SL2O::GrpPSL2Cliff : method := "v2", path := "")
 ////////////////////
 {Loads all stored Gamma0 subgroups into SL2O`gamma0fp_dict.
 method "v2" (default): reads per-file from DATA/gamma0/<order_label>/ directory.
@@ -3938,23 +3932,23 @@ legacy data stored under old order labels).}
         SL2O`gamma0fp_dict := AssociativeArray();
     end if;
 
-    O      := get_clifford_order(SL2O);
-    cl     := get_clifford_algebra(O);
-    cl_mag := get_algebra(cl);
+    O      := GetCliffordOrder(SL2O);
+    cl     := GetCliffordAlgebra(O);
+    cl_mag := GetAlgebra(cl);
     M2     := MatrixAlgebra(cl_mag, 2);
-    sl2quo := sl2_fp(SL2O);
+    sl2quo := SL2FP(SL2O);
 
     if method eq "legacy-01" then
         error if #path eq 0, "load_gamma0_data: path must be specified for method legacy-01";
         fnames    := [f : f in Split(Pipe("ls " * path * " 2>/dev/null || true", ""), "\n") | #f gt 0];
-        from_file := [load_lmfdb_gamma0(Split(Read(path * f), "\n")[1]) : f in fnames];
+        from_file := [LoadLMFDBGamma0(Split(Read(path * f), "\n")[1]) : f in fnames];
     else
-        from_file := [x : x in read_lmfdb_gamma0(SL2O)];
+        from_file := [x : x in ReadLMFDBGamma0(SL2O)];
     end if;
 
     for X in from_file do
         gamma0_lmfdb  := X;
-        beta_grp      := dejsonify_matrix(cl_mag, gamma0_lmfdb`defining_element);
+        beta_grp      := DejsonifyMatrix(cl_mag, gamma0_lmfdb`defining_element);
         // Coerce GrpMatElt -> AlgMatElt for the dict key so Gamma0_fp Case-A lookup works.
         beta          := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
         fp_generators := gamma0_lmfdb`fp_generators;
@@ -3968,10 +3962,10 @@ legacy data stored under old order labels).}
         // create_lmfdb_object and Gamma0_fp Case-A does not produce composed chains.
         inclusion     := hom<gamma0->sl2quo | imgs>;
         // Use stored matrix generators directly — avoid expensive TC via inclusion(gamma0).
-        raw_gens := dejsonify_matrix_list(cl_mag, gamma0_lmfdb`matrix_generators);
+        raw_gens := DejsonifyMatrixList(cl_mag, gamma0_lmfdb`matrix_generators);
         gens_mats := [M2 ! Eltseq(m) : m in raw_gens];
         // Convert GrpMatElt -> AlgMatElt so transversal type is uniform with gens_mats.
-        raw_reps  := dejsonify_matrix_list(cl_mag, gamma0_lmfdb`matrix_coset_representatives);
+        raw_reps  := DejsonifyMatrixList(cl_mag, gamma0_lmfdb`matrix_coset_representatives);
         mat_reps  := [M2 ! Eltseq(m) : m in raw_reps];
         // AssociativeArray: "group" → abstract GrpFP; "inclusion" → map into sl2_fp_group;
         // "matrix_generators" → AlgMatElt gens; "index" → stored index (no TC);
@@ -3991,16 +3985,16 @@ end intrinsic;
 
 
 ////////////////////
-intrinsic levels_by_det(SL2O::GrpPSL2Cliff)->Assoc
+intrinsic LevelsByDet(SL2O::GrpPSL2Cliff)->Assoc
 ////////////////////
 {Get all of the levels of Gamma0 matrices and organize them by determinant}
-    O:=clifford_order(SL2O);
-    cl:=clifford_algebra(O);
-    M2:=MatrixAlgebra(magma_algebra(cl),2);
+    O:=CliffordOrder(SL2O);
+    cl:=CliffAlgebra(O);
+    M2:=MatrixAlgebra(MagmaAlgebra(cl),2);
     alpha_by_det:=AssociativeArray();
     alphas:=[alpha : alpha in Keys(SL2O`gamma0fp_dict)];
     for alpha in alphas do
-        d:=pdet(alpha)[1];
+        d:=Pdet(alpha)[1];
         if not d in Keys(alpha_by_det) then
             alpha_by_det[d]:=[M2!alpha];
         else
@@ -4012,18 +4006,18 @@ intrinsic levels_by_det(SL2O::GrpPSL2Cliff)->Assoc
 end intrinsic;
 
 ////////////////////
-intrinsic levels(SL2O::GrpPSL2Cliff)->SeqEnum[RngIntElt]
+intrinsic Levels(SL2O::GrpPSL2Cliff)->SeqEnum[RngIntElt]
 ////////////////////
 {Return all of the level that are currently stored for this group. For levels of prime pseudodeterminant one can also compute Gamma0_fp for alpha^-1 if they have been loaded from storage. This is used in Hecke operators on abelian groups.
 }
-    alphas_by_det:=levels_by_det(SL2O);
+    alphas_by_det:=LevelsByDet(SL2O);
     all_alphas:=&cat[ [alpha : alpha in alphas_by_det[d]] : d in Keys(alphas_by_det) | d gt 1];
     all_alphas:=Reverse([alpha : alpha in all_alphas]);
     return all_alphas;
 end intrinsic;
 
 ////////////////////
-intrinsic groups_by_rank(grps::SeqEnum[GrpFP])->Assoc,SeqEnum
+intrinsic GroupsByRank(grps::SeqEnum[GrpFP])->Assoc,SeqEnum
 ////////////////////
 {}
     grps_by_rank:=AssociativeArray();
@@ -4041,18 +4035,18 @@ intrinsic groups_by_rank(grps::SeqEnum[GrpFP])->Assoc,SeqEnum
 end intrinsic;
 
 ////////////////////
-intrinsic low_index_by_rank(SL2O::GrpPSL2Cliff,tup::Tup)->Assoc,SeqEnum
+intrinsic LowIndexByRank(SL2O::GrpPSL2Cliff,tup::Tup)->Assoc,SeqEnum
 ////////////////////
 {Return an associative array whose keys are subgroups of a given rank.}
     quot:=SL2O`sl2_to_psl2_fp;
-    psl2_quo:=fp_group(SL2O);
+    psl2_quo:=FPGroup(SL2O);
     low_index_subs:=LowIndexSubgroups(psl2_quo,tup);
-    libr:=groups_by_rank(low_index_subs);
+    libr:=GroupsByRank(low_index_subs);
     return libr,low_index_subs;
 end intrinsic;
 
 ////////////////////
-intrinsic PGamma0_by_rank(SL2O::GrpPSL2Cliff)->Assoc,SeqEnum
+intrinsic PGamma0ByRank(SL2O::GrpPSL2Cliff)->Assoc,SeqEnum
 ////////////////////
 {Return an associative array whose keys are ranks and whose output are a collection of alphas such that PGamma0_alpha has that rank.}
     quot:=SL2O`sl2_to_psl2_fp;
@@ -4060,7 +4054,7 @@ intrinsic PGamma0_by_rank(SL2O::GrpPSL2Cliff)->Assoc,SeqEnum
     
     gamma_by_rank:=AssociativeArray();
     for alpha in all_alphas do
-        gamma:=Gamma0_fp(SL2O,alpha);
+        gamma:=Gamma0FP(SL2O,alpha);
         aq_invs:=AQInvariants(gamma);
         rk:=Multiplicity(aq_invs,0);
         vprintf Clifford, 1: "%o,", rk;
@@ -4076,14 +4070,14 @@ end intrinsic;
     
 
 /////////////////////////
-intrinsic PGamma0_fp(SL2O::GrpPSL2Cliff,seq::SeqEnum)->GrpFP
+intrinsic PGamma0FP(SL2O::GrpPSL2Cliff,seq::SeqEnum)->GrpFP
 /////////////////////////
 {Return the intersection of PGamma0(alpha) for alpha in seq.}
 //add caching
     quot:=SL2O`sl2_to_psl2_fp;
     gammas:=[];
     for alpha in seq do
-        gamma0,f:=Gamma0_fp(SL2O,alpha);
+        gamma0,f:=Gamma0FP(SL2O,alpha);
         Pgamma:=quot(f(gamma0));
         Append(~gammas,Pgamma);
     end for;
@@ -4092,10 +4086,10 @@ end intrinsic;
 
 
 /////////////////////////
-intrinsic hecke_matrices_for_p(SL2O::GrpPSL2Cliff,PSigma::GrpFP,p::RngIntElt :sample:=0)->Assoc
+intrinsic HeckeMatricesForP(SL2O::GrpPSL2Cliff,PSigma::GrpFP,p::RngIntElt :sample:=0)->Assoc
 /////////////////////////
 {Return the hecke matrices of a given level p.}
-    lvl_by_det:=levels_by_det(SL2O);
+    lvl_by_det:=LevelsByDet(SL2O);
     Tp:=AssociativeArray();
     if sample eq 0 then
         sample:=#lvl_by_det[p];
@@ -4105,7 +4099,7 @@ intrinsic hecke_matrices_for_p(SL2O::GrpPSL2Cliff,PSigma::GrpFP,p::RngIntElt :sa
     for i in [1..sample] do
         alphai:=lvl_by_det[p][i];
         t0:=Time();
-        Tp[i]:=hecke_matrix_tf(SL2O,PSigma,alphai);
+        Tp[i]:=HeckeMatrixTf(SL2O,PSigma,alphai);
         vprintf Clifford,1: " %o: %o,", RealField(2)!i/sample,Time(t0);
     end for;
     
@@ -4113,11 +4107,11 @@ intrinsic hecke_matrices_for_p(SL2O::GrpPSL2Cliff,PSigma::GrpFP,p::RngIntElt :sa
 end intrinsic;
 
 /////////////////////////
-intrinsic hecke_matrices_for_p(MS::ModSymCliff,p::RngIntElt :sample:=0)->Assoc
+intrinsic HeckeMatricesForP(MS::ModSymCliff,p::RngIntElt :sample:=0)->Assoc
 /////////////////////////
 {Return the hecke matrices of a given level p.}
-    SL2O:=clifford_bianchi_group(MS);
-    lvl_by_det:=levels_by_det(SL2O);
+    SL2O:=CliffordBianchiGroup(MS);
+    lvl_by_det:=LevelsByDet(SL2O);
     Tp:=AssociativeArray();
     if sample eq 0 then
         sample:=#lvl_by_det[p];
@@ -4127,7 +4121,7 @@ intrinsic hecke_matrices_for_p(MS::ModSymCliff,p::RngIntElt :sample:=0)->Assoc
     for i in [1..sample] do
         alphai:=lvl_by_det[p][i];
         t0:=Time();
-        Tp[i]:=hecke_matrix_tf(MS,alphai);
+        Tp[i]:=HeckeMatrixTf(MS,alphai);
         vprintf Clifford,1: " %o: %o,", RealField(2)!i/sample,Time(t0);
     end for;
     
@@ -4135,26 +4129,26 @@ intrinsic hecke_matrices_for_p(MS::ModSymCliff,p::RngIntElt :sample:=0)->Assoc
 end intrinsic;
 
 /////////////////////////
-intrinsic hecke_matrix_dict(SL2O::GrpPSL2Cliff,PSigma::GrpFP,primes::SeqEnum[RngIntElt]:sample:=0)->Assoc
+intrinsic HeckeMatrixDict(SL2O::GrpPSL2Cliff,PSigma::GrpFP,primes::SeqEnum[RngIntElt]:sample:=0)->Assoc
 /////////////////////////
 {Return the hecke matrices of a given level p.}
     T:=AssociativeArray();
     for p in primes do
         t0:=Time();
-        T[p]:=hecke_matrices_for_p(SL2O,PSigma,p:sample:=sample);
+        T[p]:=HeckeMatricesForP(SL2O,PSigma,p:sample:=sample);
         vprintf Clifford,1: "%o:%o,%o", p,RealField(2)!Index(primes,p)/#primes,Time(t0);
     end for;
     return T;
 end intrinsic;
 
 /////////////////////////
-intrinsic hecke_matrix_dict(MS::ModSymCliff,primes::SeqEnum[RngIntElt]:sample:=0)->Assoc
+intrinsic HeckeMatrixDict(MS::ModSymCliff,primes::SeqEnum[RngIntElt]:sample:=0)->Assoc
 /////////////////////////
 {Return the hecke matrices of a given level p.}
     T:=AssociativeArray();
     for p in primes do
         t0:=Time();
-        T[p]:=hecke_matrices_for_p(MS,p:sample:=sample);
+        T[p]:=HeckeMatricesForP(MS,p:sample:=sample);
         vprintf Clifford,1: "%o:%o,%o", p,RealField(2)!Index(primes,p)/#primes,Time(t0);
     end for;
     return T;
@@ -4162,7 +4156,7 @@ end intrinsic;
 
 
 //////////////////////////
-intrinsic langlands_decomposition(SL2O::GrpPSL2Cliff, cusp_stab::GrpFP, mat::AlgMatElt)
+intrinsic LanglandsDecomposition(SL2O::GrpPSL2Cliff, cusp_stab::GrpFP, mat::AlgMatElt)
     -> Lat, SetIndx, SetIndx, Map
 {Langlands decomposition of the intersection Stab(c) ∩ PGamma at a cusp c.
 
@@ -4178,11 +4172,11 @@ Returns:
                  in Stab(c) ∩ PGamma (no translation correction needed)
   stab_to_ugp -- Map: homomorphism from a free group on generator matrices to the unit group}
 //////////////////////////
-    O  := clifford_order(SL2O);
-    cl := clifford_algebra(O);
-    uns, _, ugp, ufn := units(O);
+    O  := CliffordOrder(SL2O);
+    cl := CliffAlgebra(O);
+    uns, _, ugp, ufn := Units(O);
 
-    gen_mats := [mat * fp_element_to_matrix(SL2O, g) * mat^-1
+    gen_mats := [mat * FPElementToMatrix(SL2O, g) * mat^-1
                  : g in Generators(cusp_stab)];
     fg := FreeGroup(#gen_mats);
     stab_to_ugp := hom<fg -> ugp | [ufn(O ! g[1,1]) : g in gen_mats]>;
@@ -4192,7 +4186,7 @@ Returns:
                           : i in Generators(ker_to_ugp)];
     additive_elts := [m : m in additive_elts_raw | m[1,1] eq cl!1];
 
-    I   := get_I(cl);
+    I   := GetI(cl);
     vs  := [cl!1] cat I;
     n   := #vs;
     Qcl := VectorSpace(Q, Dimension(cl));
@@ -4219,8 +4213,8 @@ end intrinsic;
 // SL2(Z[i]). The routine verifies the actual order model and a complete
 // transversal by matrix membership plus closure under proven generators.
 function GaussianCompleteRows(SL2O, reps, Member)
-    A := get_magma_algebra(get_clifford_algebra(SL2O));
-    O := get_clifford_order(SL2O);
+    A := GetMagmaAlgebra(GetCliffordAlgebra(SL2O));
+    O := GetCliffordOrder(SL2O);
     if Dimension(A) ne 2 then
         return false, [], "Not the supported Gaussian algebra model";
     end if;
@@ -4229,7 +4223,7 @@ function GaussianCompleteRows(SL2O, reps, Member)
     if bs[1] ne A!1 or ii^2 ne -A!1 then
         return false, [], "Not the supported Gaussian square convention";
     end if;
-    ob := [Eltseq(get_magma_elt(x)) : x in basis(O)];
+    ob := [Eltseq(GetMagmaElt(x)) : x in Basis(O)];
     if #ob ne 2 or exists{x : x in &cat ob | Denominator(x) ne 1}
        or Abs(Determinant(Matrix(Rationals(), ob))) ne 1 then
         return false, [], "Order is not exactly Z[i] in this model";
@@ -4300,7 +4294,7 @@ function GaussianRowsCertificate(B, full_rows, returned_rows)
     return #missing eq 0 and #extra eq 0, missing, extra;
 end function;
 
-intrinsic gaussian_complete_symbol_rows(G::GrpPSL2Cliff, reps::SeqEnum,
+intrinsic GaussianCompleteSymbolRows(G::GrpPSL2Cliff, reps::SeqEnum,
     Member::UserProgram) -> BoolElt, SeqEnum, MonStgElt
 {For the native Z[i] order, certify an actual subgroup transversal and return
 all complete integral symbol rows. Member must be exact subgroup membership.
@@ -4308,7 +4302,7 @@ Unsupported order models or failed transversal checks return false.}
     return GaussianCompleteRows(G, reps, Member);
 end intrinsic;
 
-intrinsic gaussian_symbol_rows_certificate(B::GrpAb, full_rows::SeqEnum,
+intrinsic GaussianSymbolRowsCertificate(B::GrpAb, full_rows::SeqEnum,
     returned_rows::SeqEnum) -> BoolElt, SeqEnum, SeqEnum
 {Check both integral row-lattice inclusions against a certified complete row
 set on the ordered free abelian group B. Return missing and extra indices.}

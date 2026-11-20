@@ -18,9 +18,9 @@ function lattice(ord)
     Then we place our order inside of this lattice.
 */
     if not assigned ord`lattice then
-        cl:=clifford_algebra(ord);
+        cl:=CliffAlgebra(ord);
         diag := DiagonalMatrix([AbsoluteValue(Eltseq(cl.i^2)[1]): i in [1..Dimension(cl)]]);
-        bb:=basis(ord);
+        bb:=Basis(ord);
         scale := LCM([Denominator(i): i in Eltseq(b), b in bb]);
         diaglat := LatticeWithGram(diag);
         diaglat_scaled:=(1/scale)*diaglat;
@@ -29,7 +29,7 @@ function lattice(ord)
         ord`lattice:=order_lattice;
         
         //while we are here we compute the clifford vector lattice
-        inds:=get_vector_indices(cl);
+        inds:=GetVectorIndices(cl);
         too_many_vecs:=sub<diaglat_scaled|[Eltseq(cl.i/scale): i in inds]>;
         vec:=order_lattice meet too_many_vecs;
         ord`vec:=vec;
@@ -57,9 +57,9 @@ pairs:=[ [-a,-b] : a in [1..50], b in [1..50] | a le b and IsSquarefree(a) and I
 
 clifford_euclidean_orders:=[];
 for pair in pairs do
-    cl := clifford_algebra(Q,pair);
-    I:=get_I(cl);
-    ords := get_maximal_orders(cl);
+    cl := CliffAlgebra(Q,pair);
+    I:=GetI(cl);
+    ords := GetMaximalOrders(cl);
     for ord in ords do
         lat:=vectors(ord);
         r:=CoveringRadius(lat);
@@ -87,30 +87,30 @@ end for;
 for ord in clifford_euclidean_orders do
     printf "starting on %o \n",ord;
     "computing the clifford bianchi group...";
-    sl2o:=clifford_bianchi_group(ord);
+    sl2o:=CliffordBianchiGroup(ord);
     
     /*
     TODO:
-    Include a statement for write_lmfdb_sl2(sl2o);
+    Include a statement for WriteLMFDBSL2(sl2o);
     
     */
     
     
-    O:=clifford_order(sl2o);
-    cl:=clifford_algebra(O);
+    O:=CliffordOrder(sl2o);
+    cl:=CliffAlgebra(O);
     "started computing primes...";
-    primes:=primes_up_to(O,7);
-    alpha_list := [Matrix(2,2,[cl|i,0,0,prime(i)]): i in primes];
+    primes:=PrimesUpTo(O,7);
+    alpha_list := [Matrix(2,2,[cl|i,0,0,Prime(i)]): i in primes];
     "starting to compute Gamma0(p)";
     t := Cputime();
     alpha_information:=[];
     special_list:=[];
     for alpha in alpha_list do
-      time Gamma0_p,g0p_map:=Gamma0_fp(sl2o,alpha:redo);
+      time Gamma0_p,g0p_map:=Gamma0FP(sl2o,alpha:redo);
       
         /*
         TODO:
-            --We need to include statements for write_lmfdb_gamma0, this intrinsic takes only LMFDBGrpSL2CliffGamma0 so it needs to use create_lmfdb_object(SL2O::GrpPSL2Cliff,alpha::AlgMatElt)->LMFDBGrpSL2CliffGamma0
+            --We need to include statements for write_lmfdb_gamma0, this intrinsic takes only LMFDBGrpSL2CliffGamma0 so it needs to use CreateLMFDBObject(SL2O::GrpPSL2Cliff,alpha::AlgMatElt)->LMFDBGrpSL2CliffGamma0
                 
                 WARNING: there are two of these! One the top one needs to be deleted.
                 
@@ -126,13 +126,13 @@ for ord in clifford_euclidean_orders do
       ind:=Index(sl2o`sl2_fp_group,g0p_map(Gamma0_p));
       printf "index:%o \n",ind;
       "computing manin symbols...";
-        PSL2O_quo := fp_group(sl2o);
+        PSL2O_quo := FPGroup(sl2o);
         psl_fp := sl2o`sl2_fp_group;
         ppsl_fp := sl2o`psl2_fp_group;
 
         //t := Cputime();
         //for alpha in alpha_list do
-        //  time _ := <Norm(alpha[1,1]),Index(psl_fp,g0(G0))> where G0,g0 is Gamma0_fp(sl2o,alpha);
+        //  time _ := <Norm(alpha[1,1]),Index(psl_fp,g0(G0))> where G0,g0 is Gamma0FP(sl2o,alpha);
         //end for;
         //Cputime(t);
 
@@ -140,8 +140,8 @@ for ord in clifford_euclidean_orders do
         quot_map:=sl2o`sl2_to_psl2_fp;
         Pr1:=quot_map(SL2O_quo);
 
-        time MSp:=modular_symbols(Pr1,sl2o);
-        maninp:=manin_symbols(MSp);
+        time MSp:=ModularSymbols(Pr1,sl2o);
+        maninp:=ManinSymbols(MSp);
         manin_rank:=TorsionFreeRank(maninp);
         printf "MS rank:%o \n", manin_rank;
 
@@ -150,7 +150,7 @@ for ord in clifford_euclidean_orders do
         if manin_rank gt 0 then
             "FOUND SOMETHING!...\n";
             function hecke_matrix_torsion_free(alpha)
-                Talpha:=hecke_matrix(MSp,alpha);
+                Talpha:=HeckeMatrix(MSp,alpha);
                 rows:=[];
                 for i in [1..Ngens(TFp)] do
                     v:=TFp.i;
@@ -174,7 +174,7 @@ for ord in clifford_euclidean_orders do
                 
                 for alpha in alpha_list do
                     while go_flag do
-                        if GCD(p,Z!pdet(alpha)[1]) ne 1 then
+                        if GCD(p,Z!Pdet(alpha)[1]) ne 1 then
                             Append(~beta_list,alpha);
                             go_flag:=false;
                         end if;

@@ -31,35 +31,35 @@ RUN_FULL := false;   // set true for the full 2.7h BFS regression
 order_lbl := "2.1.m4.1.2.1.1.2.1.1";
 sub_lbl   := "2.1.m4.1.2.1.1.2.1.1.11.2e3-2e4-2e3e2-1-2e3.a";
 
-SL2O := clifford_bianchi_group(order_lbl);
-cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+SL2O := CliffordBianchiGroup(order_lbl);
+cl_mag := GetAlgebra(GetCliffordAlgebra(GetCliffordOrder(SL2O)));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-X := read_lmfdb_psl2_grp_cliff_sub("../DATA/subgroups/" * order_lbl * "/" * sub_lbl);
-grp, inclusion, _, _, _ := subgroup_fp(SL2O, X);
+X := ReadLMFDBPSL2GrpCliffSub("../DATA/subgroups/" * order_lbl * "/" * sub_lbl);
+grp, inclusion, _, _, _ := SubgroupFP(SL2O, X);
 PSigma := inclusion(grp);
 
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "[setup] Ngens(MS)=%o\n", Ngens(MS);
 
-O_ord := clifford_order(SL2O);
-PSL2O_quo := fp_group(SL2O);
-gens := [fp_element_to_matrix(SL2O, PSL2O_quo ! PSigma.i)
+O_ord := CliffordOrder(SL2O);
+PSL2O_quo := FPGroup(SL2O);
+gens := [FPElementToMatrix(SL2O, PSL2O_quo ! PSigma.i)
        : i in [1..Ngens(PSigma)]];
 gens_inv := [g^(-1) : g in gens];
 printf "[setup] Ngens(PSigma)=%o\n", #gens;
 
 a5 := M2 ! [cl_mag | 5, 0, 0, 1];
 
-sigma_mem := func<m | is_integral(O_ord, m) and
-                      (matrix_to_fp_element(SL2O, m) in PSigma)>;
+sigma_mem := func<m | IsIntegral(O_ord, m) and
+                      (MatrixToFPElement(SL2O, m) in PSigma)>;
 test_H := func<g | sigma_mem(a5 * g * a5^(-1))>;
 
 if RUN_FULL then
     // Full regression — slow (~2.7h). Use only when investigating.
     printf "\n[SLOW REGRESSION] Calling right_transversal_matrices end to end...\n";
     t0 := Realtime();
-    T := right_transversal_matrices(gens, gens_inv, test_H);
+    T := RightTransversalMatrices(gens, gens_inv, test_H);
     printf "[result] Completed in %o s, |T|=%o -- workaround works.\n",
         Realtime() - t0, #T;
 else

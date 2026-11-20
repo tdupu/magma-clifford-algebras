@@ -1,13 +1,13 @@
 // test-gamma0-snf-populate-01.mag
 //
 // Phase 1 prototype: for every stored Gamma0(alpha) entry, derive and store
-// Gamma0(D) keyed by the canonical SNF D = smith_normal_form_canonical(alpha).
+// Gamma0(D) keyed by the canonical SNF D = SmithNormalFormCanonical(alpha).
 //
 // Core identity: if L*alpha*R = D then Gamma0(D) = L * Gamma0(alpha) * L^{-1},
 // so the matrix generators of Gamma0(D) are {L * g * L^{-1} : g in gens(alpha)}.
 //
 // To store in gamma0fp_dict we need FP-group generators in sl2_fp_group.
-// We lift via: matrix_to_sl2_fp_element(SL2O, m), which interprets the
+// We lift via: MatrixToSL2FPElement(SL2O, m), which interprets the
 // psl2 word of m literally in sl2 (same generator indices, since sl2_to_psl2_map
 // sends sl2.i -> psl2.i).  The ±I ambiguity does not affect the subgroup.
 //
@@ -23,19 +23,19 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-cl         := clifford_algebra(3, Q);
-stored_ords := read_lmfdb_clifford_orders(cl);
-SL2O       := clifford_bianchi_group(stored_ords[1]`label);
-O          := get_clifford_order(SL2O);
-cl_obj     := get_clifford_algebra(O);
-cl_mag     := get_algebra(cl_obj);
+cl         := CliffAlgebra(3, Q);
+stored_ords := ReadLMFDBCliffordOrders(cl);
+SL2O       := CliffordBianchiGroup(stored_ords[1]`label);
+O          := GetCliffordOrder(SL2O);
+cl_obj     := GetCliffordAlgebra(O);
+cl_mag     := GetAlgebra(cl_obj);
 M2         := MatrixAlgebra(cl_mag, 2);
 
 "Loading stored Gamma0 data...";
-load_gamma0_data(SL2O);
+LoadGamma0Data(SL2O);
 "Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
 
-sl2 := sl2_fp(SL2O);
+sl2 := SL2FP(SL2O);
 
 // ---- Step 1: group stored alphas by canonical SNF ----
 // snf_key -> [<alpha, L, gens_mats>] sorted by ascending #gens_mats
@@ -44,7 +44,7 @@ snf_groups := AssociativeArray();   // Sprint(D) -> [* <D, alpha, L, gens_mats> 
 for k in Keys(SL2O`gamma0fp_dict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
-    D, L, R := smith_normal_form_canonical(alpha, O);
+    D, L, R := SmithNormalFormCanonical(alpha, O);
     sk := Sprint(D);
     gens_mats  := SL2O`gamma0fp_dict[k][3];
     stored_idx := SL2O`gamma0fp_dict[k][4];
@@ -84,7 +84,7 @@ for sk in Keys(snf_groups) do
     if #conj_gens eq 0 then
         sg, sgto := sub<sl2 | [sl2.0]>;
     else
-        sl2_gens := [matrix_to_sl2_fp_element(SL2O, m) : m in conj_gens];
+        sl2_gens := [MatrixToSL2FPElement(SL2O, m) : m in conj_gens];
         sg, sgto := sub<sl2 | sl2_gens>;
     end if;
 
@@ -111,7 +111,7 @@ for sk in Keys(snf_groups) do
     gens_mats := group[1][4];
 
     // Index from stored alpha entry.
-    sg_alpha := sub<sl2 | [matrix_to_sl2_fp_element(SL2O, m) : m in gens_mats]>;
+    sg_alpha := sub<sl2 | [MatrixToSL2FPElement(SL2O, m) : m in gens_mats]>;
     idx_alpha := Index(sl2, sg_alpha);
 
     // Index from the new D entry.  Use [2]([1]) to get the embedded sl2 subgroup.

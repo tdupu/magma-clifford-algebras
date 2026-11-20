@@ -1,17 +1,17 @@
 // repair-orders.mag — rewrite DATA/orders/ for all known SQUARES algebras using
-// truly maximal orders (maximal_orders(cl), not the old p-maximal version).
+// truly maximal orders (MaximalOrders(cl), not the old p-maximal version).
 //
 // What this fixes:
 //   1. Non-pipeline files: deletes any DATA/orders/ file whose algebra is not in the
 //      SQUARES pipeline lists (catches non-squarefree sqs and other strays).
-//   2. Stale is_maximal=t: old code used maximal_orders(cl, 2); truly maximal orders
+//   2. Stale is_maximal=t: old code used MaximalOrders(cl, 2); truly maximal orders
 //      are recomputed. Known example: (-1,-3,-3) had 6 stored files, only 4 are truly
 //      maximal. Stale extras are deleted.
 //   3. Ordinal consistency: canonical ordinal N is assigned by lex sort of
 //      Clifford-algebra basis coordinates within each prelabel group, matching the
-//      algorithm in get_label(O::CliffOrd). Labels are pre-assigned before calling
+//      algorithm in GetLabel(O::CliffOrd). Labels are pre-assigned before calling
 //      create_lmfdb_object so that get_label short-circuits, avoiding a redundant
-//      maximal_orders(cl) call per order.
+//      MaximalOrders(cl) call per order.
 //
 // SL2 repair (Step 3): DATA/sl2/ files for the 5 dual-order algebras are wiped.
 //   These were generated before canonical ordinals existed and have swapped or
@@ -34,7 +34,7 @@ sl2_dir  := GetLMFDBRootFolder() * "DATA/sl2/";
 // ---------------------------------------------------------------------------
 // Local helpers mirroring package-LMFDB.mag internals.  We duplicate them
 // here so we can assign canonical labels from the already-computed ords list
-// without triggering a second maximal_orders(cl) call inside get_label.
+// without triggering a second MaximalOrders(cl) call inside get_label.
 // ---------------------------------------------------------------------------
 
 function lmfdb_make_integral_local(L)
@@ -45,16 +45,16 @@ function lmfdb_make_integral_local(L)
 end function;
 
 function order_prelabel_local(O)
-    cl  := get_clifford_algebra(O);
-    qf  := jsonify_quadratic_form(cl);
-    fp  := IntegerToString(#qf[1] + 1) cat "." cat quadratic_form_label(qf);
-    d   := discriminant(O);
+    cl  := GetCliffordAlgebra(O);
+    qf  := JsonifyQuadraticForm(cl);
+    fp  := IntegerToString(#qf[1] + 1) cat "." cat QuadraticFormLabel(qf);
+    d   := Discriminant(O);
     fp cat:= ".";
     if d lt 0 then fp cat:= "m"; end if;
     fp cat:= IntegerToString(AbsoluteValue(d));
-    L_vec, den := vec(O : integral := true);
-    L_ord      := lmfdb_make_integral_local(lattice(O));
-    return fp cat "." cat get_label0(L_vec) cat "." cat get_label0(L_ord);
+    L_vec, den := Vec(O : integral := true);
+    L_ord      := lmfdb_make_integral_local(Lattice(O));
+    return fp cat "." cat GetLabel0(L_vec) cat "." cat GetLabel0(L_ord);
 end function;
 
 function lex_compare_int_seq_local(a, b)
@@ -68,8 +68,8 @@ function lex_compare_int_seq_local(a, b)
 end function;
 
 function basis_cl_rat_seq_local(O)
-    cl     := get_clifford_algebra(O);
-    coords := &cat[Eltseq(cl ! b) : b in basis(O)];
+    cl     := GetCliffordAlgebra(O);
+    coords := &cat[Eltseq(cl ! b) : b in Basis(O)];
     return &cat[[Numerator(Rationals()!x), Denominator(Rationals()!x)] : x in coords];
 end function;
 
@@ -119,7 +119,7 @@ SQUARES_DIM4 := [[-1,-1,-1,-1]];
 
 // ---------------------------------------------------------------------------
 // Build valid algebra label prefixes from ALL pipeline SQUARES lists.
-// DIM4 is included here only for prefix computation (get_label(cl) is fast).
+// DIM4 is included here only for prefix computation (GetLabel(cl) is fast).
 // ---------------------------------------------------------------------------
 
 ALL_SQUARES := SQUARES_DIM1
@@ -129,8 +129,8 @@ ALL_SQUARES := SQUARES_DIM1
 
 valid_prefixes := {};
 for sq in ALL_SQUARES do
-    cl := clifford_algebra(Q, sq);
-    Include(~valid_prefixes, get_label(cl));
+    cl := CliffAlgebra(Q, sq);
+    Include(~valid_prefixes, GetLabel(cl));
 end for;
 
 // ---------------------------------------------------------------------------
@@ -255,8 +255,8 @@ total_written := 0; total_stale_deleted := 0;
 
 for sq in REPAIR_SQUARES do
     T0 := Cputime();
-    cl     := clifford_algebra(Q, sq);
-    prefix := get_label(cl);
+    cl     := CliffAlgebra(Q, sq);
+    prefix := GetLabel(cl);
     pref_dot := prefix * ".";
 
     // Collect existing order files for this algebra (before rewriting).
@@ -269,11 +269,11 @@ for sq in REPAIR_SQUARES do
     end for;
 
     // Single call to maximal_orders.
-    ords := maximal_orders(cl);
+    ords := MaximalOrders(cl);
     T1   := Cputime(T0);
     avg_t := Sprintf("%o", T1 / Max(1, #ords));
 
-    // Compute canonical labels from the sorted ords without calling get_label(O)
+    // Compute canonical labels from the sorted ords without calling GetLabel(O)
     // (which would trigger another maximal_orders call per order).
     labels := compute_canonical_labels(ords);
 
@@ -282,8 +282,8 @@ for sq in REPAIR_SQUARES do
     for i in [1..#ords] do
         O := ords[i];
         O`label := labels[i];
-        X := create_lmfdb_object(O : timing := avg_t);
-        write_textfile("LMFDBCliffOrd", X);
+        X := CreateLMFDBObject(O : timing := avg_t);
+        WriteTextfile("LMFDBCliffOrd", X);
         Include(~new_labels, labels[i]);
         total_written +:= 1;
     end for;

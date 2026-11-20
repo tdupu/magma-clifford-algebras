@@ -11,15 +11,15 @@ printf "=== Sub-issue F: HypFundDom type + serialization ===\n\n";
 nerr := 0;
 
 // Setup: Gaussian H^3
-cl := clifford_algebra(Q, [-1]);
-H  := hyperbolic_space(cl);
+cl := CliffAlgebra(Q, [-1]);
+H  := HyperbolicSpace(cl);
 
 // ---------------------------------------------------------------
 // F0: type declaration smoke test — construct + assign all attrs
 // ---------------------------------------------------------------
 printf "--- F0: type declaration + attribute assignment ---\n";
 
-fd := fund_dom("2.1", H);
+fd := FundDom("2.1", H);
 
 // Required attrs after constructor
 ok0a := assigned fd`order_label and fd`order_label eq "2.1";
@@ -29,8 +29,8 @@ printf "  hyperbolic_space assigned: %o\n", ok0b select "OK" else "FAIL";
 if not (ok0a and ok0b) then nerr +:= 1; end if;
 
 // Assign optional attrs
-fd`fundamental_domain             := empty_polyhedron(H);
-fd`fundamental_domain_stab_infty  := empty_polyhedron(H);
+fd`fundamental_domain             := EmptyPolyhedron(H);
+fd`fundamental_domain_stab_infty  := EmptyPolyhedron(H);
 fd`side_pairing                   := [* *];
 fd`side_pairing_stab_infty        := [* *];
 fd`betti_numbers                  := [0, 1, 0];
@@ -50,11 +50,11 @@ printf "\n";
 // ---------------------------------------------------------------
 printf "--- F1: jsonify/dejsonify round-trip ---\n";
 
-fd1 := fund_dom("2.1", H);
-fd1`fundamental_domain := empty_polyhedron(H);
+fd1 := FundDom("2.1", H);
+fd1`fundamental_domain := EmptyPolyhedron(H);
 fd1`betti_numbers      := [0, 1, 0];
 
-s1 := jsonify(fd1);
+s1 := Jsonify(fd1);
 printf "  jsonify output: %o\n", s1;
 printf "  length: %o chars\n", #s1;
 
@@ -62,7 +62,7 @@ ok1a := (#s1 gt 0) and ("order_label" in s1) and ("2.1" in s1);
 printf "  JSON has order_label: %o\n", ok1a select "OK" else "FAIL";
 if not ok1a then nerr +:= 1; end if;
 
-fd1_back := dejsonify_hyp_fund_dom(s1, H);
+fd1_back := DejsonifyHypFundDom(s1, H);
 ok1b := assigned fd1_back`order_label and fd1_back`order_label eq "2.1";
 printf "  Dejsonify recovers order_label: %o\n", ok1b select "OK" else "FAIL";
 if not ok1b then nerr +:= 1; end if;
@@ -78,7 +78,7 @@ printf "\n";
 printf "--- F2: atomic save/load round-trip ---\n";
 
 test_label := "2.1-test-F2";
-save_hyp_fund_dom(test_label, fd1);
+SaveHypFundDom(test_label, fd1);
 
 // Verify file was written
 fname := GetLMFDBRootFolder() * "DATA/fund_domains/" * test_label * "/fund_dom.json";
@@ -88,14 +88,14 @@ if not ok2a then nerr +:= 1; end if;
 
 // Load and verify round-trip
 if ok2a then
-    fd1_loaded := load_hyp_fund_dom(test_label, H);
+    fd1_loaded := LoadHypFundDom(test_label, H);
     ok2b := assigned fd1_loaded`order_label and fd1_loaded`order_label eq "2.1";
     printf "  Loaded order_label: %o\n", ok2b select "OK" else "FAIL";
     if not ok2b then nerr +:= 1; end if;
 
     // Atomic overwrite: save again, verify file still readable
-    save_hyp_fund_dom(test_label, fd1);
-    fd1_over := load_hyp_fund_dom(test_label, H);
+    SaveHypFundDom(test_label, fd1);
+    fd1_over := LoadHypFundDom(test_label, H);
     ok2c := assigned fd1_over`order_label and fd1_over`order_label eq "2.1";
     printf "  Overwrite + reload: %o\n", ok2c select "OK" else "FAIL";
     if not ok2c then nerr +:= 1; end if;
@@ -117,16 +117,16 @@ printf "--- F3: existing schema unaffected ---\n";
 // The new HypFundDom type has no attributes clashing with
 // LMFDBSL2GrpCliff. Verify by constructing an LMFDBGrpSL2Cliff if DATA
 // exists, otherwise just verify the clifford algebra machinery still works.
-ok3a := Type(clifford_algebra(Q, [-1])) eq CliffAlg;
-ok3b := Type(hyperbolic_space(cl)) eq SpcHypCliff;
+ok3a := Type(CliffAlgebra(Q, [-1])) eq CliffAlg;
+ok3b := Type(HyperbolicSpace(cl)) eq SpcHypCliff;
 printf "  clifford_algebra + hyperbolic_space still work: %o\n",
     (ok3a and ok3b) select "OK" else "FAIL";
 if not (ok3a and ok3b) then nerr +:= 1; end if;
 
 // Verify empty_polyhedron still works (no polyhedra regression)
-P_empty := empty_polyhedron(H);
+P_empty := EmptyPolyhedron(H);
 ok3c := Type(P_empty) eq HypPol;
-printf "  empty_polyhedron(H) still returns HypPol: %o\n",
+printf "  EmptyPolyhedron(H) still returns HypPol: %o\n",
     ok3c select "OK" else "FAIL";
 if not ok3c then nerr +:= 1; end if;
 printf "\n";

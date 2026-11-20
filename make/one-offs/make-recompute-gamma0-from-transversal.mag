@@ -8,7 +8,7 @@
 // Fast path: read stored matrix_coset_representatives (= the cached right
 // transversal), build the coset table from the KNOWN transversal (no
 // Todd-Coxeter, no get_subgroup_label), then Reidemeister-Schreier via
-// presentation() in package-magma-fixes.mag.
+// Presentation() in package-magma-fixes.mag.
 //
 // NEVER calls Gamma0_fp, load_Gamma0_fp, or get_subgroup_label.
 // NEVER calls Generators() on any GrpFP (the hecke#335 root cause).
@@ -125,13 +125,13 @@ tee(Sprintf("Orders: %o distinct order(s)", #order_list));
 
 // ---- optimized ct builder (design §5) --------------------------------------
 //
-// Identical output contract to coset_table(SL2O, D, T) but avoids per-probe
+// Identical output contract to CosetTablePerms(SL2O, D, T) but avoids per-probe
 // recomputation of D^-1 and T[k]^-1 * D.  Required for n^2 scale.
 // Uses a manual for-loop (NOT exists{...}) per issue-#265 / package-magma-fixes:236.
 
 function build_ct_from_transversal(SL2O, D, T)
-    ord      := clifford_order(SL2O);
-    mat_gens := matrix_generators(SL2O);
+    ord      := CliffordOrder(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n  := #T;  ng := #mat_gens;
     Sn := SymmetricGroup(n);
     Dinv  := D^-1;
@@ -167,7 +167,7 @@ n_failures   := 0;   // stays 0 under the abort-on-failure policy
 
 // ---- main sweep ------------------------------------------------------------
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 gamma0_dir  := data_folder * "gamma0/";
 
 ct_validated := false;   // cross-validation of build_ct done once globally
@@ -178,16 +178,16 @@ for order_label in order_list do
 
     // Load SL2O once per order.
     try
-        SL2O := clifford_bianchi_group(order_label);
+        SL2O := CliffordBianchiGroup(order_label);
     catch e
-        tee("  ERROR loading clifford_bianchi_group(" * order_label * "): " * e`Object);
-        error "SWEEP ABORT: could not load clifford_bianchi_group(" * order_label * ").";
+        tee("  ERROR loading CliffordBianchiGroup(" * order_label * "): " * e`Object);
+        error "SWEEP ABORT: could not load CliffordBianchiGroup(" * order_label * ").";
     end try;
 
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    sl2    := sl2_fp(SL2O);
+    sl2    := SL2FP(SL2O);
 
     // Sort items in this order by stored index ascending (cheap items first;
     // lets us phase-time the first quaternionic item without waiting for big ones).
@@ -197,7 +197,7 @@ for order_label in order_list do
         fpath_tmp := gamma0_dir * order_label * "/" * item;
         idx_val := 0;
         try
-            g0tmp := read_lmfdb_gamma0(fpath_tmp : single := true)[1];
+            g0tmp := ReadLMFDBGamma0(fpath_tmp : single := true)[1];
             idx_val := g0tmp`index;
         catch e
             tee("  WARNING: could not read index for " * item * ": " * e`Object);
@@ -233,7 +233,7 @@ for order_label in order_list do
 
         // (T17 / design §9) SKIP_CLEAN: if stored matrix_generators already
         // satisfy stored relations, no recompute needed.
-        is_clean_pre, _, _, _ := certify_gamma0_stored_matrix_presentation(
+        is_clean_pre, _, _, _ := CertifyGamma0StoredMatrixPresentation(
             SL2O, item_label : verbose := false, fail_fast := true);
         if is_clean_pre then
             tee("  " * item_label * ": SKIP_CLEAN (stored matrices already satisfy relations)");
@@ -243,19 +243,19 @@ for order_label in order_list do
         end if;
 
         // (a) READ — exact file path, no label re-resolution (avoids T2/T3).
-        g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+        g0 := ReadLMFDBGamma0(fpath : single := true)[1];
         n  := g0`index;
 
         // Deserialize D and T.
-        D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+        D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
         D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-        T     := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+        T     := DejsonifyMatrixList(cl_mag, g0`matrix_coset_representatives);
 
         // (§3 assert 1) transversal size matches stored index.
         assert #T eq n;
 
         // (b) MEMBERSHIP TEST — closure, hoisted alpha^-1 reuse is in Gamma0_mat_test.
-        mem0 := Gamma0_mat_test(SL2O, D);
+        mem0 := Gamma0MatTest(SL2O, D);
 
         // (§3 assert 2) Coset 1 must be the subgroup coset.
         if not mem0(T[1]) then
@@ -274,14 +274,14 @@ for order_label in order_list do
 
         // (§3 assert 3) generator-index correspondence.
         ng_sl2 := Ngens(sl2);
-        assert #matrix_generators(SL2O) eq ng_sl2;
+        assert #MatrixGenerators(SL2O) eq ng_sl2;
         assert forall{j : j in [1..ng_sl2] |
-            matrix_generators(SL2O)[j] eq fp_element_to_matrix(SL2O, sl2.j)};
+            MatrixGenerators(SL2O)[j] eq FPElementToMatrix(SL2O, sl2.j)};
 
         // (c) COSET TABLE FROM STORED TRANSVERSAL (design §2(c) + §5).
         // Cross-validate against stock coset_table on the first small item we see.
         if not ct_validated and n le 200 then
-            ct_stock := coset_table(SL2O, D, T);
+            ct_stock := CosetTablePerms(SL2O, D, T);
             ct       := build_ct_from_transversal(SL2O, D, T);
             assert ct eq ct_stock;
             ct_validated := true;
@@ -294,12 +294,12 @@ for order_label in order_list do
         assert IsSatisfied(Relations(sl2), ct);
 
         // (d) SCHREIER TRANSVERSAL WORDS.
-        tv := intersection_transversal_paths(SL2O, ct, n);
+        tv := IntersectionTransversalPaths(SL2O, ct, n);
 
         // (e) REIDEMEISTER-SCHREIER PRESENTATION.
         // For large n, use uncached word-to-matrix eval to avoid sl2quo_to_mat bloat.
         if n gt 10000 then
-            gen_mats     := matrix_generators(SL2O);
+            gen_mats     := MatrixGenerators(SL2O);
             gen_inv_mats := [m^-1 : m in gen_mats];
             mem_fp := func<w |
                 mem0(
@@ -309,17 +309,17 @@ for order_label in order_list do
                             : e in Eltseq(w)]
                 )>;
         else
-            mem_fp := func<w | mem0(fp_element_to_matrix(SL2O, w))>;
+            mem_fp := func<w | mem0(FPElementToMatrix(SL2O, w))>;
         end if;
 
-        H, H_to_sl2, _ := presentation(sl2, ct, tv, mem_fp);
+        H, H_to_sl2, _ := Presentation(sl2, ct, tv, mem_fp);
 
         // (f) SIMPLIFY — verbatim from Case B (package-grpcliff.mag:1788-1800).
         sg, sgto := Simplify(H);
         lg, lgto := SimplifyLength(sg);
         incl_imgs := [H_to_sl2(sgto(lgto(lg.i))) : i in [1..Ngens(lg)]];
         incl      := hom<lg -> sl2 | incl_imgs>;
-        gmats     := [fp_element_to_matrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
+        gmats     := [FPElementToMatrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
 
         // (§3 assert 7) Presentation-independent invariants — pre-write gate.
         A := AbelianQuotient(lg);
@@ -332,34 +332,34 @@ for order_label in order_list do
         // Mutate 3 fields in the in-hand record (never create_lmfdb_object).
         g0`fp_generators     := [Eltseq(sl2 ! incl(lg.i)) : i in [1..Ngens(lg)]];
         g0`relations         := [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(lg)];
-        g0`matrix_generators := jsonify_matrix_list(cl_mag, gmats);
+        g0`matrix_generators := JsonifyMatrixList(cl_mag, gmats);
 
         // (SNF patch) Rewrite defining_element to canonical form.
         // Records repaired without this fail certify_defining_element_canonical (he-n8x5).
         // All 3 frame-dependent field groups must be conjugated by L (he-4hghs).
-        D_can_patch, L_patch, _ := smith_normal_form_canonical(D, O);
+        D_can_patch, L_patch, _ := SmithNormalFormCanonical(D, O);
         if D_can_patch ne D then
-            g0`defining_element       := jsonify_matrix(D_can_patch);
-            g0`defining_element_label := get_label(O, D_can_patch);
-            L_fp_p := matrix_to_sl2_fp_element(SL2O, L_patch);
+            g0`defining_element       := JsonifyMatrix(D_can_patch);
+            g0`defining_element_label := GetLabel(O, D_can_patch);
+            L_fp_p := MatrixToSL2FPElement(SL2O, L_patch);
             fp_wds := g0`fp_generators;
             imgs_p := [&*[sl2.x : x in y] : y in fp_wds];
             g0`fp_generators := [Eltseq(img^(L_fp_p^-1)) : img in imgs_p];
-            mats_p := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
-            g0`matrix_generators := jsonify_matrix_list(cl_mag,
+            mats_p := DejsonifyMatrixList(cl_mag, g0`matrix_generators);
+            g0`matrix_generators := JsonifyMatrixList(cl_mag,
                 [L_patch * m * L_patch^-1 : m in mats_p]);
-            T_p_raw := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+            T_p_raw := DejsonifyMatrixList(cl_mag, g0`matrix_coset_representatives);
             T_p := [M2 ! Eltseq(m) : m in T_p_raw];
-            g0`matrix_coset_representatives := jsonify_matrix_list(cl_mag,
+            g0`matrix_coset_representatives := JsonifyMatrixList(cl_mag,
                 [L_patch * t * L_patch^-1 : t in T_p]);
         end if;
 
         if dry_run then
             // §6-style in-memory certify, no write.
-            ok1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(
+            ok1, np1, nf1, _ := CertifyGamma0StoredMatrixPresentation(
                 SL2O, g0 : verbose := false);
-            ok2, np2, nf2 := certify_gamma0_presentation(SL2O, g0 : verbose := false);
-            ok3 := certify_defining_element_canonical(SL2O, g0 : verbose := false);
+            ok2, np2, nf2 := CertifyGamma0Presentation(SL2O, g0 : verbose := false);
+            ok3 := CertifyDefiningElementCanonical(SL2O, g0 : verbose := false);
             t_end := Realtime();
             tee(Sprintf("  %o: [DRY_RUN] n=%o ng_old=%o ng_new=%o secs=%.3o mat_pres_ok=%o fp_pres_ok=%o snf_ok=%o",
                 item_label, n, ng_old, ng_new, t_end - t_start, ok1, ok2, ok3));
@@ -381,22 +381,22 @@ for order_label in order_list do
         end if;
 
         // (§4) WRITE — overwrite=true; pass timing to preserve stored compute-time.
-        write_lmfdb_gamma0(g0 : overwrite := true, timing := g0`timing);
+        WriteLMFDBGamma0(g0 : overwrite := true, timing := g0`timing);
 
         // (§6) CERTIFY x2 from disk — must both pass, hard-abort otherwise.
-        ok1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(
+        ok1, np1, nf1, _ := CertifyGamma0StoredMatrixPresentation(
             SL2O, item_label : verbose := false);
         error if not ok1,
             Sprintf("SWEEP ABORT: certify_gamma0_stored_matrix_presentation FAILED for %o (%o/%o relators fail).",
                 item_label, nf1, np1 + nf1);
 
-        ok2, np2, nf2 := certify_gamma0_presentation(SL2O, item_label : verbose := false);
+        ok2, np2, nf2 := CertifyGamma0Presentation(SL2O, item_label : verbose := false);
         error if not ok2,
             Sprintf("SWEEP ABORT: certify_gamma0_presentation FAILED for %o (%o/%o relators fail).",
                 item_label, nf2, np2 + nf2);
 
         // (§4) Cache eviction — evict both canonical and raw keys.
-        alpha_can, _, _ := smith_normal_form_canonical(D, O);
+        alpha_can, _, _ := SmithNormalFormCanonical(D, O);
         if not assigned SL2O`gamma0fp_dict then
             SL2O`gamma0fp_dict := AssociativeArray();
         end if;

@@ -14,7 +14,7 @@
 # disk, so this is a lying log line rather than data corruption -- but a
 # dry-run sweep silently ranks every zero-abelianization item.
 #
-# Also pinned: make_gamma0_ranks_single must FORWARD its `diagnostics`
+# Also pinned: MakeGamma0RanksSingle must FORWARD its `diagnostics`
 # parameter rather than hard-code `diagnostics := true`. Forced on, every rank
 # dispatch emitted one STAGE line per element of ker_ambient_list.
 #
@@ -37,7 +37,7 @@ check_fail() { echo "  FAIL: $1${2:+ - $2}"; fail=$((fail + 1)); }
 
 extract_body() {
   awk '
-    /^intrinsic make_gamma0_ranks_single\(/ {in_body=1}
+    /^intrinsic MakeGamma0RanksSingle\(/ {in_body=1}
     in_body {print}
     in_body && /^end intrinsic;/ {exit}
   ' "$1"
@@ -67,7 +67,7 @@ guards_present() {
   # (3) the final write is fenced by a loud invariant, so a future branch that
   #     forgets the check fails instead of quietly writing during a "SKIP" run
   l_final_guard=$(lineno "$body" 'error if rank_dry_run')
-  l_final_write=$(lineno "$body" 'calling write_lmfdb_gamma0')
+  l_final_write=$(lineno "$body" 'calling WriteLMFDBGamma0')
   [[ -n "$l_final_guard" && -n "$l_final_write" ]] || return 1
   (( l_final_guard < l_final_write )) || return 1
 
@@ -77,9 +77,9 @@ guards_present() {
 body="$(extract_body "$PKG")"
 
 if [[ -n "$body" ]]; then
-  check_pass "make_gamma0_ranks_single body located"
+  check_pass "MakeGamma0RanksSingle body located"
 else
-  check_fail "make_gamma0_ranks_single body located" "awk extraction returned nothing"
+  check_fail "MakeGamma0RanksSingle body located" "awk extraction returned nothing"
 fi
 
 l=$(lineno "$body" 'rank_dry_run: stored-ab zero-rank fast path')
@@ -95,33 +95,33 @@ if [[ -n "$(lineno "$body" 'rank_dry_run: ab_rank=0')" ]]; then
   check_pass "dry-run bail-out present in the computed ab_rank eq 0 branch"
 else
   check_fail "dry-run bail-out present in the computed ab_rank eq 0 branch" \
-             "this branch falls through to write_lmfdb_gamma0"
+             "this branch falls through to WriteLMFDBGamma0"
 fi
 
 g=$(lineno "$body" 'error if rank_dry_run')
-fw=$(lineno "$body" 'calling write_lmfdb_gamma0')
+fw=$(lineno "$body" 'calling WriteLMFDBGamma0')
 if [[ -n "$g" && -n "$fw" ]] && (( g < fw )); then
   check_pass "final write is fenced by a loud error if rank_dry_run invariant"
 else
   check_fail "final write is fenced by a loud error if rank_dry_run invariant" \
-             "no invariant before the final write_lmfdb_gamma0"
+             "no invariant before the final WriteLMFDBGamma0"
 fi
 
 # ---------------------------------------------------------------------------
 # diagnostics must be FORWARDED, never hard-coded true
 # ---------------------------------------------------------------------------
 if printf '%s\n' "$body" | grep -q 'diagnostics := diagnostics'; then
-  check_pass "make_gamma0_ranks_single forwards its diagnostics parameter"
+  check_pass "MakeGamma0RanksSingle forwards its diagnostics parameter"
 else
-  check_fail "make_gamma0_ranks_single forwards its diagnostics parameter" \
-             "expected diagnostics := diagnostics in the relative_h1 call"
+  check_fail "MakeGamma0RanksSingle forwards its diagnostics parameter" \
+             "expected diagnostics := diagnostics in the RelativeH1 call"
 fi
 
 if printf '%s\n' "$body" | grep -q 'diagnostics := true'; then
-  check_fail "make_gamma0_ranks_single does not force diagnostics on" \
-             "diagnostics := true makes every rank dispatch emit relative_h1 STAGE lines"
+  check_fail "MakeGamma0RanksSingle does not force diagnostics on" \
+             "diagnostics := true makes every rank dispatch emit RelativeH1 STAGE lines"
 else
-  check_pass "make_gamma0_ranks_single does not force diagnostics on"
+  check_pass "MakeGamma0RanksSingle does not force diagnostics on"
 fi
 
 if printf '%s\n' "$body" | grep -q 'diagnostics := false'; then

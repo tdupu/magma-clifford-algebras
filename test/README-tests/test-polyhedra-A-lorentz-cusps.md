@@ -1,6 +1,6 @@
 # test-polyhedra-A-lorentz-cusps.mag
 
-**Purpose:** Tests `lorentz_vector(cusp :: SetCspCliffElt) -> ModTupFldElt` — null-ray lift for cusps (Sub-issue A).
+**Purpose:** Tests `lorentz_vector(cusp :: SetCspCliffElt) -> ModTupFldElt` — null-ray lift for Cusps (Sub-issue A).
 
 **Runtime:** 0.05s (17 cases + 2 infinity sentinels)
 
@@ -17,6 +17,6 @@
 
 **Cross-refs:**
 - `magma/package-cusp.mag` (implementation)
-- `test-sub-issue-A1-caching.mag` (`cone_ray` = LCM-scaled `TorLatElt` wrapper)
+- `test-sub-issue-A1-caching.mag` (`ConeRay` = LCM-scaled `TorLatElt` wrapper)
 - `test-cones-poc-03-lorentz-rays.mag` (Gaussian cusp rays in a Cone)
 - `latex/notes/hyperboloid.tex` §UHS Bijection (lift formula)

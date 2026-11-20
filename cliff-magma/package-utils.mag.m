@@ -90,7 +90,7 @@ intrinsic PolredabsCache(f::Any, g::Any)
   { Write to a cache file of polredabs results }
   ff:= DelSpaces(Sprint(f));
   gg:= DelSpaces(Sprint(g));
-  write(Sprintf("Polredabs/%o", Degree(f)), Sprintf("%o %o", ff, gg) : rewrite:=false);
+  WriteLine(Sprintf("Polredabs/%o", Degree(f)), Sprintf("%o %o", ff, gg) : rewrite:=false);
 end intrinsic;
 
 intrinsic LoadPolredabsCache(n) -> Any
@@ -121,7 +121,7 @@ intrinsic Polredabs(f::Any) -> Any
   txt := Sprintf("/tmp/polredabs%o.txt", Random(10^30));
   //f:=R!f * Denominator(VectorContent(Coefficients(f)));
   // Avoid hardwiring gp path
-  write(txt,Sprintf("polredabs(%o)",f): rewrite:=true);
+  WriteLine(txt,Sprintf("polredabs(%o)",f): rewrite:=true);
   System("which sage>"*out);
   sagepath := DelSpaces(Read(out));
   System("rm " * out);
@@ -143,7 +143,7 @@ intrinsic Polredabs(f::Any) -> Any
   return f;
 end intrinsic;
 
-intrinsic GAP_ID(G::Grp) -> Tup
+intrinsic GAPID(G::Grp) -> Tup
 {Use GAP to identify the group}
     vprint User1: "Using GAP to identify group of order", #G;
     out := Sprintf("/tmp/gap%o.out", Random(10^30));
@@ -155,7 +155,7 @@ intrinsic GAP_ID(G::Grp) -> Tup
     else
         error Sprintf("Category %o not yet supported", Category(G));
     end if;
-    write(txt,Sprintf("IdGroup(%o);quit;", desc));
+    WriteLine(txt,Sprintf("IdGroup(%o);quit;", desc));
     System("which sage>"*out);
     sagepath := DelSpaces(Read(out));
     System("rm "*out);
@@ -168,7 +168,7 @@ intrinsic GAP_ID(G::Grp) -> Tup
     return <#G, pair[2]>;
 end intrinsic;
 
-intrinsic write(filename::MonStgElt,str::MonStgElt: console:=false, rewrite:=false)
+intrinsic WriteLine(filename::MonStgElt,str::MonStgElt: console:=false, rewrite:=false)
   {Write str to file filename as a line
    rewrite:= true means we overwrite the file, default is to append to it
    console:= true means we echo the string as well.
@@ -297,18 +297,18 @@ intrinsic SortLabels(labels::SeqEnum) -> SeqEnum
     return labels;
 end intrinsic;
 
-intrinsic remove_whitespace(X::MonStgElt) -> MonStgElt
+intrinsic RemoveWhitespace(X::MonStgElt) -> MonStgElt
 { Strips spaces and carraige returns from string; much faster than StripWhiteSpace. }
     return Join(Split(Join(Split(X," "),""),"\n"),"");
 end intrinsic;
 
-intrinsic sprint(X::.) -> MonStgElt
+intrinsic SprintStripped(X::.) -> MonStgElt
 { Sprints object X with spaces and carraige returns stripped. }
     if Type(X) eq Assoc then return Join(Sort([ $$(k) cat "=" cat $$(X[k]) : k in Keys(X)]),":"); end if;
-    return remove_whitespace(Sprintf("%o",X));
+    return RemoveWhitespace(Sprintf("%o",X));
 end intrinsic;
 
-intrinsic strip(X::MonStgElt) -> MonStgElt
+intrinsic Strip(X::MonStgElt) -> MonStgElt
 { Removes whitespace from beginning and end of a string}
     i := 1;
     while X[i] in [" ", "\n", "\t"] do i +:= 1; end while;
@@ -317,7 +317,7 @@ intrinsic strip(X::MonStgElt) -> MonStgElt
     return X[i..j];
 end intrinsic;
 
-intrinsic find_process_id(N::RngIntElt, i::RngIntElt : Nlower:=1) -> RngIntElt
+intrinsic FindProcessID(N::RngIntElt, i::RngIntElt : Nlower:=1) -> RngIntElt
 {The overall index of a given group N.i among groups of all orders}
     return &+[NumberOfSmallGroups(m) : m in [Nlower..N-1]] + i;
 end intrinsic;
@@ -466,7 +466,7 @@ end function;
 intrinsic StringToGroup(s::MonStgElt : baseG:=0) -> Grp
 {}
     // We want to support iterated constructions separated by hyphens, but also need to handle negative signs
-    s := strip(s);
+    s := Strip(s);
     if is_iterative_description(s) then
         path := Split(s, "-");
         if baseG cmpeq 0 then

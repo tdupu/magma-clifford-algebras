@@ -25,16 +25,16 @@ printf "=== Investigating %o ===\n", gamma0_label;
 printf "File: %o\n", gamma0_fpath;
 
 T := Cputime();
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl   := get_clifford_algebra(O);
-cl_m := get_algebra(cl);
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl   := GetCliffordAlgebra(O);
+cl_m := GetAlgebra(cl);
 M2   := MatrixAlgebra(cl_m, 2);
 printf "Loaded SL2O in %.2o s\n", Cputime(T);
 
 // ── Step 1: Read LMFDB object from disk ──────────────────────────────────
 T := Cputime();
-X := read_lmfdb_gamma0(gamma0_fpath : single := true)[1];
+X := ReadLMFDBGamma0(gamma0_fpath : single := true)[1];
 printf "Read LMFDB gamma0 object in %.2o s\n", Cputime(T);
 
 printf "\n--- Stored attributes ---\n";
@@ -65,12 +65,12 @@ end try;
 
 // ── Step 2: Build the FP group from storage via Gamma0_fp ────────────────
 T := Cputime();
-beta := dejsonify_matrix(cl_m, X`defining_element);
+beta := DejsonifyMatrix(cl_m, X`defining_element);
 beta_m2 := M2 ! [beta[i][j] : i in [1..2], j in [1..2]];
 printf "\nbeta (defining element) = %o\n", beta_m2;
 
 printf "\nCalling Gamma0_fp via label...\n";
-gamma0_grp, inclusion, mat_gens := Gamma0_fp(SL2O, X`defining_element_label);
+gamma0_grp, inclusion, mat_gens := Gamma0FP(SL2O, X`defining_element_label);
 printf "Gamma0_fp loaded in %.2o s; Ngens=%o\n", Cputime(T), Ngens(gamma0_grp);
 
 // Get the dict entry to retrieve PSigma
@@ -94,11 +94,11 @@ printf "PSigma built in %.2o s\n", Cputime(T);
 
 T := Cputime();
 printf "\nBuilding modular symbols (farey_cycles_v2)...\n";
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "MS built in %.2o s\n", Cputime(T);
 
 T := Cputime();
-TF, _ := manin_symbols_tf(MS);
+TF, _ := ManinSymbolsTf(MS);
 n_tf := Ngens(TF);
 printf "manin_symbols_tf done in %.2o s; ngens (manin_rank candidate) = %o\n", Cputime(T), n_tf;
 
@@ -125,7 +125,7 @@ for i in [1..#alpha_list] do
     T := Cputime();
     p := primes_to_try[i];
     printf "Building hecke_matrix_tf for p=%o ...\n", p;
-    Tmat := hecke_matrix_tf(MS, alpha_list[i]);
+    Tmat := HeckeMatrixTf(MS, alpha_list[i]);
     TmatQ := ChangeRing(Tmat, Q);
     Append(~TmatsQ, TmatQ);
     printf "  Done in %.2o s; size %o x %o\n",

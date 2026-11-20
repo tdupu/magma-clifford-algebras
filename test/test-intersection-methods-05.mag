@@ -9,17 +9,17 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-cl          := clifford_algebra(3, Q);
-stored_ords := read_lmfdb_clifford_orders(cl);
-SL2O        := clifford_bianchi_group(stored_ords[1]`label);
-O           := get_clifford_order(SL2O);
+cl          := CliffAlgebra(3, Q);
+stored_ords := ReadLMFDBCliffordOrders(cl);
+SL2O        := CliffordBianchiGroup(stored_ords[1]`label);
+O           := GetCliffordOrder(SL2O);
 
 "Loading stored Gamma0 data...";
 t0 := Cputime();
-load_gamma0_data(SL2O);
+LoadGamma0Data(SL2O);
 Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
 
-add_snfs_to_gamma0(~SL2O);
+AddSNFsToGamma0(~SL2O);
 Sprintf("Dict after SNF rekeying: %o entries.", #Keys(SL2O`gamma0fp_dict));
 "";
 
@@ -30,7 +30,7 @@ Sprintf("Dict after SNF rekeying: %o entries.", #Keys(SL2O`gamma0fp_dict));
 // such that M * B^{-1} in Gamma0(alpha).
 // ============================================================
 function get_get_rep(SL2O, alpha, T)
-    membership_test := Gamma0_mat_test(SL2O, alpha);
+    membership_test := Gamma0MatTest(SL2O, alpha);
     function get_rep(M)
         for B in T do
             if membership_test(M * B^-1) then
@@ -42,7 +42,7 @@ function get_get_rep(SL2O, alpha, T)
 end function;
 
 // ============================================================
-// coset_table(SL2O, alpha, T) -> SeqEnum[GrpPermElt]
+// CosetTablePerms(SL2O, alpha, T) -> SeqEnum[GrpPermElt]
 //
 // Builds the right coset action table for Gamma0(alpha) with
 // transversal T.  ct[j][i] = k means T[i]*M_j*T[k]^{-1} in H.
@@ -50,7 +50,7 @@ end function;
 // ============================================================
 function coset_table(SL2O, alpha, T)
     get_rep  := get_get_rep(SL2O, alpha, T);
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n        := #T;
     Sn       := SymmetricGroup(n);
     return [Sn ! [Index(T, get_rep(B * M)) : B in T] : M in mat_gens];
@@ -63,8 +63,8 @@ end function;
 // Returns T3: a right transversal for Gamma0(D1) cap Gamma0(D2).
 // ============================================================
 function transversal_of_intersection(SL2O, D1, D2, T1, T2)
-    sl2      := sl2_fp(SL2O);
-    mat_gens := matrix_generators(SL2O);
+    sl2      := SL2FP(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     ng       := #mat_gens;
     n2       := #T2;
 
@@ -100,13 +100,13 @@ end function;
 // Builds coset tables ct1, ct2 for the two factors via coset_table,
 // then BFS pass 1 on T1 x T2 to get T3 and FP words/paths,
 // BFS pass 2 derives ct3 without any extra membership tests,
-// and calls Reidemeister-Schreier via presentation().
+// and calls Reidemeister-Schreier via Presentation().
 //
 // Returns: pres (GrpFP), pres_to_sl2 (HomGrp), rewrite (UserProgram).
 // ============================================================
 function intersection_presentation(SL2O, D1, D2, T1, T2)
-    sl2      := sl2_fp(SL2O);
-    mat_gens := matrix_generators(SL2O);
+    sl2      := SL2FP(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     ng       := #mat_gens;
     n2       := #T2;
 
@@ -160,29 +160,29 @@ function intersection_presentation(SL2O, D1, D2, T1, T2)
     ct3 := [Sn ! rho3[j] : j in [1..ng]];
     tv  := [<tv_fp[i], tv_path[i]> : i in [1..n3]];
 
-    mem1   := Gamma0_mat_test(SL2O, D1);
-    mem2   := Gamma0_mat_test(SL2O, D2);
+    mem1   := Gamma0MatTest(SL2O, D1);
+    mem2   := Gamma0MatTest(SL2O, D2);
     mem_fp := func<w |
-        mem1(fp_element_to_matrix(SL2O, w)) and
-        mem2(fp_element_to_matrix(SL2O, w))>;
+        mem1(FPElementToMatrix(SL2O, w)) and
+        mem2(FPElementToMatrix(SL2O, w))>;
 
-    return presentation(sl2, ct3, tv, mem_fp);
+    return Presentation(sl2, ct3, tv, mem_fp);
 end function;
 
 // ============================================================
 // Find a level-15 collision with both factors having transversals.
 // ============================================================
-snfs_by_det, col_data := snfs_up_to(O, 20);
+snfs_by_det, col_data := SNFsUpTo(O, 20);
 Sprintf("snf_collision_data: %o composite classes at pdet <= 20.", #Keys(col_data));
 
-pdet(snfs_by_det[15][1]);
+Pdet(snfs_by_det[15][1]);
 
 found := false;
 for D_n in Keys(col_data) do
     t            := col_data[D_n];
     D_alpha      := t[1];
     D_beta_prime := t[3];
-    if Z ! Eltseq(pdet(D_n))[1] ne 15 then continue; end if;
+    if Z ! Eltseq(Pdet(D_n))[1] ne 15 then continue; end if;
     if not IsDefined(SL2O`gamma0fp_dict, D_alpha) then continue; end if;
     if not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then continue; end if;
     if #SL2O`gamma0fp_dict[D_alpha] lt 5 then continue; end if;

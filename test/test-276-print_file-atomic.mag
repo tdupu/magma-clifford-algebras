@@ -30,7 +30,7 @@ fpath := TMP_DIR * "/atomic.txt";
 
 // --- Case 1: overwrite on existing file -----------------------------------
 PrintFile(fpath, "OLD_CONTENT");
-print_file(fpath, "NEW_CONTENT" : overwrite := true);
+PrintFileSafe(fpath, "NEW_CONTENT" : overwrite := true);
 
 read_back := Read(fpath);
 // Read appends a newline; strip trailing whitespace for comparison.
@@ -50,7 +50,7 @@ printf "Case 2 OK: no stale temp file after successful overwrite.\n";
 
 // --- Case 3: multiple sequential overwrites collapse correctly ------------
 for k in [1..10] do
-    print_file(fpath, "iteration_" * IntegerToString(k) : overwrite := true);
+    PrintFileSafe(fpath, "iteration_" * IntegerToString(k) : overwrite := true);
 end for;
 read_back := Read(fpath);
 while #read_back gt 0 and read_back[#read_back] in {" ", "\n", "\r", "\t"} do
@@ -62,7 +62,7 @@ printf "Case 3 OK: 10 sequential overwrites converge to last value.\n";
 
 // --- Case 4: append semantics preserved (overwrite := false) --------------
 PrintFile(fpath, "BASE");
-print_file(fpath, "APPENDED" : overwrite := false);
+PrintFileSafe(fpath, "APPENDED" : overwrite := false);
 read_back := Read(fpath);
 error if Position(read_back, "BASE") eq 0 or Position(read_back, "APPENDED") eq 0,
     Sprintf("Case 4 FAIL: append semantics broken; got '%o'", read_back);

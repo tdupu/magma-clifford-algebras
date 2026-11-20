@@ -10,35 +10,35 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../..");
 
-cl   := clifford_algebra(Q, [-1]);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
-G    := fp_group(SL2O);
-order_lbl := get_label(O);
+cl   := CliffAlgebra(Q, [-1]);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
+G    := FPGroup(SL2O);
+order_lbl := GetLabel(O);
 
 // Low-index subgroups (index exactly 3)
-all3 := low_index_subgroups_fp(SL2O, <3, 3>);
+all3 := LowIndexSubgroupsFP(SL2O, <3, 3>);
 print "Index-3 subgroups:", #all3;
 
 // -----------------------------------------------------------------------
-// Test 1: get_label(::GrpPermElt) — v2 encoding rules
+// Test 1: GetLabel(::GrpPermElt) — v2 encoding rules
 // -----------------------------------------------------------------------
 print "=== Test 1: get_label encoding rules ===";
 
 S20 := Sym(20);
 
 // Identity -> "1"
-assert get_label(Identity(S20)) eq "1";
+assert GetLabel(Identity(S20)) eq "1";
 // Single 10-cycle -> "10" (not "10x1")
 c10 := S20![2,3,4,5,6,7,8,9,10,1, 11,12,13,14,15,16,17,18,19,20];
-assert get_label(c10) eq "10";
+assert GetLabel(c10) eq "10";
 // 3 two-cycles -> "2e3"
 c2x3 := Sym(6)![2,1,4,3,6,5];
-assert get_label(c2x3) eq "2e3";
+assert GetLabel(c2x3) eq "2e3";
 // 2 six-cycles and 4 two-cycles -> "6e2.2e4"
 S20b := Sym(20);
 p1 := S20b![2,4,11,10,1,3,6,5,12,8,13,9,16,17,18,7,14,15,20,19];
-assert get_label(p1) eq "6e2.2e4";
+assert GetLabel(p1) eq "6e2.2e4";
 
 print "Test 1: PASS";
 
@@ -53,8 +53,8 @@ g   := G.1;
 gens_b := [g * (G ! h) * g^-1 : h in Generators(H_a)];
 H_b := sub<G | gens_b>;
 
-pl_a := get_prelabel(SL2O, H_a);
-pl_b := get_prelabel(SL2O, H_b);
+pl_a := GetPrelabel(SL2O, H_a);
+pl_b := GetPrelabel(SL2O, H_b);
 assert pl_a eq pl_b;
 assert #pl_a gt 0;
 
@@ -65,10 +65,10 @@ print "Test 2: PASS (prelabel =", pl_a, ")";
 // -----------------------------------------------------------------------
 print "=== Test 3: jsonify/dejsonify round-trip ===";
 
-perms3 := minimize_coset_tuple(SL2O, all3[1]);
+perms3 := MinimizeCosetTuple(SL2O, all3[1]);
 d      := Degree(Parent(perms3[1]));
-strs   := jsonify(perms3);
-back   := dejsonify(strs, d);
+strs   := Jsonify(perms3);
+back   := Dejsonify(strs, d);
 assert perms3 eq back;
 
 print "Test 3: PASS";
@@ -78,10 +78,10 @@ print "Test 3: PASS";
 // -----------------------------------------------------------------------
 print "=== Test 4: compare_perm_tuples total order ===";
 
-tuples3 := [minimize_coset_tuple(SL2O, H) : H in all3];
-Sort(~tuples3, func<a, b | compare_perm_tuples(a, b)>);
+tuples3 := [MinimizeCosetTuple(SL2O, H) : H in all3];
+Sort(~tuples3, func<a, b | ComparePermTuples(a, b)>);
 for i := 1 to #tuples3 - 1 do
-    assert compare_perm_tuples(tuples3[i], tuples3[i+1]) le 0;
+    assert ComparePermTuples(tuples3[i], tuples3[i+1]) le 0;
 end for;
 
 print "Test 4: PASS";
@@ -91,8 +91,8 @@ print "Test 4: PASS";
 // -----------------------------------------------------------------------
 print "=== Test 5: jsonify_coset_table conjugacy invariance ===";
 
-ct_a := jsonify_coset_table(SL2O, H_a);
-ct_b := jsonify_coset_table(SL2O, H_b);
+ct_a := JsonifyCosetTable(SL2O, H_a);
+ct_b := JsonifyCosetTable(SL2O, H_b);
 assert ct_a eq ct_b;
 
 print "Test 5: PASS";
@@ -102,7 +102,7 @@ print "Test 5: PASS";
 // -----------------------------------------------------------------------
 print "=== Test 6: jsonify_coset_table distinct classes ===";
 
-cts := [jsonify_coset_table(SL2O, H) : H in all3];
+cts := [JsonifyCosetTable(SL2O, H) : H in all3];
 // Verify non-empty and each string is non-empty
 for ct in cts do
     assert #ct gt 0;
@@ -119,8 +119,8 @@ for H in all3 do
     X := New(LMFDBPSL2GrpCliffSub);
     X`order    := order_lbl;
     X`index    := Index(G, H);
-    X`prelabel := get_prelabel(SL2O, H);
-    X`coset_table := jsonify_coset_table(SL2O, H);
+    X`prelabel := GetPrelabel(SL2O, H);
+    X`coset_table := JsonifyCosetTable(SL2O, H);
     X`provisional_ordinals := ["a"];
     X`label    := order_lbl cat "." cat IntegerToString(X`index)
                   cat "." cat X`prelabel cat ".a";
@@ -133,7 +133,7 @@ for X in records do
     assert X`provisional_ordinals[1] eq "a";
 end for;
 
-assign_provisional_ordinals(~records);
+AssignProvisionalOrdinals(~records);
 
 // After: each record has exactly 2 entries; last is a positive integer string
 for X in records do

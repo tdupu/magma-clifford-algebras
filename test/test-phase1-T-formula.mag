@@ -41,15 +41,15 @@ end function;
 
 // -----------------------------------------------------------------------
 // Load Hurwitz order and SL2O.
-cl := clifford_algebra(Q, [-1,-1]);
-O := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(get_label(O));
-O := clifford_order(SL2O);
+cl := CliffAlgebra(Q, [-1,-1]);
+O := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(GetLabel(O));
+O := CliffordOrder(SL2O);
 
-cl_mag := get_algebra(get_clifford_algebra(O));
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2 := MatrixAlgebra(cl_mag, 2);
-sl2quo := sl2_fp(SL2O);
-mat_gens := matrix_generators(SL2O);
+sl2quo := SL2FP(SL2O);
+mat_gens := MatrixGenerators(SL2O);
 
 leg_path := "../DATA/data-legacy-01/gamma0/3.1_1.m64.42cfVP/";
 
@@ -61,8 +61,8 @@ all_fnames := [f : f in Split(Pipe("ls " * leg_path * " 2>/dev/null", ""), "\n")
 //  - have index=40
 test_files := [];
 for fname in all_fnames do
-    X := load_lmfdb_gamma0(Split(Read(leg_path * fname), "\n")[1]);
-    beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    X := LoadLMFDBGamma0(Split(Read(leg_path * fname), "\n")[1]);
+    beta_grp := DejsonifyMatrix(cl_mag, X`defining_element);
     beta := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
     if not &and[beta[i][j] in O : i in [1..2], j in [1..2]] then
         continue;
@@ -85,18 +85,18 @@ for tup in test_files do
     Sprintf("  beta = %o", beta);
 
     // SNF.
-    D, L, R := smith_normal_form_canonical(beta, O);
+    D, L, R := SmithNormalFormCanonical(beta, O);
     Sprintf("  D = %o", D);
     Sprintf("  L = %o", L);
     Sprintf("  R = %o", R);
     Sprintf("  L*beta*R == D: %o", L*beta*R eq D);
 
     // Membership tests.
-    test_beta := Gamma0_mat_test(SL2O, beta);
-    test_D    := Gamma0_mat_test(SL2O, D);
+    test_beta := Gamma0MatTest(SL2O, beta);
+    test_D    := Gamma0MatTest(SL2O, D);
 
     // Legacy T (stored for Gamma0(beta)).
-    T_raw := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+    T_raw := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
     T     := [M2 ! Eltseq(m) : m in T_raw];
     Sprintf("  #T_legacy = %o (expected %o)", #T, X`index);
 

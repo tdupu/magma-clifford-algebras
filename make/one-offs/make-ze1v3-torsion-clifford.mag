@@ -7,10 +7,10 @@ Parent: GH#24 / he-ze1v
 For each Clifford-Euclidean star-invariant order with ordinal 1 (labels 2.1
 and 3.1_1), this script:
 
-  1. Constructs Γ = PSL₂(O) = clifford_bianchi_group(O).
-  2. Calls torsion(O) to enumerate ALL torsion conjugacy-class representatives.
+  1. Constructs Γ = PSL₂(O) = CliffordBianchiGroup(O).
+  2. Calls Torsion(O) to enumerate ALL torsion conjugacy-class representatives.
   3. Computes S = <torsion class reps> and its index [Γ : S].
-  4. Reports rank(Γ^{ab}) — the Logan-Ellenberg abelianization obstruction.
+  4. Reports Rank(Γ^{ab}) — the Logan-Ellenberg abelianization obstruction.
      (Torsion elements map to 0 in any Z-quotient, so if rank > 0, S ≠ Γ.)
   5. Writes per-order summary tables and README.md to:
        DATA/torsion-experiments/<label>/
@@ -60,7 +60,7 @@ end function;
 
 // Returns a comma-separated string of the torsion PSL2-orders of reps.
 function orders_str(reps, SL2O)
-    ords := Sort([finite_projective_order(r) : r in reps]);
+    ords := Sort([FiniteProjectiveOrder(r) : r in reps]);
     return &cat[Sprintf("%o", o) cat (i lt #ords select "," else "") : i->o in ords];
 end function;
 
@@ -71,27 +71,27 @@ end function;
 procedure run_torsion_experiment(cl, order_label, alg_desc)
     printf "--- Order %o (%o) ---\n", order_label, alg_desc;
 
-    O    := get_maximal_orders(cl)[1];
+    O    := GetMaximalOrders(cl)[1];
     if not assigned O`label then
         O`label := order_label;
     end if;
 
     printf "  Building Clifford-Bianchi group PSL2(O)...\n";
-    SL2O := clifford_bianchi_group(O);
-    psl2 := fp_group(SL2O);
+    SL2O := CliffordBianchiGroup(O);
+    psl2 := FPGroup(SL2O);
     printf "  PSL2(O) generators: %o\n", #Generators(psl2);
 
-    printf "  Computing torsion(O)...\n";
+    printf "  Computing Torsion(O)...\n";
     t_tors := Realtime();
-    reps, all_tors, gr, O := torsion(O);
+    reps, all_tors, gr, O := Torsion(O);
     t_tors := Realtime() - t_tors;
-    printf "  torsion() wall time: %.1os\n", t_tors;
+    printf "  Torsion() wall time: %.1os\n", t_tors;
     printf "  Conjugacy classes of finite-order elements: %o\n", #reps;
     printf "  Total finite-order elements found: %o\n", #all_tors;
 
     // PSL2-orders of each class representative
     // reps is SeqEnum[AlgMatElt] — use directly (no Rep() wrapping)
-    class_orders := [finite_projective_order(r) : r in reps];
+    class_orders := [FiniteProjectiveOrder(r) : r in reps];
     printf "  Class orders (PSL2):";
     for i in [1..#reps] do
         printf " [%o] ord=%o", i, class_orders[i];
@@ -99,7 +99,7 @@ procedure run_torsion_experiment(cl, order_label, alg_desc)
     printf "\n";
 
     // Convert class reps to FP group elements
-    fp_reps := [matrix_to_fp_element(SL2O, r) : r in reps];
+    fp_reps := [MatrixToFPElement(SL2O, r) : r in reps];
 
     // Generation check: index of <torsion class reps> in PSL2(O)
     printf "  Computing Index(PSL2, <torsion class reps>)...\n";
@@ -111,7 +111,7 @@ procedure run_torsion_experiment(cl, order_label, alg_desc)
     verdict := (idx eq 1) select "YES" else "NO";
 
     // Abelianization obstruction
-    printf "  Computing rank(PSL2(O)^{ab})...\n";
+    printf "  Computing Rank(PSL2(O)^{ab})...\n";
     ab_invs := AQInvariants(psl2);
     ab_rank := Multiplicity(ab_invs, 0);
     ab_str  := Sprintf("%o", ab_invs);
@@ -202,12 +202,12 @@ end procedure;
 
 // d=2: Gaussian integers ℤ[i]  (label 2.1)
 printf "=== Order 1/2: Gaussian integers  (label 2.1) ===\n";
-cl_2 := clifford_algebra(Q, [-1]);
+cl_2 := CliffAlgebra(Q, [-1]);
 run_torsion_experiment(cl_2, "2.1", "Gaussian integers ℤ[i]  (d=2, Cl(-1)/Q)");
 
 // d=3: Hurwitz quaternions  (label 3.1_1)
 printf "=== Order 2/2: Hurwitz quaternions  (label 3.1_1) ===\n";
-cl_3 := clifford_algebra(3, Q);
+cl_3 := CliffAlgebra(3, Q);
 run_torsion_experiment(cl_3, "3.1_1", "Hurwitz quaternions  (d=3, Cl(-1,-1)/Q)");
 
 // ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@ sanity, and the group homomorphism identity.
 **Narrative:** Narrative 1 of the cone-first refactor README harvest
 (`narrative-curation-plan-2026-06-21.md`).
 
-**Runtime:** ~30–90 s wall clock (dominated by `fundamental_domain` live
+**Runtime:** ~30–90 s wall clock (dominated by `FundamentalDomain` live
 computation for the four algebras; no DATA/ load required).
 
 **Status:** Active — supersedes `test-hyppolt-action-cone.mag` (preserved at
@@ -24,13 +24,13 @@ its current path for historical record) and replaces the obsolete
 The PSL₂(O) action on a `HypPolt` is implemented in
 `package-polyhedra.mag:'*'(g::AlgMatElt, P::HypPolt)` via two paths:
 
-**Path A** (when `P`vertices` is assigned): iterates the UHS vertex set, applies
+**Path A** (when `P`Vertices` is assigned): iterates the UHS vertex set, applies
 the Möbius action `g * v` to each finite vertex and `g * infinity` to the ideal
 cusp, then lifts each result back to a Lorentz cone ray via `cone_ray(·)`. Works
-for vertices at any height (rational or algebraic) since the Möbius action is
+for vertices at any Height (rational or algebraic) since the Möbius action is
 computed in UHS coordinates.
 
-**Path B** (cone-only, no `vertices`): iterates `Rays(P`cone)` directly. For
+**Path B** (cone-only, no `Vertices`): iterates `Rays(P`cone)` directly. For
 each timelike ray r:
 - If `is_rational_height(r, cl)` (i.e. `-⟨r,r⟩_Q` is a perfect rational square):
   reconstructs the UHS point via `elt(H, r)` and acts normally.
@@ -55,12 +55,12 @@ each timelike ray r:
 
 ## Key assertions
 
-- **S²=id**: `(S*S*P)`cone` == `P`cone`` as polyhedral cones (Section A).
+- **S²=id**: `(S*S*P)`Cone` == `P`Cone`` as polyhedral cones (Section A).
 - **Group homomorphism**: `(T*S)*P` and `T*(S*P)` produce equal cones (Section A).
 - **Ray-count bijection**: `#Rays(g*P`cone) == #Rays(P`cone)` for every FD cell
   under translation T = [[1,1],[0,1]] (Sections B–E). PSL₂ isometries are
   bijections on Lorentz rays.
-- **Cone-only output**: acted `HypPolt` always has `cone` set, `vertices` unset
+- **Cone-only output**: acted `HypPolt` always has `Cone` set, `Vertices` unset
   (the public contract regardless of which path ran).
 - **Qbar exercised**: `n_irr_m13 > 0` in Section D confirms that at least one
   cl(-1,-3) FD ray triggered the Qbar fallback. Without `he-auo` this section
@@ -70,7 +70,7 @@ each timelike ray r:
 
 ## No-try/catch policy
 
-This file contains **no** `try/catch` blocks and no explicit `is_rational_height`
+This file contains **no** `try/catch` blocks and no explicit `IsRationalHeight`
 guards on the action path. The Qbar fallback in `'*'(g, P::HypPolt)` is
 transparent; the test verifies it by counting irrational-height rays before
 the action and confirming the action succeeds and preserves ray count.
@@ -95,7 +95,7 @@ hyperbolic polytopes must just work without caller-side guards or error handling
   intrinsic under test (Path A and Path B with Qbar fallback)
 - `magma/package-cusp.mag:is_rational_height` — height predicate used inside
   Path B
-- `magma/package-cusp.mag:cone_ray(::SpcHypCliffElt)` — un-normalized Lorentz
+- `magma/package-cusp.mag:ConeRay(::SpcHypCliffElt)` — un-normalized Lorentz
   lift (Reading D fix, allows irrational t when t² ∈ Q)
 - `magma/package-polyhedra.mag:cone_to_hyppolt` — builds HypPolt from TorCon;
   same Qbar fallback pattern as Path B

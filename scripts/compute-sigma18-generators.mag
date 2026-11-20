@@ -10,8 +10,8 @@
 // the Reidemeister-Schreier presentation via Rewrite, and writes
 // DATA/sigma18/generators.json.
 //
-// Algebra: clifford_algebra(3, Q) = Q(-1,-1), Hurwitz quaternion order
-// (he-0rk2.19: clifford_algebra(Q, [-1]) is the GAUSSIAN algebra — wrong one).
+// Algebra: CliffAlgebra(3, Q) = Q(-1,-1), Hurwitz quaternion order
+// (he-0rk2.19: CliffAlgebra(Q, [-1]) is the GAUSSIAN algebra — wrong one).
 //
 // Run: magma compute-sigma18-generators.mag
 // (~10 s total on this machine, Magma 2.29-2; issue #74 reported ~75 s for
@@ -42,18 +42,18 @@ function JStr(x)
     return s;
 end function;
 
-printf "Creating Hurwitz quaternion algebra clifford_algebra(3, Q)...\n";
-cl := clifford_algebra(3, Q);
+printf "Creating Hurwitz quaternion algebra CliffAlgebra(3, Q)...\n";
+cl := CliffAlgebra(3, Q);
 
 // The label-load pipeline (read_lmfdb_clifford_orders) returns 0 orders for
 // this algebra (preflight 2026-07-01, same as he-0rk2.12), so compute the
 // maximal order and the group from scratch.
-O := get_maximal_orders(cl)[1];
-order_label := get_label(O);
+O := GetMaximalOrders(cl)[1];
+order_label := GetLabel(O);
 printf "Hurwitz order label: %o\n", order_label;
 
 printf "Computing SL2O group from scratch (~9 s)...\n";
-SL2O := clifford_bianchi_group(O);
+SL2O := CliffordBianchiGroup(O);
 
 G := SL2O`psl2_fp_group;
 n_ambient := Ngens(G);
@@ -130,7 +130,7 @@ printf "  Regeneration check: sub<G|words> eq H18. PASS\n";
 mat_strings := [];
 have_mats := false;
 try
-    gen_mats := [fp_element_to_matrix(SL2O, H18.j) : j in [1..n_gens]];
+    gen_mats := [FPElementToMatrix(SL2O, H18.j) : j in [1..n_gens]];
     for M in gen_mats do
         entry := [JStr(M[1,1]), JStr(M[1,2]),
                   JStr(M[2,1]), JStr(M[2,2])];
@@ -214,18 +214,18 @@ json := json * "  \"is_8_generator\": " * (n_gens eq 8 select "true" else "false
 json := json * "  \"ambient_generator_names\": " * JsonStringList([Sprintf("g%o", i) : i in [1..n_ambient]]) * ",\n";
 json := json * "  \"generators_in_psl2\": " * JsonStringList([JStr(w) : w in gens_G]) * ",\n";
 if have_mats then
-    // Verify the basis semantics before documenting them: get_basis(cl) must be
+    // Verify the basis semantics before documenting them: GetBasis(cl) must be
     // (1, e1, e2, e1*e2) with e1^2 = e2^2 = -1, i.e. the quaternion basis
     // (1, i, j, k) of Q(-1,-1).
-    B := get_basis(cl);
+    B := GetBasis(cl);
     basis_verified := #B eq 4
         and B[2]*B[2] eq -B[1] and B[3]*B[3] eq -B[1]
         and B[2]*B[3] eq B[4] and B[4]*B[4] eq -B[1];
     if not basis_verified then
-        printf "FAIL: get_basis(cl) is not the expected quaternion basis (1,i,j,k)\n";
+        printf "FAIL: GetBasis(cl) is not the expected quaternion basis (1,i,j,k)\n";
         assert false;
     end if;
-    json := json * "  \"matrix_entry_format\": \"coefficient vector (c1 c2 c3 c4) w.r.t. get_basis(clifford_algebra(3, Q)) = (1, e1, e2, e1*e2) = quaternion basis (1, i, j, k), verified in-script via e1^2 = e2^2 = (e1*e2)^2 = -1\",\n";
+    json := json * "  \"matrix_entry_format\": \"coefficient vector (c1 c2 c3 c4) w.r.t. GetBasis(CliffAlgebra(3, Q)) = (1, e1, e2, e1*e2) = quaternion basis (1, i, j, k), verified in-script via e1^2 = e2^2 = (e1*e2)^2 = -1\",\n";
     json := json * "  \"clifford_basis\": [\"1\", \"e1\", \"e2\", \"e1*e2\"],\n";
     json := json * "  \"generator_matrices\": [\n";
     for j in [1..#mat_strings] do
@@ -254,9 +254,9 @@ json := json * "    \"rewrite\": " * Sprintf("%.2o", t_rw) * ",\n";
 json := json * "    \"total\": " * Sprintf("%.2o", Cputime(t_start)) * "\n";
 json := json * "  },\n";
 json := json * "  \"call_signature\": {\n";
-json := json * "    \"algebra\": \"clifford_algebra(3, Q)\",\n";
+json := json * "    \"algebra\": \"CliffAlgebra(3, Q)\",\n";
 json := json * "    \"algebra_description\": \"Hurwitz quaternion algebra Q(-1,-1); maximal order = Hurwitz quaternions\",\n";
-json := json * "    \"fp_group\": \"SL2O`psl2_fp_group of clifford_bianchi_group(O)\",\n";
+json := json * "    \"fp_group\": \"SL2O`psl2_fp_group of CliffordBianchiGroup(O)\",\n";
 json := json * "    \"hecke_commit\": \"" * hecke_commit * "\",\n";
 json := json * "    \"magma_version\": \"" * magma_version * "\"\n";
 json := json * "  },\n";

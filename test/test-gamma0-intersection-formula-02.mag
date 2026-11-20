@@ -14,25 +14,25 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-cl          := clifford_algebra(3, Q);
-stored_ords := read_lmfdb_clifford_orders(cl);
-SL2O        := clifford_bianchi_group(stored_ords[1]`label);
-O           := get_clifford_order(SL2O);
-cl_obj      := get_clifford_algebra(O);
-cl_mag      := get_algebra(cl_obj);
+cl          := CliffAlgebra(3, Q);
+stored_ords := ReadLMFDBCliffordOrders(cl);
+SL2O        := CliffordBianchiGroup(stored_ords[1]`label);
+O           := GetCliffordOrder(SL2O);
+cl_obj      := GetCliffordAlgebra(O);
+cl_mag      := GetAlgebra(cl_obj);
 M2          := MatrixAlgebra(cl_mag, 2);
 
 "Loading stored Gamma0 data (Phase 1)...";
-load_gamma0_data(SL2O);
+LoadGamma0Data(SL2O);
 "  Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
 
-sl2 := sl2_fp(SL2O);
+sl2 := SL2FP(SL2O);
 
 // Phase 1: populate canonical SNF keys.
 for k in Keys(SL2O`gamma0fp_dict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
-    D, L, R := smith_normal_form_canonical(alpha, O);
+    D, L, R := SmithNormalFormCanonical(alpha, O);
     if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
     gens_mats := SL2O`gamma0fp_dict[k][3];
     L_inv     := L^(-1);
@@ -40,7 +40,7 @@ for k in Keys(SL2O`gamma0fp_dict) do
     if #conj_gens eq 0 then
         sg, sgto := sub<sl2 | [sl2.0]>;
     else
-        sg, sgto := sub<sl2 | [sl2 ! matrix_to_fp_element(SL2O, m) : m in conj_gens]>;
+        sg, sgto := sub<sl2 | [sl2 ! MatrixToFPElement(SL2O, m) : m in conj_gens]>;
     end if;
     SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
 end for;
@@ -49,7 +49,7 @@ end for;
 
 "Intersection formula check via collision data...";
 bound_det := 50;
-col_data  := snf_collision_data(O, bound_det);
+col_data  := SNFCollisionData(O, bound_det);
 Sprintf("  %o composite SNF classes.", #Keys(col_data));
 "";
 
@@ -63,7 +63,7 @@ for key in Keys(col_data) do
     D_beta_prime := t[4];   L_beta_prime := t[5];
     L_ab         := t[6];
 
-    n := Z ! Eltseq(pdet(D_n))[1];
+    n := Z ! Eltseq(Pdet(D_n))[1];
 
     if not IsDefined(SL2O`gamma0fp_dict, D_alpha) or
        not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then
@@ -75,8 +75,8 @@ for key in Keys(col_data) do
     idx_a    := Index(sl2, sg_alpha);
     idx_b    := Index(sl2, sg_beta);
 
-    C1_sl2 := sl2 ! matrix_to_fp_element(SL2O, L_ab * L_alpha^(-1));
-    C2_sl2 := sl2 ! matrix_to_fp_element(SL2O, L_ab * L_beta_prime^(-1));
+    C1_sl2 := sl2 ! MatrixToFPElement(SL2O, L_ab * L_alpha^(-1));
+    C2_sl2 := sl2 ! MatrixToFPElement(SL2O, L_ab * L_beta_prime^(-1));
 
     meet_Dn  := (sg_alpha ^ C1_sl2) meet (sg_beta ^ C2_sl2);
     idx_meet := Index(sl2, meet_Dn);

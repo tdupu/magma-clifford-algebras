@@ -5,12 +5,12 @@
 // fills both gaps in one pass:
 //
 //   Task 1 — Write 2-maximal order files:
-//     maximal_orders(cl, 2) computes the 2-maximal orders (the ones whose sl2
+//     MaximalOrders(cl, 2) computes the 2-maximal orders (the ones whose sl2
 //     was already computed and stored).  For each one missing from DATA/orders/,
-//     write the order file so clifford_bianchi_group(label) can resolve it.
+//     write the order file so CliffordBianchiGroup(label) can resolve it.
 //
 //   Task 2 — Compute sl2 for truly-maximal orders:
-//     maximal_orders(cl) gives the truly-maximal (m64) orders that repair-orders
+//     MaximalOrders(cl) gives the truly-maximal (m64) orders that repair-orders
 //     wrote to DATA/orders/ but whose sl2 was never computed.  For each one not
 //     yet in the sl2 file, compute and append.
 //
@@ -26,8 +26,8 @@ SetLMFDBRootFolder("../");
 
 // ---------------------------------------------------------------------------
 // Local helpers for canonical labelling of 2-maximal orders.
-// Mirrored from repair/repair-orders.mag — needed because get_label(O::CliffOrd)
-// searches maximal_orders(cl), which does not include 2-maximal orders.
+// Mirrored from repair/repair-orders.mag — needed because GetLabel(O::CliffOrd)
+// searches MaximalOrders(cl), which does not include 2-maximal orders.
 // ---------------------------------------------------------------------------
 
 function lmfdb_make_integral_local(L)
@@ -38,16 +38,16 @@ function lmfdb_make_integral_local(L)
 end function;
 
 function order_prelabel_local(O)
-    cl  := get_clifford_algebra(O);
-    qf  := jsonify_quadratic_form(cl);
-    fp  := IntegerToString(#qf[1] + 1) cat "." cat quadratic_form_label(qf);
-    d   := discriminant(O);
+    cl  := GetCliffordAlgebra(O);
+    qf  := JsonifyQuadraticForm(cl);
+    fp  := IntegerToString(#qf[1] + 1) cat "." cat QuadraticFormLabel(qf);
+    d   := Discriminant(O);
     fp cat:= ".";
     if d lt 0 then fp cat:= "m"; end if;
     fp cat:= IntegerToString(AbsoluteValue(d));
-    L_vec, den := vec(O : integral := true);
-    L_ord      := lmfdb_make_integral_local(lattice(O));
-    return fp cat "." cat get_label0(L_vec) cat "." cat get_label0(L_ord);
+    L_vec, den := Vec(O : integral := true);
+    L_ord      := lmfdb_make_integral_local(Lattice(O));
+    return fp cat "." cat GetLabel0(L_vec) cat "." cat GetLabel0(L_ord);
 end function;
 
 function lex_compare_int_seq_local(a, b)
@@ -61,8 +61,8 @@ function lex_compare_int_seq_local(a, b)
 end function;
 
 function basis_cl_rat_seq_local(O)
-    cl     := get_clifford_algebra(O);
-    coords := &cat[Eltseq(cl ! b) : b in basis(O)];
+    cl     := GetCliffordAlgebra(O);
+    coords := &cat[Eltseq(cl ! b) : b in Basis(O)];
     return &cat[[Numerator(Rationals()!x), Denominator(Rationals()!x)] : x in coords];
 end function;
 
@@ -85,27 +85,27 @@ end function;
 
 sqs_s := GetEnv("MAGMA_SQS");
 sqs := [StringToInteger(s) : s in Split(sqs_s, ",")];
-cl := clifford_algebra(Q, sqs);
-alg_label := get_label(cl);
+cl := CliffAlgebra(Q, sqs);
+alg_label := GetLabel(cl);
 printf "=== Algebra %o  sqs=%o ===\n", alg_label, sqs;
 
 // ---------------------------------------------------------------------------
 // Task 1: Write missing 2-maximal order files.
 // ---------------------------------------------------------------------------
 printf "\n--- Task 1: 2-maximal order files ---\n";
-ords2 := maximal_orders(cl, 2);
+ords2 := MaximalOrders(cl, 2);
 n_ord_written := 0;
 labels2 := compute_canonical_labels(ords2);
 for i in [1..#ords2] do
     O2      := ords2[i];
     O2`label := labels2[i];
     lbl2    := O2`label;
-    per_path := get_data_folder() * "orders/" * lbl2;
+    per_path := GetDataFolder() * "orders/" * lbl2;
     ok, _ := OpenTest(per_path, "r");
     if ok then
         printf "  exists:  %o\n", lbl2;
     else
-        write_lmfdb_clifford_order(O2);
+        WriteLMFDBCliffordOrder(O2);
         n_ord_written +:= 1;
         printf "  wrote:   %o\n", lbl2;
     end if;
@@ -116,27 +116,27 @@ printf "Task 1 done: %o order file(s) written.\n", n_ord_written;
 // Task 2: Compute sl2 for truly-maximal orders not yet in the sl2 file.
 // ---------------------------------------------------------------------------
 printf "\n--- Task 2: sl2 for maximal orders ---\n";
-ords_max := maximal_orders(cl);
+ords_max := MaximalOrders(cl);
 n_sl2_written := 0;
 for O in ords_max do
-    lbl := get_label(O);
+    lbl := GetLabel(O);
     // Fast path: already cached in sl2 file.
     try
-        _ := clifford_bianchi_group(lbl);
+        _ := CliffordBianchiGroup(lbl);
         printf "  cached:  %o\n", lbl;
         continue;
     catch e;
     end try;
     // Slow path: compute and append.
-    if not (is_norm_euclidean(O) and is_star_invariant(O)) then
+    if not (IsNormEuclidean(O) and IsStarInvariant(O)) then
         printf "  skip (not norm-Euclidean/star-invariant): %o\n", lbl;
         continue;
     end if;
     printf "  Computing sl2: %o ...\n", lbl;
     T0 := Cputime();
-    SL2O := clifford_bianchi_group(O);
+    SL2O := CliffordBianchiGroup(O);
     elapsed := Cputime(T0);
-    write_lmfdb_sl2(SL2O : overwrite := false, timing := elapsed);
+    WriteLMFDBSL2(SL2O : overwrite := false, timing := elapsed);
     n_sl2_written +:= 1;
     printf "  wrote sl2: %o  (%o s)\n", lbl, elapsed;
 end for;

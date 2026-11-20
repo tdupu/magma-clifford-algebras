@@ -4,9 +4,9 @@
 //
 // For each record in DATA/gamma0/<order>/:
 //   1. Reads defining_element -> D
-//   2. Computes alpha_can = smith_normal_form_canonical(D, O)
-//   3. Computes alpha_can2 = smith_normal_form_canonical(alpha_can, O)
-//   4. Computes label1 = get_gamma0_label(SL2O, alpha_can)
+//   2. Computes alpha_can = SmithNormalFormCanonical(D, O)
+//   3. Computes alpha_can2 = SmithNormalFormCanonical(alpha_can, O)
+//   4. Computes label1 = GetGamma0Label(SL2O, alpha_can)
 //   5. Reports non-idempotent and label-drift cases
 //
 // Run from magma/make/one-offs/:
@@ -33,35 +33,35 @@ nonidem_records := [];
 
 for ord_lbl in order_labels do
     printf "\n=== Order: %o ===\n", ord_lbl;
-    SL2O := clifford_bianchi_group(ord_lbl);
-    O    := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    SL2O := CliffordBianchiGroup(ord_lbl);
+    O    := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2   := MatrixAlgebra(cl_mag, 2);
 
-    gamma0_dir := get_data_folder() * "gamma0/" * ord_lbl * "/";
+    gamma0_dir := GetDataFolder() * "gamma0/" * ord_lbl * "/";
     files := [f : f in Split(Pipe("ls " * gamma0_dir, ""), "\n") | #f gt 0];
     printf "  Found %o records\n", #files;
 
     for file_label in files do
         fpath := gamma0_dir * file_label;
-        g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+        g0    := ReadLMFDBGamma0(fpath : single := true)[1];
 
         // Decode defining matrix
-        D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+        D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
         D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
         // Canonical form and idempotency check
         // Clear snfs cache on O to avoid cross-contamination between loop iters
         if assigned O`snfs then delete O`snfs; end if;
 
-        alpha_can, _, _ := smith_normal_form_canonical(D, O);
+        alpha_can, _, _ := SmithNormalFormCanonical(D, O);
 
         // Second pass: must start fresh (new input key)
         if assigned O`snfs then delete O`snfs; end if;
-        alpha_can2, _, _ := smith_normal_form_canonical(alpha_can, O);
+        alpha_can2, _, _ := SmithNormalFormCanonical(alpha_can, O);
 
         idem  := alpha_can eq alpha_can2;
-        label1 := get_gamma0_label(SL2O, alpha_can);
+        label1 := GetGamma0Label(SL2O, alpha_can);
         match := label1 eq file_label;
 
         n_total +:= 1;
@@ -101,7 +101,7 @@ if #drift_records gt 0 then
         pdet_idx := parts[#parts-1] * "." * parts[#parts];
         ord_part := &*[parts[i] * "." : i in [1..#parts-2]];
         ord_part := ord_part[1..#ord_part-1]; // strip trailing dot
-        can_fpath := get_data_folder() * "gamma0/" * ord_part * "/" * can_lbl;
+        can_fpath := GetDataFolder() * "gamma0/" * ord_part * "/" * can_lbl;
         can_exists := OpenTest(can_fpath, "r");
         printf "  file=%o -> canonical=%o  canonical_exists=%o\n",
             file_lbl, can_lbl, can_exists;

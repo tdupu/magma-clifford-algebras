@@ -28,7 +28,7 @@ no DATA/ needed).
 
 **Key invariants documented:**
 
-1. **Representation-stability.** `subset(P1, P2)` delegates to `cone(P1) subset cone(P2)`.
+1. **Representation-stability.** `subset(P1, P2)` delegates to `cone(P1) subset Cone(P2)`.
    Because `cone(::HypPol)` uses the direct-coefficient path and is sign-flip invariant
    (the core of issue #288), the subset relation is independent of how the halfspace
    equations are normalized.
@@ -41,11 +41,11 @@ no DATA/ needed).
 
 **Gotchas / known issues:**
 
-- The test uses `is_full` to distinguish the "all of H" polyhedron from normal cells.
+- The test uses `IsFull` to distinguish the "all of H" polyhedron from normal cells.
   `empty_polyhedron(H)` returns `is_full(P) = true`; `subset(P, P_full)` short-circuits
   to `true` without building a cone. The tests in §C–G always use cells with halfspaces,
-  so `is_full` is never hit on the left argument.
-- `(P_bub subset P_fd_cell)` is NOT tested here because the bubble is a full halfspace
+  so `IsFull` is never hit on the left argument.
+- `(P_bub subset P_fd_cell)` is NOT tested here because the bubble is a full Halfspace
   (non-pointed cone), and whether it is a subset of a cell depends on the specific cell
   geometry. Subset tests use cells from the same FD to guarantee non-trivial and
   geometrically meaningful results.
@@ -55,7 +55,7 @@ no DATA/ needed).
 **Cross-refs:**
 
 - `magma/package-polyhedra.mag:651` — `'subset'(P1::HypPol, P2::HypPol)` (intrinsic
-  under test; delegates to `cone(P1) subset cone(P2)`).
+  under test; delegates to `cone(P1) subset Cone(P2)`).
 - `magma/package-polyhedra.mag:455` — `'meet'(P1::HypPol, P2::HypPol)` (used in §C–D
   to construct the left argument for subset).
 - `magma/package-polyhedra.mag:1511` — `halfspace_to_cone` private helper (critical

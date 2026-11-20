@@ -9,14 +9,14 @@ AttachSpec("../hecke.spec");
 SetLMFDBRootFolder("../");
 
 // ---- d=2: Gaussian integers ------------------------------------------------
-cl   := clifford_algebra(Q, [-1]);
-O2   := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(get_label(O2));
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
+cl   := CliffAlgebra(Q, [-1]);
+O2   := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(GetLabel(O2));
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
 
 // ---- Low-index subgroups ---------------------------------------------------
-psl2     := fp_group(SL2O);
+psl2     := FPGroup(SL2O);
 low_subs := LowIndexSubgroups(psl2, 15);
 "Number of subgroups up to index 15:", #low_subs;
 
@@ -29,7 +29,7 @@ function mat_to_free(S, g_mat, aa, SL2O_arg, R_arg, get_rep_arg, PSigma)
     if g_mat in Keys(aa) then
         i := aa[g_mat];
     else
-        g_fp := matrix_to_fp_element(SL2O_arg, g_mat);
+        g_fp := MatrixToFPElement(SL2O_arg, g_mat);
         r_g := rep{r: r in R_arg | r*g_fp^-1 in PSigma};
         i    := Index(R_arg, r_g);
         aa[g_mat] := i;
@@ -75,7 +75,7 @@ end function;
 // Returns M_v in SL2(O_arg) with M_v(v) = infinity.
 
 function matrix_for_v(SL2O_arg, v)
-    mats := get_convergents(SL2O_arg, clifford_vector(v));
+    mats := GetConvergents(SL2O_arg, CliffordVector(v));
     return &*Reverse(mats);
 end function;
 
@@ -84,12 +84,12 @@ end function;
 // Computes M_v once and reuses it for all candidates.
 
 function farey_adjacent_to(O_arg, SL2O_arg, v, ws)
-    if is_infinite(v) then
-        return [w : w in ws | not is_infinite(w) and clifford_vector(w) in O_arg];
+    if IsInfinite(v) then
+        return [w : w in ws | not IsInfinite(w) and CliffordVector(w) in O_arg];
     else
         Mv   := matrix_for_v(SL2O_arg, v);
-        assert is_infinite(Mv(v));
-        nbrs := [w: w in ws | (not is_infinite(u) and clifford_vector(u) in O_arg) where u is Mv(w)];
+        assert IsInfinite(Mv(v));
+        nbrs := [w: w in ws | (not IsInfinite(u) and CliffordVector(u) in O_arg) where u is Mv(w)];
         return nbrs;
     end if;
 end function;
@@ -201,19 +201,19 @@ end function;
 // Fully self-contained: derives all data from SL2O and PSigma.
 
 function manin_symbols_farey(SL2O_arg, PSigma)
-    psl2_arg := fp_group(SL2O_arg);
-    O_arg    := clifford_order(SL2O_arg);
-    cl_arg   := clifford_algebra(O_arg);
-    I_arg    := get_I(cl_arg);
-    my_cusps := cusps(cl_arg);
-    infty_c  := infinity(my_cusps);
+    psl2_arg := FPGroup(SL2O_arg);
+    O_arg    := CliffordOrder(SL2O_arg);
+    cl_arg   := CliffAlgebra(O_arg);
+    I_arg    := GetI(cl_arg);
+    my_cusps := Cusps(cl_arg);
+    infty_c  := Infinity(my_cusps);
 
     R_transv, get_rep := RightTransversal(psl2_arg, PSigma);
     S  := FreeAbelianGroup(#R_transv);
     aa := AssociativeArray();
 
     ab_rank    := Multiplicity(AQInvariants(PSigma), 0);
-    num_cusps  := #cusps(SL2O_arg, PSigma);
+    num_cusps  := #Cusps(SL2O_arg, PSigma);
     manin_rank := ab_rank + num_cusps - 1;
 
     // Torsion relations intentionally omitted; only Farey cycle relations used.
@@ -247,7 +247,7 @@ function manin_symbols_farey(SL2O_arg, PSigma)
 
             for w_c in nbrs do
                 Mv := matrix_for_v(SL2O_arg, x_c);
-                u  := clifford_vector(Mv(w_c));
+                u  := CliffordVector(Mv(w_c));
                 B  := Matrix(2, 2, [cl_arg | cl_arg!u, -(cl_arg!1), cl_arg!1, cl_arg!0]);
                 A  := Mv^(-1) * B;
                 update_data(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
@@ -296,7 +296,7 @@ end function;
 // manin_rank          := TorsionFreeRank(MS);
 // aq_invs             := AQInvariants(PSigma);
 // abelianization_rank := Multiplicity(aq_invs, 0);
-// num_cusps           := #cusps(SL2O, PSigma);
+// num_cusps           := #Cusps(SL2O, PSigma);
 // expected            := abelianization_rank + num_cusps - 1;
 // ok                  := manin_rank eq expected;
 //
@@ -319,7 +319,7 @@ end function;
 //     manin_rank          := TorsionFreeRank(MS);
 //     aq_invs             := AQInvariants(PSigma);
 //     abelianization_rank := Multiplicity(aq_invs, 0);
-//     num_cusps           := #cusps(SL2O, PSigma);
+//     num_cusps           := #Cusps(SL2O, PSigma);
 //     expected            := abelianization_rank + num_cusps - 1;
 //     ok                  := manin_rank eq expected;
 //     k, manin_rank, expected, abelianization_rank, num_cusps, ok;
@@ -380,7 +380,7 @@ MS, path_rels, Zn, reps, get_rep := manin_symbols_farey(SL2O, PSigma);
 manin_rank          := TorsionFreeRank(MS);
 aq_invs             := AQInvariants(PSigma);
 abelianization_rank := Multiplicity(aq_invs, 0);
-num_cusps           := #cusps(SL2O, PSigma);
+num_cusps           := #Cusps(SL2O, PSigma);
 expected            := abelianization_rank + num_cusps - 1;
 ok                  := manin_rank eq expected;
 
@@ -391,8 +391,8 @@ ok                  := manin_rank eq expected;
 // so the image of every generator of the torsion-free abelian quotient
 // must be non-zero in Zn/path_rels, i.e. not in sub<Zn | path_rels>.
 
-my_cusps         := cusps(cl);
-infty            := infinity(my_cusps);
+my_cusps         := Cusps(cl);
+infty            := Infinity(my_cusps);
 PSigma_ab, quot_ab    := AbelianQuotient(PSigma);
 PSigma_ab_tf, quot_tf := quo<PSigma_ab | TorsionSubgroup(PSigma_ab)>;
 
@@ -400,8 +400,8 @@ for k in [1..TorsionFreeRank(PSigma_ab_tf)] do
     gen_tf := PSigma_ab_tf.k;
     gen_ab := gen_tf @@ quot_tf;
     gen_fp := psl2 ! (gen_ab @@ quot_ab);
-    gen_mat := fp_element_to_matrix(SL2O, gen_fp);
-    _, AA, _, aa_conv := get_convergents(SL2O, clifford_vector(gen_mat(infty)));
+    gen_mat := FPElementToMatrix(SL2O, gen_fp);
+    _, AA, _, aa_conv := GetConvergents(SL2O, CliffordVector(gen_mat(infty)));
     gen_manin := &+[Zn | Zn.Index(reps, get_rep(a)) : a in aa_conv];
     in_path     := gen_manin in sub<Zn | path_rels>;
     Q_path, phi := quo<Zn | path_rels>;

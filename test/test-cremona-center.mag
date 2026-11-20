@@ -18,9 +18,9 @@
 //   (4) What does Gamma0_fp require?
 //       (Blocked: needs DATA/sl2/4.1_1_2 which requires a special UPF run)
 //
-// NOTE: For Gamma0_fp, pdet([[1,0],[0,a]]) = star(a).  For a center element
-// a = a0 + a1*omega, star(a) = a0 + a1*star(omega).  If omega is in the center,
-// star(omega) may equal ±omega depending on the star involution.  This determines
+// NOTE: For Gamma0_fp, Pdet([[1,0],[0,a]]) = Star(a).  For a center element
+// a = a0 + a1*omega, Star(a) = a0 + a1*Star(omega).  If omega is in the center,
+// Star(omega) may equal ±omega depending on the star involution.  This determines
 // whether the double coset action by Gaussian-style Hecke operators is well-defined.
 //
 // Run from magma/test/:  magma test-cremona-center.mag
@@ -49,11 +49,11 @@ end for;
 if #order_label_4 eq 0 then
     printf "No dim=4 algebra 4.1_1_2 order in DATA/orders/; loading from scratch.\n";
     // Try to build the order from the algebra directly
-    cl4 := clifford_algebra(4, Q);  // 3 generators squaring to -1 (default)
-    printf "Warning: clifford_algebra(4, Q) gives squares [-1,-1,-1]; need [-1,-1,-2] for nontrivial center.\n";
+    cl4 := CliffAlgebra(4, Q);  // 3 generators squaring to -1 (default)
+    printf "Warning: CliffAlgebra(4, Q) gives squares [-1,-1,-1]; need [-1,-1,-2] for nontrivial center.\n";
     printf "Skipping detailed tests; printing algebra info only.\n";
 
-    cl4_m := get_algebra(cl4);
+    cl4_m := GetAlgebra(cl4);
     printf "Algebra: %o generators, dim=%o\n", NumberOfGenerators(cl4_m), Dimension(cl4_m);
     e1 := cl4_m.1; e2 := cl4_m.2; e3 := cl4_m.3;
     omega := e1 * e2 * e3;
@@ -65,19 +65,19 @@ if #order_label_4 eq 0 then
 end if;
 
 printf "Found order: %o\n", order_label_4;
-O4  := clifford_order(order_label_4);
-cl4 := get_clifford_algebra(O4);
-cl4_m := get_algebra(cl4);
+O4  := CliffordOrder(order_label_4);
+cl4 := GetCliffordAlgebra(O4);
+cl4_m := GetAlgebra(cl4);
 
 printf "Order: %o\n", order_label_4;
-printf "is_norm_euclidean: %o\n", is_norm_euclidean(O4);
-printf "is_star_invariant: %o\n", is_star_invariant(O4);
+printf "is_norm_euclidean: %o\n", IsNormEuclidean(O4);
+printf "is_star_invariant: %o\n", IsStarInvariant(O4);
 printf "Algebra dim: %o\n", Dimension(cl4_m);
 
 // ── (1) Volume element omega and its square ───────────────────────────────
 printf "\n=== (1) Volume element omega = e1*e2*e3 ===\n";
 
-// get_algebra(cl4) returns an AlgAss where basis[1] = scalar 1 (NOT e1).
+// GetAlgebra(cl4) returns an AlgAss where basis[1] = scalar 1 (NOT e1).
 // Magma's AlgAss uses binary bit-reversal ordering for the Clifford basis:
 //   pos 1 (000): 1      pos 2 (001): e1     pos 3 (010): e2
 //   pos 4 (011): e1e2   pos 5 (100): e3     pos 6 (101): e1e3
@@ -143,7 +143,7 @@ end for;
 // ── (3) SNF on center-valued betas ───────────────────────────────────────
 printf "\n=== (3) SNF of center-valued betas ===\n";
 
-if not is_norm_euclidean(O4) then
+if not IsNormEuclidean(O4) then
     printf "WARNING: O4 is not norm-euclidean; SNF algorithm may not terminate.\n";
     printf "Skipping SNF tests.\n";
 else
@@ -151,7 +151,7 @@ else
 
     // SNF works for rational center elements.  For genuine center elements
     // (a1 != 0), smith_normal_form_canonical stalls — the algorithm assumes
-    // rational pdet but pdet = star(a0+a1*omega) = a0-a1*omega is not rational
+    // rational pdet but pdet = Star(a0+a1*omega) = a0-a1*omega is not rational
     // when a1 != 0.  Only test the rational case here.
     center_tests := [
         <"3",           3, 0>,   // rational 3, splits as (3) in Z[sqrt(2)]
@@ -166,14 +166,14 @@ else
         printf "  beta = [[1,0],[0,%o]] (a0=%o, a1=%o)\n", alpha_center, a0, a1;
 
         // pdet of this beta
-        pd := pdet(beta);
-        printf "    pdet(beta) = %o = star(%o)\n", pd, alpha_center;
-        printf "    star(omega) = %o  (is omega star-invariant? %o)\n",
-            star(omega), star(omega) eq omega;
+        pd := Pdet(beta);
+        printf "    Pdet(beta) = %o = Star(%o)\n", pd, alpha_center;
+        printf "    Star(omega) = %o  (is omega star-invariant? %o)\n",
+            Star(omega), Star(omega) eq omega;
 
         // SNF
         try
-            D, L, R := smith_normal_form_canonical(beta, O4);
+            D, L, R := SmithNormalFormCanonical(beta, O4);
             printf "    SNF: diag(%o, %o)  L*beta*R=D? %o\n",
                 D[1][1], D[2][2], L*beta*R eq D;
         catch e

@@ -1,6 +1,6 @@
 // test-335-gen-ordering-check.mag
 // Quick check: for a small well-known Gamma0 in the 2.1 (Gaussian) order,
-// verify that matrix_generators[i] matches fp_element_to_matrix(SL2O, incl(PSigma.i))
+// verify that matrix_generators[i] matches FPElementToMatrix(SL2O, incl(PSigma.i))
 // and that all relations are satisfied.
 // This tests whether the Generators() ordering matches generator-index ordering.
 
@@ -11,33 +11,33 @@ SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
 order_lbl := "2.1.m4.1.2.1.1.2.1.1";
-SL2O := clifford_bianchi_group(order_lbl);
-O := clifford_order(SL2O);
+SL2O := CliffordBianchiGroup(order_lbl);
+O := CliffordOrder(SL2O);
 
 // Find a small Gamma0 item with pdet=2 (index should be small, fast)
 printf "Looking for small Gamma0 items in 2.1...\n";
-files := Split(Pipe("ls " * get_lmfdb_gamma0_path(O), ""), "\n");
+files := Split(Pipe("ls " * GetLMFDBGamma0Path(O), ""), "\n");
 files := [f : f in files | #f gt 0];
 // Pick first one that has index <= 10 (to be fast)
 item := "";
 for f in files do
-    fpath := get_lmfdb_gamma0_path(O) * f;
-    X := read_lmfdb_gamma0(fpath : single := true)[1];
+    fpath := GetLMFDBGamma0Path(O) * f;
+    X := ReadLMFDBGamma0(fpath : single := true)[1];
     if X`index le 10 then item := f; break; end if;
 end for;
 printf "Testing item: %o\n", item;
 
-fpath := get_lmfdb_gamma0_path(O) * item;
-X := read_lmfdb_gamma0(fpath : single := true)[1];
+fpath := GetLMFDBGamma0Path(O) * item;
+X := ReadLMFDBGamma0(fpath : single := true)[1];
 printf "stored: index=%o hom=%o cusps=%o manin=%o\n",
     X`index, X`homological_rank, X`num_cusps, X`manin_rank;
 
-cl_mag := get_algebra(get_clifford_algebra(O));
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2 := MatrixAlgebra(cl_mag, 2);
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_, _, _ := load_Gamma0_fp(SL2O, D);
-alpha_can, _, _ := smith_normal_form_canonical(D, O);
+_, _, _ := LoadGamma0FP(SL2O, D);
+alpha_can, _, _ := SmithNormalFormCanonical(D, O);
 d_entry := SL2O`gamma0fp_dict[alpha_can];
 PSigma := d_entry["group"];
 incl   := d_entry["inclusion"];
@@ -47,11 +47,11 @@ ng := Ngens(PSigma);
 rels := Relations(PSigma);
 printf "generators: %o, relations: %o\n", ng, #rels;
 
-// Check 1: do mat_gens[i] == fp_element_to_matrix(SL2O, incl(PSigma.i))?
+// Check 1: do mat_gens[i] == FPElementToMatrix(SL2O, incl(PSigma.i))?
 printf "\n=== Alignment check: mat_gens[i] vs incl(PSigma.i) ===\n";
 mismatches := 0;
 for i in [1..ng] do
-    m_incl := fp_element_to_matrix(SL2O, incl(PSigma.i));
+    m_incl := FPElementToMatrix(SL2O, incl(PSigma.i));
     m_mat  := mat_gens[i];
     if m_incl ne m_mat and m_incl ne -m_mat then
         mismatches +:= 1;
@@ -69,7 +69,7 @@ printf "\n=== Relator check using mat_gens ===\n";
 npass := 0; nfail := 0;
 for ri in [1..#rels] do
     w := LHS(rels[ri]) * RHS(rels[ri])^-1;
-    m := evaluate_relation(mat_gens, Eltseq(w));
+    m := EvaluateRelation(mat_gens, Eltseq(w));
     if (m eq one) or (m eq minus_one) then npass +:= 1;
     else nfail +:= 1; end if;
 end for;

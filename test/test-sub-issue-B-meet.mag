@@ -22,10 +22,10 @@ printf "=== Sub-issue B: meet / is_subset / is_empty ===\n";
 nerr := 0;
 
 // Helper: HypPol from a manually-built HypPolt vertex set (bypasses the
-// broken vertices(::HypPol):1097 path during testing).
+// broken Vertices(::HypPol):1097 path during testing).
 function hyppol_from_polt(polt)
     P := New(HypPol);
-    P`hyperbolic_space   := hyperbolic_space(polt);
+    P`hyperbolic_space   := HyperbolicSpace(polt);
     P`flat_halfspaces    := {};
     P`curved_halfspaces  := {};
     P`polytope           := polt;
@@ -42,40 +42,40 @@ end function;
 //----------------------------------------------------------------------
 // Setup: Gaussian H^3 — finite vertex sets for two overlapping tetrahedra
 //----------------------------------------------------------------------
-cl := clifford_algebra(Q, [-1]);
-H  := hyperbolic_space(cl);
+cl := CliffAlgebra(Q, [-1]);
+H  := HyperbolicSpace(cl);
 
 // Tetrahedron P1: 4 finite UHS points (general position).
 verts1 := [
-    elt(H, [Q!0, Q!0, Q!1]),
-    elt(H, [Q!1, Q!0, Q!1]),
-    elt(H, [Q!0, Q!1, Q!1]),
-    elt(H, [Q!0, Q!0, Q!2])
+    Elt(H, [Q!0, Q!0, Q!1]),
+    Elt(H, [Q!1, Q!0, Q!1]),
+    Elt(H, [Q!0, Q!1, Q!1]),
+    Elt(H, [Q!0, Q!0, Q!2])
 ];
 polt1 := build_polt(verts1, H);
 P1    := hyppol_from_polt(polt1);
 
 // Tetrahedron P2 sharing 3 vertices with P1, plus one new one above.
 verts2 := [
-    elt(H, [Q!0, Q!0, Q!1]),
-    elt(H, [Q!1, Q!0, Q!1]),
-    elt(H, [Q!0, Q!1, Q!1]),
-    elt(H, [Q!1, Q!1, Q!1])
+    Elt(H, [Q!0, Q!0, Q!1]),
+    Elt(H, [Q!1, Q!0, Q!1]),
+    Elt(H, [Q!0, Q!1, Q!1]),
+    Elt(H, [Q!1, Q!1, Q!1])
 ];
 polt2 := build_polt(verts2, H);
 P2    := hyppol_from_polt(polt2);
 
 //----------------------------------------------------------------------
-// B0  Reverse-map round-trip: cone_ray(elt) -> elt(H, r)
-//      and cone_ray(cusp) -> cusp(cs, r).
+// B0  Reverse-map round-trip: ConeRay(elt) -> Elt(H, r)
+//      and ConeRay(cusp) -> Cusp(cs, r).
 //----------------------------------------------------------------------
 printf "--- B0: cone_ray reverse maps round-trip ---\n";
-cs := cusps(H);
+cs := Cusps(H);
 
 // Finite point round-trip
-pt0 := elt(H, [Q!1, Q!2, Q!1]);
-r0  := cone_ray(pt0);
-pt0_back := elt(H, r0);
+pt0 := Elt(H, [Q!1, Q!2, Q!1]);
+r0  := ConeRay(pt0);
+pt0_back := Elt(H, r0);
 if Eltseq(pt0_back) ne Eltseq(pt0) then
     printf "  FAIL: finite round-trip: %o -> %o\n", Eltseq(pt0), Eltseq(pt0_back);
     nerr +:= 1;
@@ -84,19 +84,19 @@ else
 end if;
 
 // Cusp round-trip (including infinity)
-inf_c     := infinity(cs);
-r_inf     := cone_ray(inf_c);
-inf_back  := cusp(cs, r_inf);
-if not is_infinite(inf_back) then
+inf_c     := Infinity(cs);
+r_inf     := ConeRay(inf_c);
+inf_back  := Cusp(cs, r_inf);
+if not IsInfinite(inf_back) then
     printf "  FAIL: infinity round-trip\n"; nerr +:= 1;
 else
     printf "  pass: infinity round-trip\n";
 end if;
 
-i_g  := get_I(cl)[1];
-c0   := cusp(cs, cl!1 + i_g);   // 1 + i
-r0c  := cone_ray(c0);
-c0_back := cusp(cs, r0c);
+i_g  := GetI(cl)[1];
+c0   := Cusp(cs, cl!1 + i_g);   // 1 + i
+r0c  := ConeRay(c0);
+c0_back := Cusp(cs, r0c);
 if Eltseq(c0_back) ne Eltseq(c0) then
     printf "  FAIL: cusp 1+i round-trip: %o -> %o\n",
         Eltseq(c0), Eltseq(c0_back);
@@ -106,7 +106,7 @@ else
 end if;
 
 //----------------------------------------------------------------------
-// B1  Idempotent meet: halfspaces(P1 meet P1) == halfspaces(P1).
+// B1  Idempotent meet: Halfspaces(P1 meet P1) == Halfspaces(P1).
 //----------------------------------------------------------------------
 printf "--- B1: idempotent meet ---\n";
 P1meetP1 := P1 meet P1;
@@ -118,7 +118,7 @@ else
 end if;
 
 //----------------------------------------------------------------------
-// B3  Commutativity: halfspaces(P1 meet P2) == halfspaces(P2 meet P1).
+// B3  Commutativity: Halfspaces(P1 meet P2) == Halfspaces(P2 meet P1).
 //----------------------------------------------------------------------
 printf "--- B3: meet commutativity ---\n";
 P12 := P1 meet P2;
@@ -135,8 +135,8 @@ end if;
 //      both P1 and P2. Verified at the cone level via TorCon subset.
 //----------------------------------------------------------------------
 printf "--- B2: cone-level antimonotonicity ---\n";
-C1   := hyppolt_cone(polt1);
-C2   := hyppolt_cone(polt2);
+C1   := HyppoltCone(polt1);
+C2   := HyppoltCone(polt2);
 Cmeet := C1 meet C2;
 if Cmeet subset C1 and Cmeet subset C2 then
     printf "  pass: C1 meet C2 ⊆ C1 and ⊆ C2  (dim=%o, #rays=%o)\n",
@@ -147,7 +147,7 @@ end if;
 
 // is_subset on HypPol via the cone path: build P_meet manually with
 // the meet-cone as its polytope, then test subset against P1.
-polt_meet := cone_to_hyppolt(Cmeet, H);
+polt_meet := ConeToHyppolt(Cmeet, H);
 P_meet    := hyppol_from_polt(polt_meet);
 if (P_meet subset P1) and (P_meet subset P2) then
     printf "  pass: (P_meet subset P1) and (P_meet subset P2)\n";
@@ -164,10 +164,10 @@ end if;
 printf "--- B4: empty detection ---\n";
 
 // Construct two single-vertex sets whose Lorentz cones meet only at origin.
-v_a := elt(H, [Q!0, Q!0, Q!1]);
-v_b := elt(H, [Q!5, Q!5, Q!1]);
-C_a := Cone([cone_ray(v_a)]);
-C_b := Cone([cone_ray(v_b)]);
+v_a := Elt(H, [Q!0, Q!0, Q!1]);
+v_b := Elt(H, [Q!5, Q!5, Q!1]);
+C_a := Cone([ConeRay(v_a)]);
+C_b := Cone([ConeRay(v_b)]);
 C_ab := C_a meet C_b;
 printf "  Cone({v_a}) meet Cone({v_b}): dim=%o, #rays=%o\n",
     Dimension(C_ab), #Rays(C_ab);
@@ -178,19 +178,19 @@ end if;
 
 // HypPol-level: a genuinely empty polyhedron {u0 >= 1} meet {u0 <= 0}.
 // (Earlier versions planted a stale cached polytope with a trivial cone on
-// the halfspaces of bubble(H); that region is nonempty, and is_empty now
+// the halfspaces of Bubble(H); that region is nonempty, and is_empty now
 // decides from the halfspaces, not from a cached polytope -- he-p2hcnk.)
-R_ab := CoordinateRing(affine_space(H));
-P_ab := flat_halfspace(H, R_ab.1 - 1, 1) meet flat_halfspace(H, R_ab.1, -1);
-if is_empty(P_ab) then
+R_ab := CoordinateRing(AffineSpace(H));
+P_ab := FlatHalfspace(H, R_ab.1 - 1, 1) meet FlatHalfspace(H, R_ab.1, -1);
+if IsEmpty(P_ab) then
     printf "  pass: is_empty returns true on {u0>=1} meet {u0<=0}\n";
 else
     printf "  FAIL: is_empty returned false on an empty polyhedron\n"; nerr +:= 1;
 end if;
-if not is_empty(bubble(H)) then
-    printf "  pass: is_empty returns false on bubble(H)\n";
+if not IsEmpty(Bubble(H)) then
+    printf "  pass: is_empty returns false on Bubble(H)\n";
 else
-    printf "  FAIL: is_empty returned true on bubble(H)\n"; nerr +:= 1;
+    printf "  FAIL: is_empty returned true on Bubble(H)\n"; nerr +:= 1;
 end if;
 
 //----------------------------------------------------------------------
@@ -230,13 +230,13 @@ end if;
 // B6  is_full fast-path (no halfspaces => is_empty false).
 //----------------------------------------------------------------------
 printf "--- B6: is_full + is_empty fast-paths ---\n";
-P_full := empty_polyhedron(H);   // misleadingly named: returns "all of H"
-if not is_full(P_full) then
-    printf "  FAIL: is_full(empty_polyhedron(H)) returned false\n"; nerr +:= 1;
-elif is_empty(P_full) then
-    printf "  FAIL: is_empty(all-of-H) returned true\n"; nerr +:= 1;
+P_full := EmptyPolyhedron(H);   // misleadingly named: returns "all of H"
+if not IsFull(P_full) then
+    printf "  FAIL: IsFull(EmptyPolyhedron(H)) returned false\n"; nerr +:= 1;
+elif IsEmpty(P_full) then
+    printf "  FAIL: IsEmpty(all-of-H) returned true\n"; nerr +:= 1;
 else
-    printf "  pass: empty_polyhedron(H) is_full and not is_empty\n";
+    printf "  pass: EmptyPolyhedron(H) is_full and not is_empty\n";
 end if;
 
 // (P1 subset full-H) trivially true.

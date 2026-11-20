@@ -18,14 +18,14 @@ real production callsite:
 
 - **(A) Correctness at index 4.** With 4 subgroups of `PSL2(Z[i])` at
   index 4 we exhaust all 6 ordered pairs and check
-  `IsConjugate(G, H_a, H_b) <=> jsonify_coset_table(H_a) eq jsonify_coset_table(H_b)`.
+  `IsConjugate(G, H_a, H_b) <=> JsonifyCosetTable(H_a) eq JsonifyCosetTable(H_b)`.
   Failure on either direction would mean `canonical_coset_tuple` is no
   longer a complete conjugacy invariant.
-- **(B) Idempotency.** `jsonify_coset_table` on the same subgroup twice
+- **(B) Idempotency.** `JsonifyCosetTable` on the same subgroup twice
   must agree. The canonical tuple is the lex-min of its own `S_n` orbit,
   so canonicalizing twice is a fixed point. Failure would expose a
   non-deterministic tiebreak or a stateful mutation in `minimize_perms`.
-- **(C) Performance at index 20.** A single `jsonify_coset_table` call on
+- **(C) Performance at index 20.** A single `JsonifyCosetTable` call on
   a degree-20 subgroup completes in ~0.3s on a developer laptop, well
   under the 60s budget. The old `O(n!)` path did not return.
 - **(C') Stress at index 20.** A 4-sample of index-20 subgroups
@@ -38,7 +38,7 @@ real production callsite:
 1. **`canonical_coset_tuple` is a complete `S_n`-conjugacy invariant on
    coset-action tuples.** Two subgroups are conjugate in `G` iff their
    coset-action tuples are simultaneously `S_n`-conjugate, iff their
-   `canonical_coset_tuple` outputs are equal, iff their `jsonify_coset_table`
+   `canonical_coset_tuple` outputs are equal, iff their `JsonifyCosetTable`
    strings are equal. The lex-minimization picks one representative per
    `S_n` orbit; correctness of the production fix means the polynomial
    greedy algorithm picks the **same** representative as the brute force.
@@ -56,7 +56,7 @@ real production callsite:
 ## Why this matters (the production motivation)
 
 `canonical_coset_tuple` sits on the critical path for every entry in the
-LMFDB `subgroup_clifford_bianchi` `coset_table` column. The column is
+LMFDB `subgroup_clifford_bianchi` `CosetTablePerms` column. The column is
 keyed by simultaneous-`S_n`-conjugation orbit of the coset-action tuple
 (per `README-database.md`); the canonical tuple is the orbit
 representative serialized to string form. Without the perf fix, building
@@ -65,7 +65,7 @@ subgroup. The fix turns the column build from infeasible (or
 heuristically pruned) into a bounded operation.
 
 The fix also unblocks downstream pipelines that key on
-`coset_table` — Hecke abelianization, genuine-Hecke operators,
+`CosetTablePerms` — Hecke abelianization, genuine-Hecke operators,
 fast-Hecke representative computation — all of which need a stable
 identifier for a Bianchi subgroup at index up to 20+ to look up its
 canonical record.
@@ -95,8 +95,8 @@ inner CI loop.
 
 - **Production callers** (the consumers protected by this fix):
   `magma/package-LMFDB.mag:jsonify_coset_table` (the public intrinsic),
-  `minimize_coset_tuple` and `canonical_tuple_string` (its helpers), and
-  every pipeline that writes the `coset_table` column.
+  `MinimizeCosetTuple` and `CanonicalTupleString` (its helpers), and
+  every pipeline that writes the `CosetTablePerms` column.
 - **Heavier regression test:**
   `magma/test/test-canonical-coset-fix.mag` covers the same three
   properties on SL2O for `2.1.m4.1.2.1.1.2.1.1`. Run that test when
@@ -107,11 +107,11 @@ inner CI loop.
   `canonical_coset_tuple` against PSL2(Z[i]) and similar light Bianchi
   groups. They predate the production fix and define their own slow
   reference implementation for comparison; this README-tier test uses
-  the production `jsonify_coset_table` directly.
+  the production `JsonifyCosetTable` directly.
 - **Documentation reference:** `README-database.md` describes the
-  `coset_table` column and explicitly names `minimize_perms` (line
+  `CosetTablePerms` column and explicitly names `minimize_perms` (line
   ~1503 of `package-LMFDB.mag`) as the canonicalization back-end and
-  `canonical_tuple_string` (line ~1823) as the serializer.
+  `CanonicalTupleString` (line ~1823) as the serializer.
 
 ## Gotchas / known issues
 

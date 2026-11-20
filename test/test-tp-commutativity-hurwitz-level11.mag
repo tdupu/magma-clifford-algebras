@@ -8,8 +8,8 @@ Question (he-8d8): does the NEW bad-primes criterion (p | pdet only) hold
 universally across different orders, disc primes, and levels?
 
 Background:
-  OLD bad-primes criterion: p | pdet(alpha) * |Disc(O)|
-  NEW bad-primes criterion: p | pdet(alpha) only
+  OLD bad-primes criterion: p | Pdet(alpha) * |Disc(O)|
+  NEW bad-primes criterion: p | Pdet(alpha) only
 he-9x3 confirmed NEW for Q(sqrt(-7)), p=7, level=12. All previous sweep items
 are d=2 (Bianchi groups). This script tests a d=3 (Clifford-Bianchi) case:
 
@@ -64,7 +64,7 @@ order_label  := "3.1_1.m64.1.2.1.4.2.1.1";
 gamma0_label := "3.1_1.m64.1.2.1.4.2.1.1.11.1";
 
 // ─── DATA guard ──────────────────────────────────────────────────────────────
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
 if not OpenTest(fpath, "r") then
     printf "SKIP: DATA file not found: %o\n", fpath;
     printf "      Pull from UPF: use pull-data-from-upf skill.\n";
@@ -72,12 +72,12 @@ if not OpenTest(fpath, "r") then
 end if;
 
 // ─── Setup ───────────────────────────────────────────────────────────────────
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-disc_abs   := AbsoluteValue(Integers() ! discriminant(O));
+disc_abs   := AbsoluteValue(Integers() ! Discriminant(O));
 level_norm := 11;
 cond_old   := level_norm * disc_abs;
 cond_new   := level_norm;
@@ -92,11 +92,11 @@ printf "CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
 // ─── Load gamma0 from disk (fast path) ────────────────────────────────────────
 printf "Loading Gamma0 from disk (fast path)...\n";
-Sigma, incl, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+Sigma, incl, _ := LoadGamma0FPFromLabel(SL2O, gamma0_label);
 PSigma := SL2O`sl2_to_psl2_fp(incl(Sigma));
 printf "Gamma0 loaded. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "Hecke space built. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
 
 // ─── Hecke matrices ───────────────────────────────────────────────────────────
@@ -105,17 +105,17 @@ a3 := M2 ! [cl_mag | 3, 0, 0, 1];
 a5 := M2 ! [cl_mag | 5, 0, 0, 1];
 
 printf "Building T_2  (p=2, BAD by OLD criterion / GOOD by NEW criterion; Clifford-Bianchi d=3)...\n";
-T2  := ChangeRing(hecke_matrix_tf(MS, a2), Q);
+T2  := ChangeRing(HeckeMatrixTf(MS, a2), Q);
 printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
     Nrows(T2), Ncols(T2), Cputime(T0_cpu), Realtime() - T0_wall;
 
 printf "Building T_3  (p=3, good by both criteria)...\n";
-T3  := ChangeRing(hecke_matrix_tf(MS, a3), Q);
+T3  := ChangeRing(HeckeMatrixTf(MS, a3), Q);
 printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
     Nrows(T3), Ncols(T3), Cputime(T0_cpu), Realtime() - T0_wall;
 
 printf "Building T_5  (p=5, good by both criteria)...\n";
-T5  := ChangeRing(hecke_matrix_tf(MS, a5), Q);
+T5  := ChangeRing(HeckeMatrixTf(MS, a5), Q);
 printf "  done: dim=%o x %o, CPU=%os wall=%os\n\n",
     Nrows(T5), Ncols(T5), Cputime(T0_cpu), Realtime() - T0_wall;
 

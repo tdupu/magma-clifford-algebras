@@ -1,8 +1,8 @@
 // test-jsonify-cusp-01.mag
 // Inline jsonify/dejsonify for SeqEnum[SetCspCliffElt].
-// Encoding: infinity -> [jsonify(cl!0), jsonify(cl!0)]
-//           finite x -> [jsonify(x), jsonify(cl!1)]
-// Ordering: infinity first, then ascending size(x), then lex on Eltseq(x).
+// Encoding: infinity -> [Jsonify(cl!0), Jsonify(cl!0)]
+//           finite x -> [Jsonify(x), Jsonify(cl!1)]
+// Ordering: infinity first, then ascending Size(x), then lex on Eltseq(x).
 //
 // Run from magma/test/:
 //   magma test-jsonify-cusp-01.mag
@@ -13,48 +13,48 @@ SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
 // Load Hurwitz order
-cl  := clifford_algebra(Q, [-1,-1]);
-O   := get_maximal_orders(cl)[1];
-cl  := clifford_algebra(O);
-I   := get_I(cl);
-cl_mag := get_algebra(cl);
+cl  := CliffAlgebra(Q, [-1,-1]);
+O   := GetMaximalOrders(cl)[1];
+cl  := CliffAlgebra(O);
+I   := GetI(cl);
+cl_mag := GetAlgebra(cl);
 
 // Build cusp set and two test cusps
-cusp_set := cusps(cl);
-c0 := infinity(cusp_set);
-c1 := cusp(cusp_set, (1/2)*I[1] + I[2]);
+cusp_set := Cusps(cl);
+c0 := Infinity(cusp_set);
+c1 := Cusp(cusp_set, (1/2)*I[1] + I[2]);
 
 // ---- Inline jsonify for a single cusp ----
 function jsonify_cusp_elt(c)
-    cl_m := get_algebra(c`clifford_algebra);
-    if is_infinite(c) then
-        return [jsonify_magma_element(cl_m!0), jsonify_magma_element(cl_m!0)];
+    cl_m := GetAlgebra(c`clifford_algebra);
+    if IsInfinite(c) then
+        return [JsonifyMagmaElement(cl_m!0), JsonifyMagmaElement(cl_m!0)];
     else
-        x := get_magma_element(c);
-        return [jsonify_magma_element(x), jsonify_magma_element(cl_m!1)];
+        x := GetMagmaElement(c);
+        return [JsonifyMagmaElement(x), JsonifyMagmaElement(cl_m!1)];
     end if;
 end function;
 
 // ---- Inline dejsonify for a single cusp ----
 function dejsonify_cusp_elt(cusp_set, json)
     cl_w := cusp_set`clifford_algebra;
-    cl_m := get_algebra(cl_w);
-    den := dejsonify_magma_element(cl_m, json[2]);
+    cl_m := GetAlgebra(cl_w);
+    den := DejsonifyMagmaElement(cl_m, json[2]);
     if den eq cl_m!0 then
-        return infinity(cusp_set);
+        return Infinity(cusp_set);
     else
-        num := dejsonify_magma_element(cl_m, json[1]);
-        return cusp(cusp_set, cl_w!num);
+        num := DejsonifyMagmaElement(cl_m, json[1]);
+        return Cusp(cusp_set, cl_w!num);
     end if;
 end function;
 
 // ---- Inline ordering ----
 function cusp_sort_key(c)
-    if is_infinite(c) then
+    if IsInfinite(c) then
         return <0, []>;
     end if;
-    x := get_magma_element(c);
-    return <size(x), Eltseq(x)>;
+    x := GetMagmaElement(c);
+    return <Size(x), Eltseq(x)>;
 end function;
 
 // ---- Jsonify a sequence of cusps ----
@@ -73,13 +73,13 @@ assert back[2] eq c1;
 "Round-trip assertions passed.";
 
 // ---- Ordering test ----
-c2 := cusp(cusp_set, I[1]);
-c3 := cusp(cusp_set, 2*I[2]);
+c2 := Cusp(cusp_set, I[1]);
+c3 := Cusp(cusp_set, 2*I[2]);
 unordered := [c3, c1, c2, c0];
 keys := [cusp_sort_key(c) : c in unordered];
 sorted_inds := Sort([1..#unordered], func<i,j|keys[i] lt keys[j] select -1 else keys[i] gt keys[j] select 1 else 0>);
 sorted := [unordered[i] : i in sorted_inds];
 "Sorted cusps (infinity first, then by size):";
 print sorted;
-assert is_infinite(sorted[1]);
+assert IsInfinite(sorted[1]);
 "Ordering assertion passed.";

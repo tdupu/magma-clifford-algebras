@@ -45,18 +45,18 @@ printf "=======================================================\n\n";
 // ---------------------------------------------------------------------------
 // Load algebra and order.
 //
-// clifford_order(SL2O) returns the stored order but does NOT persist the
-// is_norm_euclidean flag through the LMFDB load path (clifford_order(X::LMFDBCliffOrd)
+// CliffordOrder(SL2O) returns the stored order but does NOT persist the
+// is_norm_euclidean flag through the LMFDB load path (CliffordOrder(X::LMFDBCliffOrd)
 // only sets is_maximal, not is_norm_euclidean).  Set it explicitly so that
 // smith_normal_form_canonical does not error out.
 // ---------------------------------------------------------------------------
 ord_lbl := "2.2.m8.2.4.1.2.4.1.1";
 printf "Loading SL2O for %o ...\n", ord_lbl;
 T_load := Cputime();
-SL2O   := clifford_bianchi_group(ord_lbl);
-O      := clifford_order(SL2O);
+SL2O   := CliffordBianchiGroup(ord_lbl);
+O      := CliffordOrder(SL2O);
 O`is_norm_euclidean := true;    // required by smith_normal_form_canonical
-cl_mag := get_algebra(get_clifford_algebra(O));
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 printf "Loaded in %.1fs CPU\n\n", Cputime(T_load);
 
@@ -66,15 +66,15 @@ printf "Loaded in %.1fs CPU\n\n", Cputime(T_load);
 // The v2 per-file format stores one record per file named by its full label
 // inside the order subdirectory.
 // ---------------------------------------------------------------------------
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 dir := data_folder * "gamma0/" * ord_lbl * "/";
 
 lbl96 := ord_lbl * ".9.6";   // stale (non-canonical defining_element)
 lbl95 := ord_lbl * ".9.5";   // canonical
 
 printf "Reading records from %o ...\n", dir;
-g96 := read_lmfdb_gamma0(dir * lbl96 : single := true)[1];
-g95 := read_lmfdb_gamma0(dir * lbl95 : single := true)[1];
+g96 := ReadLMFDBGamma0(dir * lbl96 : single := true)[1];
+g95 := ReadLMFDBGamma0(dir * lbl95 : single := true)[1];
 printf "  .9.6: index=%o, #matrix_generators=%o\n", g96`index, #g96`matrix_generators;
 printf "  .9.5: index=%o, #matrix_generators=%o\n\n", g95`index, #g95`matrix_generators;
 
@@ -90,10 +90,10 @@ printf "  .9.5: index=%o, #matrix_generators=%o\n\n", g95`index, #g95`matrix_gen
 //
 // where e1 is the first generator of the 2.2.m8 Clifford algebra (e1^2 = -8).
 // ---------------------------------------------------------------------------
-D96_grp := dejsonify_matrix(cl_mag, g96`defining_element);
+D96_grp := DejsonifyMatrix(cl_mag, g96`defining_element);
 D96     := M2 ! [D96_grp[i][j] : i in [1..2], j in [1..2]];
 
-D95_grp := dejsonify_matrix(cl_mag, g95`defining_element);
+D95_grp := DejsonifyMatrix(cl_mag, g95`defining_element);
 D95     := M2 ! [D95_grp[i][j] : i in [1..2], j in [1..2]];
 
 printf "=== Step 1: Parsed defining_elements ===\n";
@@ -103,13 +103,13 @@ printf "  D95 (canonical .9.5): %o\n\n", D95;
 // ---------------------------------------------------------------------------
 // Step 2: SNF canonicality of .9.6.
 //
-// smith_normal_form_canonical(D96, O) should return D95 (not D96) because the
+// SmithNormalFormCanonical(D96, O) should return D95 (not D96) because the
 // current algorithm includes the diagonal-swap orbit: it considers both
 // diag(a,b) and diag(b,a) when computing the lex-minimum.
 // ---------------------------------------------------------------------------
 printf "=== Step 2: SNF canonicality of .9.6 (expected: NOT canonical) ===\n";
-D96_can, L96, R96 := smith_normal_form_canonical(D96, O);
-printf "  smith_normal_form_canonical(D96, O) = %o\n", D96_can;
+D96_can, L96, R96 := SmithNormalFormCanonical(D96, O);
+printf "  SmithNormalFormCanonical(D96, O) = %o\n", D96_can;
 printf "  L96 (left cert):  %o\n", L96;
 printf "  R96 (right cert): %o\n", R96;
 printf "  Verify: L96 * D96 * R96 eq D96_can: %o\n", L96 * D96 * R96 eq D96_can;
@@ -123,10 +123,10 @@ printf "Step 2: %o\n\n", step2_pass select "PASS" else "FAIL";
 // ---------------------------------------------------------------------------
 // Step 3: SNF canonicality of .9.5 (sanity check).
 //
-// D95 is the canonical form so smith_normal_form_canonical(D95, O) = D95.
+// D95 is the canonical form so SmithNormalFormCanonical(D95, O) = D95.
 // ---------------------------------------------------------------------------
 printf "=== Step 3: SNF canonicality of .9.5 (expected: IS canonical) ===\n";
-D95_can, _, _ := smith_normal_form_canonical(D95, O);
+D95_can, _, _ := SmithNormalFormCanonical(D95, O);
 printf "  D95 eq D95_can (should be TRUE — D95 IS canonical): %o\n\n", D95 eq D95_can;
 
 step3_pass := (D95 eq D95_can);
@@ -170,11 +170,11 @@ printf "Step 4: %o\n\n", step4_pass select "PASS" else "FAIL";
 // should define a subgroup of Gamma0(D96).
 // ---------------------------------------------------------------------------
 printf "=== Step 5: .9.6 matrix_generators lie in Gamma0(D96) ===\n";
-test_in_D96 := Gamma0_mat_test(SL2O, D96);
+test_in_D96 := Gamma0MatTest(SL2O, D96);
 
 // Parse matrix_generators: dejsonify_matrix_list returns SeqEnum[AlgMatElt] in GL(2,cl_mag);
 // coerce each to M2 for consistent matrix operations.
-raw96 := dejsonify_matrix_list(cl_mag, g96`matrix_generators);
+raw96 := DejsonifyMatrixList(cl_mag, g96`matrix_generators);
 mats96 := [M2 ! [m[i][j] : i in [1..2], j in [1..2]] : m in raw96];
 ng96 := #mats96;
 
@@ -206,7 +206,7 @@ printf "Step 5: %o\n\n", step5_pass select "PASS" else "FAIL";
 // also has entries in O.  Hence h in Gamma0(D95).
 // ---------------------------------------------------------------------------
 printf "=== Step 6: S-conjugated generators lie in Gamma0(D95) ===\n";
-test_in_D95 := Gamma0_mat_test(SL2O, D95);
+test_in_D95 := Gamma0MatTest(SL2O, D95);
 
 conj_mats := [S * mats96[k] * S_inv : k in [1..ng96]];
 

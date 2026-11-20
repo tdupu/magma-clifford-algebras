@@ -5,14 +5,14 @@ Q:=Rationals();
 AttachSpec("hecke.spec");
 SetLMFDBRootFolder(".");
 load "fundamental-domain-functions.mag";
-cl<[I]> := clifford_algebra(Q,[-1,-2]);
-O:=maximal_orders(cl)[1];
-assert is_norm_euclidean(O);
-FD:=fundamental_domain_infty(O);
-side_pair_infty:=side_pairing_infty(O,FD);
-stab_infty,to_stab_infty,gens_infty:=stabilizer_infty(O);
-group_generators,relations,G, side_pair, torsion_elements, polyhedron1, polyhedron2, edge2, next_step:=sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty);
-Gamma:=clifford_bianchi_group(O,group_generators,relations);
+cl<[I]> := CliffAlgebra(Q,[-1,-2]);
+O:=MaximalOrders(cl)[1];
+assert IsNormEuclidean(O);
+FD:=FundamentalDomainInfty(O);
+side_pair_infty:=SidePairingInfty(O,FD);
+stab_infty,to_stab_infty,gens_infty:=StabilizerInfty(O);
+group_generators,relations,G, side_pair, torsion_elements, polyhedron1, polyhedron2, edge2, next_step:=SL2Data(O,FD,side_pair_infty,stab_infty,gens_infty);
+Gamma:=CliffordBianchiGroup(O,group_generators,relations);
 Gamma;
 
 */
@@ -35,10 +35,10 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     --FD_SL2, the fundamental domain for the PSL2(O)
     */
     
-    cl:=clifford_algebra(O);
+    cl:=CliffAlgebra(O);
     
     
-    assert is_norm_euclidean(O);
+    assert IsNormEuclidean(O);
     /*
     For each key of the side pairing is an
     facet of the polyhedral complex of the stabilizer of infinity.
@@ -54,9 +54,9 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     num_sides:=#sides;
     
     //commonly used polyhedra
-    H:=hyperbolic_space(cl);
-    bub:=flip(bubble(H));
-    bottom:=bub meet flip(bub);
+    H:=HyperbolicSpace(cl);
+    bub:=Flip(Bubble(H));
+    bottom:=bub meet Flip(bub);
     
     //the owner_cell dictionary for side_pairing_infty is bugged so I'm redoing it.
     /*
@@ -87,13 +87,13 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     
     //curved facets at the bottom
     for i in [1..num_curved] do
-        Append(~codim1,polyhedron(H,FD[i]) meet bottom);
+        Append(~codim1,Polyhedron(H,FD[i]) meet bottom);
     end for;
 
     //flat/vertical facets at the sides
     for i in [1..num_sides] do
         e0:=sides[i];
-        flat:=polyhedron(H,e0) meet bub;
+        flat:=Polyhedron(H,e0) meet bub;
         Append(~codim1,flat);
     end for;
     
@@ -137,7 +137,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     for pair in pairs do
         i,j:=Explode(pair);
         e0:=FD[i] meet FD[j];
-        if Dimension(e0) eq dimension(H)-2 then //this was changed from H-3
+        if Dimension(e0) eq Dimension(H)-2 then //this was changed from H-3
             AddEdge(~G,V.i,V.j);
         end if;
         if not inv_stable then
@@ -154,13 +154,13 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
         e0:=sides[i];
         f0:=new_owner[sides[i]];
         a:=Index(FD,f0);
-        curved:=polyhedron(H,f0) meet bottom; //this wasn't being picked up in the side pairing at some point
+        curved:=Polyhedron(H,f0) meet bottom; //this wasn't being picked up in the side pairing at some point
         assert curved eq codim1[a];
-        flat:=polyhedron(H,e0) meet bub;
+        flat:=Polyhedron(H,e0) meet bub;
         b:=num_curved+i;
         assert flat eq codim1[b];
         //e:=curved meet flat;
-        //alternatively polyhedron(H,e0) meet bottom.
+        //alternatively Polyhedron(H,e0) meet bottom.
         AddEdge(~G,V.a,V.b);
         E:=EdgeSet(G);
         codim2_interesting:=codim2_interesting cat [{a,b}];
@@ -174,7 +174,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     for pair in pairs do
         i,j:=Explode(pair);
         e0:=sides[i] meet sides[j];
-        if Dimension(e0) eq dimension(H)-3 then
+        if Dimension(e0) eq Dimension(H)-3 then
             AddEdge(~G,V.(num_curved+i),V.(num_curved+j));
         end if;
     end for;
@@ -188,7 +188,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     id_mat:=Matrix(2,2,[cl|1,0,0,1]);
     neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
 
-    inv:=func<x|inversion_inv(cl,x)>;
+    inv:=func<x|InversionInv(cl,x)>;
     inv_stable:=(Set(FD) eq Set({ inv(x) : x in FD}));
     
     side_pair:=AssociativeArray();
@@ -203,7 +203,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
             //we get a piece of the big fundamental domain by suspending
             //then intersecting with the region above the bubble
             p:=FD[i];
-            pol:=polyhedron(H,p) meet bub;
+            pol:=Polyhedron(H,p) meet bub;
             Append(~FD_SL2, pol);
             
             // a facet of FD_SL2 corresponding to pol is
@@ -214,7 +214,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
             
             //the curved portion is mapped to the other side via S
             q:=inv(p);
-            curved2:=polyhedron(H,q) meet bottom;
+            curved2:=Polyhedron(H,q) meet bottom;
             j:=Index(FD,q);
             side_pair[V.i] := <S,V.j>;
             assert curved eq S*curved2;
@@ -225,26 +225,26 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
         curved_facets:=[ s : s in Keys(side_pair)];
         
     elif not inv_stable then
-        cl:=clifford_algebra(O);
-        L:=vec(O:small:=true);
+        cl:=CliffAlgebra(O);
+        L:=Vec(O:small:=true);
         dim:=Rank(L);
 
-        inv:=func<x|inversion_inv(cl,x)>;
+        inv:=func<x|InversionInv(cl,x)>;
 
         v_cell,stuff,VC_vecs:=VoronoiCell(L);
         lattice_points:=[L!v : v in VC_vecs];
-        translators:=[O!clifford_vector(cl,t) : t in lattice_points cat [L!0]];
+        translators:=[O!CliffordVector(cl,t) : t in lattice_points cat [L!0]];
         
         v_cell_poly := Polyhedron([Eltseq(x): x in VoronoiCell(L)]);
-        v_cell_data:={<rotation_matrix(u)*inv(piece),rotation_matrix(u)> : u in units(O),piece in FD};
+        v_cell_data:={<RotationMatrix(u)*inv(piece),RotationMatrix(u)> : u in Units(O),piece in FD};
 
 
         all_v_cells:={x[1]: x in v_cell_data};
-        assert join_polyhedra(all_v_cells) eq v_cell_poly;
+        assert JoinPolyhedra(all_v_cells) eq v_cell_poly;
         assert Volume(v_cell_poly) eq &+[Volume(pol) : pol in all_v_cells];
 
         //compute the side pairing. Note that the second entry of all_cells is a multiplication by a unit followed by a general translation.
-        all_cells:=[<translation_matrix(v)*x[1],translation_matrix(v)*x[2]>: v in translators, x in v_cell_data];
+        all_cells:=[<TranslationMatrix(v)*x[1],TranslationMatrix(v)*x[2]>: v in translators, x in v_cell_data];
         
         translates:={ data[1] : data in all_cells };
         assert Set(FD) subset translates;
@@ -260,7 +260,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
         S:=Matrix(2,2,[cl|0,-1,1,0]);
         
         for f1 in FD do
-            pair := rep{p: p in all_cells|(f1 eq p[1]) and (order_in_psl2(p[2]) ne 1)};
+            pair := rep{p: p in all_cells|(f1 eq p[1]) and (OrderInPSL2(p[2]) ne 1)};
             g:=pair[2];
             i:=Index(FD,f1);
             f2:=inv(g^-1*f1);
@@ -269,7 +269,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
             side_pair[V.i]:=<g0,V.j>;
             
             //make stuff for fundamental domain
-            pol1:=polyhedron(H,f1) meet bub;
+            pol1:=Polyhedron(H,f1) meet bub;
             Append(~FD_SL2, pol1);
             
             // a facet of FD_SL2 corresponding to pol is
@@ -279,7 +279,7 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
             curved1:=pol1 meet bottom; //index i; //num_curved
             
             //the curved portion is mapped to the other side via S
-            curved2:=polyhedron(H,f2) meet bottom;
+            curved2:=Polyhedron(H,f2) meet bottom;
 
             assert curved1 eq g0*curved2;
             assert polyhedron1(V.i) eq curved1;
@@ -295,8 +295,8 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     for i in [1..num_sides] do
         e0:=sides[i];
         g,eg:=Explode(side_pair_infty[e0]);
-        fe:=polyhedron(H,e0) meet bub;
-        feg:=polyhedron(H,eg) meet bub;
+        fe:=Polyhedron(H,e0) meet bub;
+        feg:=Polyhedron(H,eg) meet bub;
         assert g*feg eq fe;
           
         a:=num_curved+i;
@@ -459,8 +459,8 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     
     //STEP: Clean-up generators and relations
 
-    relations1:=codimension1_relations(side_pair);
-    relations2:=codimension2_relations(initial_data_interesting,lookup_dict);
+    relations1:=Codimension1Relations(side_pair);
+    relations2:=Codimension2Relations(initial_data_interesting,lookup_dict);
 
     S:=Matrix(2,2,[cl|0,-1,1,0]);
     gens:={@ g : g in gens_infty @} join {@ S @};
@@ -478,11 +478,11 @@ function sl2_data(O,FD,side_pair_infty,stab_infty,gens_infty: inv_stable:=true)
     rels_infty:=[Eltseq(r[1]*r[2]^-1) : r in Relations(stab_infty)];
     relations:=relations cat rels_infty;
     //test relations for stab(infty).
-    assert forall{ rel : rel in rels_infty |order_in_psl2(evaluate_relation(gens_infty,rel)) eq 1};
+    assert forall{ rel : rel in rels_infty |OrderInPSL2(EvaluateRelation(gens_infty,rel)) eq 1};
 
     //test generators satisfy relations
-    assert forall{ rel : rel in relations |order_in_psl2(evaluate_relation(gens,rel)) eq 1};
+    assert forall{ rel : rel in relations |OrderInPSL2(EvaluateRelation(gens,rel)) eq 1};
     
-    group_generators,relations:=lift_relations([g : g in gens],relations);
+    group_generators,relations:=LiftRelations([g : g in gens],relations);
     return group_generators,relations,G,side_pair,torsion_elements, polyhedron1, polyhedron2, edge2, next_step,side_pair_poly,FD_SL2;
 end function;

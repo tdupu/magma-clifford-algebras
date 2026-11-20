@@ -22,14 +22,14 @@ labels := [
 ];
 
 function defining_element_from_record(SL2O, label)
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    fpath  := get_lmfdb_gamma0_path(O) * label;
-    X      := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+    fpath  := GetLMFDBGamma0Path(O) * label;
+    X      := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
     D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D, O);
+    D_can, _, _ := SmithNormalFormCanonical(D, O);
     return X, D, D_can;
 end function;
 
@@ -40,20 +40,20 @@ do_live := GetEnv("DO_LIVE") eq "1";
 printf "DO_LIVE=%o\n", do_live;
 
 // This separate object has the stored order_snfs attached before get_label.
-SL2O_stored := clifford_bianchi_group(order_label);
+SL2O_stored := CliffordBianchiGroup(order_label);
 SL2O_live := SL2O_stored;
 if do_live then
     // This object has no order_snfs attached before get_label, so get_label
-    // falls through to live snfs_up_to(O, pd) when it needs the ordinal list.
-    SL2O_live := clifford_bianchi_group(order_label);
+    // falls through to live SNFsUpTo(O, pd) when it needs the ordinal list.
+    SL2O_live := CliffordBianchiGroup(order_label);
 end if;
-O_stored := clifford_order(SL2O_stored);
-cache_path := get_lmfdb_order_snfs_path(O_stored);
+O_stored := CliffordOrder(SL2O_stored);
+cache_path := GetLMFDBOrderSNFsPath(O_stored);
 printf "order_snfs_path=%o\n", cache_path;
 require OpenTest(cache_path, "r") : "missing order_snfs cache";
-X_snfs := read_lmfdb_order_snfs(O_stored);
+X_snfs := ReadLMFDBOrderSNFs(O_stored);
 printf "order_snfs_pdet_max=%o\n", X_snfs`pdet_max;
-attach_lmfdb_order_snfs(O_stored, X_snfs);
+AttachLMFDBOrderSNFs(O_stored, X_snfs);
 printf "attached_pdet_buckets=%o\n", #Keys(O_stored`snfs_by_det);
 
 for label in labels do
@@ -67,10 +67,10 @@ for label in labels do
 
     if do_live then
         X_live, D_live, D_can_live := defining_element_from_record(SL2O_live, label);
-        live_label := get_label(SL2O_live, D_can_live);
+        live_label := GetLabel(SL2O_live, D_can_live);
         printf "live_recomputed_label=%o\n", live_label;
     end if;
-    cache_label := get_label(SL2O_stored, D_can_stored);
+    cache_label := GetLabel(SL2O_stored, D_can_stored);
     printf "storage_attached_label=%o\n", cache_label;
     printf "matches_file_with_storage=%o\n", cache_label eq label;
 end for;

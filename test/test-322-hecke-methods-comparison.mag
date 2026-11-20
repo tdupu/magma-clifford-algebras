@@ -2,8 +2,8 @@
 test-322-hecke-methods-comparison.mag
   Direct comparison of two fast Hecke methods on Q(i) Gamma0(pdet=11):
 
-    Method A — Manin symbols: hecke_matrix_tf(MS, alpha)
-    Method B — Fast abelianization: hecke_operator_gamma0_fast(SL2O, D, alpha)
+    Method A — Manin symbols: HeckeMatrixTf(MS, alpha)
+    Method B — Fast abelianization: HeckeOperatorGamma0Fast(SL2O, D, alpha)
 
   Group: 2.1.m4.1.2.1.1.2.1.1.11.1
     index=122, ab_rank=1, hom_rank=1, manin_rank=2, cusps=2
@@ -38,15 +38,15 @@ GAMMA0_LABEL := ORDER_LABEL * ".11.1";
 
 printf "=== Q(i) Gamma0(pdet=11): Method A vs Method B ===\n\n";
 
-SL2O   := clifford_bianchi_group(ORDER_LABEL);
-O_ord  := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O_ord));
+SL2O   := CliffordBianchiGroup(ORDER_LABEL);
+O_ord  := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O_ord));
 M2     := MatrixAlgebra(cl_mag, 2);
-sl2quo := sl2_fp(SL2O);
+sl2quo := SL2FP(SL2O);
 printf "SL2O loaded. CPU=%.2os\n", Cputime(T0);
 
 // ── Load gamma0 entry ────────────────────────────────────────────────────────
-fpath := get_data_folder() * "gamma0/" * ORDER_LABEL * "/" * GAMMA0_LABEL;
+fpath := GetDataFolder() * "gamma0/" * ORDER_LABEL * "/" * GAMMA0_LABEL;
 ok_f, _ := OpenTest(fpath, "r");
 if not ok_f then
     printf "DATA file missing (%o); skipping.\n", fpath;
@@ -54,14 +54,14 @@ if not ok_f then
     quit;
 end if;
 
-X := read_lmfdb_gamma0(fpath : single := true)[1];
+X := ReadLMFDBGamma0(fpath : single := true)[1];
 printf "Loaded %o\n", GAMMA0_LABEL;
 printf "  index=%o  ab_rank=%o  hom_rank=%o  manin_rank=%o  cusps=%o\n",
     X`index, X`rank, X`homological_rank, X`manin_rank, X`num_cusps;
 expected_manin_rank := X`homological_rank + X`num_cusps - 1;
 printf "  rank formula: hom_rank + cusps - 1 = %o\n\n", expected_manin_rank;
 
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 printf "Defining element D = %o\n", D;
 
@@ -70,8 +70,8 @@ if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray()
 F          := FreeGroup(#X`fp_generators);
 gamma0, _  := quo<F | X`relations>;
 incl       := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
-gm         := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
-rm         := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+gm         := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_generators)];
+rm         := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives)];
 d_entry    := AssociativeArray();
 d_entry["group"]                    := gamma0;
 d_entry["inclusion"]                := incl;
@@ -94,10 +94,10 @@ CREMONA_T7 := -10;
 // ════════════════════════════════════════════════════════════════════════════
 printf "══ Method B: hecke_operator_gamma0_fast ══\n";
 tb := Cputime();
-H3 := hecke_operator_gamma0_fast(SL2O, D, a3);
+H3 := HeckeOperatorGamma0Fast(SL2O, D, a3);
 printf "  T_3 done (%ox%o). CPU=%.2os\n", Nrows(H3), Ncols(H3), Cputime(tb);
 tb := Cputime();
-H7 := hecke_operator_gamma0_fast(SL2O, D, a7);
+H7 := HeckeOperatorGamma0Fast(SL2O, D, a7);
 printf "  T_7 done. CPU=%.2os\n\n", Cputime(tb);
 
 cpB3 := ChangeRing(CharacteristicPolynomial(H3), Z);
@@ -118,19 +118,19 @@ printf "  B: eigenvalues match Cremona (T_3=%o, T_7=%o). OK\n\n",
 // ════════════════════════════════════════════════════════════════════════════
 printf "══ Method A: Manin symbols (hecke_matrix_tf) ══\n";
 ta := Cputime();
-MS := modular_symbols(PSigma, SL2O
+MS := ModularSymbols(PSigma, SL2O
     : method                 := "farey_cycles_v2",
       gamma0_defining_matrix := D,
       right_transversal      := rm);
-manin_rank := TorsionFreeRank(manin_symbols_tf(MS));
+manin_rank := TorsionFreeRank(ManinSymbolsTf(MS));
 printf "  MS built. manin_rank=%o  (expected %o  %o)\n",
     manin_rank, expected_manin_rank,
     (manin_rank eq expected_manin_rank) select "OK" else "*** #322 still open for Q(i)";
 printf "  CPU=%.2os\n", Cputime(ta);
 
 ta := Cputime();
-A3 := ChangeRing(hecke_matrix_tf(MS, a3), Q);
-A7 := ChangeRing(hecke_matrix_tf(MS, a7), Q);
+A3 := ChangeRing(HeckeMatrixTf(MS, a3), Q);
+A7 := ChangeRing(HeckeMatrixTf(MS, a7), Q);
 printf "  T_3, T_7 built (%ox%o each). CPU=%.2os\n\n", Nrows(A3), Ncols(A3), Cputime(ta);
 
 cpA3 := ChangeRing(CharacteristicPolynomial(A3), Z);

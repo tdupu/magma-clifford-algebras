@@ -6,14 +6,14 @@
 //   beta_std = [[n, 0], [0, 1]]  or  [[1, 0], [0, n]]  for RATIONAL n.
 //
 // Questions answered here:
-//   (1) What is pdet(beta) for Cremona betas?  Is it rational?
-//       pdet([[1,0],[0,a]]) = 1 * star(a) = star(a) = a0 - a1*i  (Gaussian, not rational)
+//   (1) What is Pdet(beta) for Cremona betas?  Is it rational?
+//       Pdet([[1,0],[0,a]]) = 1 * Star(a) = Star(a) = a0 - a1*i  (Gaussian, not rational)
 //       EXCEPT when a1=0 (real levels like (12), (19)):  pdet = a0 in ZZ.
 //
 //   (2) Does smith_normal_form_canonical work on these betas?
 //       Yes — the algorithm only needs O to be norm-euclidean and star-invariant.
 //
-//   (3) Are Cremona canonical SNFs found in snfs_up_to(O, Na)?
+//   (3) Are Cremona canonical SNFs found in SNFsUpTo(O, Na)?
 //       No — snfs_up_to tracks rational-integer pdet.  The code pd := Z!Eltseq(pdet)[1]
 //       gives 8 for (8+2i), which is not Na=68.  The D_can won't appear in snfs_by_det[Na].
 //       EXCEPTION: real levels (a1=0) have rational pdet, so they DO appear in snfs_up_to.
@@ -24,7 +24,7 @@
 //       Real levels (a1=0) coincide with standard pipeline levels by definition.
 //
 //   (5) How does Gamma0_fp route complex betas?  (Case A or Case B?)
-//       pd_key = Z!Eltseq(pdet(D_snf))[1] = a0 (not Na).
+//       pd_key = Z!Eltseq(Pdet(D_snf))[1] = a0 (not Na).
 //       For (8+2i): pd_key=8 = 2^3, a prime power → Case A (correct, fast).
 //
 // Run from magma/test/:  magma test-cremona-snf.mag
@@ -43,10 +43,10 @@ if not ok then
 end if;
 
 order_label := "2.1.m4.1.2.1.1.2.1.1";
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl   := get_clifford_algebra(O);
-cl_m := get_algebra(cl);
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl   := GetCliffordAlgebra(O);
+cl_m := GetAlgebra(cl);
 M2   := MatrixAlgebra(cl_m, 2);
 
 gauss := func<a, b | cl_m ! [a, b]>;
@@ -68,10 +68,10 @@ printf "%-10o  %-6o  %-20o  %-6o  %-6o  %o\n",
 for ld in levels do
     lbl := ld[1]; a0 := ld[2]; a1 := ld[3]; Na := ld[4];
     beta := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(a0, a1)];
-    pd   := pdet(beta);
+    pd   := Pdet(beta);
     pd1  := Z ! Eltseq(pd)[1];
-    // Norm of a Clifford element via x*star(x) gives a scalar
-    pd_norm := pd * star(pd);
+    // Norm of a Clifford element via x*Star(x) gives a scalar
+    pd_norm := pd * Star(pd);
     printf "  (%o): Na=%-4o  pdet=%-12o  pd[1]=%-4o  rational?%o\n",
         lbl, Na, pd, pd1, pd in Rationals();
 end for;
@@ -81,21 +81,21 @@ printf "\n=== (2) SNF of Cremona betas ===\n";
 for ld in levels do
     lbl := ld[1]; a0 := ld[2]; a1 := ld[3];
     beta := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(a0, a1)];
-    D, L, R := smith_normal_form_canonical(beta, O);
+    D, L, R := SmithNormalFormCanonical(beta, O);
     check := L * beta * R eq D;
     printf "  (%o): D=diag(%o,%o)  L*beta*R=D? %o\n", lbl, D[1][1], D[2][2], check;
     assert check;  // SNF must be correct
 end for;
 
 // ── (3) D_can in snfs_up_to? ─────────────────────────────────────────────
-printf "\n=== (3) D_can in snfs_up_to(O, Na)? ===\n";
+printf "\n=== (3) D_can in SNFsUpTo(O, Na)? ===\n";
 for ld in levels do
     lbl := ld[1]; a0 := ld[2]; a1 := ld[3]; Na := ld[4];
     beta := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(a0, a1)];
-    D, _, _ := smith_normal_form_canonical(beta, O);
+    D, _, _ := SmithNormalFormCanonical(beta, O);
 
-    snfs, _ := snfs_up_to(O, Na);
-    pd1     := Z ! Eltseq(pdet(D))[1];  // what label code uses as pdet
+    snfs, _ := SNFsUpTo(O, Na);
+    pd1     := Z ! Eltseq(Pdet(D))[1];  // what label code uses as pdet
 
     in_Na  := IsDefined(snfs, Na)  and D in snfs[Na];
     in_pd1 := IsDefined(snfs, pd1) and D in snfs[pd1];
@@ -122,10 +122,10 @@ T0 := Cputime();
 beta_c := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(8,2)];   // complex level
 beta_r := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(68,0)];  // rational level Na=68
 
-_  := Gamma0_fp(SL2O, beta_c);
+_  := Gamma0FP(SL2O, beta_c);
 ok_c, dc := IsDefined(SL2O`gamma0fp_dict, beta_c);
 
-_ := Gamma0_fp(SL2O, beta_r);
+_ := Gamma0FP(SL2O, beta_r);
 ok_r, dr := IsDefined(SL2O`gamma0fp_dict, beta_r);
 
 if ok_c and ok_r then
@@ -146,8 +146,8 @@ printf "\n=== (5) Gamma0_fp routing for complex betas ===\n";
 for ld in [<"8+2i",8,2,68>, <"11+4i",11,4,137>, <"9+8i",9,8,145>] do
     lbl := ld[1]; a0 := ld[2]; a1 := ld[3]; Na := ld[4];
     beta := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(a0, a1)];
-    D, _, _ := smith_normal_form_canonical(beta, O);
-    pd1 := Z ! Eltseq(pdet(D))[1];
+    D, _, _ := SmithNormalFormCanonical(beta, O);
+    pd1 := Z ! Eltseq(Pdet(D))[1];
     case_str := IsPrimePower(pd1) select "Case A (prime power)" else
                 (pd1 ge 2 and not IsPrimePower(pd1)) select "Case B (composite)" else
                 "Case 0 (trivial)";

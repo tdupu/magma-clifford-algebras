@@ -367,7 +367,7 @@ EOF
     fi
 
     # ── Test 8: zero-byte file = DONE (Pink's chosen semantic) ──
-    # Pink's gamma0_fp_exists uses OpenTest which succeeds on 0-byte files;
+    # Pink's Gamma0FPExists uses OpenTest which succeeds on 0-byte files;
     # the bash predicate gamma0_pp_done uses [[ -f ]] which agrees. This was
     # explicitly reconciled in #256 (Cozy inbox 2026-06-06 13:42:29 / Pink's
     # 965aced spec-update commit). 0-byte files indicate an interrupted write
@@ -750,10 +750,10 @@ run_tier2() {
         # Regenerate from the source-of-truth Magma intrinsic and diff.
         local regen; regen="$(mktemp -t known-algebras-regen-XXXXXX)"
         if ( cd "$REPO_ROOT" && \
-             echo 'AttachSpec("magma/hecke.spec"); print_known_algebras(); quit;' \
+             echo 'AttachSpec("magma/hecke.spec"); PrintKnownAlgebras(); quit;' \
                  | magma -b > "$regen" 2>/dev/null ); then
             if ! diff -q "$algebras_file" "$regen" > /dev/null 2>&1; then
-                echo "    FAIL[$label]: $algebras_file drifted from print_known_algebras"
+                echo "    FAIL[$label]: $algebras_file drifted from PrintKnownAlgebras"
                 diff "$algebras_file" "$regen" | head -10 | sed 's/^/      /'
                 fail=1
             fi

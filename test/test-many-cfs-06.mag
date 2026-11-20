@@ -24,14 +24,14 @@ AttachSpec("../hecke.spec");
 SetLMFDBRootFolder(".");
 
 // ---- d=3: Hurwitz order ----------------------------------------------------
-cl   := clifford_algebra(Q, [-1,-1]);
-O3   := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(get_label(O3));
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
+cl   := CliffAlgebra(Q, [-1,-1]);
+O3   := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(GetLabel(O3));
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
 
 // ---- Low-index subgroups ---------------------------------------------------
-psl2     := fp_group(SL2O);
+psl2     := FPGroup(SL2O);
 low_subs := LowIndexSubgroups(psl2, 15);
 PSigma   := low_subs[2];
 
@@ -49,7 +49,7 @@ function mat_to_free(Zn, g_mat, aa)
     if g_mat in Keys(aa) then
         i := aa[g_mat];
     else
-        g_fp := matrix_to_fp_element(SL2O, g_mat);
+        g_fp := MatrixToFPElement(SL2O, g_mat);
         r_g  := get_rep(g_fp);
         i    := Index(R, r_g);
         aa[g_mat] := i;
@@ -58,24 +58,24 @@ function mat_to_free(Zn, g_mat, aa)
 end function;
 
 // ---- Torsion elements and their paths --------------------------------------
-reps, pairs, gr := torsion(O);
+reps, pairs, gr := Torsion(O);
 
 ord          := func<x | rep{i : i in [1..1000] | IsScalar(x^i)}>;
 torsion_reps := {@ y^-1*x*y : x in reps, y in Generators(SL2O) @};
-infty        := infinity(cusps(cl));
+infty        := Infinity(Cusps(cl));
 
 torsion_path_mats := [];
 for tau in torsion_reps do
     if tau(infty) eq infty then
         path := [];
     else
-        path := get_convergents(SL2O, clifford_vector(tau(infty)));
+        path := GetConvergents(SL2O, CliffordVector(tau(infty)));
     end if;
     Append(~torsion_path_mats, path);
 end for;
 
 // ---- Torsion relations in Zn -----------------------------------------------
-R_mat    := [fp_element_to_matrix(SL2O, r) : r in R];
+R_mat    := [FPElementToMatrix(SL2O, r) : r in R];
 tor_rels := [[&+[Zn | mat_to_free(Zn, r * torsion_reps[i]^j *
                   &*[torsion_path_mats[i,l]^(-1) : l in [1..k]], aa)
                 : j in [0..ord(torsion_reps[i])-1],
@@ -84,7 +84,7 @@ tor_rels := [[&+[Zn | mat_to_free(Zn, r * torsion_reps[i]^j *
              : i in [1..#torsion_reps]];
 
 // ---- Mesh of small Clifford vectors (legacy, for reference) ----------------
-I       := get_I(cl);
+I       := GetI(cl);
 d       := #I + 1;
 d_bound := 5;
 
@@ -97,7 +97,7 @@ small_elts_set := {x[1] + &+[x[i+1]*I[i] : i in [1..d-1]]
 // cusp_set    -- indexed set: cusp_set[i] = cusp at vertex i of G
 // matrix_dict -- AssociativeArray: [i,j] -> A in SL2(O) with A(0)=cusp_set[i], A(inf)=cusp_set[j]
 
-my_cusps    := cusps(cl);
+my_cusps    := Cusps(cl);
 cusp_set    := {@ @};
 G           := Graph<1 | >;
 RemoveVertex(~G, 1);
@@ -123,8 +123,8 @@ end procedure;
 
 // ---- add_path --------------------------------------------------------------
 procedure add_path(~cusp_set, ~matrix_dict, ~G, mats, my_cusps)
-    zero  := zero(my_cusps);
-    infty := infinity(my_cusps);
+    zero  := Zero(my_cusps);
+    infty := Infinity(my_cusps);
     for A in mats do
         p := A(zero);
         q := A(infty);
@@ -185,7 +185,7 @@ end function;
 // get_convergents returns step matrices; reversing and multiplying inverts the path.
 
 function matrix_for_v(v)
-    mats := get_convergents(SL2O, clifford_vector(v));
+    mats := GetConvergents(SL2O, CliffordVector(v));
     return &*Reverse(mats);
 end function;
 
@@ -194,19 +194,19 @@ end function;
 
 function are_farey_adjacent(O, v, w)
     my_cusps := Parent(v);
-    if is_infinite(v) then
-        if is_infinite(w) then
+    if IsInfinite(v) then
+        if IsInfinite(w) then
             return true;
         else
-            return clifford_vector(w) in O;
+            return CliffordVector(w) in O;
         end if;
     else
         Mv := matrix_for_v(v);
         u  := Mv(w);
-        if is_infinite(u) then
+        if IsInfinite(u) then
             return true;
         else
-            return clifford_vector(u) in O;
+            return CliffordVector(u) in O;
         end if;
     end if;
 end function;
@@ -217,14 +217,14 @@ end function;
 
 function farey_adjacent_to(O, v, ws)
     my_cusps := Parent(v);
-    if is_infinite(v) then
-        return [w : w in ws | is_infinite(w) or clifford_vector(w) in O];
+    if IsInfinite(v) then
+        return [w : w in ws | IsInfinite(w) or CliffordVector(w) in O];
     else
         Mv   := matrix_for_v(v);
         nbrs := [];
         for w in ws do
             u := Mv(w);
-            if is_infinite(u) or clifford_vector(u) in O then
+            if IsInfinite(u) or CliffordVector(u) in O then
                 Append(~nbrs, w);
             end if;
         end for;
@@ -274,7 +274,7 @@ function next_mesh(I, n)
     return result;
 end function;
 
-// ---- expand_tree(T_old, G_new) ---------------------------------------------
+// ---- ExpandTree(T_old, G_new) ---------------------------------------------
 // Kruskal extension of spanning tree T_old to cover all vertices of G_new.
 // Components are tracked as sequences of GrphVert from T_new.
 
@@ -314,7 +314,7 @@ function expand_tree(T_old, G_new)
     return T_new;
 end function;
 
-// ---- new_cycles(G_new, T_new, G_old) ---------------------------------------
+// ---- NewCycles(G_new, T_new, G_old) ---------------------------------------
 // Incremental cycle basis: edges in G_new that are (a) non-tree and (b) new.
 // Each cycle: geodesic in T_new from v1 to v2, then [v2, v1] closing edge.
 
@@ -347,7 +347,7 @@ end function;
 //
 // INPUT
 //   SL2O   :: GrpPSL2Cliff   -- Clifford-Bianchi group PSL2(O)
-//   PSigma :: GrpFP          -- finite-index subgroup of fp_group(SL2O)
+//   PSigma :: GrpFP          -- finite-index subgroup of FPGroup(SL2O)
 //
 // ALGORITHM
 //   Torsion relations are computed once. Then cusps are added level by level
@@ -361,32 +361,32 @@ end function;
 //       this function with the same SL2O and PSigma used to initialise those.
 
 function manin_symbols_farey(SL2O, PSigma)
-    psl2     := fp_group(SL2O);
-    O        := clifford_order(SL2O);
-    cl       := clifford_algebra(O);
-    I        := get_I(cl);
-    my_cusps := cusps(cl);
-    infty_c  := infinity(my_cusps);
+    psl2     := FPGroup(SL2O);
+    O        := CliffordOrder(SL2O);
+    cl       := CliffAlgebra(O);
+    I        := GetI(cl);
+    my_cusps := Cusps(cl);
+    infty_c  := Infinity(my_cusps);
 
     R_transv, get_rep := RightTransversal(psl2, PSigma);
     S  := FreeAbelianGroup(#R_transv);
     aa := AssociativeArray();
 
     ab_rank    := Multiplicity(AQInvariants(PSigma), 0);
-    num_cusps  := #cusps(SL2O, PSigma);
+    num_cusps  := #Cusps(SL2O, PSigma);
     manin_rank := ab_rank + num_cusps - 1;
 
     // Torsion relations
-    reps_t, pairs_t, gr_t := torsion(O);
+    reps_t, pairs_t, gr_t := Torsion(O);
     ord_t         := func<x | rep{j : j in [1..1000] | IsScalar(x^j)}>;
     torsion_reps_t := {@ y^-1*x*y : x in reps_t, y in Generators(SL2O) @};
     tors_path_mats := [];
     for tau in torsion_reps_t do
         path := (tau(infty_c) eq infty_c) select []
-                else get_convergents(SL2O, clifford_vector(tau(infty_c)));
+                else GetConvergents(SL2O, CliffordVector(tau(infty_c)));
         Append(~tors_path_mats, path);
     end for;
-    R_mat_t  := [fp_element_to_matrix(SL2O, r) : r in R_transv];
+    R_mat_t  := [FPElementToMatrix(SL2O, r) : r in R_transv];
     tor_rels_t := &cat[
         [&+[S | mat_to_free(S, r * torsion_reps_t[i]^j *
                   &*[tors_path_mats[i,l]^(-1) : l in [1..k]], aa)
@@ -425,7 +425,7 @@ function manin_symbols_farey(SL2O, PSigma)
                 // Witnessing matrix: A(0) = x_c, A(infty) = w_c.
                 // M_v(x_c)=infty, u=M_v(w_c) integral, B=[[u,-1],[1,0]].
                 Mv := matrix_for_v(x_c);
-                u  := clifford_vector(Mv(w_c));
+                u  := CliffordVector(Mv(w_c));
                 B  := Matrix(2, 2, [cl | cl!u, -(cl!1), cl!1, cl!0]);
                 A  := Mv^(-1) * B;
                 update_data(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
@@ -453,7 +453,7 @@ man_symb_farey := manin_symbols_farey(SL2O, PSigma);
 manin_rank_farey    := TorsionFreeRank(man_symb_farey);
 aq_invs             := AQInvariants(PSigma);
 abelianization_rank := Multiplicity(aq_invs, 0);
-num_cusps           := #cusps(SL2O, PSigma);
+num_cusps           := #Cusps(SL2O, PSigma);
 "Manin symbol rank (Farey graph):", manin_rank_farey;
 "Abelianization rank:",             abelianization_rank;
 "Number of cusps:",                 num_cusps;

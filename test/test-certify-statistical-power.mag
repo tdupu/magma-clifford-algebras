@@ -32,16 +32,16 @@ n := 400;                                 // |T| = 400 -> N = 79800
 T_good := [mk(j) : j in [1..n]];
 
 // Sanity: sample size matches the issue table (M ~ 46000 for default K_min).
-M_size, N_total, K_default := spot_check_sample_size(n);
-printf "  spot_check_sample_size(%o) -> M=%o, N=%o, K_min=%o\n",
+M_size, N_total, K_default := SpotCheckSampleSize(n);
+printf "  SpotCheckSampleSize(%o) -> M=%o, N=%o, K_min=%o\n",
     n, M_size, N_total, K_default;
 assert M_size ge 100 and M_size le N_total;
 
 // Load a tiny SL2O just to satisfy the GrpPSL2Cliff type slot.
 // spot_check does not actually use it.
 T_load := Cputime();
-SL2O := clifford_bianchi_group(read_lmfdb_clifford_orders(
-    clifford_algebra(2, Q))[1]`label);
+SL2O := CliffordBianchiGroup(ReadLMFDBCliffordOrders(
+    CliffAlgebra(2, Q))[1]`label);
 printf "  loaded synthetic SL2O in %o s\n", Cputime(T_load);
 
 // -------- Case A: correct transversal, 100 seeds, expect 100/100 PASS --------
@@ -49,7 +49,7 @@ printf "--- Case A: correct transversal (n=%o) ---\n", n;
 T0 := Cputime();
 n_pass_good := 0;
 for seed := 1 to 100 do
-    ok := certify_right_transversal(SL2O, mem_id, T_good
+    ok := CertifyRightTransversal(SL2O, mem_id, T_good
         : method := "spot_check", seed := seed);
     if ok then n_pass_good +:= 1; end if;
 end for;
@@ -74,7 +74,7 @@ printf "--- Case B: corrupted transversal (n=%o, dups=%o, K=%o violations) ---\n
 T0 := Cputime();
 n_detect_bad := 0;
 for seed := 1 to 100 do
-    ok := certify_right_transversal(SL2O, mem_id, T_bad
+    ok := CertifyRightTransversal(SL2O, mem_id, T_bad
         : method := "spot_check", seed := seed);
     if not ok then n_detect_bad +:= 1; end if;
 end for;
@@ -85,14 +85,14 @@ assert n_detect_bad ge 99;
 // -------- Case C: deterministic check that "distinct_cosets" mode catches it --------
 printf "--- Case C: distinct_cosets mode catches the corruption ---\n";
 T0 := Cputime();
-ok := certify_right_transversal(SL2O, mem_id, T_bad
+ok := CertifyRightTransversal(SL2O, mem_id, T_bad
     : method := "distinct_cosets");
 printf "  corrupted under distinct_cosets: %o (expected false) in %o s\n",
     ok, Cputime(T0);
 assert not ok;
 
 T0 := Cputime();
-ok := certify_right_transversal(SL2O, mem_id, T_good
+ok := CertifyRightTransversal(SL2O, mem_id, T_good
     : method := "distinct_cosets");
 printf "  correct   under distinct_cosets: %o (expected true) in %o s\n",
     ok, Cputime(T0);
@@ -100,9 +100,9 @@ assert ok;
 
 // -------- Case D: reproducibility via seed --------
 printf "--- Case D: same seed gives same outcome ---\n";
-out1 := certify_right_transversal(SL2O, mem_id, T_good
+out1 := CertifyRightTransversal(SL2O, mem_id, T_good
     : method := "spot_check", seed := 12345);
-out2 := certify_right_transversal(SL2O, mem_id, T_good
+out2 := CertifyRightTransversal(SL2O, mem_id, T_good
     : method := "spot_check", seed := 12345);
 assert out1 eq out2;
 printf "  reproducible across two runs with seed=12345: OK\n";

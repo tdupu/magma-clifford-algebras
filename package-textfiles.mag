@@ -22,7 +22,7 @@ Supported typenames:
 //###############
 
 //##########################
-intrinsic clone(X::LMFDBCliffOrd) -> LMFDBCliffOrd
+intrinsic Clone(X::LMFDBCliffOrd) -> LMFDBCliffOrd
 //##########################
 {Shallow copy: return a new LMFDBCliffOrd with the same set attributes.}
     Y := New(LMFDBCliffOrd);
@@ -36,7 +36,7 @@ intrinsic clone(X::LMFDBCliffOrd) -> LMFDBCliffOrd
 end intrinsic;
 
 //##########################
-intrinsic clone(X::LMFDBGrpSL2Cliff) -> LMFDBGrpSL2Cliff
+intrinsic Clone(X::LMFDBGrpSL2Cliff) -> LMFDBGrpSL2Cliff
 //##########################
 {Shallow copy: return a new LMFDBGrpSL2Cliff with the same set attributes.}
     Y := New(LMFDBGrpSL2Cliff);
@@ -50,7 +50,7 @@ intrinsic clone(X::LMFDBGrpSL2Cliff) -> LMFDBGrpSL2Cliff
 end intrinsic;
 
 //##########################
-intrinsic clone(X::LMFDBGrpSL2CliffGamma0) -> LMFDBGrpSL2CliffGamma0
+intrinsic Clone(X::LMFDBGrpSL2CliffGamma0) -> LMFDBGrpSL2CliffGamma0
 //##########################
 {Shallow copy: return a new LMFDBGrpSL2CliffGamma0 with the same set attributes.}
     Y := New(LMFDBGrpSL2CliffGamma0);
@@ -64,7 +64,7 @@ intrinsic clone(X::LMFDBGrpSL2CliffGamma0) -> LMFDBGrpSL2CliffGamma0
 end intrinsic;
 
 //##########################
-intrinsic clone(X::LMFDBPSL2GrpCliffSub) -> LMFDBPSL2GrpCliffSub
+intrinsic Clone(X::LMFDBPSL2GrpCliffSub) -> LMFDBPSL2GrpCliffSub
 //##########################
 {Shallow copy: return a new LMFDBPSL2GrpCliffSub with the same set attributes.}
     Y := New(LMFDBPSL2GrpCliffSub);
@@ -162,30 +162,30 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic load_lmfdb_object(typename::MonStgElt, line::MonStgElt : version := "v2") -> .
+intrinsic LoadLMFDBObject(typename::MonStgElt, line::MonStgElt : version := "v2") -> .
 //##########################
 {Parse one pipe-delimited data line into the appropriate LMFDB object.
 Dispatches by typename to the concrete load functions in package-LMFDB.mag.}
     if typename eq "LMFDBCliffOrd" then
-        return load_lmfdb_clifford_order(line);
+        return LoadLMFDBCliffordOrder(line);
     elif typename eq "LMFDBGrpSL2Cliff" then
-        return load_lmfdb_sl2(line);
+        return LoadLMFDBSL2(line);
     elif typename eq "LMFDBGrpSL2CliffGamma0" then
-        return load_lmfdb_gamma0(line);
+        return LoadLMFDBGamma0(line);
     elif typename eq "LMFDBPSL2GrpCliffSub" then
-        return load_lmfdb_psl2_grp_cliff_sub(line);
+        return LoadLMFDBPSL2GrpCliffSub(line);
     else
         error Sprintf("load_lmfdb_object: unknown typename %o", typename);
     end if;
 end intrinsic;
 
 //##########################
-intrinsic get_textfile_path(typename::MonStgElt : root := "") -> MonStgElt
+intrinsic GetTextfilePath(typename::MonStgElt : root := "") -> MonStgElt
 //##########################
 {Return the DATA/<subdir>/ base path (with trailing /) for the given typename.
-If root is empty, uses get_data_folder(); otherwise uses root * "DATA/".}
+If root is empty, uses GetDataFolder(); otherwise uses root * "DATA/".}
     if root eq "" then
-        base := get_data_folder();
+        base := GetDataFolder();
     else
         if root[#root] eq "/" then
             base := root * "DATA/";
@@ -213,12 +213,12 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic load_textfiles(typename::MonStgElt : source_path := "") -> SeqEnum
+intrinsic LoadTextfiles(typename::MonStgElt : source_path := "") -> SeqEnum
 //##########################
 {Load every stored object for this typename from DATA/.
 Returns a SeqEnum of LMFDB objects.}
     if source_path eq "" then
-        dir := get_textfile_path(typename);
+        dir := GetTextfilePath(typename);
     else
         // Treat source_path as the base root (same convention as write_textfile's dump_path).
         base := source_path;
@@ -241,18 +241,18 @@ Returns a SeqEnum of LMFDB objects.}
     for fname in fnames do
         lines := [H : H in Split(Read(fname), "\n") | #H gt 0];
         for line in lines do
-            Append(~result, load_lmfdb_object(typename, line));
+            Append(~result, LoadLMFDBObject(typename, line));
         end for;
     end for;
     return result;
 end intrinsic;
 
 //##########################
-intrinsic query_textfiles(typename::MonStgElt, query::Assoc : source_path := "") -> SeqEnum
+intrinsic QueryTextfiles(typename::MonStgElt, query::Assoc : source_path := "") -> SeqEnum
 //##########################
 {Load all objects for typename and return those matching every key/value pair in query.
 Matching uses string comparison via Sprint.}
-    all_objects := load_textfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : source_path := source_path);
     result := [];
     for X in all_objects do
         match := true;
@@ -276,13 +276,13 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic write_textfile(typename::MonStgElt, X::. : dump_path := "")
+intrinsic WriteTextfile(typename::MonStgElt, X::. : dump_path := "")
 //##########################
 {Write one LMFDB object to its canonical DATA/ path.
-If dump_path is non-empty it is used as the base instead of get_data_folder().}
+If dump_path is non-empty it is used as the base instead of GetDataFolder().}
     SetColumns(0);
     if dump_path eq "" then
-        base := get_data_folder();
+        base := GetDataFolder();
     else
         base := dump_path;
         if base[#base] ne "/" then
@@ -301,7 +301,7 @@ If dump_path is non-empty it is used as the base instead of get_data_folder().}
         error Sprintf("write_textfile: unknown typename %o", typename);
     end if;
     data := SaveLMFDBObject(X);
-    print_file(file, data : overwrite := true);
+    PrintFileSafe(file, data : overwrite := true);
 end intrinsic;
 
 //###############
@@ -311,39 +311,39 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic update_lmfdb_object(X::., updater::UserProgram) -> .
+intrinsic UpdateLMFDBObject(X::., updater::UserProgram) -> .
 //##########################
 {Apply updater function to X and return the result. Does not mutate X.}
     return updater(X);
 end intrinsic;
 
 //##########################
-intrinsic update_textfiles(typename::MonStgElt, updater::UserProgram : source_path := "", dump_path := "")
+intrinsic UpdateTextfiles(typename::MonStgElt, updater::UserProgram : source_path := "", dump_path := "")
 //##########################
 {Load all objects of typename, apply updater to each, and write them back.
 If both source_path and dump_path are empty, writes back to the same DATA/ location.}
-    all_objects := load_textfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : source_path := source_path);
     for X in all_objects do
-        Y := update_lmfdb_object(X, updater);
-        write_textfile(typename, Y : dump_path := dump_path);
+        Y := UpdateLMFDBObject(X, updater);
+        WriteTextfile(typename, Y : dump_path := dump_path);
     end for;
 end intrinsic;
 
 //##########################
-intrinsic update_textfiles(typename::MonStgElt, attrs::SeqEnum, attr_functions::SeqEnum : source_path := "", dump_path := "")
+intrinsic UpdateTextfiles(typename::MonStgElt, attrs::SeqEnum, attr_functions::SeqEnum : source_path := "", dump_path := "")
 //##########################
 {Load all objects of typename.  For each object X, clone it and assign
 Y`attrs[i] := attr_functions[i](X) for each i, then write back.}
     error if #attrs ne #attr_functions,
         "update_textfiles: attrs and attr_functions must have the same length";
-    all_objects := load_textfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : source_path := source_path);
     for X in all_objects do
-        Y := clone(X);
+        Y := Clone(X);
         for i in [1..#attrs] do
             a := attrs[i];
             Y``a := attr_functions[i](X);
         end for;
-        write_textfile(typename, Y : dump_path := dump_path);
+        WriteTextfile(typename, Y : dump_path := dump_path);
     end for;
 end intrinsic;
 
@@ -354,12 +354,12 @@ end intrinsic;
 //###############
 
 //##########################
-intrinsic assign_ordinals(typename::MonStgElt, group_attr::MonStgElt, sort_func::UserProgram : source_path := "", dump_path := "")
+intrinsic AssignOrdinals(typename::MonStgElt, group_attr::MonStgElt, sort_func::UserProgram : source_path := "", dump_path := "")
 //##########################
 {Group all stored objects by their group_attr value.  Within each group sort
 using sort_func, then replace the last dot-component of each object's label
 with a 1-based integer ordinal and write back.}
-    all_objects := load_textfiles(typename : source_path := source_path);
+    all_objects := LoadTextfiles(typename : source_path := source_path);
 
     // Partition by group_attr value
     groups := AssociativeArray();
@@ -374,7 +374,7 @@ with a 1-based integer ordinal and write back.}
 
     // Resolve base path (same logic as write_textfile)
     if dump_path eq "" then
-        base := get_data_folder();
+        base := GetDataFolder();
     else
         base := dump_path;
         if base[#base] ne "/" then base := base * "/"; end if;
@@ -385,7 +385,7 @@ with a 1-based integer ordinal and write back.}
         bucket := Sort(groups[key], sort_func);
         for i in [1..#bucket] do
             X := bucket[i];
-            Y := clone(X);
+            Y := Clone(X);
             // Replace last dot-component of label with integer ordinal
             parts := Split(Y`label, ".");
             parts[#parts] := IntegerToString(i);
@@ -405,7 +405,7 @@ with a 1-based integer ordinal and write back.}
                 end if;
                 if #old_file gt 0 then System("rm -f " * old_file); end if;
             end if;
-            write_textfile(typename, Y : dump_path := dump_path);
+            WriteTextfile(typename, Y : dump_path := dump_path);
         end for;
     end for;
 end intrinsic;

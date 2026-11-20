@@ -39,21 +39,21 @@ printf "=== test-index-formula-01.mag — #189 structural diagnostic on .12.4 ==
 
 // --- 1. Setup ---
 order_label := "2.1.m4.1.2.1.1.2.1.1";
-SL2O  := clifford_bianchi_group(order_label);
-O     := clifford_order(SL2O);
-cl    := clifford_algebra(O);
-clmag := get_algebra(cl);
+SL2O  := CliffordBianchiGroup(order_label);
+O     := CliffordOrder(SL2O);
+cl    := CliffAlgebra(O);
+clmag := GetAlgebra(cl);
 M2    := MatrixAlgebra(clmag, 2);
-psl2  := fp_group(SL2O);
+psl2  := FPGroup(SL2O);
 
-X := load_lmfdb_gamma0(Split(Read(DATA_PATH), "\n")[1]);
-alpha := M2 ! [dejsonify_matrix(clmag, X`defining_element)[i][j] : i, j in [1..2]];
+X := LoadLMFDBGamma0(Split(Read(DATA_PATH), "\n")[1]);
+alpha := M2 ! [DejsonifyMatrix(clmag, X`defining_element)[i][j] : i, j in [1..2]];
 
 printf "Loaded .12.4 from %o\n", DATA_PATH;
 printf "alpha = %o\n", alpha;
 
 // --- 2. Build gamma0fp_dict entry, extract T and PSigma ---
-_ := Gamma0_fp(SL2O, alpha);
+_ := Gamma0FP(SL2O, alpha);
 _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
 T_mat := [M2 ! Eltseq(M) : M in d_entry["right_transversal_matrix"]];
 n     := #T_mat;
@@ -64,10 +64,10 @@ printf "Index(psl2, PSigma) = %o\n", Index(psl2, PSigma);
 assert Index(psl2, PSigma) eq n;
 
 // --- 3. Matrix-side partition: K orbits on T via Gamma0_mat_test coset table ---
-ct := coset_table(SL2O, alpha, T_mat);
+ct := CosetTablePerms(SL2O, alpha, T_mat);
 Sn := SymmetricGroup(n);
-uns       := units(O);
-trans_inf := [translation_matrix(b) : b in vec_basis(O)];
+uns       := Units(O);
+trans_inf := [TranslationMatrix(b) : b in VecBasis(O)];
 unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`star(u)^-1])
               : u in uns | u ne -(cl ! 1)];
 stab_mats := trans_inf cat unit_inf;
@@ -76,7 +76,7 @@ printf "\nStab(infty) matrix generators: %o (trans=%o, unit=%o)\n",
 
 infty_perms := [];
 for g in stab_mats do
-    word := Eltseq(matrix_to_sl2_fp_element(SL2O, g));
+    word := Eltseq(MatrixToSL2FPElement(SL2O, g));
     p := Sn ! [1..n];
     for i in word do
         if i gt 0 then p := p * ct[i]; else p := p * (ct[-i])^-1; end if;
@@ -95,7 +95,7 @@ assert &+[#o : o in K_orbits] eq n;
 
 // --- 4. FP-side partition: double cosets via CosetAction(psl2, PSigma)
 //     and stabilizer_infty in psl2 ---
-sl2_infty, stab_to_psl2, _ := stabilizer_infty(SL2O);
+sl2_infty, stab_to_psl2, _ := StabilizerInfty(SL2O);
 psl2_infty := stab_to_psl2(sl2_infty);
 printf "\npsl2_infty = stab_to_psl2(sl2_infty), Ngens=%o\n", Ngens(psl2_infty);
 
@@ -113,14 +113,14 @@ printf "    sum of orbit sizes = %o (expected %o)\n",
 // --- 5. cusp_stabilizer indices on the matrix cusps ---
 matrix_reps_min := Sort([Min({Z | j : j in orb}) : orb in K_orbits]);
 matrix_cusp_mats := [T_mat[i] : i in matrix_reps_min];
-matrix_csps      := [g(infinity(cusps(cl))) : g in matrix_cusp_mats];
+matrix_csps      := [g(Infinity(Cusps(cl))) : g in matrix_cusp_mats];
 
 printf "\n=== Per-(M)-orbit data ===\n";
 printf "i    T[i_min]    orbit_size    ind (cusp_stab)    ratio\n";
 inds := [];
 for i in [1..#K_orbits] do
     sz := #K_orbits[i];
-    _, ind := cusp_stabilizer(SL2O, PSigma, matrix_csps[i]);
+    _, ind := CuspStabilizer(SL2O, PSigma, matrix_csps[i]);
     Append(~inds, ind);
     printf "%-4o %-12o %-12o %-12o x%o\n",
         i, matrix_reps_min[i], sz, ind, RealField()!ind/sz;
@@ -135,7 +135,7 @@ printf "(matrix_to_fp_element default = psl2, no sl2_to_psl2_fp needed)\n";
 printf "i    T[i_min]    (M)_size    psl2_word_len    coset_pos    (F)_orb#    (F)_orb_size\n";
 for i in [1..#matrix_cusp_mats] do
     g_mat       := matrix_cusp_mats[i];
-    g_psl2_fp   := matrix_to_fp_element(SL2O, g_mat);
+    g_psl2_fp   := MatrixToFPElement(SL2O, g_mat);
     word_len    := #Eltseq(g_psl2_fp);
     coset_pos   := 1^act_to(g_psl2_fp);
     fp_orb_idx  := [j : j in [1..#F_orbits] | coset_pos in F_orbits[j]][1];
@@ -147,7 +147,7 @@ end for;
 // --- 7. Probe: PSigma vs matrix-generated subgroup of psl2 ---
 printf "\n=== PSigma vs PSigma_from_mat ===\n";
 mat_gens         := d_entry["matrix_generators"];
-mat_gens_psl2_fp := [matrix_to_fp_element(SL2O, g) : g in mat_gens];
+mat_gens_psl2_fp := [MatrixToFPElement(SL2O, g) : g in mat_gens];
 PSigma_from_mat := sub<psl2 | mat_gens_psl2_fp>;
 
 printf "PSigma                (from incl(group))           Index=%o, Ngens=%o\n",
@@ -172,7 +172,7 @@ end if;
 printf "\n=== PSigma_from_T (sanity probe) ===\n";
 printf "(Each T_mat element under matrix_to_fp_element ought to give a representative\n";
 printf " of the coset; their union spans psl2 modulo PSigma.)\n";
-T_psl2_fps := [matrix_to_fp_element(SL2O, T_mat[i]) : i in [1..n]];
+T_psl2_fps := [MatrixToFPElement(SL2O, T_mat[i]) : i in [1..n]];
 T_coset_positions := [1^act_to(g) : g in T_psl2_fps];
 printf "Number of distinct coset positions among T_mat images: %o (expected %o)\n",
     #Set(T_coset_positions), n;

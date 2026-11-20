@@ -162,7 +162,7 @@ n_canonicalized  := 0;
 n_skip_canonical := 0;
 n_failures       := 0;
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 
 // ---- main sweep ------------------------------------------------------------
 
@@ -171,20 +171,20 @@ for ord_dir in order_list do
     tee("--- Order: " * ord_dir * " ---");
 
     try
-        SL2O := clifford_bianchi_group(ord_dir);
+        SL2O := CliffordBianchiGroup(ord_dir);
     catch e
-        tee("  ERROR loading clifford_bianchi_group(" * ord_dir * "): " * e`Object);
-        error "SWEEP ABORT: could not load clifford_bianchi_group(" * ord_dir * ").";
+        tee("  ERROR loading CliffordBianchiGroup(" * ord_dir * "): " * e`Object);
+        error "SWEEP ABORT: could not load CliffordBianchiGroup(" * ord_dir * ").";
     end try;
 
-    O      := clifford_order(SL2O);
+    O      := CliffordOrder(SL2O);
     // Performance: skip is_norm_euclidean recompute (all gamma0 orders are norm-Euclidean).
     O`is_norm_euclidean := true;
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    sl2quo := sl2_fp(SL2O);
+    sl2quo := SL2FP(SL2O);
 
-    // Construct item directory path from the directory name (not from get_label(O),
+    // Construct item directory path from the directory name (not from GetLabel(O),
     // which would break legacy hash-named directories like 3.2_e.m784.rbajj).
     item_dir := data_folder * "gamma0/" * ord_dir * "/";
 
@@ -211,14 +211,14 @@ for ord_dir in order_list do
         end if;
 
         // Read record.
-        g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+        g0 := ReadLMFDBGamma0(fpath : single := true)[1];
 
         // Deserialize defining_element.
-        D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+        D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
         D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
         // Compute canonical SNF.
-        D_can, L_snf, _ := smith_normal_form_canonical(D, O);
+        D_can, L_snf, _ := SmithNormalFormCanonical(D, O);
 
         // If already canonical the audit log is inconsistent — log and skip.
         if D eq D_can then
@@ -231,30 +231,30 @@ for ord_dir in order_list do
         // Mutate all 3 frame-dependent field groups.
         // g0`label and g0`order are intentionally left unchanged so this record
         // writes back to the same file path.  Label repair is a separate step (he-ce5sw).
-        g0`defining_element       := jsonify_matrix(D_can);
-        g0`defining_element_label := get_label(O, D_can);
+        g0`defining_element       := JsonifyMatrix(D_can);
+        g0`defining_element_label := GetLabel(O, D_can);
 
         // Conjugate fp_generators: Gamma0(D_can) = L * Gamma0(D) * L^-1 in sl2quo.
         // img^(L_fp^-1) = L_fp * img * L_fp^-1 in Magma conjugation notation.
-        L_fp     := matrix_to_sl2_fp_element(SL2O, L_snf);
+        L_fp     := MatrixToSL2FPElement(SL2O, L_snf);
         fp_words := g0`fp_generators;
         imgs     := [&*[sl2quo.x : x in y] : y in fp_words];
         imgs_D   := [img^(L_fp^-1) : img in imgs];
         g0`fp_generators := [Eltseq(img) : img in imgs_D];
 
         // Conjugate matrix_generators.
-        mats_snf := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
-        g0`matrix_generators := jsonify_matrix_list(cl_mag, [L_snf * m * L_snf^-1 : m in mats_snf]);
+        mats_snf := DejsonifyMatrixList(cl_mag, g0`matrix_generators);
+        g0`matrix_generators := JsonifyMatrixList(cl_mag, [L_snf * m * L_snf^-1 : m in mats_snf]);
 
         // Conjugate matrix_coset_representatives.
-        T_raw := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+        T_raw := DejsonifyMatrixList(cl_mag, g0`matrix_coset_representatives);
         T_snf := [M2 ! Eltseq(m) : m in T_raw];
         T_D   := [L_snf * t * L_snf^-1 : t in T_snf];
-        g0`matrix_coset_representatives := jsonify_matrix_list(cl_mag, T_D);
+        g0`matrix_coset_representatives := JsonifyMatrixList(cl_mag, T_D);
 
         // In-memory certify — verifies canonical form + frame consistency before any write.
-        ok_snf := certify_defining_element_canonical(SL2O, g0 : verbose := false);
-        ok_transversal := certify_gamma0_transversal(SL2O, D_can, T_D : method := "spot_check");
+        ok_snf := CertifyDefiningElementCanonical(SL2O, g0 : verbose := false);
+        ok_transversal := CertifyGamma0Transversal(SL2O, D_can, T_D : method := "spot_check");
         if not ok_snf then
             n_failures +:= 1;
             error Sprintf(
@@ -271,7 +271,7 @@ for ord_dir in order_list do
         if not dry_run then
             // Write back to the same file — g0`label is unchanged so the path
             // is identical to fpath.  Preserve the original timing field.
-            write_lmfdb_gamma0(g0 : overwrite := true, timing := g0`timing);
+            WriteLMFDBGamma0(g0 : overwrite := true, timing := g0`timing);
         end if;
 
         t_end := Realtime();

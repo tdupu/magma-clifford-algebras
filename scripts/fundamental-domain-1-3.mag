@@ -3,18 +3,18 @@ Q:=Rationals();
 AttachSpec("../hecke.spec");
 SetLMFDBRootFolder(".");
 
-//cl<[I]> := clifford_algebra(Q,[-1,-2]);
-cl<[I]> := clifford_algebra(Q,[-1,-3]);
-O:=maximal_orders(cl)[2];
-assert is_norm_euclidean(O);
-//O:=maximal_orders(cl)[1]; this fails
+//cl<[I]> := CliffAlgebra(Q,[-1,-2]);
+cl<[I]> := CliffAlgebra(Q,[-1,-3]);
+O:=MaximalOrders(cl)[2];
+assert IsNormEuclidean(O);
+//O:=MaximalOrders(cl)[1]; this fails
 
-//fundamental_domain_infty(O:inv_stable:=false,include_inv:=true);
+//FundamentalDomainInfty(O:inv_stable:=false,include_inv:=true);
 
 //8 seconds
-time FD:=fundamental_domain_infty(O);
+time FD:=FundamentalDomainInfty(O);
 //25 seconds
-time side_pair_infty,owner_cell:=side_pairing_infty(O,FD);
+time side_pair_infty,owner_cell:=SidePairingInfty(O,FD);
 
 
 /*
@@ -40,9 +40,9 @@ num_flat:=#sides;
 num_codim1:=num_curved+num_flat;
 G,V,E:=Graph<{ x: x in [1..num_codim1]}|{}>;
 
-H:=hyperbolic_space(cl);
-bub:=flip(bubble(H));
-bottom:=bub meet flip(bub);
+H:=HyperbolicSpace(cl);
+bub:=Flip(Bubble(H));
+bottom:=bub meet Flip(bub);
 
 //the owner_cell dictionary for side_pairing_infty is bugged so this fixes that.
 
@@ -56,12 +56,12 @@ end for;
 //I had problems enumerating the codimension 1 cells after the computations in the past so I just enumerate them from the beginning. Maybe there is a speed-up here.
 codim1:=[];
 for i in [1..num_curved] do
-    Append(~codim1,polyhedron(H,FD[i]) meet bottom);
+    Append(~codim1,Polyhedron(H,FD[i]) meet bottom);
 end for;
 
 for i in [1..num_sides] do
     e0:=sides[i];
-    flat:=polyhedron(H,e0) meet bub;
+    flat:=Polyhedron(H,e0) meet bub;
     Append(~codim1,flat);
 end for;
 
@@ -76,7 +76,7 @@ pairs:=[[i,j]: i,j in [1..num_pol]| i lt j];
 for pair in pairs do
     i,j:=Explode(pair);
     e0:=FD[i] meet FD[j];
-    if Dimension(e0) eq dimension(H)-3 then
+    if Dimension(e0) eq Dimension(H)-3 then
         AddEdge(~G,V.i,V.j);
     end if;
 end for;
@@ -90,13 +90,13 @@ for i in [1..num_sides] do
     e0:=sides[i];
     f0:=new_owner[sides[i]];
     a:=Index(FD,f0);
-    //curved:=polyhedron(H,f0) meet bottom; //this wasn't being picked up in the side pairing at some point
+    //curved:=Polyhedron(H,f0) meet bottom; //this wasn't being picked up in the side pairing at some point
     //assert curved eq codim1[a];
-    //flat:=polyhedron(H,e0) meet bub;
+    //flat:=Polyhedron(H,e0) meet bub;
     b:=num_curved+i;
     //assert flat eq codim1[b];
     //e:=curved meet flat;
-    //alternatively polyhedron(H,e0) meet bottom.
+    //alternatively Polyhedron(H,e0) meet bottom.
     AddEdge(~G,V.a,V.b);
     E:=EdgeSet(G);
     codim2_interesting:=codim2_interesting cat [{a,b}];
@@ -110,7 +110,7 @@ adjacent_vert:=[];
 for pair in pairs do
     i,j:=Explode(pair);
     e0:=sides[i] meet sides[j];
-    if Dimension(e0) eq dimension(H)-3 then
+    if Dimension(e0) eq Dimension(H)-3 then
         AddEdge(~G,V.(num_curved+i),V.(num_curved+j));
     end if;
 end for;
@@ -120,7 +120,7 @@ S:=Matrix(2,2,[cl|0,-1,1,0]);
 id_mat:=Matrix(2,2,[cl|1,0,0,1]);
 neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
 
-inv:=func<x|inversion_inv(cl,x)>;
+inv:=func<x|InversionInv(cl,x)>;
 side_pair:=AssociativeArray();
 FD_SL2:=[];
 
@@ -132,7 +132,7 @@ for i in [1..#FD] do
     //we get a piece of the big fundamental domain by suspending
     //then intersecting with the region above the bubble
     p:=FD[i];
-    pol:=polyhedron(H,p) meet bub;
+    pol:=Polyhedron(H,p) meet bub;
     Append(~FD_SL2, pol);
     
     // a facet of FD_SL2 corresponding to pol is
@@ -143,7 +143,7 @@ for i in [1..#FD] do
     
     //the curved portion is mapped to the other side via S
     q:=inv(p);
-    //curved2:=polyhedron(H,q) meet bottom;
+    //curved2:=Polyhedron(H,q) meet bottom;
     j:=Index(FD,q);
     side_pair[V.i] := <S,V.j>;
     //assert curved eq S*curved2;
@@ -159,8 +159,8 @@ vertical_facets:=[];
 for i in [1..num_sides] do
     e0:=sides[i];
     g,eg:=Explode(side_pair_infty[e0]);
-    //fe:=polyhedron(H,e0) meet bub;
-    //feg:=polyhedron(H,eg) meet bub;
+    //fe:=Polyhedron(H,e0) meet bub;
+    //feg:=Polyhedron(H,eg) meet bub;
     //assert g*feg eq fe;
     
     a:=num_curved+i;

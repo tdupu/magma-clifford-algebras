@@ -1,32 +1,32 @@
 // find stabilizers of cusps
 function stab_inf(SL2O,O,uns)
   vprint Clifford, 6: "writing down the stabilizer of infinity";
-  cl := clifford_algebra(O);
-  gens := [Matrix(2,2,[cl|1,Eltseq(i),0,1]): i in Basis(vec(O))];
+  cl := CliffAlgebra(O);
+  gens := [Matrix(2,2,[cl|1,Eltseq(i),0,1]): i in Basis(Vec(O))];
   // we could live with a smaller group
   un_mats := [Matrix(2,2,[cl|u,0,0,cl`star(u)^-1]): u in uns];
-  fp_elts := [[matrix_to_fp_element(SL2O,i): i in s]: s in [gens,un_mats]];
+  fp_elts := [[MatrixToFPElement(SL2O,i): i in s]: s in [gens,un_mats]];
   return fp_elts;
 end function;
 
 // c is supposed to be a cusp
 function stab_cusp(SL2O,O,uns,c:fp_elts_inf := [])
   vprint Clifford, 6: "writing down the stabilizer of cusp", c;
-  cl := clifford_algebra(O);
+  cl := CliffAlgebra(O);
   c_inf := Parent(c)!Infinity();
   if c_inf eq c then
     mat := Matrix(2,2,[cl|1,0,0,1]);
     if #fp_elts_inf gt 0 then return fp_elts_inf,mat; end if;
   else
-    path := get_convergents(SL2O, clifford_vector(c));
+    path := GetConvergents(SL2O, CliffordVector(c));
     mat := &*Reverse(path);
   end if;
   assert mat(c) eq c_inf;
-  fpmat := matrix_to_fp_element(SL2O,mat);
+  fpmat := MatrixToFPElement(SL2O,mat);
   if fp_elts_inf eq [] then fp_elts_inf := stab_inf(SL2O,O,uns); end if;
   // otherwise assume it was precomputed
   fp_elts := [[fpmat^-1*i*fpmat: i in s]: s in fp_elts_inf];
-  assert forall{i: i in &cat fp_elts|fp_element_to_matrix(SL2O,i)(c) eq c};
+  assert forall{i: i in &cat fp_elts|FPElementToMatrix(SL2O,i)(c) eq c};
   return fp_elts,mat;
 end function;
 
@@ -34,7 +34,7 @@ end function;
 // corresponding to SL2(O) and stab the stabilizer of a cusp, as in the above
 function intersect_cusp_stabilizer(SL2O,g,stab)
   vprint Clifford, 5: "intersecting the stabilizer of a cusp with a finite-index subgroup";
-  psl2 := fp_group(SL2O);
+  psl2 := FPGroup(SL2O);
   ind := Index(psl2,g);
   // we might not even get here if the index is infinite
   assert ind gt 0;
@@ -62,15 +62,15 @@ end function;
 
 // cusp_stab here could be stab_meet_g from the previous function
 function add_mult_part(SL2O,O,g,cusp_stab,mat)
-  cl := clifford_algebra(O);
-  psl2 := fp_group(SL2O);
+  cl := CliffAlgebra(O);
+  psl2 := FPGroup(SL2O);
   vprint Clifford, 5: "finding additive and multiplicative parts of the stabilizer intersection";
   // it looks like there is a clash of conventions resulting in an action
   // on the wrong side
-  uns,_,ugp,ufn := units(O);
+  uns,_,ugp,ufn := Units(O);
   // move everything to infinity
-  // gen_mats0 := [mat*fp_element_to_matrix(SL2O,i)*mat^-1: i in Generators(cusp_stab)];
-  matgens := [fp_element_to_matrix(SL2O,psl2.i): i in [1..Ngens(psl2)]];       
+  // gen_mats0 := [mat*FPElementToMatrix(SL2O,i)*mat^-1: i in Generators(cusp_stab)];
+  matgens := [FPElementToMatrix(SL2O,psl2.i): i in [1..Ngens(psl2)]];       
   gen_mats := [mat*&*[Universe(matgens)|matgens[AbsoluteValue(i)]^Sign(i): i in Eltseq(psl2!g)]*mat^-1: g in Generators(cusp_stab)];
   fg := FreeGroup(#gen_mats);
   // Apr 27: added the ^-1 in the next line
@@ -79,7 +79,7 @@ function add_mult_part(SL2O,O,g,cusp_stab,mat)
   additive_elts := [&*[gen_mats[AbsoluteValue(s)]^Sign(s): s in Eltseq(fg!i)]: i in Generators(ker_to_ugp)];
   assert forall{i: i in additive_elts|i[1,1] eq 1};
   trans_lat := Lattice(Matrix([Eltseq(i[1,2]): i in additive_elts]));
-  mult_part := {@x: x in uns|GL(dimension(O),Z)!ufn(x) in Image(stab_to_ugp)@};
+  mult_part := {@x: x in uns|GL(Dimension(O),Z)!ufn(x) in Image(stab_to_ugp)@};
   all_invs := [i@@stab_to_ugp: i in Image(stab_to_ugp)];
   all_inv_mats := [&*[Universe(gen_mats)|gen_mats[AbsoluteValue(s)]^Sign(s): s in Eltseq(fg!i)]: i in all_invs];
   // it would be nice to know which purely multiplicative elements are
@@ -87,7 +87,7 @@ function add_mult_part(SL2O,O,g,cusp_stab,mat)
   // So if we have a matrix (u,x;0,u'^-1), then (u,0;0,u'^-1) is in if and only
   // if the product (u^-1,0;0,u') (u,x;0,u'^-1) = (1,u^-1 x;0,1) is in.
   pure_mult := {@x[1,1]: x in all_inv_mats|IsCoercible(trans_lat,Eltseq(x[1,1]^-1*x[1,2]))@};
-  assert {@O!i: i in pure_mult@} eq {@O!x: x in uns|matrix_to_fp_element(SL2O,mat^-1*Matrix(2,2,[cl|x,0,0,cl`star(x)^-1])*mat) in g@};
+  assert {@O!i: i in pure_mult@} eq {@O!x: x in uns|MatrixToFPElement(SL2O,mat^-1*Matrix(2,2,[cl|x,0,0,cl`star(x)^-1])*mat) in g@};
   return trans_lat, mult_part, pure_mult, stab_to_ugp;
 end function;
 
@@ -99,14 +99,14 @@ function all_data(SL2O,O,uns,g,cusp)
 end function;
 
 function ht(cusp)
-  if is_infinite(cusp) then return 0; end if;
+  if IsInfinite(cusp) then return 0; end if;
   cs := Eltseq(cusp);
   return HeightOnAmbient(AffineSpace(Q,#cs)!cs);
 end function;
 
-function guess_cusp_orbits(SL2O,cset,g: nc := #cusps(SL2O,g))
+function guess_cusp_orbits(SL2O,cset,g: nc := #Cusps(SL2O,g))
   "warning: use the 'cusps' intrinsic instead";
-  gens := [fp_element_to_matrix(SL2O,g.i): i in [1..Ngens(g)]];
+  gens := [FPElementToMatrix(SL2O,g.i): i in [1..Ngens(g)]];
   done := false;
   while not done do
     edges := {{i,Index(cset,g(cset[i]))}: i in [1..#cset], g in gens};

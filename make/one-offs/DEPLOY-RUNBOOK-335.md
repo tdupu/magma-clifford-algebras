@@ -9,7 +9,7 @@ require a backup before writeback.
 ## What the cleaning does
 
 Fixes the `Generators(GrpFP)` set-hash-order bug in stored Gamma0 records: the
-`matrix_generators`/`fp_generators` lists were serialized in set-hash order while
+`MatrixGenerators`/`fp_generators` lists were serialized in set-hash order while
 `relations` use `G.i` index order, so generators don't satisfy relations.
 
 ## Routing (per Taylor 2026-07-07)
@@ -159,8 +159,8 @@ test_items := [
   <"2.1.m4.1.2.1.1.2.1.1", "2.1.m4.1.2.1.1.2.1.1.12.1">
 ];
 for pair in test_items do
-  SL2O := clifford_bianchi_group(pair[1]);
-  ok, np, nf := certify_gamma0_stored_matrix_presentation(SL2O, pair[2] : verbose := false);
+  SL2O := CliffordBianchiGroup(pair[1]);
+  ok, np, nf := CertifyGamma0StoredMatrixPresentation(SL2O, pair[2] : verbose := false);
   printf "VERIFY %o: %o (%o/%o)\n", pair[2], ok, np, np + nf;
   if not ok then
     printf "  ERROR: certify failed after sweep!\n";
@@ -181,8 +181,8 @@ EOF
 #       Z := Integers(); Q := Rationals();
 #       AttachSpec("../../hecke.spec");
 #       SetLMFDBRootFolder("../../");
-#       SL2O := clifford_bianchi_group(ORDER_LABEL);
-#       Gamma0_fp(SL2O, ITEM_LABEL : redo := true);
+#       SL2O := CliffordBianchiGroup(ORDER_LABEL);
+#       Gamma0FP(SL2O, ITEM_LABEL : redo := true);
 #       EOF
 
 # f2. DEFER_QUATERNIONIC list (dim>=3, up to ~9 days per item).
@@ -197,8 +197,8 @@ EOF
 #       Z := Integers(); Q := Rationals();
 #       AttachSpec("../../hecke.spec");
 #       SetLMFDBRootFolder("../../");
-#       SL2O := clifford_bianchi_group(ORDER_LABEL);
-#       Gamma0_fp(SL2O, ITEM_LABEL : redo := true);
+#       SL2O := CliffordBianchiGroup(ORDER_LABEL);
+#       Gamma0FP(SL2O, ITEM_LABEL : redo := true);
 #       EOF
 ```
 

@@ -43,12 +43,12 @@ end function;
 //////////
 function generate_alphas(O,bound_p,num_factors,bound_det)
 //////////
-    cl:=clifford_algebra(O);
+    cl:=CliffAlgebra(O);
     id_mat:=Matrix(2,2,[cl|1,0,0,1]);
     neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
     avoid:={id_mat,neg_mat};
 
-    alpha_diag:=[Matrix(2,2,[cl|pi,0,0,prime(pi)]) : pi in primes_up_to(O,bound_p)];
+    alpha_diag:=[Matrix(2,2,[cl|pi,0,0,Prime(pi)]) : pi in PrimesUpTo(O,bound_p)];
     alpha_rational1:=[Matrix(2,2,[cl|p,0,0,1]) : p in PrimesUpTo(bound_p)];
     alpha_rational2:=[Matrix(2,2,[cl|1,0,0,p]) : p in PrimesUpTo(bound_p)];
     gens1:={@ a : a in alpha_diag cat alpha_rational1 @};
@@ -56,7 +56,7 @@ function generate_alphas(O,bound_p,num_factors,bound_det)
     alphas:=make_words(gens1,avoid,num_factors) join make_words(gens2,avoid,num_factors);
     betas:=[];
     for alpha in alphas do
-        d:=pdet(alpha)[1];
+        d:=Pdet(alpha)[1];
         if d le bound_det then
             Append(~betas,alpha);
         end if;
@@ -70,7 +70,7 @@ function sort_alphas_by_det(alphas)
 //////////
     alphas_by_det:=AssociativeArray();
     for alpha in alphas do
-        d:=pdet(alpha)[1];
+        d:=Pdet(alpha)[1];
         if d in Keys(alphas_by_det) then
             Append(~alphas_by_det[d],alpha);
         else
@@ -84,22 +84,22 @@ end function;
 
 //functions for determining if Gamma0(alpha) is a subset of Gamma0(beta)
 function is_subset(SL2O,alpha,beta)
-    Gamma0_a,fa:=Gamma0_fp(SL2O,alpha);
+    Gamma0_a,fa:=Gamma0FP(SL2O,alpha);
     gamma0_a:=fa(Gamma0_a);
-    membership_testb:=Gamma0_fp_test(SL2O,beta);
+    membership_testb:=Gamma0FPTest(SL2O,beta);
     is_sub:=forall{ g : g in Generators(gamma0_a) | membership_testb(g)};
     return is_sub;
 end function;
 
 //function for determining if Gamma0(alpha) cap Gamma0(beta) is a subset of Gamma0(gamma)
 function is_subgroup(SL2O,alpha2,alpha3,alpha6)
-    Gamma0_2,f2:=Gamma0_fp(SL2O,alpha2);
-    Gamma0_3,f3:=Gamma0_fp(SL2O,alpha3);
+    Gamma0_2,f2:=Gamma0FP(SL2O,alpha2);
+    Gamma0_3,f3:=Gamma0FP(SL2O,alpha3);
     intersection:=f2(Gamma0_2) meet f3(Gamma0_3);
-    membership_test6:=Gamma0_fp_test(SL2O,alpha6);
-    membership_test2:=Gamma0_fp_test(SL2O,alpha2);
-    membership_test3:=Gamma0_fp_test(SL2O,alpha3);
-    Gamma0_6,f6:=Gamma0_fp(SL2O,alpha6);
+    membership_test6:=Gamma0FPTest(SL2O,alpha6);
+    membership_test2:=Gamma0FPTest(SL2O,alpha2);
+    membership_test3:=Gamma0FPTest(SL2O,alpha3);
+    Gamma0_6,f6:=Gamma0FP(SL2O,alpha6);
     is_sub:=forall{ g : g in Generators(intersection) | membership_test6(g)};
     is_sup:=forall{ g : g in Generators(f6(Gamma0_6)) | membership_test2(g) and membership_test3(g)};
     return is_sub,is_sup;
@@ -111,13 +111,13 @@ function equality(SL2O,alpha2,alpha3,alpha6)
     return (is_sub and is_sup);
 end function;
 
-cl:=clifford_algebra(Q,[-1,-1]);
-ords:=load_clifford_orders(cl);
+cl:=CliffAlgebra(Q,[-1,-1]);
+ords:=LoadCliffordOrders(cl);
 O:=ords[1];
-SL2O:=clifford_bianchi_group(get_label(O));
-O:=clifford_order(SL2O);
-cl:=clifford_algebra(O);
-//time load_gamma0_data(SL2O);
+SL2O:=CliffordBianchiGroup(GetLabel(O));
+O:=CliffordOrder(SL2O);
+cl:=CliffAlgebra(O);
+//time LoadGamma0Data(SL2O);
 
 sqs:=[-1,-1];
 bound_p:=13;
@@ -129,22 +129,22 @@ neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
 avoid0:={neg_mat};
 alphas:=generate_alphas(O,bound_p,num_factors,bound_size);
 
-alphas:=[alpha : alpha in alphas | Eltseq(pdet(alpha))[1] ge 1];
+alphas:=[alpha : alpha in alphas | Eltseq(Pdet(alpha))[1] ge 1];
 
 alphas_by_det:=sort_alphas_by_det(alphas);
 dets:=Sort([ d : d in Keys(alphas_by_det)],comp_dets);
 
 // --- diagnostic: check integrality and find first SNF failure ---
-I:=get_I(cl);
+I:=GetI(cl);
 
 "Checking integrality of", #alphas, "alphas...";
-non_integral := [alpha : alpha in alphas | not is_integral(O, alpha)];
+non_integral := [alpha : alpha in alphas | not IsIntegral(O, alpha)];
 "Non-integral count:", #non_integral;
 
 "Finding first SNF failure...";
 for alpha in alphas do
     try
-        D, _, _ := smith_normal_form(alpha, O);
+        D, _, _ := SmithNormalForm(alpha, O);
     catch e
         "FAILED on:";
         for r in [1..2] do for c in [1..2] do
@@ -157,14 +157,14 @@ for alpha in alphas do
     end try;
 end for;
 
-snfs:=smith_normal_form_partitions(alphas,O);
+snfs:=SmithNormalFormPartitions(alphas,O);
 
 alphas_by_snf:=AssociativeArray();
 snfs_by_det:=AssociativeArray();
 for x in snfs do
-    D:=smith_normal_form_canonical(x[1],O);
+    D:=SmithNormalFormCanonical(x[1],O);
     alphas_by_snf[D]:=x[2];
-    n:=Eltseq(pdet(D))[1];
+    n:=Eltseq(Pdet(D))[1];
     if n in Keys(snfs_by_det) then
         Append(~snfs_by_det[n],D);
     else

@@ -3,17 +3,17 @@ Q := Rationals();
 AttachSpec("../hecke.spec");
 SetLMFDBRootFolder("../");
 
-cl := clifford_algebra(3, Q);
-ords := load_clifford_orders(cl);
+cl := CliffAlgebra(3, Q);
+ords := LoadCliffordOrders(cl);
 O := ords[1];
-SL2O := clifford_bianchi_group(get_label(O));
-O := clifford_order(SL2O);
-cl := clifford_algebra(O);
-load_gamma0_data(SL2O);
-lvls_by_det := levels_by_det(SL2O);
-clifford_units, _, _, _ := units(O);
+SL2O := CliffordBianchiGroup(GetLabel(O));
+O := CliffordOrder(SL2O);
+cl := CliffAlgebra(O);
+LoadGamma0Data(SL2O);
+lvls_by_det := LevelsByDet(SL2O);
+clifford_units, _, _, _ := Units(O);
 n_units := #clifford_units;
-print "Order:", get_label(O);
+print "Order:", GetLabel(O);
 print "Unit group size:", n_units;
 
 // Collect test SNFs from all alphas at pdet 2..15.
@@ -21,7 +21,7 @@ snfs := [];
 for n in [2..15] do
     if IsDefined(lvls_by_det, n) then
         for alpha in Eltseq(lvls_by_det[n]) do
-            D, _, _ := smith_normal_form(alpha, O);
+            D, _, _ := SmithNormalForm(alpha, O);
             Append(~snfs, D);
         end for;
     end if;
@@ -35,7 +35,7 @@ print "Test collection size:", n_snfs;
 
 // Way 1: compare canonical forms.
 function p1_way1(D1, D2, O)
-    return canonical_snf_of_diagonal(D1, O) eq canonical_snf_of_diagonal(D2, O);
+    return CanonicalSNFOfDiagonal(D1, O) eq CanonicalSNFOfDiagonal(D2, O);
 end function;
 
 // Way 2: compute full orbit of D1, test D2 for membership.
@@ -43,7 +43,7 @@ function p1_way2(D1, D2, clifford_units)
     orb := {};
     for u in clifford_units do
         for v in clifford_units do
-            Include(~orb, rotation_matrix(u) * D1 * rotation_matrix(v));
+            Include(~orb, RotationMatrix(u) * D1 * RotationMatrix(v));
         end for;
     end for;
     return D2 in orb;
@@ -53,7 +53,7 @@ end function;
 function p1_way3(D1, D2, clifford_units)
     for u in clifford_units do
         for v in clifford_units do
-            if rotation_matrix(u) * D1 * rotation_matrix(v) eq D2 then
+            if RotationMatrix(u) * D1 * RotationMatrix(v) eq D2 then
                 return true;
             end if;
         end for;
@@ -69,7 +69,7 @@ end function;
 function p2_way1(snfs, O)
     keys := [];
     for D in snfs do
-        Append(~keys, Sprint(canonical_snf_of_diagonal(D, O)));
+        Append(~keys, Sprint(CanonicalSNFOfDiagonal(D, O)));
     end for;
     seen := {};
     n_classes := 0;
@@ -94,7 +94,7 @@ function p2_way2(snfs, clifford_units)
         orb := {};
         for u in clifford_units do
             for v in clifford_units do
-                Include(~orb, rotation_matrix(u) * snfs[i] * rotation_matrix(v));
+                Include(~orb, RotationMatrix(u) * snfs[i] * RotationMatrix(v));
             end for;
         end for;
         for j in [i+1..n] do
@@ -121,7 +121,7 @@ function p2_way3(snfs, clifford_units)
         for u in clifford_units do
             if done then break; end if;
             for v in clifford_units do
-                img := rotation_matrix(u) * snfs[i] * rotation_matrix(v);
+                img := RotationMatrix(u) * snfs[i] * RotationMatrix(v);
                 still := [];
                 for j in candidates do
                     if snfs[j] eq img then

@@ -12,8 +12,8 @@ coefficient sign flip break `cone(::HypHs)` and surface as the FD-assert.
 
 **What it covers:**
 - Sign-invariance, exterior and interior:
-  - `cone(curved_halfspace(H, f, +1)) eq cone(curved_halfspace(H, -f, -1))`
-  - `cone(curved_halfspace(H, f, -1)) eq cone(curved_halfspace(H, -f, +1))`
+  - `cone(CurvedHalfspace(H, f, +1)) eq Cone(CurvedHalfspace(H, -f, -1))`
+  - `cone(CurvedHalfspace(H, f, -1)) eq Cone(CurvedHalfspace(H, -f, +1))`
   - Exterior ≠ interior for the same sphere (sign-invariance must not collapse
     geometrically distinct halfspaces).
 - Direct extraction agrees with center/radius construction:
@@ -27,12 +27,12 @@ coefficient sign flip break `cone(::HypHs)` and surface as the FD-assert.
 - Möbius pullback consistency:
   - `S · (f, +1)` and `S · (-f, -1)` must produce equal cones (the sharpest
     form of the #288 regression).
-  - `S^4 = I` in PSL₂ acts trivially on the cone (composition of pullbacks
+  - `S^4 = I` in PSL₂ acts trivially on the Cone (composition of pullbacks
     does not accumulate sign drift).
 - Geometric correctness via the public constructors:
-  - `bubble(H)` and `flip(bubble(H))` are opposite halfspaces; their cones
+  - `bubble(H)` and `flip(Bubble(H))` are opposite halfspaces; their cones
     must differ.
-  - `S · bubble(H)` remains a non-trivial halfspace cone.
+  - `S · Bubble(H)` remains a non-trivial halfspace cone.
 
 **Key invariants documented:**
 1. **Direct extraction.** The curved branch of `halfspace_to_cone` reads the
@@ -71,7 +71,7 @@ sign-invariance identification, eliminating that whole class of bug.
   halfspace lane, which is the lane this regression manifests on. The
   irrational-height fix for `'*'(g::AlgMatElt, P::HypPolt)` (bead `he-auo`)
   is orthogonal; tests touching that path live elsewhere.
-- The closed-form check in §3 hard-codes the Z⁴ lattice (Q(i), d=1). The
+- The closed-form check in §3 hard-codes the Z⁴ Lattice (Q(i), d=1). The
   formula generalises to any Clifford algebra, but only the d=1 case is
   asserted here; widening to Q(√-7) or Hurwitz would require recomputing
   `n` by hand for the chosen sphere.

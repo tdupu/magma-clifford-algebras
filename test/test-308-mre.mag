@@ -10,8 +10,8 @@ on master (he-73k, 2026-07-12).
 FAILS if the #308 bug regresses.
 
 Two approaches are tested:
-  (A) Modular symbols:       hecke_matrix_tf(MS, diag(p,1))
-  (B) Abelianization (group): hecke_matrix_tf(SL2O, PSigma, diag(p,1))
+  (A) Modular symbols:       HeckeMatrixTf(MS, diag(p,1))
+  (B) Abelianization (group): HeckeMatrixTf(SL2O, PSigma, diag(p,1))
 
 Both should give the same result. Good primes (not dividing pdet=11) must commute.
 
@@ -34,29 +34,29 @@ order_label  := "2.7.m7.28.14.1.7.7.1.1";
 gamma0_label := "2.7.m7.28.14.1.7.7.1.1.11.2";
 primes       := [2, 3, 5, 11, 13];   // 11 is level-bad (pdet=11); rest are good
 
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
 
-D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_     := Gamma0_fp(SL2O, D);
+_     := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 error if not ok, Sprintf("Gamma0_fp dict miss for %o", gamma0_label);
 PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 
 // ── Homological rank formula verification ───────────────────────────────────
 printf "=== Homological rank formula check ===\n";
-// rank(Manin) = homological_rank + #cusps - 1  (the correctness criterion)
+// Rank(Manin) = homological_rank + #cusps - 1  (the correctness criterion)
 // We compute homological_rank two ways:
 //   (A) from relative_h1 directly
 //   (B) derived from manin_rank and #cusps
-H1X, hrank_rel_h1 := relative_h1(SL2O, PSigma);
-nc_check := #cusps(SL2O, PSigma);
+H1X, hrank_rel_h1 := RelativeH1(SL2O, PSigma);
+nc_check := #Cusps(SL2O, PSigma);
 printf "  relative_h1 homological_rank = %o\n", hrank_rel_h1;
 printf "  #cusps = %o\n", nc_check;
 printf "  stored hrank (from gamma0 file) = %o\n", X_stored`homological_rank;
@@ -70,15 +70,15 @@ printf "\n";
 
 // ── Method A: Modular symbols ────────────────────────────────────────────────
 printf "=== Method A: hecke_matrix_tf via modular symbols ===\n";
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-n  := TorsionFreeRank(manin_symbols_tf(MS));
-nc := #cusps(SL2O, PSigma);
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+n  := TorsionFreeRank(ManinSymbolsTf(MS));
+nc := #Cusps(SL2O, PSigma);
 printf "  manin_tf rank = %o, cusps = %o, hrank = %o\n\n", n, nc, n - (nc - 1);
 
 T_A := AssociativeArray();
 for p in primes do
     a := M2 ! [cl_mag | p, 0, 0, 1];
-    T_A[p] := ChangeRing(hecke_matrix_tf(MS, a), Q);
+    T_A[p] := ChangeRing(HeckeMatrixTf(MS, a), Q);
     printf "  T(%o) computed (%o x %o)\n", p, Nrows(T_A[p]), Ncols(T_A[p]);
 end for;
 
@@ -113,7 +113,7 @@ printf "\n=== Method B: hecke_matrix_tf via abelianization ===\n";
 T_B := AssociativeArray();
 for p in primes do
     a := M2 ! [cl_mag | p, 0, 0, 1];
-    T_B[p] := hecke_matrix_tf(SL2O, PSigma, a);
+    T_B[p] := HeckeMatrixTf(SL2O, PSigma, a);
     printf "  T(%o) computed (%o x %o)\n", p, Nrows(T_B[p]), Ncols(T_B[p]);
 end for;
 

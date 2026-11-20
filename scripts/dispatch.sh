@@ -1144,7 +1144,7 @@ gamma0_comp_done() {
 # reopen).
 sub_has_ranks() {
     # LMFDBPSL2GrpCliffSub_ATTRS (24-field alphabetical order):
-    # abelian_rank(1) coset_table(2) cusp_representatives(3) generators_fp(4)
+    # abelian_rank(1) CosetTablePerms(2) cusp_representatives(3) generators_fp(4)
     # generators_matrix(5) homological_rank(6) index(7) involutions(8)
     # known_conjugate_intersection(9) known_gamma0_level(10) known_level_pdet(11)
     # label(12) low_index_number(13) manin_rank(14) ...
@@ -1407,7 +1407,7 @@ enum_pending_gamma0_comp() {
 
 # True (rc=0) iff no file in DATA/orders/ matches <alg_lbl>.* — i.e. the algebra
 # has no orders computed yet. Tier 2 dispatches per-algebra: one
-# make_orders_single(alg_lbl) call writes all maximal orders for that algebra,
+# MakeOrdersSingle(alg_lbl) call writes all maximal orders for that algebra,
 # and the count is only known after the Magma run. Pink's canonical sibling to
 # the per-order-label is_pending_orders (see #256 round-3 inbox 12:41:37).
 is_pending_orders_algebra() {
@@ -1545,7 +1545,7 @@ drain_priority_queue() {
     #     - comments and blank lines
     #     - lines past the slot cap this cycle (not attempted yet)
     #     - items currently in-flight (dedup guard, retry next cycle)
-    #     - spawn attempts that returned non-zero (rare; retry)
+    #     - spawn attempts that returned non-Zero (rare; retry)
     #
     #   DROP (do NOT write to tmpfile → removed from queue):
     #     - malformed lines (missing step/order/item)

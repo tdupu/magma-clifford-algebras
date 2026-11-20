@@ -12,24 +12,24 @@ SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
 for d in [2, 3] do
-    cl     := clifford_algebra(d, Q);
-    stored := read_lmfdb_clifford_orders(cl);
+    cl     := CliffAlgebra(d, Q);
+    stored := ReadLMFDBCliffordOrders(cl);
     if #stored eq 0 then
         Sprintf("d=%o: no stored orders, SKIP", d); continue;
     end if;
-    SL2O := clifford_bianchi_group(stored[1]`label);
-    O    := get_clifford_order(SL2O);
-    load_gamma0_data(SL2O);
-    add_snfs_to_gamma0(~SL2O);
+    SL2O := CliffordBianchiGroup(stored[1]`label);
+    O    := GetCliffordOrder(SL2O);
+    LoadGamma0Data(SL2O);
+    AddSNFsToGamma0(~SL2O);
 
-    new_levels, _ := get_new_composite_levels(SL2O);
+    new_levels, _ := GetNewCompositeLevels(SL2O);
     if #new_levels eq 0 then
         Sprintf("d=%o: no composite levels available (not enough stored data), SKIP", d);
         continue;
     end if;
 
     n := new_levels[1];
-    snfs_by_det, col_data := snfs_up_to(O, n);
+    snfs_by_det, col_data := SNFsUpTo(O, n);
     assert IsDefined(snfs_by_det, n) and #snfs_by_det[n] gt 0;
     D := snfs_by_det[n][1];
     assert D in Keys(col_data);
@@ -47,36 +47,36 @@ for d in [2, 3] do
     // Test intersection_transversal: BFS gives the right number of cosets.
     // ----------------------------------------------------------------
     T3_bfs, pair_to_m, pair_seq, ct1, ct2 :=
-        intersection_transversal(SL2O, D_alpha, D_beta, T1, T2);
+        IntersectionTransversal(SL2O, D_alpha, D_beta, T1, T2);
     assert #T3_bfs eq idx_expected;
     Sprintf("d=%o pdet=%o intersection_transversal |T3|=%o PASS", d, n, #T3_bfs);
 
     // ----------------------------------------------------------------
     // Test intersection_coset_table: table has the right degree.
     // ----------------------------------------------------------------
-    ct3 := intersection_coset_table(pair_to_m, pair_seq, ct1, ct2, #T2);
-    assert #ct3 eq #matrix_generators(SL2O);
+    ct3 := IntersectionCosetTable(pair_to_m, pair_seq, ct1, ct2, #T2);
+    assert #ct3 eq #MatrixGenerators(SL2O);
     assert Degree(Parent(ct3[1])) eq idx_expected;
     Sprintf("d=%o pdet=%o intersection_coset_table degree=%o PASS", d, n, idx_expected);
 
     // ----------------------------------------------------------------
     // Test intersection_transversal_paths: paths cover all cosets.
     // ----------------------------------------------------------------
-    tv_pairs := intersection_transversal_paths(SL2O, ct3, #T3_bfs);
+    tv_pairs := IntersectionTransversalPaths(SL2O, ct3, #T3_bfs);
     assert #tv_pairs eq idx_expected;
     Sprintf("d=%o pdet=%o intersection_transversal_paths #tv=%o PASS", d, n, #tv_pairs);
 
     // ----------------------------------------------------------------
     // Test intersection_data (full pipeline).
     // ----------------------------------------------------------------
-    ct3b, tv3b, T3b := intersection_data(SL2O, D_alpha, D_beta, T1, T2);
+    ct3b, tv3b, T3b := IntersectionData(SL2O, D_alpha, D_beta, T1, T2);
     assert #T3b eq idx_expected;
     Sprintf("d=%o pdet=%o intersection_data |T3|=%o PASS", d, n, #T3b);
 
     // ----------------------------------------------------------------
     // Test Gamma0_fp composite fast path.
     // ----------------------------------------------------------------
-    H, inc, mats := Gamma0_fp(SL2O, D);
+    H, inc, mats := Gamma0FP(SL2O, D);
     assert SL2O`gamma0fp_dict[D][4] eq idx_expected;
     Sprintf("d=%o Gamma0_fp composite: pdet=%o gens=%o index=%o PASS",
         d, n, Ngens(H), idx_expected);

@@ -9,15 +9,15 @@
 // What it covers:
 //   * S^2 = id in PSL_2: (S*S)*P = P (tested as cone set equality).
 //   * Group homomorphism: (T*S)*P = T*(S*P) for translation T and involution S.
-//   * Q(i) FD cells (rational-height cone rays) — Path A via polytope() with vertices.
-//   * Hurwitz FD cells (rational-height cone rays) — Path A via polytope() with vertices.
+//   * Q(i) FD cells (rational-height cone rays) — Path A via Polytope() with vertices.
+//   * Hurwitz FD cells (rational-height cone rays) — Path A via Polytope() with vertices.
 //   * cl(-1,-3) FD cells (non-square Lorentz norms) — Path B (cone-only), Qbar fallback.
 //   * Q(sqrt(-7)) FD cells (mixed heights) — Path B (cone-only), both sub-paths exercised.
 //   * Output is always cone-only: `cone` set, `vertices` not set.
 //   * Ray count is a bijection: #Rays(g*P) = #Rays(P) for any PSL_2 isometry g.
 //
 // No try/catch blocks; no is_rational_height guards anywhere in the test logic.
-// All FD computations are live (fundamental_domain(O)); no DATA/ load needed.
+// All FD computations are live (FundamentalDomain(O)); no DATA/ load needed.
 //
 // Run from magma/test/README-tests/:
 //   magma test-hyppolt-cone-action.mag
@@ -58,7 +58,7 @@ all_ok := true;
 //   T = [[1,1],[0,1]] — translation by 1 (safe for all algebras)
 // -----------------------------------------------------------------------
 function make_ST(cl)
-    cl_mag := get_algebra(cl);
+    cl_mag := GetAlgebra(cl);
     M2     := MatrixAlgebra(cl_mag, 2);
     S := M2 ! [cl_mag!0, cl_mag!(-1), cl_mag!1, cl_mag!0];
     T := M2 ! [cl_mag!1, cl_mag!1,    cl_mag!0, cl_mag!1];
@@ -71,14 +71,14 @@ end function;
 // -----------------------------------------------------------------------
 printf "--- A: S^2=id + group homomorphism (Q(i) synthetic) ---\n";
 
-cl_qi  := clifford_algebra(Q, [-1]);
-H_qi   := hyperbolic_space(cl_qi);
+cl_qi  := CliffAlgebra(Q, [-1]);
+H_qi   := HyperbolicSpace(cl_qi);
 S_qi, T_qi := make_ST(cl_qi);
 
-v1 := elt(H_qi, [Q!0, Q!0, Q!1]);
-v2 := elt(H_qi, [Q!1, Q!0, Q!1]);
-v3 := elt(H_qi, [Q!0, Q!1, Q!1]);
-P0 := convex_hull([v1, v2, v3], H_qi);
+v1 := Elt(H_qi, [Q!0, Q!0, Q!1]);
+v2 := Elt(H_qi, [Q!1, Q!0, Q!1]);
+v3 := Elt(H_qi, [Q!0, Q!1, Q!1]);
+P0 := ConvexHull([v1, v2, v3], H_qi);
 
 // S^2 = -I acts trivially on H
 P0_S  := S_qi * P0;
@@ -110,14 +110,14 @@ printf "\n";
 // -----------------------------------------------------------------------
 printf "--- B: Q(i) FD cells, Path A (polytope with vertices) ---\n";
 
-O_qi  := maximal_orders(cl_qi)[1];
+O_qi  := MaximalOrders(cl_qi)[1];
 t0    := Cputime();
-FD_qi := fundamental_domain(O_qi);
-printf "[B] fundamental_domain(Q(i)): %o sec, #FD = %o\n", Cputime(t0), #FD_qi;
+FD_qi := FundamentalDomain(O_qi);
+printf "[B] FundamentalDomain(Q(i)): %o sec, #FD = %o\n", Cputime(t0), #FD_qi;
 
 ok_B := true;
 for i -> pol in FD_qi do
-    polt   := polytope(pol);          // HypPolt with vertices assigned
+    polt   := Polytope(pol);          // HypPolt with vertices assigned
     acted  := T_qi * polt;            // Path A: acts on each vertex UHS point
 
     // Output invariants
@@ -135,18 +135,18 @@ printf "[B] Q(i) Path A, all %o cells: %o\n", #FD_qi, ok_B select "OK" else "FAI
 all_ok and:= ok_B;
 
 // Height audit (informational): count irrational-height timelike rays in the
-// Q(i) FD cones (halfspace-built via cone(::HypPol)).  Some FD vertices land
+// Q(i) FD cones (halfspace-built via Cone(::HypPol)).  Some FD vertices land
 // at height t = 1/sqrt(2) (t^2 rational) which gives Lorentz norm -2t^2 = -1,
 // so the exact count depends on the Dirichlet domain geometry.  Path A (used
 // above) never calls is_rational_height; this block only documents the cone.
 n_irr_qi := 0;
 n_rat_qi := 0;
 for pol in FD_qi do
-    C := cone(pol);
+    C := Cone(pol);
     for r in Rays(C) do
-        nrm := lorentz_inner_product(r, r, cl_qi);
+        nrm := LorentzInnerProduct(r, r, cl_qi);
         if nrm lt 0 then
-            if is_rational_height(r, cl_qi) then n_rat_qi +:= 1;
+            if IsRationalHeight(r, cl_qi) then n_rat_qi +:= 1;
             else                                  n_irr_qi +:= 1;
             end if;
         end if;
@@ -164,17 +164,17 @@ printf "\n";
 // -----------------------------------------------------------------------
 printf "--- C: Hurwitz FD cells, Path A (polytope with vertices) ---\n";
 
-cl_hw  := clifford_algebra(3, Q);
-H_hw   := hyperbolic_space(cl_hw);
+cl_hw  := CliffAlgebra(3, Q);
+H_hw   := HyperbolicSpace(cl_hw);
 _, T_hw := make_ST(cl_hw);
-O_hw   := maximal_orders(cl_hw)[1];
+O_hw   := MaximalOrders(cl_hw)[1];
 t0     := Cputime();
-FD_hw  := fundamental_domain(O_hw);
-printf "[C] fundamental_domain(Hurwitz): %o sec, #FD = %o\n", Cputime(t0), #FD_hw;
+FD_hw  := FundamentalDomain(O_hw);
+printf "[C] FundamentalDomain(Hurwitz): %o sec, #FD = %o\n", Cputime(t0), #FD_hw;
 
 ok_C := true;
 for i -> pol in FD_hw do
-    polt  := polytope(pol);
+    polt  := Polytope(pol);
     acted := T_hw * polt;
 
     ok_cone := assigned acted`cone;
@@ -201,22 +201,22 @@ printf "\n";
 // -----------------------------------------------------------------------
 printf "--- D: cl(-1,-3) FD cells, Path B (cone-only, Qbar fallback) ---\n";
 
-cl_m13  := clifford_algebra(Q, [-1, -3]);
-H_m13   := hyperbolic_space(cl_m13);
+cl_m13  := CliffAlgebra(Q, [-1, -3]);
+H_m13   := HyperbolicSpace(cl_m13);
 _, T_m13 := make_ST(cl_m13);
-O_m13   := maximal_orders(cl_m13)[1];
+O_m13   := MaximalOrders(cl_m13)[1];
 t0      := Cputime();
-FD_m13  := fundamental_domain(O_m13);
-printf "[D] fundamental_domain(cl(-1,-3)): %o sec, #FD = %o\n", Cputime(t0), #FD_m13;
+FD_m13  := FundamentalDomain(O_m13);
+printf "[D] FundamentalDomain(cl(-1,-3)): %o sec, #FD = %o\n", Cputime(t0), #FD_m13;
 
 n_irr_m13 := 0;
 ok_D := true;
 for i -> pol in FD_m13 do
-    C := cone(pol);         // halfspace-based Lorentz cone
+    C := Cone(pol);         // halfspace-based Lorentz cone
 
     // Count irrational-height timelike rays for bookkeeping.
-    n_irr_cell := #[r : r in Rays(C) | lorentz_inner_product(r, r, cl_m13) lt 0
-                                     and not is_rational_height(r, cl_m13)];
+    n_irr_cell := #[r : r in Rays(C) | LorentzInnerProduct(r, r, cl_m13) lt 0
+                                     and not IsRationalHeight(r, cl_m13)];
     n_irr_m13 +:= n_irr_cell;
 
     // Build cone-only HypPolt (no vertices) to force Path B in '*'.
@@ -251,31 +251,31 @@ printf "\n";
 
 // -----------------------------------------------------------------------
 // Section E: Q(sqrt(-7)) FD cells — Path B (cone-only, mixed heights)
-// Q(sqrt(-7)) = clifford_algebra(Q, [-7]): a_1 = 7, ambient R^4.
+// Q(sqrt(-7)) = CliffAlgebra(Q, [-7]): a_1 = 7, ambient R^4.
 // The halfspace-derived cone rays can satisfy either is_rational_height
 // (e.g. norm -1, -4, -49) or not (norm -7, -8, -28), so both sub-paths
 // of Path B run within the same FD sweep.
 // -----------------------------------------------------------------------
 printf "--- E: Q(sqrt(-7)) FD cells, Path B (cone-only, mixed heights) ---\n";
 
-cl_7   := clifford_algebra(Q, [-7]);
-H_7    := hyperbolic_space(cl_7);
+cl_7   := CliffAlgebra(Q, [-7]);
+H_7    := HyperbolicSpace(cl_7);
 _, T_7 := make_ST(cl_7);
-O_7    := maximal_orders(cl_7)[1];
+O_7    := MaximalOrders(cl_7)[1];
 t0     := Cputime();
-FD_7   := fundamental_domain(O_7);
-printf "[E] fundamental_domain(Q(sqrt-7)): %o sec, #FD = %o\n", Cputime(t0), #FD_7;
+FD_7   := FundamentalDomain(O_7);
+printf "[E] FundamentalDomain(Q(sqrt-7)): %o sec, #FD = %o\n", Cputime(t0), #FD_7;
 
 n_irr_7  := 0;
 n_rat_7  := 0;
 ok_E := true;
 for i -> pol in FD_7 do
-    C := cone(pol);
+    C := Cone(pol);
 
     for r in Rays(C) do
-        nrm := lorentz_inner_product(r, r, cl_7);
+        nrm := LorentzInnerProduct(r, r, cl_7);
         if nrm lt 0 then
-            if is_rational_height(r, cl_7) then
+            if IsRationalHeight(r, cl_7) then
                 n_rat_7 +:= 1;
             else
                 n_irr_7 +:= 1;

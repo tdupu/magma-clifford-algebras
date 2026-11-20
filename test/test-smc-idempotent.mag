@@ -32,10 +32,10 @@ end procedure;
 
 // ---- Gaussian order ----
 printf "=== Gaussian order (2.1) ===\n";
-cl_g   := clifford_algebra(2, Q);
-ords_g := load_clifford_orders(cl_g);
+cl_g   := CliffAlgebra(2, Q);
+ords_g := LoadCliffordOrders(cl_g);
 O_g    := ords_g[1];
-raw_g  := get_algebra(clifford_algebra(O_g));
+raw_g  := GetAlgebra(CliffAlgebra(O_g));
 
 // Historical 2-cycle case: pdet=5, D = diag(-2-i, -2+i) vs A1 = diag(-2+i,-2-i).
 // Before the fix: smc(D) = A1 (wrong), smc(A1) = D (wrong back again).
@@ -52,8 +52,8 @@ printf "  Member 2 (A1) = %o\n", A1_member2;
 
 // The canonical form is the lex-min of the extended orbit (both members).
 // D.d11 = [-2,-1] < A1.d11 = [-2,1], so D is canonical.
-D_can_1 := canonical_snf_of_diagonal(D_member1, O_g);
-D_can_2 := canonical_snf_of_diagonal(A1_member2, O_g);
+D_can_1 := CanonicalSNFOfDiagonal(D_member1, O_g);
+D_can_2 := CanonicalSNFOfDiagonal(A1_member2, O_g);
 printf "\ncanonical_snf_of_diagonal results:\n";
 printf "  csd(Member 1) = %o\n", D_can_1;
 printf "  csd(Member 2) = %o\n", D_can_2;
@@ -61,8 +61,8 @@ check(~pass_count, ~fail_count, "csd(Member 1) = Member 1 (lex-min)", D_can_1 eq
 check(~pass_count, ~fail_count, "csd(Member 2) = Member 1 (lex-min)", D_can_2 eq D_member1);
 check(~pass_count, ~fail_count, "csd(Member 1) = csd(Member 2) (same canonical)", D_can_1 eq D_can_2);
 
-smc1, _, _ := smith_normal_form_canonical(D_member1, O_g);
-smc2, _, _ := smith_normal_form_canonical(A1_member2, O_g);
+smc1, _, _ := SmithNormalFormCanonical(D_member1, O_g);
+smc2, _, _ := SmithNormalFormCanonical(A1_member2, O_g);
 printf "\nsmith_normal_form_canonical results:\n";
 printf "  smc(Member 1) = %o\n", smc1;
 printf "  smc(Member 2) = %o\n", smc2;
@@ -72,18 +72,18 @@ check(~pass_count, ~fail_count, "smc(Member 1) = smc(Member 2)", smc1 eq smc2);
 check(~pass_count, ~fail_count, "smc(Member 1) = csd(Member 1) (agree)", smc1 eq D_can_1);
 
 // Idempotency: smc(smc(D)) = smc(D) for both members
-smc1_again, _, _ := smith_normal_form_canonical(smc1, O_g);
+smc1_again, _, _ := SmithNormalFormCanonical(smc1, O_g);
 check(~pass_count, ~fail_count, "smc(smc(Member 1)) = smc(Member 1) (idempotent)", smc1_again eq smc1);
 
 // Comprehensive idempotency check over all canonical SNF reps up to pdet=15
-printf "\nIdempotency check over snfs_up_to(O_g, 15):\n";
-snfs_g, _ := snfs_up_to(O_g, 15);
+printf "\nIdempotency check over SNFsUpTo(O_g, 15):\n";
+snfs_g, _ := SNFsUpTo(O_g, 15);
 n_snfs_g := 0;
 n_fail_g := 0;
 for n in Keys(snfs_g) do
     for D in snfs_g[n] do
         n_snfs_g +:= 1;
-        D_smc, _, _ := smith_normal_form_canonical(D, O_g);
+        D_smc, _, _ := SmithNormalFormCanonical(D, O_g);
         if D_smc ne D then
             printf "  FAIL: pdet=%o  D=%o  smc(D)=%o\n", n, D, D_smc;
             n_fail_g +:= 1;
@@ -96,13 +96,13 @@ end for;
 printf "  %o/%o Gaussian SNF reps are smc-idempotent\n", n_snfs_g - n_fail_g, n_snfs_g;
 
 // Agreement between smc and canonical_snf_of_diagonal
-printf "\nAgreement smc vs canonical_snf_of_diagonal over snfs_up_to(O_g, 15):\n";
+printf "\nAgreement smc vs canonical_snf_of_diagonal over SNFsUpTo(O_g, 15):\n";
 n_agree_g := 0;
 n_disagree_g := 0;
 for n in Keys(snfs_g) do
     for D in snfs_g[n] do
-        D_smc, _, _ := smith_normal_form_canonical(D, O_g);
-        D_csd       := canonical_snf_of_diagonal(D, O_g);
+        D_smc, _, _ := SmithNormalFormCanonical(D, O_g);
+        D_csd       := CanonicalSNFOfDiagonal(D, O_g);
         if D_smc ne D_csd then
             printf "  FAIL: pdet=%o  D=%o  smc=%o  csd=%o\n", n, D, D_smc, D_csd;
             n_disagree_g +:= 1;
@@ -117,18 +117,18 @@ printf "  %o/%o agree between smc and csd\n", n_agree_g, n_agree_g + n_disagree_
 
 // ---- Hurwitz order ----
 printf "\n=== Hurwitz order (3.1_1) ===\n";
-cl_h   := clifford_algebra(3, Q);
-ords_h := load_clifford_orders(cl_h);
+cl_h   := CliffAlgebra(3, Q);
+ords_h := LoadCliffordOrders(cl_h);
 O_h    := ords_h[1];
 
-printf "\nIdempotency check over snfs_up_to(O_h, 10):\n";
-snfs_h, _ := snfs_up_to(O_h, 10);
+printf "\nIdempotency check over SNFsUpTo(O_h, 10):\n";
+snfs_h, _ := SNFsUpTo(O_h, 10);
 n_snfs_h := 0;
 n_fail_h := 0;
 for n in Keys(snfs_h) do
     for D in snfs_h[n] do
         n_snfs_h +:= 1;
-        D_smc, _, _ := smith_normal_form_canonical(D, O_h);
+        D_smc, _, _ := SmithNormalFormCanonical(D, O_h);
         if D_smc ne D then
             printf "  FAIL: pdet=%o  D=%o  smc(D)=%o\n", n, D, D_smc;
             n_fail_h +:= 1;

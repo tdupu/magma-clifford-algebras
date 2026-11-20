@@ -15,7 +15,7 @@ is populated from the `staging` schema via `db_migrate.py::promote_to_lmfdb()`.
 |---|---|
 | `order` column renamed to `order_label` | `order` is a SQL reserved word; `order_label` is unambiguous |
 | Order labels will change (issue #164) | Current labels are hash-based; new labels will be lattice-based (LMFDB convention). The `lmfdb` schema will be repopulated once #164 resolves. |
-| `betti_numbers` added to `clifford_sl2` | Planned for issue #98; nullable until computed |
+| `BettiNumbers` added to `clifford_sl2` | Planned for issue #98; nullable until computed |
 | `modular_symbols_labels` added to `clifford_subgroups` | List of eigenform labels for modular symbols associated to this subgroup (issue #98); nullable; stored as jsonb array of text |
 
 ---
@@ -89,11 +89,11 @@ One row per finite-index subgroup. Matches `LMFDBPSL2GrpCliffSub` type.
 | cusp_representatives | jsonb | Serialized cusps |
 | generators_fp | jsonb | Schreier generators as FP-group word lists |
 | generators_matrix | jsonb | Generators as Clifford-algebra matrices |
-| homological_rank | integer | From `relative_h1` |
+| homological_rank | integer | From `RelativeH1` |
 | index | integer | [SL₂(O) : Σ] |
-| known_conjugate_intersection | jsonb | `[sigma_label, jsonify(alpha)]` or `[]` |
+| known_conjugate_intersection | jsonb | `[sigma_label, Jsonify(alpha)]` or `[]` |
 | known_gamma0_level | text | `SaveJsonb(alpha)` or `""` |
-| known_level_pdet | jsonb | `[numerator, denominator]` of pdet(alpha) |
+| known_level_pdet | jsonb | `[numerator, denominator]` of Pdet(alpha) |
 | low_index_number | integer | Position in `LowIndexSubgroups` output |
 | manin_rank | integer | Torsion-free rank of Manin symbols |
 | num_cusps | integer | Number of cusps |

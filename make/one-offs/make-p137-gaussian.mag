@@ -51,13 +51,13 @@ tee("=======================================================");
 // ---- setup -----------------------------------------------------------------
 
 d    := 2;
-cl   := clifford_algebra(d, Q);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
-cl_m := get_algebra(cl);
+cl   := CliffAlgebra(d, Q);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
+cl_m := GetAlgebra(cl);
 M2   := MatrixAlgebra(cl_m, 2);
 
-order_label := get_label(O);
+order_label := GetLabel(O);
 tee(Sprintf("Order: %o", order_label));
 
 // Construct beta = diag(1, 11+4i) for Gamma0(p_137)
@@ -75,7 +75,7 @@ if dry_run then
     // inclusion = map: abstract group -> sl2_fp_group
     // index     = integer index (directly available, no Index() call needed)
     Gamma0_p, Gamma0_incl, _, gamma0_idx, _ :=
-        Gamma0_fp(SL2O, beta : batch_size := 10000, num_rels := 100000, len := 50);
+        Gamma0FP(SL2O, beta : batch_size := 10000, num_rels := 100000, len := 50);
 
     // Index check: use 4th return value directly (avoids Index(GrpFP,GrpFP) subgroup requirement)
     idx := gamma0_idx;
@@ -89,9 +89,9 @@ if dry_run then
     PSigma         := quot_map(Gamma0_sub_sl2); // proper subgroup of psl2_fp
 
     // Modular symbols — use default "farey_cycles_v2" (only correct method)
-    MS := modular_symbols(PSigma, SL2O);
-    n  := TorsionFreeRank(manin_symbols_tf(MS));
-    nc := #cusps(SL2O, PSigma);
+    MS := ModularSymbols(PSigma, SL2O);
+    n  := TorsionFreeRank(ManinSymbolsTf(MS));
+    nc := #Cusps(SL2O, PSigma);
     hrank := n - (nc - 1);
 
     tee(Sprintf("manin_rank       = %o  (expected 2)", n));
@@ -108,12 +108,12 @@ if dry_run then
     pi5  := Qi ! [1, 2];  // 1+2i
     gen5 := cl_m ! Eltseq(pi5);
     T5   := Matrix(2, 2, [cl_m | gen5, cl_m ! 0, cl_m ! 0, cl_m ! 1]);
-    T5mat := hecke_matrix(MS, T5);
-    TFQ, tfmap := FreeAbelianQuotient(manin_symbols_tf(MS));
+    T5mat := HeckeMatrix(MS, T5);
+    TFQ, tfmap := FreeAbelianQuotient(ManinSymbolsTf(MS));
     rows := [];
     for i in [1..Ngens(TFQ)] do
         v    := TFQ.i;
-        pre  := tfmap(manin_symbols_tf(MS) ! Eltseq(Vector(Eltseq(v @@ tfmap)) * T5mat));
+        pre  := tfmap(ManinSymbolsTf(MS) ! Eltseq(Vector(Eltseq(v @@ tfmap)) * T5mat));
         Append(~rows, Eltseq(pre));
     end for;
     T5_tf := Matrix(rows);
@@ -139,13 +139,13 @@ tee("--- Step 1: make_gamma0_single ---");
 T0 := Cputime();
 
 // Get canonical SNF form (dispatch-gamma0.mag pattern)
-alpha_can, _, _ := smith_normal_form_canonical(beta, O);
+alpha_can, _, _ := SmithNormalFormCanonical(beta, O);
 tee(Sprintf("SNF canonical: %o", alpha_can));
 
-if gamma0_fp_exists(SL2O, alpha_can) then
+if Gamma0FPExists(SL2O, alpha_can) then
     tee("gamma0 already exists — skipping Step 1 (use do_over if needed)");
 else
-    nw := make_gamma0_single(SL2O, alpha_can);
+    nw := MakeGamma0Single(SL2O, alpha_can);
     tee(Sprintf("make_gamma0_single: wrote %o file(s)  [%.1os]", nw, Cputime(T0)));
     error if nw ne 1, "Expected 1 file written";
 end if;
@@ -156,14 +156,14 @@ tee("");
 tee("--- Step 2: make_gamma0_ranks_single ---");
 T0 := Cputime();
 
-fpath  := get_lmfdb_gamma0_path(SL2O, alpha_can);
+fpath  := GetLMFDBGamma0Path(SL2O, alpha_can);
 ok, _  := OpenTest(fpath, "r");
 error if not ok, Sprintf("gamma0 file missing: %o", fpath);
 
-X := read_lmfdb_gamma0(fpath : single := true)[1];
-make_gamma0_ranks_single(SL2O, X);
+X := ReadLMFDBGamma0(fpath : single := true)[1];
+MakeGamma0RanksSingle(SL2O, X);
 
-X2 := read_lmfdb_gamma0(fpath : single := true)[1];
+X2 := ReadLMFDBGamma0(fpath : single := true)[1];
 tee(Sprintf("manin_rank       = %o  (expected 2)  [%.1os]", X2`manin_rank,  Cputime(T0)));
 tee(Sprintf("num_cusps        = %o  (expected 2)", X2`num_cusps));
 tee(Sprintf("homological_rank = %o  (expected 1)", X2`homological_rank));
@@ -177,19 +177,19 @@ tee("");
 tee("--- Step 3: make_cbmf_gamma0_eigenforms_single ---");
 T0 := Cputime();
 
-X3   := read_lmfdb_gamma0(fpath : single := true)[1];
-n_ef := make_cbmf_gamma0_eigenforms_single(SL2O, X3);
+X3   := ReadLMFDBGamma0(fpath : single := true)[1];
+n_ef := MakeCBMFGamma0EigenformsSingle(SL2O, X3);
 tee(Sprintf("Eigenforms written: %o  [%.1os]", n_ef, Cputime(T0)));
 error if n_ef lt 1, "Expected at least 1 eigenform (the SL2-cuspidal class)";
 
 // Print eigenform summary
-gamma0_label := get_gamma0_label(SL2O, alpha_can);
-ef_dir       := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+gamma0_label := GetGamma0Label(SL2O, alpha_can);
+ef_dir       := GetLMFDBCBMFGamma0EigenformDir(SL2O);
 ef_files     := [f : f in Split(Pipe("ls " * ef_dir * " 2>/dev/null || true", ""), "\n")
                  | #f gt 0 and #f ge #gamma0_label + 1
                    and f[1..#gamma0_label] eq gamma0_label];
 for ef_file in ef_files do
-    ef := read_lmfdb_cbmf_gamma0_eigenform(ef_dir * "/" * ef_file);
+    ef := ReadLMFDBCBMFGamma0Eigenform(ef_dir * "/" * ef_file);
     tee(Sprintf("Eigenform: %o", ef`label));
     if Type(ef`hecke_eigs) ne NoneType then
         tee(Sprintf("  hecke_eigs: %o", ef`hecke_eigs));

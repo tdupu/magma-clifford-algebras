@@ -13,7 +13,7 @@
 //                  for both flat and curved halfspaces; TorCon meet; cone caching.
 //   Cost:          <10s wall (two FD computations; no DATA needed).
 //   Pitfalls:      Meet is a halfspace union, not a cone union. P3`cone is set
-//                  eagerly by meet(); it equals cone(P1) meet cone(P2) at TorCon
+//                  eagerly by meet(); it equals Cone(P1) meet Cone(P2) at TorCon
 //                  level. Verify via Seqset(Rays(...)) comparison, not 'eq'.
 //   Failure plan:  Exit 1 on any failed assertion.
 //
@@ -42,23 +42,23 @@ end function;
 // -----------------------------------------------------------------------
 // ── Gaussian setup ──────────────────────────────────────────────────────
 // -----------------------------------------------------------------------
-cl := clifford_algebra(2, Q);
-H  := hyperbolic_space(cl);
-C  := cusps(cl);
-L  := toric_lattice(H);
-AN := affine_space(H);
+cl := CliffAlgebra(2, Q);
+H  := HyperbolicSpace(cl);
+C  := Cusps(cl);
+L  := ToricLattice(H);
+AN := AffineSpace(H);
 R  := CoordinateRing(AN);
 u0 := R.1; u1 := R.2; t := R.3;
 
-O  := maximal_orders(cl)[1];
+O  := MaximalOrders(cl)[1];
 
 // -----------------------------------------------------------------------
 // §A. meet vs TorCon meet — Gaussian FD cells.
 //   P3 := FD[1] meet FD[2].
-//   P3`cone should equal cone(FD[1]) meet cone(FD[2]) at the TorCon level.
+//   P3`cone should equal Cone(FD[1]) meet Cone(FD[2]) at the TorCon level.
 // -----------------------------------------------------------------------
-printf "§A. Gaussian FD: meet(P1, P2)`cone == cone(P1) meet cone(P2)\n";
-FD := fundamental_domain(O);
+printf "§A. Gaussian FD: meet(P1, P2)`cone == Cone(P1) meet Cone(P2)\n";
+FD := FundamentalDomain(O);
 require #FD ge 2 : "§A requires at least 2 Q(i) FD cells";
 
 P1 := FD[1]; P2 := FD[2];
@@ -67,7 +67,7 @@ P3 := P1 meet P2;
 require assigned P3`cone :
     "§A: meet result must have `cone eagerly set";
 
-C1 := cone(P1); C2 := cone(P2);
+C1 := Cone(P1); C2 := Cone(P2);
 C_eager  := P3`cone;
 C_manual := C1 meet C2;
 
@@ -90,14 +90,14 @@ require rays_comm eq rays_eager :
 printf "  PASS: meet is commutative (ray sets agree)\n";
 
 // -----------------------------------------------------------------------
-// §C. Idempotency: meet(P1, P1)`cone rays = cone(P1) rays.
+// §C. Idempotency: meet(P1, P1)`cone rays = Cone(P1) rays.
 // -----------------------------------------------------------------------
 printf "§C. Idempotency of meet\n";
 P1_idem := P1 meet P1;
 rays_idem  := Seqset([norm_ray(r) : r in Rays(P1_idem`cone)]);
 rays_P1    := Seqset([norm_ray(r) : r in Rays(C1)]);
 require rays_idem eq rays_P1 :
-    "§C: meet(P1,P1) cone rays must equal cone(P1) rays";
+    "§C: meet(P1,P1) cone rays must equal Cone(P1) rays";
 printf "  PASS: meet(P1,P1) idempotent\n";
 
 // -----------------------------------------------------------------------
@@ -107,15 +107,15 @@ printf "  PASS: meet(P1,P1) idempotent\n";
 // -----------------------------------------------------------------------
 printf "§D. Sign-flip presentation stability\n";
 // Reconstruct P1, P2 with negated halfspace equations and signs.
-// cone(empty_polyhedron(H)) is undefined (is_full guard fires), so we
+// Cone(EmptyPolyhedron(H)) is undefined (is_full guard fires), so we
 // cannot use empty_polyhedron as the meet seed. Instead collect negated
 // halfspaces as a list and chain meets starting from the first element.
 P1_hss_neg := [];
-for hs in curved_halfspaces(P1) do
-    Append(~P1_hss_neg, curved_halfspace(H, -equation(hs), -sign(hs)));
+for hs in CurvedHalfspaces(P1) do
+    Append(~P1_hss_neg, CurvedHalfspace(H, -Equation(hs), -Sign(hs)));
 end for;
-for hs in flat_halfspaces(P1) do
-    Append(~P1_hss_neg, flat_halfspace(H, -equation(hs), -sign(hs)));
+for hs in FlatHalfspaces(P1) do
+    Append(~P1_hss_neg, FlatHalfspace(H, -Equation(hs), -Sign(hs)));
 end for;
 require #P1_hss_neg gt 0 :
     Sprintf("§D: P1 must have at least one halfspace (got 0)");
@@ -125,11 +125,11 @@ for i in [2..#P1_hss_neg] do
 end for;
 
 P2_hss_neg := [];
-for hs in curved_halfspaces(P2) do
-    Append(~P2_hss_neg, curved_halfspace(H, -equation(hs), -sign(hs)));
+for hs in CurvedHalfspaces(P2) do
+    Append(~P2_hss_neg, CurvedHalfspace(H, -Equation(hs), -Sign(hs)));
 end for;
-for hs in flat_halfspaces(P2) do
-    Append(~P2_hss_neg, flat_halfspace(H, -equation(hs), -sign(hs)));
+for hs in FlatHalfspaces(P2) do
+    Append(~P2_hss_neg, FlatHalfspace(H, -Equation(hs), -Sign(hs)));
 end for;
 require #P2_hss_neg gt 0 :
     Sprintf("§D: P2 must have at least one halfspace (got 0)");
@@ -146,16 +146,16 @@ require rays_neg eq rays_eager :
 printf "  PASS: sign-flipped presentation gives same meet rays\n";
 
 // -----------------------------------------------------------------------
-// §E. Antimonotonicity: (P1 meet P2) cone ⊆ cone(P1) and cone(P2).
-// (Replaces the "meet with full polyhedron" test: cone(empty_polyhedron)
+// §E. Antimonotonicity: (P1 meet P2) cone ⊆ Cone(P1) and Cone(P2).
+// (Replaces the "meet with full polyhedron" test: Cone(empty_polyhedron)
 // is undefined, so meet(P, full) cannot be tested via the cone path.)
 // -----------------------------------------------------------------------
-printf "§E. Antimonotonicity: (P1 meet P2) cone ⊆ cone(P1) and cone(P2)\n";
+printf "§E. Antimonotonicity: (P1 meet P2) cone ⊆ Cone(P1) and Cone(P2)\n";
 require P3`cone subset C1 :
-    Sprintf("§E: meet cone must be ⊆ cone(P1)");
+    Sprintf("§E: meet cone must be ⊆ Cone(P1)");
 require P3`cone subset C2 :
-    Sprintf("§E: meet cone must be ⊆ cone(P2)");
-printf "  PASS: (P1 meet P2) cone ⊆ cone(P1) and cone(P2)\n";
+    Sprintf("§E: meet cone must be ⊆ Cone(P2)");
+printf "  PASS: (P1 meet P2) cone ⊆ Cone(P1) and Cone(P2)\n";
 
 // -----------------------------------------------------------------------
 // §F. meet of constructed halfspaces: bubble ∩ flat ∩ flat.
@@ -167,20 +167,20 @@ printf "  PASS: (P1 meet P2) cone ⊆ cone(P1) and cone(P2)\n";
 // -----------------------------------------------------------------------
 printf "§F. Constructed halfspaces: bubble ∩ u0>=0 ∩ u1>=0\n";
 f_bub := u0^2 + u1^2 + t^2 - 1;
-P_bub := curved_halfspace(H, f_bub, +1);
-P_u0  := flat_halfspace(H, u0, +1);
-P_u1  := flat_halfspace(H, u1, +1);
+P_bub := CurvedHalfspace(H, f_bub, +1);
+P_u0  := FlatHalfspace(H, u0, +1);
+P_u1  := FlatHalfspace(H, u1, +1);
 
 P_all := P_bub meet P_u0 meet P_u1;
-C_all := cone(P_all);
+C_all := Cone(P_all);
 printf "  bubble∩u0>=0∩u1>=0: Dim=%o, #Rays=%o\n", Dimension(C_all), #Rays(C_all);
 require Dimension(C_all) gt 0 :
     "§F: bubble ∩ u0>=0 ∩ u1>=0 must have positive-dim cone";
 
 // Cross-check against TorCon.
-C_bub_t := cone(P_bub);
-C_u0_t  := cone(P_u0);
-C_u1_t  := cone(P_u1);
+C_bub_t := Cone(P_bub);
+C_u0_t  := Cone(P_u0);
+C_u1_t  := Cone(P_u1);
 C_ref := C_bub_t meet C_u0_t meet C_u1_t;
 rays_all := Seqset([norm_ray(r) : r in Rays(C_all)]);
 rays_ref := Seqset([norm_ray(r) : r in Rays(C_ref)]);
@@ -192,10 +192,10 @@ printf "  PASS: meet chain = TorCon meet (%o rays)\n", #rays_all;
 // §G. Hurwitz meet — ambient ℝ^5.
 // -----------------------------------------------------------------------
 printf "§G. Hurwitz meet in ambient ℝ^5\n";
-cl_h := clifford_algebra(3, Q);
-O_h  := maximal_orders(cl_h)[1];
-H_h  := hyperbolic_space(cl_h);
-FD_h := fundamental_domain(O_h);
+cl_h := CliffAlgebra(3, Q);
+O_h  := MaximalOrders(cl_h)[1];
+H_h  := HyperbolicSpace(cl_h);
+FD_h := FundamentalDomain(O_h);
 require #FD_h ge 2 : "§G requires at least 2 Hurwitz FD cells";
 
 P_h1 := FD_h[1]; P_h2 := FD_h[2];
@@ -203,7 +203,7 @@ P_h3 := P_h1 meet P_h2;
 require assigned P_h3`cone :
     "§G: Hurwitz meet must have eager cone";
 
-C_h1 := cone(P_h1); C_h2 := cone(P_h2);
+C_h1 := Cone(P_h1); C_h2 := Cone(P_h2);
 C_hm  := C_h1 meet C_h2;
 rays_h_eager  := Seqset([norm_ray(r) : r in Rays(P_h3`cone)]);
 rays_h_manual := Seqset([norm_ray(r) : r in Rays(C_hm)]);

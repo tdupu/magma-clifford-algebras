@@ -6,10 +6,10 @@ set -u
 # Runs diag-disposition-one.mag once per target (SERIAL: one Magma process at a
 # time -- respects the one-heavy-Magma-job-at-a-time rule). Each target gets an
 # external wall-clock cap; a target still running at the cap is killed and
-# routed by dimension (dim 2 -> RECOMPUTE_IQ, dim >=3 -> DEFER_QUATERNIONIC),
+# routed by Dimension (dim 2 -> RECOMPUTE_IQ, dim >=3 -> DEFER_QUATERNIONIC),
 # mirroring what the solver-timeout route would have produced.
 #
-# NO DATA MUTATION: the worker calls only certify + repair_gamma0_generators(detect_only).
+# NO DATA MUTATION: the worker calls only certify + RepairGamma0Generators(detect_only).
 #
 # Run from magma/make/one-offs/:
 #   TARGETS=logs/gamma0-recover-diag-targets-27.txt SOLVER_TIMEB=660 CAP=780 \

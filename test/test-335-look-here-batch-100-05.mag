@@ -64,7 +64,7 @@ legacy_attrs := Sort(["abelianization", "defining_element", "defining_element_la
     "fp_coset_representatives", "fp_generators", "index", "label",
     "level_norm", "matrix_coset_representatives", "matrix_generators",
     "order", "rank", "relations", "timing"]);
-new_attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+new_attrs := GetTypenameAttrs("LMFDBGrpSL2CliffGamma0");
 
 sl2o_cache := AssociativeArray();
 
@@ -76,17 +76,17 @@ for ent in entries do
     printf "=== %o ===\n", item_lbl;
 
     if not IsDefined(sl2o_cache, order_lbl) then
-        sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+        sl2o_cache[order_lbl] := CliffordBianchiGroup(order_lbl);
     end if;
     SL2O   := sl2o_cache[order_lbl];
-    O      := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 
-    fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+    fpath    := GetLMFDBGamma0Path(O) * item_lbl;
     raw_line := Split(Read(fpath), "\n")[1];
     data     := Split(raw_line, "|" : IncludeEmpty := true);
     if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
-    mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[Index(attrs, "matrix_generators")]));
+    mat_gens := DejsonifyMatrixList(cl_mag, LoadJsonb(data[Index(attrs, "matrix_generators")]));
     rels     := LoadJsonb(data[Index(attrs, "relations")]);
 
     ng := #mat_gens;
@@ -99,7 +99,7 @@ for ent in entries do
     orig_ok := true;
     for ri in [1..#rels] do
         w := [Integers() ! x : x in rels[ri]];
-        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        m := (#w eq 0) select one else EvaluateRelation(mat_gens, w);
         if not (m eq one or m eq minus_one) then orig_ok := false; break; end if;
     end for;
     printf "  original mat_gens satisfies all rels: %o\n", orig_ok;
@@ -124,7 +124,7 @@ for ent in entries do
         all_pass := true;
         for ri in [1..#rels] do
             w := [Integers() ! x : x in rels[ri]];
-            m := (#w eq 0) select one else evaluate_relation(mat_s, w);
+            m := (#w eq 0) select one else EvaluateRelation(mat_s, w);
             if not (m eq one or m eq minus_one) then all_pass := false; break; end if;
         end for;
         if all_pass then

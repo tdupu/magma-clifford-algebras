@@ -3,15 +3,15 @@ Q := Rationals();
 AttachSpec("../hecke.spec");
 SetLMFDBRootFolder("../");
 
-cl := clifford_algebra(Q, [-1,-1]);
-ords := load_clifford_orders(cl);
+cl := CliffAlgebra(Q, [-1,-1]);
+ords := LoadCliffordOrders(cl);
 O := ords[1];
-SL2O := clifford_bianchi_group(get_label(O));
-O := clifford_order(SL2O);
-cl := clifford_algebra(O);
-time load_gamma0_data(SL2O);
+SL2O := CliffordBianchiGroup(GetLabel(O));
+O := CliffordOrder(SL2O);
+cl := CliffAlgebra(O);
+time LoadGamma0Data(SL2O);
 
-lvls_by_det := levels_by_det(SL2O);
+lvls_by_det := LevelsByDet(SL2O);
 
 // -----------------------------------------------------------------------
 // Pick a single example alpha and compute its SNF.
@@ -19,20 +19,20 @@ lvls_by_det := levels_by_det(SL2O);
 // -----------------------------------------------------------------------
 alpha0 := Eltseq(lvls_by_det[3])[1];
 for alpha in lvls_by_det[3] do
-    D_tmp, _, _ := smith_normal_form(alpha, O);
-    if not is_vec(cl!(D_tmp[1][1])) then
+    D_tmp, _, _ := SmithNormalForm(alpha, O);
+    if not IsVec(cl!(D_tmp[1][1])) then
         alpha0 := alpha;
         break;
     end if;
 end for;
 
-D, L, R := smith_normal_form(alpha0, O);
+D, L, R := SmithNormalForm(alpha0, O);
 print "Example alpha:";
 print alpha0;
 print "SNF D:";
 print D;
-print "D[1][1] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D[1][1])));
-print "D[2][2] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D[2][2])));
+print "D[1][1] (order coords):", Eltseq(GetOrderCoordinates(O ! cl!(D[1][1])));
+print "D[2][2] (order coords):", Eltseq(GetOrderCoordinates(O ! cl!(D[2][2])));
 
 // -----------------------------------------------------------------------
 // The SNF equivalence is: diag(f1,g1) ~ diag(f2,g2) iff there exist
@@ -40,11 +40,11 @@ print "D[2][2] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D[2][2])))
 // This comes from P=diag(u,u), Q=diag(v,v) in SL2*(O): pseudo-det forces
 // the two diagonal entries of P (and Q) to be equal.
 //
-// Note: pi(u)=[u,0;0,star(u)] does NOT give a proper group action because
+// Note: pi(u)=[u,0;0,Star(u)] does NOT give a proper group action because
 // pi(u)*pi(u0) != pi(u*u0) in the non-commutative case (anti-automorphism).
-// The correct action uses sigma(u,v)(D) = rotation_matrix(u)*D*rotation_matrix(v).
+// The correct action uses sigma(u,v)(D) = RotationMatrix(u)*D*RotationMatrix(v).
 //
-// IMPORTANT: units(O) returns (clifford_units, all_units, ...).
+// IMPORTANT: Units(O) returns (clifford_units, all_units, ...).
 // clifford_units (24 elements) is the full unit group forming a group.
 // all_units (20 elements) is NOT closed under multiplication — do NOT use it
 // for orbit enumeration.
@@ -52,7 +52,7 @@ print "D[2][2] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D[2][2])))
 // get_order_coordinates is the key intrinsic from package-order.mag for
 // expressing CliffOrdElt in the order's Z-basis (needed for lex sort).
 // -----------------------------------------------------------------------
-clifford_units, all_units, _, _ := units(O);
+clifford_units, all_units, _, _ := Units(O);
 print "";
 print "#clifford_units:", #clifford_units, " (full unit group)";
 print "#all_units:", #all_units;
@@ -61,13 +61,13 @@ print "#all_units:", #all_units;
 candidates := [];
 for u in clifford_units do
     for v in clifford_units do
-        sig_u := rotation_matrix(u);
-        sig_v := rotation_matrix(v);
+        sig_u := RotationMatrix(u);
+        sig_v := RotationMatrix(v);
         E := sig_u * D * sig_v;
         e11 := O ! (cl!(E[1][1]));
         e22 := O ! (cl!(E[2][2]));
-        c11 := Eltseq(get_order_coordinates(e11));
-        c22 := Eltseq(get_order_coordinates(e22));
+        c11 := Eltseq(GetOrderCoordinates(e11));
+        c22 := Eltseq(GetOrderCoordinates(e22));
         Append(~candidates, <c11, c22, E>);
     end for;
 end for;
@@ -110,24 +110,24 @@ end for;
 
 // -----------------------------------------------------------------------
 // Define canonical_snf_of_diagonal: lex-min over sigma(u,v) orbit.
-// Uses clifford_units (first return of units(O)) — the full unit group.
+// Uses clifford_units (first return of Units(O)) — the full unit group.
 // Sort by ([1][1] order coords, [2][2] order coords) lexicographically.
 // -----------------------------------------------------------------------
 function canonical_snf_of_diagonal(D, O)
-    cl := clifford_algebra(O);
-    clifford_units, _, _, _ := units(O);
+    cl := CliffAlgebra(O);
+    clifford_units, _, _, _ := Units(O);
     best_c11 := false;
     best_c22 := false;
     best_E := D;
     for u in clifford_units do
         for v in clifford_units do
-            sig_u := rotation_matrix(u);
-            sig_v := rotation_matrix(v);
+            sig_u := RotationMatrix(u);
+            sig_v := RotationMatrix(v);
             E := sig_u * D * sig_v;
             e11 := O ! (cl!(E[1][1]));
             e22 := O ! (cl!(E[2][2]));
-            c11 := Eltseq(get_order_coordinates(e11));
-            c22 := Eltseq(get_order_coordinates(e22));
+            c11 := Eltseq(GetOrderCoordinates(e11));
+            c22 := Eltseq(GetOrderCoordinates(e22));
             if best_c11 cmpeq false
                or c11 lt best_c11
                or (c11 eq best_c11 and c22 lt best_c22) then
@@ -151,19 +151,19 @@ v0 := clifford_units[7];
 print "u0 =", u0;
 print "v0 =", v0;
 
-sig_u0 := rotation_matrix(u0);
-sig_v0 := rotation_matrix(v0);
+sig_u0 := RotationMatrix(u0);
+sig_v0 := RotationMatrix(v0);
 E := sig_u0 * D * sig_v0;
-print "E = rotation_matrix(u0)*D*rotation_matrix(v0):";
+print "E = RotationMatrix(u0)*D*RotationMatrix(v0):";
 print E;
 
 D_can2 := canonical_snf_of_diagonal(D, O);
 D_can3 := canonical_snf_of_diagonal(E, O);
 
-print "canonical_snf(D)  [1][1]:", Eltseq(get_order_coordinates(O ! cl!(D_can2[1][1])));
-print "canonical_snf(D)  [2][2]:", Eltseq(get_order_coordinates(O ! cl!(D_can2[2][2])));
-print "canonical_snf(E)  [1][1]:", Eltseq(get_order_coordinates(O ! cl!(D_can3[1][1])));
-print "canonical_snf(E)  [2][2]:", Eltseq(get_order_coordinates(O ! cl!(D_can3[2][2])));
+print "canonical_snf(D)  [1][1]:", Eltseq(GetOrderCoordinates(O ! cl!(D_can2[1][1])));
+print "canonical_snf(D)  [2][2]:", Eltseq(GetOrderCoordinates(O ! cl!(D_can2[2][2])));
+print "canonical_snf(E)  [1][1]:", Eltseq(GetOrderCoordinates(O ! cl!(D_can3[1][1])));
+print "canonical_snf(E)  [2][2]:", Eltseq(GetOrderCoordinates(O ! cl!(D_can3[2][2])));
 print "canonical_snf(D) == canonical_snf(E):", D_can2 eq D_can3;
 
 // -----------------------------------------------------------------------
@@ -175,8 +175,8 @@ n_fail := 0;
 D_can_ref := canonical_snf_of_diagonal(D, O);
 for u in clifford_units do
     for v in clifford_units do
-        sig_u := rotation_matrix(u);
-        sig_v := rotation_matrix(v);
+        sig_u := RotationMatrix(u);
+        sig_v := RotationMatrix(v);
         E := sig_u * D * sig_v;
         D_can_E := canonical_snf_of_diagonal(E, O);
         if D_can_E ne D_can_ref then

@@ -3,7 +3,7 @@
 //
 // This script extends the standard pipeline to handle GAUSSIAN-PRIME levels:
 //   beta = [[1, 0], [0, a0 + a1*i]]   with  a0, a1 in Z
-// These have pdet = star(a0+a1*i) = a0-a1*i, which is GAUSSIAN (not rational)
+// These have pdet = Star(a0+a1*i) = a0-a1*i, which is GAUSSIAN (not rational)
 // when a1 ≠ 0.  The standard pipeline only tracks rational-integer pdet.
 //
 // Key design decisions (see test-cremona-snf.mag for proofs):
@@ -11,7 +11,7 @@
 //   LABEL SCHEME for Gaussian levels:
 //     group_label = <order_label>.cremona.<Na>.<a0>.<a1>
 //     where Na = a0^2+a1^2 is the ideal norm and (a0,a1) identifies the level.
-//     For REAL levels (a1=0): the standard get_label(O, D : method:="lmfdb")
+//     For REAL levels (a1=0): the standard GetLabel(O, D : method:="lmfdb")
 //     works correctly; use the standard label.
 //
 //   LEVEL NORM:
@@ -41,10 +41,10 @@ SetVerbose("Clifford", 1);
 SetLMFDBRootFolder("../");
 
 order_label := "2.1.m4.1.2.1.1.2.1.1";
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl   := get_clifford_algebra(O);
-cl_m := get_algebra(cl);
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl   := GetCliffordAlgebra(O);
+cl_m := GetAlgebra(cl);
 M2   := MatrixAlgebra(cl_m, 2);
 
 gauss := func<a, b | cl_m ! [a, b]>;
@@ -111,7 +111,7 @@ function cremona_group_label(order_lbl, a0, a1)
     Na := a0^2 + a1^2;
     if a1 eq 0 then
         // Real level: Na = a0^2.  Delegate to standard labeling below.
-        // Caller should use get_label(SL2O, D : method:="lmfdb") instead.
+        // Caller should use GetLabel(SL2O, D : method:="lmfdb") instead.
         return order_lbl cat ".cremona." cat IntegerToString(Na) cat ".real";
     else
         sign := a1 ge 0 select "p" else "m";
@@ -121,7 +121,7 @@ function cremona_group_label(order_lbl, a0, a1)
 end function;
 
 // ── Data directories ──────────────────────────────────────────────────────
-data_folder    := get_data_folder();
+data_folder    := GetDataFolder();
 gamma0_dir     := data_folder * "gamma0/" * order_label * "/";
 eigenform_dir  := data_folder * "cbmf_gamma0_eigenforms/" * order_label * "/";
 
@@ -145,10 +145,10 @@ for ld in level_data_distinct do
     // ── Determine group label ────────────────────────────────────────────
     if is_real then
         // For real levels, D_snf should appear in snfs_up_to; use standard lmfdb label.
-        D_snf, _, _ := smith_normal_form_canonical(beta, O);
+        D_snf, _, _ := SmithNormalFormCanonical(beta, O);
         ok_lbl := true;
         try
-            g0_label := get_label(SL2O, D_snf);
+            g0_label := GetLabel(SL2O, D_snf);
         catch e
             printf "  Warning: standard label failed for real level %o: %o\n", lbl_s, e`Object;
             ok_lbl := false;
@@ -169,31 +169,31 @@ for ld in level_data_distinct do
         printf "  SKIP gamma0 (exists)\n";
         n_skipped_g0 +:= 1;
         // Still need to load gamma0fp_dict for eigenform computation
-        g0_obj := read_lmfdb_gamma0(g0_fpath : single := true)[1];
-        D_load := M2 ! [M2!(dejsonify_matrix(cl_m, g0_obj`defining_element))[i][j] : i in [1..2], j in [1..2]];
-        _ := Gamma0_fp(SL2O, D_load);
+        g0_obj := ReadLMFDBGamma0(g0_fpath : single := true)[1];
+        D_load := M2 ! [M2!(DejsonifyMatrix(cl_m, g0_obj`defining_element))[i][j] : i in [1..2], j in [1..2]];
+        _ := Gamma0FP(SL2O, D_load);
     else
         // ── Compute Gamma0_fp ────────────────────────────────────────────
         printf "  Computing Gamma0_fp ...\n";
-        _ := Gamma0_fp(SL2O, beta);
+        _ := Gamma0FP(SL2O, beta);
         ok_dict, d_entry := IsDefined(SL2O`gamma0fp_dict, beta);
         if not ok_dict then
             printf "  ERROR: Gamma0_fp failed for %o\n", lbl_s;
             continue;
         end if;
 
-        printf "  index=%o, rank(ab)=%o  t=%os\n",
+        printf "  index=%o, Rank(ab)=%o  t=%os\n",
             d_entry["index"], TorsionFreeRank(AbelianQuotient(d_entry["group"])), Cputime(T0);
 
         // ── Build LMFDB gamma0 object ────────────────────────────────────
         // Note: create_lmfdb_object has a known bug for non-rational pdet
         // (sets level_norm := pdet[1] instead of Na).  We override below.
-        X := create_lmfdb_object(SL2O, beta);
+        X := CreateLMFDBObject(SL2O, beta);
         X`label       := g0_label;
         X`level_norm  := Na;  // Override: correct ideal norm
 
         // ── Write gamma0 file ────────────────────────────────────────────
-        write_lmfdb_gamma0(X : overwrite := false);
+        WriteLMFDBGamma0(X : overwrite := false);
         n_written_g0 +:= 1;
         printf "  Wrote gamma0: %o\n", g0_label;
     end if;
@@ -215,8 +215,8 @@ for ld in level_data_distinct do
     end if;
 
     PSigma := SL2O`sl2_to_psl2_fp(d2["inclusion"](d2["group"]));
-    MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-    TF, _ := manin_symbols_tf(MS);
+    MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+    TF, _ := ManinSymbolsTf(MS);
     r     := Ngens(TF);
     printf "  manin rank = %o\n", r;
 
@@ -226,7 +226,7 @@ for ld in level_data_distinct do
     end if;
 
     // ── Hecke matrices for all 15 Gaussian primes ────────────────────────
-    TmatsQ := [ChangeRing(hecke_matrix_tf(MS, hecke_alphas[j]), Q) : j in [1..#hecke_alphas]];
+    TmatsQ := [ChangeRing(HeckeMatrixTf(MS, hecke_alphas[j]), Q) : j in [1..#hecke_alphas]];
     ces    := CommonEigenspaces(TmatsQ);
 
     // Eisenstein filter: T(7) = N(7)+1 = 50 for unramified Eisenstein (pi_7 = index 15)
@@ -279,7 +279,7 @@ for ld in level_data_distinct do
         // Write eigenform file
         // Note: write_lmfdb_cbmf_gamma0_eigenform stores ef normally.
         // The Gaussian prime coords are stored as an extra line in the file.
-        write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := false);
+        WriteLMFDBCBMFGamma0Eigenform(ef : overwrite := false);
 
         // Append Gaussian prime info as a comment/extension line
         gp_json := "[" * Join([Sprintf("[%o,%o]", c[1], c[2]) : c in gauss_prime_coords], ",") * "]";

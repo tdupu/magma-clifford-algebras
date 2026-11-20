@@ -5,7 +5,7 @@
 //
 // PSigma must have explicit relations for AbelianQuotient to work.
 // LowIndexSubgroups uses Reidemeister-Schreier, so Relations(H) is non-empty.
-// PGamma0_fp(&meet) does NOT give explicit relations — do not use it here.
+// PGamma0FP(&meet) does NOT give explicit relations — do not use it here.
 //
 // Checks:
 //   A. Commutativity: [T_ab(p), T_ab(q)] = 0 for distinct primes
@@ -22,22 +22,22 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-ok, _ := OpenTest(get_data_folder() * "sl2/2.1", "r");
+ok, _ := OpenTest(GetDataFolder() * "sl2/2.1", "r");
 if not ok then
     printf "test-hecke-op-abelianization-01: no SL2 data -- SKIP\n";
     quit;
 end if;
 
-cl    := clifford_algebra(Q, [-1]);
-O     := load_clifford_orders(cl)[1];
-PSL2O := load_clifford_bianchi_group(O);
-O     := clifford_order(PSL2O);
-cl    := clifford_algebra(O);
+cl    := CliffAlgebra(Q, [-1]);
+O     := LoadCliffordOrders(cl)[1];
+PSL2O := LoadCliffordBianchiGroup(O);
+O     := CliffordOrder(PSL2O);
+cl    := CliffAlgebra(O);
 
 // ── Find a rank-≥1 subgroup via LowIndexSubgroups ────────────────────────────
 printf "Computing low-index subgroups of PSL2(Z[i]) (index ≤ 20)...  // SLOW\n";
 t0 := Cputime();
-li := low_index_subgroups_fp(PSL2O, <1, 20>);
+li := LowIndexSubgroupsFP(PSL2O, <1, 20>);
 printf "  %o subgroups in %o s\n", #li, Cputime(t0);
 
 rank_pos := [H : H in li | TorsionFreeRank(AbelianQuotient(H)) ge 1];
@@ -47,7 +47,7 @@ if #rank_pos eq 0 then
 end if;
 PSigma := rank_pos[1];
 hrank  := TorsionFreeRank(AbelianQuotient(PSigma));
-idx    := Index(fp_group(PSL2O), PSigma);
+idx    := Index(FPGroup(PSL2O), PSigma);
 printf "PSigma: index=%o  abelian_rank=%o\n", idx, hrank;
 
 // ── A. Abelianization Hecke matrices ─────────────────────────────────────────
@@ -59,7 +59,7 @@ T_ab := AssociativeArray();
 for k in [1..#primes_chk] do
     p := primes_chk[k];
     t0 := Cputime();
-    T_ab[p] := hecke_matrix_tf(PSL2O, PSigma, alpha_list[k]);
+    T_ab[p] := HeckeMatrixTf(PSL2O, PSigma, alpha_list[k]);
     printf "  T_ab(%o) = %o  (%o s)\n", p, T_ab[p], Cputime(t0);
 end for;
 
@@ -76,8 +76,8 @@ printf "test-hecke-op-abelianization-01: commutativity (abelianization) OK\n";
 // ── B/C/D. ModSymCliff cross-check  // SLOW ──────────────────────────────────
 printf "Building ModSymCliff for PSigma (farey_cycles_v2)...  // SLOW\n";
 t0 := Cputime();
-MS := modular_symbols(PSigma, PSL2O);
-Mtf, _ := manin_symbols_tf(MS);
+MS := ModularSymbols(PSigma, PSL2O);
+Mtf, _ := ManinSymbolsTf(MS);
 manin_rank := TorsionFreeRank(Mtf);
 printf "  %o s  manin_rank=%o  hrank=%o\n", Cputime(t0), manin_rank, hrank;
 
@@ -90,7 +90,7 @@ T_ms := AssociativeArray();
 for k in [1..#primes_chk] do
     p := primes_chk[k];
     t0 := Cputime();
-    T_ms[p] := hecke_matrix_tf(MS, alpha_list[k]);
+    T_ms[p] := HeckeMatrixTf(MS, alpha_list[k]);
     printf "  T_ms(%o) = %o  (%o s)\n", p, T_ms[p], Cputime(t0);
 end for;
 

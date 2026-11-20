@@ -39,14 +39,14 @@ function lex_compare_int_seq_local(a, b)
 end function;
 
 function snf_sort_key(O, D)
-    cl := get_clifford_algebra(O);
+    cl := GetCliffordAlgebra(O);
     return [Integers() ! x : x in
-        Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
-        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])))];
+        Eltseq(GetOrderCoordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(GetOrderCoordinates(O ! (cl ! D[2][2])))];
 end function;
 
 function pdet_int(D)
-    return Z ! Eltseq(pdet(D))[1];
+    return Z ! Eltseq(Pdet(D))[1];
 end function;
 
 function list_dir_or_empty(path)
@@ -57,7 +57,7 @@ procedure canonicalize_snf_sequence(O, reps, pd, ~out, ~n_stale_matrix, ~n_dupli
     out := [];
     seen := {};
     for D in reps do
-        D_can, _, _ := smith_normal_form_canonical(D, O);
+        D_can, _, _ := SmithNormalFormCanonical(D, O);
         if D ne D_can then n_stale_matrix +:= 1; end if;
         if pdet_int(D_can) ne pd then
             n_bad_pdet +:= 1;
@@ -74,8 +74,8 @@ procedure canonicalize_snf_sequence(O, reps, pd, ~out, ~n_stale_matrix, ~n_dupli
 end procedure;
 
 procedure canonicalize_collision_tuple(O, tup, ~out_tup, ~n_stale_matrix)
-    D_alpha, _, _ := smith_normal_form_canonical(tup[1], O);
-    D_beta,  _, _ := smith_normal_form_canonical(tup[3], O);
+    D_alpha, _, _ := SmithNormalFormCanonical(tup[1], O);
+    D_beta,  _, _ := SmithNormalFormCanonical(tup[3], O);
     if tup[1] ne D_alpha then n_stale_matrix +:= 1; end if;
     if tup[3] ne D_beta then n_stale_matrix +:= 1; end if;
     out_tup := <D_alpha, tup[2], D_beta, tup[4], tup[5], tup[6]>;
@@ -87,7 +87,7 @@ procedure rewrite_order_snfs_file(path, fname, ~n_files, ~n_rows, ~n_stale_matri
     order_label := fname;
     if order_filter ne "" and order_label ne order_filter then return; end if;
 
-    X := read_lmfdb_order_snfs(path);
+    X := ReadLMFDBOrderSNFs(path);
     if pdet_max_filter ge 0 and X`pdet_max gt pdet_max_filter then return; end if;
     if X`label ne order_label then
         printf "ERROR order_snfs label mismatch file=%o stored=%o\n", fname, X`label;
@@ -96,9 +96,9 @@ procedure rewrite_order_snfs_file(path, fname, ~n_files, ~n_rows, ~n_stale_matri
     end if;
 
     n_files +:= 1;
-    O := clifford_order(order_label);
+    O := CliffordOrder(order_label);
     O`is_norm_euclidean := true;
-    attach_lmfdb_order_snfs(O, X);
+    AttachLMFDBOrderSNFs(O, X);
     stale_before := n_stale_matrix;
     duplicate_before := n_duplicate;
     bad_pdet_before := n_bad_pdet;
@@ -115,7 +115,7 @@ procedure rewrite_order_snfs_file(path, fname, ~n_files, ~n_rows, ~n_stale_matri
     collisions_new := AssociativeArray();
     if assigned O`snf_collisions then
         for D in Keys(O`snf_collisions) do
-            D_can, _, _ := smith_normal_form_canonical(D, O);
+            D_can, _, _ := SmithNormalFormCanonical(D, O);
             if D ne D_can then n_stale_matrix +:= 1; end if;
             if not IsDefined(collisions_new, D_can) then collisions_new[D_can] := []; end if;
             for tup in O`snf_collisions[D] do
@@ -129,8 +129,8 @@ procedure rewrite_order_snfs_file(path, fname, ~n_files, ~n_rows, ~n_stale_matri
     X_new := New(LMFDBOrderSnfs);
     X_new`label := X`label;
     X_new`pdet_max := X`pdet_max;
-    X_new`snfs_by_det := jsonify_snfs_by_det(snfs_new);
-    X_new`snf_collisions := jsonify_snf_collisions(collisions_new);
+    X_new`snfs_by_det := JsonifySNFsByDet(snfs_new);
+    X_new`snf_collisions := JsonifySNFCollisions(collisions_new);
     X_new`timing := X`timing;
 
     new_raw := SaveLMFDBObject(X_new);
@@ -142,7 +142,7 @@ procedure rewrite_order_snfs_file(path, fname, ~n_files, ~n_rows, ~n_stale_matri
         printf "%oORDER_SNFS_REWRITE file=%o pdet_max=%o rows=%o collisions=%o\n",
             dry_run select "[DRY_RUN] " else "", fname, X`pdet_max, n_rows, #Keys(collisions_new);
         if not dry_run and n_error eq 0 then
-            print_file(path, new_raw : overwrite := true);
+            PrintFileSafe(path, new_raw : overwrite := true);
             if Trim(Read(path)) ne Trim(new_raw) then
                 printf "ERROR order_snfs verify failed file=%o\n", fname;
                 n_error +:= 1;
@@ -151,7 +151,7 @@ procedure rewrite_order_snfs_file(path, fname, ~n_files, ~n_rows, ~n_stale_matri
     end if;
 end procedure;
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 order_snfs_base := data_folder * "order_snfs/";
 
 n_order_files := 0; n_order_rows := 0; n_order_stale := 0; n_order_dup := 0;

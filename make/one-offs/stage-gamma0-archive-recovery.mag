@@ -40,7 +40,7 @@ function gamma0_attrs_for_fields(raw_fields)
     if #raw_fields eq 14 then
         return gamma0_legacy_attrs();
     end if;
-    attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+    attrs := GetTypenameAttrs("LMFDBGrpSL2CliffGamma0");
     error if #raw_fields ne #attrs,
         Sprintf("unexpected Gamma0 field count %o", #raw_fields);
     return attrs;
@@ -63,16 +63,16 @@ function archive_lex_compare_int_seq(a, b)
 end function;
 
 function snf_sort_key(O, D)
-    cl := get_clifford_algebra(O);
-    coords := Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
-        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])));
+    cl := GetCliffordAlgebra(O);
+    coords := Eltseq(GetOrderCoordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(GetOrderCoordinates(O ! (cl ! D[2][2])));
     return [Integers() ! x : x in coords];
 end function;
 
 function build_snf_label_lookup(SL2O, max_pdet)
-    O := clifford_order(SL2O);
-    order_label := get_label(O);
-    snfs_by_det, _ := snfs_up_to(O, max_pdet);
+    O := CliffordOrder(SL2O);
+    order_label := GetLabel(O);
+    snfs_by_det, _ := SNFsUpTo(O, max_pdet);
     label_lookup := AssociativeArray();
     suffix_lookup := AssociativeArray();
     for pd in Sort([k : k in Keys(snfs_by_det) | k le max_pdet]) do
@@ -113,11 +113,11 @@ function raw_fields_from_path(source_path)
 end function;
 
 function raw_defining_matrix(SL2O, raw_fields, attrs)
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
     D_idx := attr_index(attrs, "defining_element");
-    D_grp := dejsonify_matrix(cl_mag, LoadJsonb(raw_fields[D_idx]));
+    D_grp := DejsonifyMatrix(cl_mag, LoadJsonb(raw_fields[D_idx]));
     return M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 end function;
 
@@ -264,7 +264,7 @@ end function;
 function fp_generator_data(SL2O, raw_fields, attrs)
     fp_idx := attr_index(attrs, "fp_generators");
     fp_gens := LoadJsonb(raw_fields[fp_idx]);
-    sl2quo := sl2_fp(SL2O);
+    sl2quo := SL2FP(SL2O);
     imgs := [];
     for y in fp_gens do
         img := Id(sl2quo);
@@ -279,16 +279,16 @@ function fp_generator_data(SL2O, raw_fields, attrs)
         end for;
         Append(~imgs, img);
     end for;
-    mats := [fp_element_to_matrix(SL2O, img) : img in imgs];
+    mats := [FPElementToMatrix(SL2O, img) : img in imgs];
     return fp_gens, mats;
 end function;
 
 function matrix_generators_from_raw(SL2O, raw_fields, attrs)
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
     mat_idx := attr_index(attrs, "matrix_generators");
-    mats_raw := dejsonify_matrix_list(cl_mag, LoadJsonb(raw_fields[mat_idx]));
+    mats_raw := DejsonifyMatrixList(cl_mag, LoadJsonb(raw_fields[mat_idx]));
     return [M2 ! Eltseq(m) : m in mats_raw];
 end function;
 
@@ -306,7 +306,7 @@ end function;
 
 function certify_raw_subgroup(SL2O, raw_fields, attrs)
     D := raw_defining_matrix(SL2O, raw_fields, attrs);
-    mem := Gamma0_mat_test(SL2O, D);
+    mem := Gamma0MatTest(SL2O, D);
     mats := matrix_generators_from_raw(SL2O, raw_fields, attrs);
     nfail := 0;
     for m in mats do
@@ -318,14 +318,14 @@ function certify_raw_subgroup(SL2O, raw_fields, attrs)
 end function;
 
 function certify_raw_transversal_spot(SL2O, raw_fields, attrs)
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
     D := raw_defining_matrix(SL2O, raw_fields, attrs);
     rep_idx := attr_index(attrs, "matrix_coset_representatives");
-    T_raw := dejsonify_matrix_list(cl_mag, LoadJsonb(raw_fields[rep_idx]));
+    T_raw := DejsonifyMatrixList(cl_mag, LoadJsonb(raw_fields[rep_idx]));
     T := [M2 ! Eltseq(t) : t in T_raw];
-    return certify_gamma0_transversal(SL2O, D, T : method := "spot_check");
+    return CertifyGamma0Transversal(SL2O, D, T : method := "spot_check");
 end function;
 
 function look_here_perm_from_ng(ng)
@@ -364,8 +364,8 @@ end function;
 procedure repair_raw_gamma0_generators(SL2O, ~raw_fields, attrs, ~repair_ok,
                                        ~repair_changed, ~repair_relations_ok,
                                        ~reason)
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     fp_idx := attr_index(attrs, "fp_generators");
     mat_idx := attr_index(attrs, "matrix_generators");
     rel_idx := attr_index(attrs, "relations");
@@ -395,7 +395,7 @@ procedure repair_raw_gamma0_generators(SL2O, ~raw_fields, attrs, ~repair_ok,
         repaired_fp := [* fp_gens[perm[i]] : i in [1..#fp_mats] *];
         repaired_mats := [fp_mats[perm[i]] : i in [1..#fp_mats]];
         raw_fields[fp_idx] := SaveJsonb(repaired_fp);
-        raw_fields[mat_idx] := SaveJsonb(jsonify_matrix_list(cl_mag, repaired_mats));
+        raw_fields[mat_idx] := SaveJsonb(JsonifyMatrixList(cl_mag, repaired_mats));
         repair_ok := true;
         repair_changed := true;
         repair_relations_ok := true;
@@ -403,7 +403,7 @@ procedure repair_raw_gamma0_generators(SL2O, ~raw_fields, attrs, ~repair_ok,
         return;
     end if;
 
-    normalized_mat_json := SaveJsonb(jsonify_matrix_list(cl_mag, fp_mats));
+    normalized_mat_json := SaveJsonb(JsonifyMatrixList(cl_mag, fp_mats));
     repair_changed := raw_fields[mat_idx] ne normalized_mat_json;
     raw_fields[mat_idx] := normalized_mat_json;
     repair_ok := true;
@@ -505,7 +505,7 @@ if #classification_lines ge 2 then
         ok_prepare := true;
         try
             if not IsDefined(sl2o_cache, target_order) then
-                sl2o_cache[target_order] := clifford_bianchi_group(target_order);
+                sl2o_cache[target_order] := CliffordBianchiGroup(target_order);
             end if;
             SL2O := sl2o_cache[target_order];
             error if #canonical_label_in eq 0,

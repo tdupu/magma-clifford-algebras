@@ -1,16 +1,16 @@
 // test-faces-dim-convention.mag
 // Convention sweep lockstep regression (he-658v.3): pin the dim semantic of
-// faces(P, n) and the facets(P) <-> faces(P, dim(P)-1) proxy relationship.
+// Faces(P, n) and the Facets(P) <-> Faces(P, Dimension(P)-1) proxy relationship.
 //
-// After he-658v.1 (faces(HypPol, n)) and he-658v.2 (faces(HypPolt, n))
+// After he-658v.1 (Faces(HypPol, n)) and he-658v.2 (Faces(HypPolt, n))
 // flipped both intrinsics from codim semantic to dim semantic to match
 // Magma's built-in Faces(C, k), the existing tests
 // (test-polyhedra-C-faces-voronoi.mag, test-polyhedra-C-facets-maxdim.mag,
 // README-tests/test-41-facets-on-FD.mag) verify counts but not the per-face
 // dim invariant explicitly. This test asserts:
 //
-//   1. dimension(f) eq n for every f in faces(polt, n), for n = 0..dim-1
-//   2. facets(polt) and faces(polt, dimension(polt)-1) return the same set
+//   1. Dimension(f) eq n for every f in Faces(polt, n), for n = 0..dim-1
+//   2. Facets(polt) and Faces(polt, Dimension(polt)-1) return the same set
 //   3. count consistency across n on synthetic polytopes whose face vector
 //      is known by construction
 //
@@ -25,14 +25,14 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-printf "=== faces() dim-convention lockstep (he-658v.3) ===\n\n";
+printf "=== Faces() dim-convention lockstep (he-658v.3) ===\n\n";
 
-cl := clifford_algebra(Rationals(), [-1]);
-H  := hyperbolic_space(cl);
+cl := CliffAlgebra(Rationals(), [-1]);
+H  := HyperbolicSpace(cl);
 Q  := Rationals();
 
 function make_uhs_point(u0, u1, t, H)
-    return elt(H, [Q | u0, u1, t]);
+    return Elt(H, [Q | u0, u1, t]);
 end function;
 
 function build_polt(verts, H)
@@ -55,29 +55,29 @@ tet := build_polt([
     make_uhs_point(0, 0, 2, H)
 ], H);
 
-d := dimension(tet);
-printf "  dimension(tet) = %o (expected 3)\n", d;
+d := Dimension(tet);
+printf "  Dimension(tet) = %o (expected 3)\n", d;
 assert d eq 3;
 
 expected_counts := [4, 6, 4];   // f_0, f_1, f_2 for a 3-simplex
 
 for n in [0 .. d - 1] do
-    fs := faces(tet, n);
-    printf "  faces(tet, %o): #=%o (expected %o)\n",
+    fs := Faces(tet, n);
+    printf "  Faces(tet, %o): #=%o (expected %o)\n",
         n, #fs, expected_counts[n + 1];
     assert #fs eq expected_counts[n + 1];
 
     // The lockstep invariant: every returned face has dimension == n.
     // This is what the codim-vs-dim flip is *about*; assert it directly.
     for f in fs do
-        assert dimension(f) eq n;
+        assert Dimension(f) eq n;
     end for;
 end for;
 
-// facets(P) must agree with faces(P, dim(P)-1) under the dim convention.
-fcts := facets(tet);
-top  := faces(tet, d - 1);
-printf "  #facets(tet) = %o, #faces(tet, dim-1) = %o\n", #fcts, #top;
+// Facets(P) must agree with Faces(P, Dimension(P)-1) under the dim convention.
+fcts := Facets(tet);
+top  := Faces(tet, d - 1);
+printf "  #Facets(tet) = %o, #Faces(tet, dim-1) = %o\n", #fcts, #top;
 assert #fcts eq #top;
 
 printf "  Subject 1 OK\n\n";
@@ -98,26 +98,26 @@ bip := build_polt([
     make_uhs_point( 0, -1, 1,   H)      // equator 3
 ], H);
 
-d := dimension(bip);
-printf "  dimension(bip) = %o (expected 3)\n", d;
+d := Dimension(bip);
+printf "  Dimension(bip) = %o (expected 3)\n", d;
 assert d eq 3;
 
 expected_counts := [5, 9, 6];   // f_0, f_1, f_2 for a triangular bipyramid
 
 for n in [0 .. d - 1] do
-    fs := faces(bip, n);
-    printf "  faces(bip, %o): #=%o (expected %o)\n",
+    fs := Faces(bip, n);
+    printf "  Faces(bip, %o): #=%o (expected %o)\n",
         n, #fs, expected_counts[n + 1];
     assert #fs eq expected_counts[n + 1];
 
     for f in fs do
-        assert dimension(f) eq n;
+        assert Dimension(f) eq n;
     end for;
 end for;
 
-fcts := facets(bip);
-top  := faces(bip, d - 1);
-printf "  #facets(bip) = %o, #faces(bip, dim-1) = %o\n", #fcts, #top;
+fcts := Facets(bip);
+top  := Faces(bip, d - 1);
+printf "  #Facets(bip) = %o, #Faces(bip, dim-1) = %o\n", #fcts, #top;
 assert #fcts eq #top;
 
 printf "  Subject 2 OK\n\n";

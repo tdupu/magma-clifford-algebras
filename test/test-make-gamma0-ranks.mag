@@ -49,10 +49,10 @@ end if;
 // All entries with manin_rank set are skipped; no recomputation occurs.
 //------------------------------------------------------------
 printf "Test 1: make_gamma0_ranks skip-if-written\n";
-SL2O := clifford_bianchi_group("2.1");
+SL2O := CliffordBianchiGroup("2.1");
 ok_err := true;
 try
-    make_gamma0_ranks(SL2O);
+    MakeGamma0Ranks(SL2O);
 catch e
     ok_err := false;
     printf "  Error: %o\n", e;
@@ -65,7 +65,7 @@ ok(ok_err, "make_gamma0_ranks: completes without exception");
 //------------------------------------------------------------
 printf "Test 2: manin_rank type check (LoadAttr None() vs unassigned)\n";
 fpath := g0_dir * g0_files[1];
-X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+X := LoadLMFDBGamma0(Split(Read(fpath), "\n")[1]);
 mr := X`manin_rank;
 ok(Type(mr) eq NoneType or Type(mr) eq RngIntElt,
    "load_lmfdb_gamma0: manin_rank is NoneType or RngIntElt (never 'unassigned')");
@@ -75,10 +75,10 @@ ok(Type(mr) eq NoneType or Type(mr) eq RngIntElt,
 // Verify we can coerce the defining_element to AlgMatElt.
 //------------------------------------------------------------
 printf "Test 3: dejsonify_matrix coercion\n";
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
 D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 ok(Type(D) eq AlgMatElt, "dejsonify_matrix coercion: result is AlgMatElt");
 
@@ -89,7 +89,7 @@ ok(Type(D) eq AlgMatElt, "dejsonify_matrix coercion: result is AlgMatElt");
 printf "Test 4: rank formula consistency\n";
 any_checked := false;
 for fname in g0_files[1..Min(3, #g0_files)] do
-    Y := load_lmfdb_gamma0(Split(Read(g0_dir * fname), "\n")[1]);
+    Y := LoadLMFDBGamma0(Split(Read(g0_dir * fname), "\n")[1]);
     if Y`manin_rank ne None() and Y`num_cusps ne None() and Y`homological_rank ne None() then
         expected_hr := Y`manin_rank - (Y`num_cusps - 1);
         ok(Y`homological_rank eq expected_hr,

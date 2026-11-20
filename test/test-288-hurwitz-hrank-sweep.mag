@@ -5,7 +5,7 @@
 // is the hrank=0 pattern a pipeline bug or genuine math?
 //
 // For each entry with populated ranks (sorted ascending by index):
-//   1. Reconstruct PSigma via Gamma0_fp(SL2O, defining_element)
+//   1. Reconstruct PSigma via Gamma0FP(SL2O, defining_element)
 //   2. Compute live MS, manin_rank, ab_rank, num_cusps, hrank
 //   3. Compare all fields against stored values
 //   4. Print MATCH or MISMATCH per item
@@ -35,16 +35,16 @@ printf "== Hurwitz Gamma0 hrank sweep (max=%o, stop_on_mismatch=%o) ==\n\n",
     max_sweep, stop_early;
 
 // Build Hurwitz order and SL2O
-cl    := clifford_algebra(3, Q);
-O     := get_maximal_orders(cl)[1];
-SL2O  := clifford_bianchi_group(O);
-cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+cl    := CliffAlgebra(3, Q);
+O     := GetMaximalOrders(cl)[1];
+SL2O  := CliffordBianchiGroup(O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(GetCliffordOrder(SL2O)));
 M2    := MatrixAlgebra(cl_mag, 2);
 
-printf "Order: %o\n\n", get_label(O);
+printf "Order: %o\n\n", GetLabel(O);
 
 // Load all stored Gamma0 entries for this order
-all_raw := [X : X in read_lmfdb_gamma0(O)];
+all_raw := [X : X in ReadLMFDBGamma0(O)];
 printf "Total entries in DATA: %o\n", #all_raw;
 
 // Keep only those with populated ranks
@@ -68,18 +68,18 @@ for ct in [1..n_to_run] do
     X := all_ranked[ct];
 
     // Reconstruct D from stored defining_element
-    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
     D     := M2 ! [D_grp[r][c] : r in [1..2], c in [1..2]];
 
     t0 := Cputime();
-    _  := Gamma0_fp(SL2O, D);
+    _  := Gamma0FP(SL2O, D);
     ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
     error if not ok, "gamma0fp_dict miss: " cat X`label;
 
     PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
-    MS     := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-    n_live := TorsionFreeRank(manin_symbols_tf(MS));
-    nc_live := #cusps(SL2O, PSigma);
+    MS     := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+    n_live := TorsionFreeRank(ManinSymbolsTf(MS));
+    nc_live := #Cusps(SL2O, PSigma);
     ab_live := Rank(AbelianQuotient(PSigma));
     hk_live := n_live - (nc_live - 1);
     elapsed := Cputime() - t0;

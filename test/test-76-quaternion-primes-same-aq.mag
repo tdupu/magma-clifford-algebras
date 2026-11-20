@@ -21,13 +21,13 @@ SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
 // The algebra (-1,-3)/Q: generators e1^2=-1, e2^2=-3.
-cl := clifford_algebra(Q, [-1,-3]);
-O  := maximal_orders(cl)[1];
-ord_label := get_label(O);
+cl := CliffAlgebra(Q, [-1,-3]);
+O  := MaximalOrders(cl)[1];
+ord_label := GetLabel(O);
 Sprintf("Order label: %o", ord_label);
 
 // Confirm unit group has order 12.
-us := units(O);
+us := Units(O);
 Sprintf("Unit group order: %o", #us);
 assert #us eq 12;
 
@@ -40,9 +40,9 @@ if not ok_sl2 then
     Sprintf("No SL2 data for %o; SKIP", alg_prefix);
     quit;
 end if;
-SL2O := clifford_bianchi_group(ord_label);
+SL2O := CliffordBianchiGroup(ord_label);
 
-dir := get_lmfdb_gamma0_path(O);
+dir := GetLMFDBGamma0Path(O);
 ok_g0, _ := OpenTest(dir, "r");
 if not ok_g0 then
     "No Gamma0 data; SKIP";
@@ -52,11 +52,11 @@ end if;
 // Helper: load all gamma0 entries with a given pdet, return list of (GrpFP, index).
 function load_pdet_entries(SL2O, dir, pdet_val)
     Z      := Integers();
-    O      := get_clifford_order(SL2O);
-    cl     := get_clifford_algebra(O);
-    cl_mag := get_algebra(cl);
+    O      := GetCliffordOrder(SL2O);
+    cl     := GetCliffordAlgebra(O);
+    cl_mag := GetAlgebra(cl);
     M2     := MatrixAlgebra(cl_mag, 2);
-    sl2quo := sl2_fp(SL2O);
+    sl2quo := SL2FP(SL2O);
     if not assigned SL2O`gamma0fp_dict then
         SL2O`gamma0fp_dict := AssociativeArray();
     end if;
@@ -67,14 +67,14 @@ function load_pdet_entries(SL2O, dir, pdet_val)
         if #parts lt 2 then continue; end if;
         lvn := StringToInteger(parts[#parts - 1]);
         if lvn ne pdet_val then continue; end if;
-        X := read_lmfdb_gamma0(dir * fname : single := true)[1];
-        beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+        X := ReadLMFDBGamma0(dir * fname : single := true)[1];
+        beta_grp := DejsonifyMatrix(cl_mag, X`defining_element);
         beta     := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
         F        := FreeGroup(#X`fp_generators);
         gamma0, _ := quo<F | X`relations>;
         imgs     := [&*[sl2quo.x : x in y] : y in X`fp_generators];
         incl     := hom<gamma0 -> sl2quo | imgs>;
-        raw_reps := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+        raw_reps := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
         mat_reps := [M2 ! Eltseq(m) : m in raw_reps];
         d := AssociativeArray();
         d["group"]                    := gamma0;

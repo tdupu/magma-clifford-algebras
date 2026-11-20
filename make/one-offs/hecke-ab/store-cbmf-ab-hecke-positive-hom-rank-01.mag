@@ -117,17 +117,17 @@ function sprint_no_tabs(x)
 end function;
 
 function gamma0_record_and_key(SL2O, label)
-    O_loc      := clifford_order(SL2O);
-    cl_mag_loc := get_algebra(get_clifford_algebra(O_loc));
+    O_loc      := CliffordOrder(SL2O);
+    cl_mag_loc := GetAlgebra(GetCliffordAlgebra(O_loc));
     M2_loc     := MatrixAlgebra(cl_mag_loc, 2);
-    fpath      := get_lmfdb_gamma0_path(O_loc) * label;
+    fpath      := GetLMFDBGamma0Path(O_loc) * label;
     ok_f, _    := OpenTest(fpath, "r");
     error if not ok_f, "missing Gamma0 data file: " * fpath;
 
-    X     := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_raw := dejsonify_matrix(cl_mag_loc, X`defining_element);
+    X     := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_raw := DejsonifyMatrix(cl_mag_loc, X`defining_element);
     D     := M2_loc ! [D_raw[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D, O_loc);
+    D_can, _, _ := SmithNormalFormCanonical(D, O_loc);
     return X, D_can;
 end function;
 
@@ -205,13 +205,13 @@ function eigenform_from_eigs(SL2O, order_label, gamma0_label, primes, eigs, pdet
     ef`hecke_ring_index         := 1;
     ef`lmfdb_associated_objects := [];
     ef`timing                   := "fast abelianization Hecke batch";
-    ef`is_cuspidal := is_cusp_form_candidate(ef, pdet : order_label := order_label);
+    ef`is_cuspidal := IsCuspFormCandidate(ef, pdet : order_label := order_label);
     return ef;
 end function;
 
 function cbmf_exists_for_label(SL2O, gamma0_label)
-    path_a := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, gamma0_label * "-a");
-    path_e1 := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, gamma0_label * "-e1");
+    path_a := GetLMFDBCBMFGamma0EigenformPath(SL2O, gamma0_label * "-a");
+    path_e1 := GetLMFDBCBMFGamma0EigenformPath(SL2O, gamma0_label * "-e1");
     return OpenTest(path_a, "r") or OpenTest(path_e1, "r");
 end function;
 
@@ -267,7 +267,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
     printf "order=%o index=%o pdet=%o primes=%o\n", order_label, index, pdet_value, primes;
 
     setup_t := Cputime();
-    SL2O := clifford_bianchi_group(order_label);
+    SL2O := CliffordBianchiGroup(order_label);
     X, D := gamma0_record_and_key(SL2O, gamma0_label);
     level_pdet := Z ! Eltseq(pdet(D))[1];
     assert level_pdet eq pdet_value;
@@ -280,7 +280,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
         return;
     end if;
 
-    _, _, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+    _, _, _ := LoadGamma0FPFromLabel(SL2O, gamma0_label);
     assert IsDefined(SL2O`gamma0fp_dict, D);
     d := SL2O`gamma0fp_dict[D];
     assert d["index"] eq index;
@@ -303,7 +303,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
         assert GCD(p, pdet_value) eq 1;
         p_t := Cputime();
         Hp, rel_degree, ambient_degree :=
-            hecke_operator_gamma0_fast_stored_delta(SL2O, D, p);
+            HeckeOperatorGamma0FastStoredDelta(SL2O, D, p);
         Append(~Hseq, Hp);
         ps := Cputime(p_t);
         Append(~prime_timings, Sprintf("p=%o:seconds=%.2o:relative_degree=%o:ambient_delta_degree=%o", p, ps, rel_degree, ambient_degree));
@@ -362,7 +362,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
         ef := eigenform_from_eigs(SL2O, order_label, gamma0_label, primes, eigs, pdet_value);
         Append(~eigenforms, ef);
     end for;
-    eigenforms := assign_eigenform_suffixes(SL2O, gamma0_label, eigenforms);
+    eigenforms := AssignEigenformSuffixes(SL2O, gamma0_label, eigenforms);
     decomp_s := Cputime(decomp_t);
 
     write_t := Cputime();
@@ -374,7 +374,7 @@ procedure process_label(order_label, gamma0_label, index, pdet_value)
             ef`timing := Sprintf("fast abelianization Hecke batch; setup=%.2os; hecke=%.2os; decomp=%.2os; primes=%o; prime_timings=%o",
                 setup_s, hecke_s, decomp_s, Sprint(primes), Join(prime_timings, ";"));
             printf "  writing %o with eigs %o at primes %o\n", ef`label, ef`hecke_eigs, ef`hecke_primes;
-            write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := false);
+            WriteLMFDBCBMFGamma0Eigenform(ef : overwrite := false);
         end for;
     end if;
     write_s := Cputime(write_t);

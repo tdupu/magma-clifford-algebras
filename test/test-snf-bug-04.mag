@@ -3,15 +3,15 @@ Q := Rationals();
 AttachSpec("../hecke.spec");
 SetLMFDBRootFolder("../");
 
-cl := clifford_algebra(Q, [-1,-1]);
-ords := load_clifford_orders(cl);
+cl := CliffAlgebra(Q, [-1,-1]);
+ords := LoadCliffordOrders(cl);
 O := ords[1];
-SL2O := clifford_bianchi_group(get_label(O));
-O := clifford_order(SL2O);
-cl := clifford_algebra(O);
-time load_gamma0_data(SL2O);
+SL2O := CliffordBianchiGroup(GetLabel(O));
+O := CliffordOrder(SL2O);
+cl := CliffAlgebra(O);
+time LoadGamma0Data(SL2O);
 
-lvls_by_det := levels_by_det(SL2O);
+lvls_by_det := LevelsByDet(SL2O);
 integer_levels := Sort([k : k in Keys(lvls_by_det) | k ge 1]);
 
 // -----------------------------------------------------------------------
@@ -20,41 +20,41 @@ integer_levels := Sort([k : k in Keys(lvls_by_det) | k ge 1]);
 // -----------------------------------------------------------------------
 alpha0 := Eltseq(lvls_by_det[3])[1];
 for alpha in lvls_by_det[3] do
-    D_tmp, _, _ := smith_normal_form(alpha, O);
-    if not is_vec(cl!(D_tmp[1][1])) then
+    D_tmp, _, _ := SmithNormalForm(alpha, O);
+    if not IsVec(cl!(D_tmp[1][1])) then
         alpha0 := alpha;
         break;
     end if;
 end for;
 
-D, L, R := smith_normal_form(alpha0, O);
+D, L, R := SmithNormalForm(alpha0, O);
 print "Example alpha:";
 print alpha0;
 print "SNF D:";
 print D;
-print "D[1][1] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D[1][1])));
-print "D[2][2] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D[2][2])));
+print "D[1][1] (order coords):", Eltseq(GetOrderCoordinates(O ! cl!(D[1][1])));
+print "D[2][2] (order coords):", Eltseq(GetOrderCoordinates(O ! cl!(D[2][2])));
 
 // -----------------------------------------------------------------------
 // canonical_snf_of_diagonal: new intrinsic in package-order.mag.
 // -----------------------------------------------------------------------
-D_can := canonical_snf_of_diagonal(D, O);
+D_can := CanonicalSNFOfDiagonal(D, O);
 print "";
-print "canonical_snf_of_diagonal(D):";
+print "CanonicalSNFOfDiagonal(D):";
 print D_can;
-print "  [1][1] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D_can[1][1])));
-print "  [2][2] (order coords):", Eltseq(get_order_coordinates(O ! cl!(D_can[2][2])));
+print "  [1][1] (order coords):", Eltseq(GetOrderCoordinates(O ! cl!(D_can[1][1])));
+print "  [2][2] (order coords):", Eltseq(GetOrderCoordinates(O ! cl!(D_can[2][2])));
 
 // -----------------------------------------------------------------------
 // Verify canonicalization is invariant under orbit moves.
 // -----------------------------------------------------------------------
-clifford_units, _, _, _ := units(O);
+clifford_units, _, _, _ := Units(O);
 u0 := clifford_units[3];
 v0 := clifford_units[7];
-E := rotation_matrix(u0) * D * rotation_matrix(v0);
-D_can_E := canonical_snf_of_diagonal(E, O);
+E := RotationMatrix(u0) * D * RotationMatrix(v0);
+D_can_E := CanonicalSNFOfDiagonal(E, O);
 print "";
-print "canonical_snf_of_diagonal(D) == canonical_snf_of_diagonal(orbit move of D):", D_can eq D_can_E;
+print "CanonicalSNFOfDiagonal(D) == CanonicalSNFOfDiagonal(orbit move of D):", D_can eq D_can_E;
 
 // Exhaustive test over all 576 unit pairs.
 print "";
@@ -62,8 +62,8 @@ print "== Exhaustive canonicalization test (canonical_snf_of_diagonal) ==";
 n_fail := 0;
 for u in clifford_units do
     for v in clifford_units do
-        F := rotation_matrix(u) * D * rotation_matrix(v);
-        if canonical_snf_of_diagonal(F, O) ne D_can then
+        F := RotationMatrix(u) * D * RotationMatrix(v);
+        if CanonicalSNFOfDiagonal(F, O) ne D_can then
             n_fail +:= 1;
             print "FAIL for u =", u, ", v =", v;
         end if;
@@ -85,7 +85,7 @@ n_cert_fail := 0;
 n_can_fail := 0;
 for n in integer_levels do
     for alpha in lvls_by_det[n] do
-        D_c, L_c, R_c := smith_normal_form_canonical(alpha, O);
+        D_c, L_c, R_c := SmithNormalFormCanonical(alpha, O);
 
         // Certificate check: L_c * alpha * R_c = D_c.
         if L_c * alpha * R_c ne D_c then
@@ -95,8 +95,8 @@ for n in integer_levels do
 
         // Canonicality check: D_c should equal canonical_snf_of_diagonal of
         // the plain SNF of alpha.
-        D_plain, _, _ := smith_normal_form(alpha, O);
-        D_ref := canonical_snf_of_diagonal(D_plain, O);
+        D_plain, _, _ := SmithNormalForm(alpha, O);
+        D_ref := CanonicalSNFOfDiagonal(D_plain, O);
         if D_c ne D_ref then
             n_can_fail +:= 1;
             print "CANONICAL MISMATCH at det =", n, ": alpha =", alpha;
@@ -118,10 +118,10 @@ print "== SNF class counts by det (using canonical form) ==";
 for n in integer_levels do
     seen := {};
     for alpha in lvls_by_det[n] do
-        D_c, _, _ := smith_normal_form_canonical(alpha, O);
+        D_c, _, _ := SmithNormalFormCanonical(alpha, O);
         key := Sprintf("%o|%o",
-            Eltseq(get_order_coordinates(O ! cl!(D_c[1][1]))),
-            Eltseq(get_order_coordinates(O ! cl!(D_c[2][2]))));
+            Eltseq(GetOrderCoordinates(O ! cl!(D_c[1][1]))),
+            Eltseq(GetOrderCoordinates(O ! cl!(D_c[2][2]))));
         Include(~seen, key);
     end for;
     print "det =", n, ": #alphas =", #lvls_by_det[n], ", #canonical SNF classes =", #seen;

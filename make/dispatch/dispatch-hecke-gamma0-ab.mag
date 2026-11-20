@@ -49,22 +49,22 @@ function env_int_list(name)
 end function;
 
 T0 := Cputime();
-dispatch_stage(Sprintf("dispatch-hecke-gamma0-ab started item=%o", item_lbl));
+DispatchStage(Sprintf("dispatch-hecke-gamma0-ab started item=%o", item_lbl));
 
-ok, SL2O := try_clifford_bianchi_group(order_lbl);
+ok, SL2O := TryCliffordBianchiGroup(order_lbl);
 if not ok then
     printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_lbl;
     quit;
 end if;
-dispatch_stage("sl2_loaded");
+DispatchStage("sl2_loaded");
 
-fname := get_lmfdb_gamma0_path(get_clifford_order(SL2O)) * item_lbl;
+fname := GetLMFDBGamma0Path(GetCliffordOrder(SL2O)) * item_lbl;
 if not OpenTest(fname, "r") then
     printf "DISPATCH: ERROR reason=gamma0_label_not_found item=%o\n", item_lbl;
     quit;
 end if;
-g0 := read_lmfdb_gamma0(fname : single := true)[1];
-dispatch_stage("gamma0_loaded");
+g0 := ReadLMFDBGamma0(fname : single := true)[1];
+DispatchStage("gamma0_loaded");
 
 hrank := g0`homological_rank;
 if hrank cmpeq None() then
@@ -76,25 +76,25 @@ if hrank eq 0 then
     quit;
 end if;
 
-packet_path := get_lmfdb_gamma0_hecke_packet_path(order_lbl, item_lbl);
+packet_path := GetLMFDBGamma0HeckePacketPath(order_lbl, item_lbl);
 if OpenTest(packet_path, "r") and not do_over then
     printf "DISPATCH: SKIP reason=exists item=%o\n", item_lbl;
     quit;
 end if;
-dispatch_stage("prereqs_checked hrank=" * IntegerToString(hrank));
+DispatchStage("prereqs_checked hrank=" * IntegerToString(hrank));
 
 bound := env_int("HECKE_GAMMA0_AB_PRIME_BOUND", 13);
 primes := env_int_list("HECKE_GAMMA0_AB_PRIMES_ONLY");
 
-dispatch_stage("entered create_lmfdb_gamma0_hecke_packet");
-packet := create_lmfdb_gamma0_hecke_packet(SL2O, item_lbl
+DispatchStage("entered create_lmfdb_gamma0_hecke_packet");
+packet := CreateLMFDBGamma0HeckePacket(SL2O, item_lbl
     : hecke_prime_bound := bound, primes := primes);
-dispatch_stage("returned from create_lmfdb_gamma0_hecke_packet status=" * packet`status);
+DispatchStage("returned from create_lmfdb_gamma0_hecke_packet status=" * packet`status);
 
-write_lmfdb_gamma0_hecke_packet(packet : overwrite := true);
+WriteLMFDBGamma0HeckePacket(packet : overwrite := true);
 elapsed := Cputime(T0);
 printf "DISPATCH: DONE reason=written item=%o status=%o primes=%o elapsed=%.1o\n",
     item_lbl, packet`status, Sprint(packet`hecke_primes), elapsed;
-dispatch_stage("exit");
+DispatchStage("exit");
 
 quit;

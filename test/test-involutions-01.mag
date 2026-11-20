@@ -4,10 +4,10 @@
 // a low-index subgroup of PSL2(O_3) with positive abelianization rank.
 //
 // For each involution sigma and each generator g of PSigma:
-//   1. g_fp   := coerce g into fp_group(SL2O)
-//   2. g_mat  := fp_element_to_matrix(SL2O, g_fp)
+//   1. g_fp   := coerce g into FPGroup(SL2O)
+//   2. g_mat  := FPElementToMatrix(SL2O, g_fp)
 //   3. sg_mat := sigma(g_mat)
-//   4. sg_fp  := matrix_to_fp_element(SL2O, sg_mat)
+//   4. sg_fp  := MatrixToFPElement(SL2O, sg_mat)
 //   5. report whether sg_fp in PSigma
 //
 // Run from magma/test/:
@@ -21,73 +21,73 @@ SetLMFDBRootFolder("../");
 // ---------------------------------------------------------------------------
 // 1. Load Hurwitz order and PSL2(O) from DATA
 // ---------------------------------------------------------------------------
-cl   := clifford_algebra(Q, [-1,-1]);
-O    := load_clifford_orders(cl)[1];
-SL2O := clifford_bianchi_group(get_label(O));
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
+cl   := CliffAlgebra(Q, [-1,-1]);
+O    := LoadCliffordOrders(cl)[1];
+SL2O := CliffordBianchiGroup(GetLabel(O));
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
 
 "Loaded SL2(Hurwitz).";
 
 // ---------------------------------------------------------------------------
 // 2. The nine involutions from Definition 3.13 of notes.tex
-//    star(x)=x^*, prime(x)=x', bar(x)=x-bar.
+//    Star(x)=x^*, Prime(x)=x', Bar(x)=x-bar.
 // ---------------------------------------------------------------------------
 
 // (1) Clifford-adjugate  A^a = [[d*,-b*],[-c*,a*]]
 function inv_clifford_adjugate(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| star(d),-star(b),-star(c), star(a)]);
+    return Matrix(2,2,[cl| Star(d),-Star(b),-Star(c), Star(a)]);
 end function;
 
 // (2) Transported-parity  A^sigma = [[a',-b'],[-c',d']]
 function inv_transported_parity(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| prime(a),-prime(b),-prime(c), prime(d)]);
+    return Matrix(2,2,[cl| Prime(a),-Prime(b),-Prime(c), Prime(d)]);
 end function;
 
 // (3) Transported-reversal  A^tau = [[d-bar,b-bar],[c-bar,a-bar]]
 function inv_transported_reversal(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| bar(d), bar(b), bar(c), bar(a)]);
+    return Matrix(2,2,[cl| Bar(d), Bar(b), Bar(c), Bar(a)]);
 end function;
 
 // (4) Clifford-conjugate transpose  A^dag = [[a-bar,d-bar],[b-bar,c-bar]]
 function inv_clifford_conj_transpose(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| bar(a), bar(d), bar(b), bar(c)]);
+    return Matrix(2,2,[cl| Bar(a), Bar(d), Bar(b), Bar(c)]);
 end function;
 
 // (5) Reversal transpose  A^{*t} = [[a*,c*],[b*,d*]]
 function inv_reversal_transpose(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| star(a), star(c), star(b), star(d)]);
+    return Matrix(2,2,[cl| Star(a), Star(c), Star(b), Star(d)]);
 end function;
 
 // (6) A^{tau-underline} = [[d-bar,b*],[c*,a-bar]]
 function inv_tau_underline(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| bar(d), star(b), star(c), bar(a)]);
+    return Matrix(2,2,[cl| Bar(d), Star(b), Star(c), Bar(a)]);
 end function;
 
 // (7) A^{sigma-underline} = [[a,-b'],[-c',d]]
 function inv_sigma_underline(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| a, -prime(b), -prime(c), d]);
+    return Matrix(2,2,[cl| a, -Prime(b), -Prime(c), d]);
 end function;
 
 // (8) Cartan involution  theta(A) = [[d',-c'],[-b',a']]
 function inv_cartan(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| prime(d),-prime(c),-prime(b), prime(a)]);
+    return Matrix(2,2,[cl| Prime(d),-Prime(c),-Prime(b), Prime(a)]);
 end function;
 
 // (9) Reverse Clifford adjoint  [[d-bar,b-bar],[c-bar,a-bar]]
@@ -95,7 +95,7 @@ end function;
 function inv_reverse_cliff_adjoint(A)
     cl := BaseRing(Parent(A));
     a := A[1,1]; b := A[1,2]; c := A[2,1]; d := A[2,2];
-    return Matrix(2,2,[cl| bar(d), bar(b), bar(c), bar(a)]);
+    return Matrix(2,2,[cl| Bar(d), Bar(b), Bar(c), Bar(a)]);
 end function;
 
 involution_names := [
@@ -127,7 +127,7 @@ involutions := [
 //    Note: PSL2(Hurwitz) low-index subgroups all have zero abelianization rank;
 //    positive homological rank (relative_h1) appears at larger indices.
 // ---------------------------------------------------------------------------
-psl2fp   := fp_group(SL2O);
+psl2fp   := FPGroup(SL2O);
 low_subs := LowIndexSubgroups(psl2fp, 10);
 Sprintf("Found %o subgroups up to index 10.", #low_subs);
 
@@ -142,12 +142,12 @@ Sprintf("Using subgroup of index %o, abelianization rank %o, torsion %o.",
 // 4. Extract generators as PSL2 FP elements, then as matrices
 // ---------------------------------------------------------------------------
 psl2_gens := [PSigma.i : i in [1..Ngens(PSigma)]];
-gen_mats  := [fp_element_to_matrix(SL2O, g) : g in psl2_gens];
+gen_mats  := [FPElementToMatrix(SL2O, g) : g in psl2_gens];
 
 Sprintf("Number of generators: %o", #gen_mats);
 
 // Sanity: all generators should lie in PSigma
-all_in := &and[matrix_to_fp_element(SL2O, m) in PSigma : m in gen_mats];
+all_in := &and[MatrixToFPElement(SL2O, m) in PSigma : m in gen_mats];
 Sprintf("All generators in PSigma (sanity): %o", all_in);
 
 // ---------------------------------------------------------------------------
@@ -168,7 +168,7 @@ for k in [1..#involutions] do
         fp_inv := false;
         in_sub := false;
         try
-            fp_inv := matrix_to_fp_element(SL2O, inv_m);
+            fp_inv := MatrixToFPElement(SL2O, inv_m);
             num_valid +:= 1;
             if fp_inv in PSigma then num_in +:= 1; end if;
         catch e

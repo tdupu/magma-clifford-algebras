@@ -1,7 +1,7 @@
 // test-300-modular-symbols-crash-hurwitz.mag
 //
 // MRE for #300: modular_symbols crashes on Hurwitz Γ₀([11,0;0,1]) (PSigma index=1464).
-// Hard crash — process exits with no Runtime error line — during modular_symbols(...)
+// Hard crash — process exits with no Runtime error line — during ModularSymbols(...)
 // on macOS (local Mac, ~16–64 GB RAM). May succeed on UPF (1760 GB).
 //
 // Crash confirmed: 2026-06-11 19:51:10 HST on Γ₀([11,0;0,1]) (this test), macOS Magma V2.29-2
@@ -30,22 +30,22 @@ if not OpenTest(probe, "r") then
     quit;
 end if;
 
-cl := clifford_algebra(3, Q);
-O  := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
+cl := CliffAlgebra(3, Q);
+O  := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
 
 // IMPORTANT: build M2 from the algebra stored in SL2O, NOT from the standalone
-// cl variable above. Using get_algebra(cl) causes a SIGSEGV that masks the
+// cl variable above. Using GetAlgebra(cl) causes a SIGSEGV that masks the
 // actual modular_symbols crash (#300 MRE footgun found by pink).
-cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+cl_mag := GetAlgebra(GetCliffordAlgebra(GetCliffordOrder(SL2O)));
 M2     := MatrixAlgebra(cl_mag, 2);
 D      := M2 ! [cl_mag | 11, 0, 0, 1];
 
-D_can, _, _ := smith_normal_form_canonical(D, get_clifford_order(SL2O));
+D_can, _, _ := SmithNormalFormCanonical(D, GetCliffordOrder(SL2O));
 
-printf "test-300: loading Hurwitz Gamma0_fp([11,0;0,1])... (~36 min)\n";
+printf "test-300: loading Hurwitz Gamma0FP([11,0;0,1])... (~36 min)\n";
 t0 := Cputime();
-_, _, _ := load_Gamma0_fp(SL2O, D_can);
+_, _, _ := LoadGamma0FP(SL2O, D_can);
 printf "  loaded in %o s\n", Cputime() - t0;
 
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
@@ -57,7 +57,7 @@ printf "  PSigma index = %o, Ngens = %o\n",
 
 printf "test-300: computing modular_symbols (expect crash here)...\n";
 t1 := Cputime();
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "  modular_symbols built in %o s\n", Cputime() - t1;
 
 // If we reach here the crash is fixed

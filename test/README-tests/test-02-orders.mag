@@ -7,14 +7,14 @@ AttachSpec("../../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../../");
 
-cl<[I]> := clifford_algebra(Q, [-1, -1, -1]);
+cl<[I]> := CliffAlgebra(Q, [-1, -1, -1]);
 
 t := Cputime();
-ord := maximal_orders(cl)[1];
-printf "[02] maximal_orders([-1,-1,-1]): %o sec\n", Cputime(t);
+ord := MaximalOrders(cl)[1];
+printf "[02] MaximalOrders([-1,-1,-1]): %o sec\n", Cputime(t);
 
-L_ord := lattice(ord);
-L_vec := vec(ord);
+L_ord := Lattice(ord);
+L_vec := Vec(ord);
 assert Rank(L_ord) eq 8;
 assert Rank(L_vec) eq 4;
 assert Determinant(L_ord) eq 1/4096;
@@ -23,11 +23,11 @@ assert Determinant(L_vec) eq 1/4;
 // Covering radius determines norm-Euclideanity.
 cr := CoveringRadius(L_vec);
 assert cr eq 1/2;
-assert is_norm_euclidean(ord);
+assert IsNormEuclidean(ord);
 
 t := Cputime();
-P_sample := primes_up_to_sample(ord, 20);
-printf "[02] primes_up_to_sample(ord, 20): %o sec, %o primes\n",
+P_sample := PrimesUpToSample(ord, 20);
+printf "[02] PrimesUpToSample(ord, 20): %o sec, %o primes\n",
     Cputime(t), #P_sample;
 assert Type(P_sample) eq SetIndx;
 
@@ -35,50 +35,50 @@ assert Type(P_sample) eq SetIndx;
 // it is comparatively slow on the [-1,-1,-1] order so we run it only at
 // a small bound here as a smoke test of the intrinsic.
 t := Cputime();
-P_full := primes_up_to(ord, 3);
-printf "[02] primes_up_to(ord, 3): %o sec, %o primes\n",
+P_full := PrimesUpTo(ord, 3);
+printf "[02] PrimesUpTo(ord, 3): %o sec, %o primes\n",
     Cputime(t), #P_full;
 
 // Integral form with denominator.
-lat_int, den := vec(ord : small := true, integral := true);
+lat_int, den := Vec(ord : small := true, integral := true);
 assert Rank(lat_int) eq 4;
 assert den eq 2;
 
 // --- p-maximal and maximal orders (#196) ---
 // cl(Q,[-10,-35]) is a quaternion algebra with discriminant primes 2, 5, 7.
-cl2 := clifford_algebra([-10,-35], Q);
-gens2 := get_basis(cl2);  // use get_basis to obtain CliffAlgElt (not native AlgClffElt)
+cl2 := CliffAlgebra([-10,-35], Q);
+gens2 := GetBasis(cl2);  // use get_basis to obtain CliffAlgElt (not native AlgClffElt)
 
 t := Cputime();
-ord_max := get_maximal_orders(gens2);
-printf "[02] get_maximal_orders([-10,-35]): %o sec, %o order(s)\n", Cputime(t), #ord_max;
+ord_max := GetMaximalOrders(gens2);
+printf "[02] GetMaximalOrders([-10,-35]): %o sec, %o order(s)\n", Cputime(t), #ord_max;
 
 t := Cputime();
-ord5 := get_maximal_orders(gens2, 5);
-printf "[02] get_maximal_orders([-10,-35], 5): %o sec, %o order(s)\n", Cputime(t), #ord5;
+ord5 := GetMaximalOrders(gens2, 5);
+printf "[02] GetMaximalOrders([-10,-35], 5): %o sec, %o order(s)\n", Cputime(t), #ord5;
 
 // CliffOrd overloads
-assert forall{o : o in ord_max | is_maximal(o)};
-assert forall{o : o in ord5    | is_p_maximal(o, 5)};
-assert forall{o : o in ord5    | not is_p_maximal(o, 2)};
+assert forall{o : o in ord_max | IsMaximal(o)};
+assert forall{o : o in ord5    | IsPMaximal(o, 5)};
+assert forall{o : o in ord5    | not IsPMaximal(o, 2)};
 
-// SeqEnum overloads — basis(o) returns [CliffAlgElt]
-assert forall{o : o in ord5 | is_p_maximal(basis(o), 5)};
-assert forall{o : o in ord5 | not is_p_maximal(basis(o), 2)};
+// SeqEnum overloads — Basis(o) returns [CliffAlgElt]
+assert forall{o : o in ord5 | IsPMaximal(Basis(o), 5)};
+assert forall{o : o in ord5 | not IsPMaximal(Basis(o), 2)};
 
 // negative case: naive generators are not maximal
-assert not is_maximal(gens2);
+assert not IsMaximal(gens2);
 
 // globalising 5-maximal orders recovers the full maximal set
-assert Set(ord_max) eq Set(&cat [get_maximal_orders(basis(o)) : o in ord5]);
+assert Set(ord_max) eq Set(&cat [GetMaximalOrders(Basis(o)) : o in ord5]);
 
-// --- Order equality, membership, star(O) (issue #241) ---
+// --- Order equality, membership, Star(O) (issue #241) ---
 // Load three orders for cl(Q;-2,-3): O1 non-maximal, O2/O3 maximal.
 // These come from different dejsonify calls so have distinct AlgClff instances.
 ok_ord23, _ := OpenTest("../../DATA/orders/3.2_3.m64.96.48.1.4.2.1.1", "r");
 if ok_ord23 then
-    cl23 := clifford_algebra(Q, [-2, -3]);
-    ords23 := load_clifford_orders(cl23);
+    cl23 := CliffAlgebra(Q, [-2, -3]);
+    ords23 := LoadCliffordOrders(cl23);
     assert #ords23 ge 2;
     O2_23 := ords23[2];  // first maximal order
     O3_23 := ords23[3];  // second maximal order
@@ -89,13 +89,13 @@ if ok_ord23 then
     assert not (O2_23 subset O3_23);
 
     // Membership: basis elements lie in their own order (was segfaulting before #241)
-    assert forall{b : b in basis(O2_23) | b in O2_23};
-    assert forall{b : b in basis(O3_23) | b in O3_23};
+    assert forall{b : b in Basis(O2_23) | b in O2_23};
+    assert forall{b : b in Basis(O3_23) | b in O3_23};
 
-    // star(O) swaps the two maximal orders for this algebra
-    assert not is_star_invariant(O2_23);
-    assert star(O2_23) eq O3_23;
-    assert star(O3_23) eq O2_23;
+    // Star(O) swaps the two maximal orders for this algebra
+    assert not IsStarInvariant(O2_23);
+    assert Star(O2_23) eq O3_23;
+    assert Star(O3_23) eq O2_23;
 
     printf "[02] order eq/in/star [-2,-3]: OK\n";
 else
@@ -103,23 +103,23 @@ else
 end if;
 
 // star on a star-invariant order (Hurwitz)
-assert is_star_invariant(ord);       // ord = maximal_orders([-1,-1,-1])[1] from above
-assert star(ord) eq ord;
-printf "[02] star(hurwitz) eq hurwitz: OK\n";
+assert IsStarInvariant(ord);       // ord = MaximalOrders([-1,-1,-1])[1] from above
+assert Star(ord) eq ord;
+printf "[02] Star(hurwitz) eq hurwitz: OK\n";
 
-// --- center(O::CliffOrd), branches needing no DATA (issue #227) ---
+// --- Center(O::CliffOrd), branches needing no DATA (issue #227) ---
 // Even arity: Cl(Q;-10,-35) is a quaternion algebra, centre = Q.
-Z_even, phi_even := center(ord_max[1]);
+Z_even, phi_even := Center(ord_max[1]);
 assert Type(Z_even) eq RngInt;
-assert phi_even(5) eq (get_algebra(ord_max[1]) ! 5);
+assert phi_even(5) eq (GetAlgebra(ord_max[1]) ! 5);
 
 // Odd arity with SPLIT centre: for Cl(Q;-1,-1,-1) the volume element has
 // omega^2 = -(q1*q2*q3) = 1, a square, so Q[omega] = Q x Q is not a field and
-// center() must refuse.  This assertion fails if that guard is dropped or if
+// Center() must refuse.  This assertion fails if that guard is dropped or if
 // the sign convention for omega^2 changes.
 split_center_errored := false;
 try
-    dummy_ctr := center(ord);
+    dummy_ctr := Center(ord);
 catch e
     split_center_errored := true;
 end try;
@@ -135,13 +135,13 @@ printf "[02] center: even-arity = Z, split odd centre rejected: OK\n";
 // behaviour.  Magma's Centre is the independent oracle here, so the test
 // cannot pass by agreeing with the code it is testing.
 for q_deg in [[0, 0], [-1, -1, 0, 0]] do
-    cl_deg  := clifford_algebra(Q, q_deg);
-    O_deg   := clifford_order(cl_deg);
+    cl_deg  := CliffAlgebra(Q, q_deg);
+    O_deg   := CliffordOrder(cl_deg);
     // Non-vacuity: the true centre really is bigger than the base field.
-    assert Dimension(Centre(get_algebra(cl_deg))) gt 1;
+    assert Dimension(Centre(GetAlgebra(cl_deg))) gt 1;
     deg_errored := false;
     try
-        dummy_deg := center(O_deg);
+        dummy_deg := Center(O_deg);
     catch e
         deg_errored := true;
     end try;
@@ -151,11 +151,11 @@ end for;
 // ...while a NON-degenerate even-arity form is still answered, and the answer
 // still agrees with Magma's Centre.
 for q_ok in [[-1, -1], [-1, -1, -2, -3]] do
-    cl_ok := clifford_algebra(Q, q_ok);
-    O_ok  := clifford_order(cl_ok);
-    Z_ok  := center(O_ok);
+    cl_ok := CliffAlgebra(Q, q_ok);
+    O_ok  := CliffordOrder(cl_ok);
+    Z_ok  := Center(O_ok);
     assert Type(Z_ok) eq RngInt;
-    assert Dimension(Centre(get_algebra(cl_ok))) eq 1;
+    assert Dimension(Centre(GetAlgebra(cl_ok))) eq 1;
 end for;
 printf "[02] center: degenerate even-arity rejected, non-degenerate unchanged: OK\n";
 
@@ -163,8 +163,8 @@ printf "[02] center: degenerate even-arity rejected, non-degenerate unchanged: O
 // Requires DATA/orders/4.1_1_2.*; skip gracefully if absent.
 ok_center, _ := OpenTest("../../DATA/orders/4.1_1_2.1048576.128.16.1.16.2.1.1", "r");
 if ok_center then
-    O4   := clifford_order("4.1_1_2.1048576.128.16.1.16.2.1.1");
-    cl_m := get_algebra(get_clifford_algebra(O4));
+    O4   := CliffordOrder("4.1_1_2.1048576.128.16.1.16.2.1.1");
+    cl_m := GetAlgebra(GetCliffordAlgebra(O4));
 
     // Volume element at position 8 of the 8-dim AlgAss (bit-reversal basis)
     omega := cl_m ! [0, 0, 0, 0, 0, 0, 0, 1];
@@ -192,10 +192,10 @@ if ok_center then
     assert embed_center(1, 1) eq cl_m ! 1 + omega;                  // 1 + sqrt(2)
 
     printf "[02] center of 4.1_1_2: omega^2=2, central, embed Z[sqrt(2)] OK\n";
-    assert is_maximal(O4);
+    assert IsMaximal(O4);
 
-    // The center(O::CliffOrd) intrinsic must reproduce the manual embedding.
-    Z_D, phi := center(O4);
+    // The Center(O::CliffOrd) intrinsic must reproduce the manual embedding.
+    Z_D, phi := Center(O4);
     assert Discriminant(Z_D) eq 8;                    // Z[sqrt(2)], not Z[(1+sqrt(2))/2]
     assert phi(Z_D ! [0, 1]) eq omega;                // sqrt(2) |-> omega
     assert phi(Z_D ! [3, 0]) eq embed_center(3, 0);   // rational
@@ -206,7 +206,7 @@ if ok_center then
     b_ctr := Z_D ! [-1, 5];
     assert phi(a_ctr + b_ctr) eq phi(a_ctr) + phi(b_ctr);
     assert phi(a_ctr * b_ctr) eq phi(a_ctr) * phi(b_ctr);
-    printf "[02] center(O4) intrinsic: Z[sqrt(2)] and embedding OK\n";
+    printf "[02] Center(O4) intrinsic: Z[sqrt(2)] and embedding OK\n";
 else
     printf "[02] SKIP center test (no 4.1_1_2 order data)\n";
 end if;

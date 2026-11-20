@@ -15,9 +15,9 @@ order_label := "2.1.m4.1.2.1.1.2.1.1";
 gamma0_dir  := GetLMFDBRootFolder() * "DATA/gamma0/" * order_label;
 ok_g0, _    := OpenTest(gamma0_dir * "/" * order_label * ".25.2", "r");
 if ok_g0 then
-    cl   := clifford_algebra(2, Q);
-    O    := get_maximal_orders(cl)[1];
-    SL2O := clifford_bianchi_group(O);
+    cl   := CliffAlgebra(2, Q);
+    O    := GetMaximalOrders(cl)[1];
+    SL2O := CliffordBianchiGroup(O);
 
     // Simulate what the make script does: iterate, constructor, write
     gamma0_labels := [label : label in read_lmfdb_cbmf_gamma0_labels(SL2O)
@@ -25,16 +25,16 @@ if ok_g0 then
     assert #gamma0_labels ge 0;
     n_written := 0; n_skipped := 0;
     for glabel in gamma0_labels do
-        outdir  := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+        outdir  := GetLMFDBCBMFGamma0EigenformDir(SL2O);
         prefix  := outdir * glabel * "-";
         ok_skip, _ := OpenTest(prefix * "a", "r");
         if ok_skip then
             n_skipped +:= 1;
             continue;
         end if;
-        efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, glabel, [3, 5, 7]);
+        efs := CreateLMFDBCBMFGamma0Eigenform(SL2O, glabel, [3, 5, 7]);
         for ef in efs do
-            write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := true);
+            WriteLMFDBCBMFGamma0Eigenform(ef : overwrite := true);
         end for;
         n_written +:= #efs;
     end for;
@@ -49,25 +49,25 @@ sub_label := order_label * ".2.1-2-1e4.a";
 sub_path  := GetLMFDBRootFolder() * "DATA/subgroups/" * order_label * "/" * sub_label;
 ok_sub, _ := OpenTest(sub_path, "r");
 if ok_sub then
-    cl   := clifford_algebra(2, Q);
-    O    := get_maximal_orders(cl)[1];
-    SL2O := clifford_bianchi_group(O);
+    cl   := CliffAlgebra(2, Q);
+    O    := GetMaximalOrders(cl)[1];
+    SL2O := CliffordBianchiGroup(O);
 
-    X_sub   := read_lmfdb_psl2_grp_cliff_sub(sub_path);
-    grp, inclusion, _, _, _ := subgroup_fp(SL2O, X_sub);
+    X_sub   := ReadLMFDBPSL2GrpCliffSub(sub_path);
+    grp, inclusion, _, _, _ := SubgroupFP(SL2O, X_sub);
     PSigma  := inclusion(grp);
-    is_comm := hecke_commutative(SL2O, PSigma);
+    is_comm := HeckeCommutative(SL2O, PSigma);
     printf "  is_comm for %o: %o\n", sub_label, is_comm;
 
     if is_comm then
-        efs := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label, [3, 5, 7]);
+        efs := CreateLMFDBCBMFSubEigenform(SL2O, sub_label, [3, 5, 7]);
         for ef in efs do
-            write_lmfdb_cbmf_sub_eigenform(ef : overwrite := true);
+            WriteLMFDBCBMFSubEigenform(ef : overwrite := true);
         end for;
         printf "SUMMARY order=%o written=%o skipped=0 non_commutative=0 failed=0\n",
             order_label, #efs;
         // Verify restartable: re-run with skip-if-exists logic
-        outdir   := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+        outdir   := GetLMFDBCBMFSubEigenformDir(SL2O);
         if #efs gt 0 then
             ok_skip, _ := OpenTest(outdir * efs[1]`label, "r");
             assert ok_skip;  // file written; restart would skip it

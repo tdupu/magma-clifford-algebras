@@ -10,7 +10,7 @@
 # operator visibility into "is it making progress or hung?"
 #
 # Post-#291: dispatch-enum.mag prints "# PROGRESS ..." breadcrumbs throughout
-# (start, snfs_up_to entry/exit, per-pdet scan, done). dispatch.sh's
+# (start, SNFsUpTo entry/exit, per-pdet scan, done). dispatch.sh's
 # enum_pending_gamma0_{pp,comp} skip lines starting with "#" so the parser
 # behavior is unchanged.
 #
@@ -27,9 +27,9 @@ fail=0
 # Synthetic cache file with interleaved progress + data
 cat > "$TMP/cache" <<'EOF'
 # PROGRESS start: order=2.1.m4.x.y.z step=gamma0-pp pdet_max=29
-# PROGRESS calling snfs_up_to(O, 29) — the expensive step
+# PROGRESS calling SNFsUpTo(O, 29) — the expensive step
 matrix=[[2,0],[0,1]]	2.1.m4.x.y.z.2.1
-# PROGRESS snfs_up_to returned 11 pdets
+# PROGRESS SNFsUpTo returned 11 pdets
 matrix=[[3,0],[0,1]]	2.1.m4.x.y.z.3.1
 matrix=[[5,0],[0,1]]	2.1.m4.x.y.z.5.1
 # PROGRESS done: emitted 3 pending items

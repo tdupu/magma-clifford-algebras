@@ -36,16 +36,16 @@ function archive_lex_compare_int_seq(a, b)
 end function;
 
 function snf_sort_key(O, D)
-    cl := get_clifford_algebra(O);
-    coords := Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
-        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])));
+    cl := GetCliffordAlgebra(O);
+    coords := Eltseq(GetOrderCoordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(GetOrderCoordinates(O ! (cl ! D[2][2])));
     return [Integers() ! x : x in coords];
 end function;
 
 function build_snf_label_lookup(SL2O, max_pdet)
-    O := clifford_order(SL2O);
-    order_label := get_label(O);
-    snfs_by_det, _ := snfs_up_to(O, max_pdet);
+    O := CliffordOrder(SL2O);
+    order_label := GetLabel(O);
+    snfs_by_det, _ := SNFsUpTo(O, max_pdet);
     label_lookup := AssociativeArray();
     suffix_lookup := AssociativeArray();
     for pd in Sort([k : k in Keys(snfs_by_det) | k le max_pdet]) do
@@ -86,30 +86,30 @@ end procedure;
 
 procedure conjugate_gamma0_to_canonical_snf(SL2O, ~g0_stage, D_can, L_snf,
                                             defining_element_label, ~T_can)
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
-    sl2quo := sl2_fp(SL2O);
+    sl2quo := SL2FP(SL2O);
 
-    g0_stage`defining_element := jsonify_matrix(D_can);
+    g0_stage`defining_element := JsonifyMatrix(D_can);
     g0_stage`defining_element_label := defining_element_label;
 
-    L_fp := matrix_to_sl2_fp_element(SL2O, L_snf);
+    L_fp := MatrixToSL2FPElement(SL2O, L_snf);
     fp_words := g0_stage`fp_generators;
     imgs := [&*[sl2quo.x : x in y] : y in fp_words];
     imgs_can := [img^(L_fp^-1) : img in imgs];
     g0_stage`fp_generators := [Eltseq(img) : img in imgs_can];
 
-    mats_raw := dejsonify_matrix_list(cl_mag, g0_stage`matrix_generators);
-    g0_stage`matrix_generators := jsonify_matrix_list(
+    mats_raw := DejsonifyMatrixList(cl_mag, g0_stage`matrix_generators);
+    g0_stage`matrix_generators := JsonifyMatrixList(
         cl_mag,
         [L_snf * m * L_snf^-1 : m in mats_raw]
     );
 
-    T_raw := dejsonify_matrix_list(cl_mag, g0_stage`matrix_coset_representatives);
+    T_raw := DejsonifyMatrixList(cl_mag, g0_stage`matrix_coset_representatives);
     T_old := [M2 ! Eltseq(m) : m in T_raw];
     T_can := [L_snf * t * L_snf^-1 : t in T_old];
-    g0_stage`matrix_coset_representatives := jsonify_matrix_list(cl_mag, T_can);
+    g0_stage`matrix_coset_representatives := JsonifyMatrixList(cl_mag, T_can);
 end procedure;
 
 procedure put_row(out, expected_label, target_order, source_path, classification,
@@ -192,7 +192,7 @@ for i := 2 to #candidate_lines do
     try
         printf "  phase=load_order\n";
         if not IsDefined(sl2o_cache, target_order) then
-            sl2o_cache[target_order] := clifford_bianchi_group(target_order);
+            sl2o_cache[target_order] := CliffordBianchiGroup(target_order);
         end if;
         SL2O := sl2o_cache[target_order];
         if not IsDefined(snf_label_lookup_cache, target_order) then
@@ -217,8 +217,8 @@ for i := 2 to #candidate_lines do
         continue;
     end if;
 
-    O := clifford_order(SL2O);
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    O := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
 
     ok_record := true;
@@ -231,7 +231,7 @@ for i := 2 to #candidate_lines do
             Sprintf("unexpected Gamma0 field count %o", #raw_fields);
         D_json := LoadJsonb(raw_fields[2]);
         printf "  phase=lookup_or_canonicalize\n";
-        D_grp := dejsonify_matrix(cl_mag, D_json);
+        D_grp := DejsonifyMatrix(cl_mag, D_json);
         D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
         canonical_label := snf_lookup_label(snf_label_lookup, D);
         if #canonical_label gt 0 then
@@ -244,7 +244,7 @@ for i := 2 to #candidate_lines do
             canonical_suffix := "";
         else
             printf "  phase=canonicalize\n";
-            D_can, L_snf, _ := smith_normal_form_canonical(D, O);
+            D_can, L_snf, _ := SmithNormalFormCanonical(D, O);
             canonical_label := snf_lookup_label(snf_label_lookup, D_can);
             canonical_suffix := snf_lookup_suffix(snf_suffix_lookup, D_can);
         end if;
@@ -279,7 +279,7 @@ for i := 2 to #candidate_lines do
     end if;
 
     expected_label := canonical_label;
-    live_path := get_lmfdb_gamma0_path(O) * canonical_label;
+    live_path := GetLMFDBGamma0Path(O) * canonical_label;
     if OpenTest(live_path, "r") then
         classification := "already_present";
         reason := "canonical target already exists in live DATA";
@@ -299,7 +299,7 @@ for i := 2 to #candidate_lines do
     ok_full_record := true;
     try
         printf "  phase=read_full_record\n";
-        g0 := read_lmfdb_gamma0(source_path : single := true)[1];
+        g0 := ReadLMFDBGamma0(source_path : single := true)[1];
     catch e
         ok_full_record := false;
         classification := "record_parse_failed";
@@ -323,8 +323,8 @@ for i := 2 to #candidate_lines do
             conjugate_gamma0_to_canonical_snf(SL2O, ~g0_relabelled, D_can,
                 L_snf, canonical_suffix, ~T_can);
             printf "  phase=certify_transversal\n";
-            ok_transversal := certify_gamma0_transversal(SL2O, D_can, T_can : method := "spot_check");
-            ok_defining := certify_defining_element_canonical(SL2O, g0_relabelled : verbose := false);
+            ok_transversal := CertifyGamma0Transversal(SL2O, D_can, T_can : method := "spot_check");
+            ok_defining := CertifyDefiningElementCanonical(SL2O, g0_relabelled : verbose := false);
             ok_frame := ok_transversal and ok_defining;
             if not ok_frame then
                 reason := "conjugation frame repair failed: defining_ok=" *
@@ -350,13 +350,13 @@ for i := 2 to #candidate_lines do
     try
         printf "  phase=certify_label\n";
         ok_label, label_reason, expected2 :=
-            certify_gamma0_label_consistency(SL2O, g0_relabelled, canonical_label : verbose := false);
+            CertifyGamma0LabelConsistency(SL2O, g0_relabelled, canonical_label : verbose := false);
         printf "  phase=certify_presentation\n";
         ok_pres, npass, nfail :=
-            certify_gamma0_presentation(SL2O, g0_relabelled : verbose := false, quick_only := true);
+            CertifyGamma0Presentation(SL2O, g0_relabelled : verbose := false, quick_only := true);
         printf "  phase=certify_stored_matrix\n";
         ok_matrix, mpass, mfail, first_fail :=
-            certify_gamma0_stored_matrix_presentation(SL2O, g0_relabelled : verbose := false, fail_fast := true);
+            CertifyGamma0StoredMatrixPresentation(SL2O, g0_relabelled : verbose := false, fail_fast := true);
     catch e
         ok_cert := false;
         reason := e`Object;

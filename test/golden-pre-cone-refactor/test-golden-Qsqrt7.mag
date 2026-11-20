@@ -1,5 +1,5 @@
 // test-golden-Qsqrt7.mag
-// Golden baseline for Q(sqrt(-7)) (clifford_algebra(Q,[-7])) — pre-cone-refactor snapshot.
+// Golden baseline for Q(sqrt(-7)) (CliffAlgebra(Q,[-7])) — pre-cone-refactor snapshot.
 // Captures B1-B5: clifford_bianchi_group + FD + stabilizers + group actions + cone/facet intrinsics.
 // DON'T assert specific values — just print for diff-based regression.
 // Run from magma/test/golden-pre-cone-refactor/:  magma test-golden-Qsqrt7.mag
@@ -13,14 +13,14 @@ SetLMFDBRootFolder("../../");
 printf "=== GOLDEN: Q(sqrt(-7)) pre-cone-refactor ===\n";
 
 // ── Setup ────────────────────────────────────────────────────────────────────
-// clifford_algebra(Q, [-7]) = Q-algebra with generator e squaring to -7 → Q(sqrt(-7))
-cl := clifford_algebra(Q, [-7]);
-O  := maximal_orders(cl)[1];
-printf "[B0] algebra label: %o\n", get_label(cl);
-printf "[B0] order label: %o\n", get_label(O);
+// CliffAlgebra(Q, [-7]) = Q-algebra with generator e squaring to -7 → Q(sqrt(-7))
+cl := CliffAlgebra(Q, [-7]);
+O  := MaximalOrders(cl)[1];
+printf "[B0] algebra label: %o\n", GetLabel(cl);
+printf "[B0] order label: %o\n", GetLabel(O);
 
 t0 := Cputime();
-SL2O := clifford_bianchi_group(O);
+SL2O := CliffordBianchiGroup(O);
 printf "[B0] clifford_bianchi_group: %o sec\n", Cputime(t0);
 
 // ── B1: clifford_bianchi_group outputs ───────────────────────────────────────
@@ -30,27 +30,27 @@ if assigned SL2O`label then
 else
     printf "[B1] SL2O label: (not assigned)\n";
 end if;
-mat_gens := matrix_generators(SL2O);
+mat_gens := MatrixGenerators(SL2O);
 printf "[B1] #matrix_generators: %o\n", #mat_gens;
-fp := fp_group(SL2O);
+fp := FPGroup(SL2O);
 printf "[B1] #FP generators: %o\n", Ngens(fp);
 printf "[B1] #FP relations: %o\n", #Relations(fp);
 
 t0 := Cputime();
-FD := fundamental_domain(O);
+FD := FundamentalDomain(O);
 printf "[B1] fundamental_domain: %o sec, #cells = %o\n", Cputime(t0), #FD;
 
 for i in [1..#FD] do
     pol := FD[i];
     printf "[B1] FD[%o]: type=%o\n", i, Type(pol);
     t := Cputime();
-    polt := polytope(pol);
+    polt := Polytope(pol);
     printf "[B1] FD[%o] polytope: %o sec\n", i, Cputime(t);
-    verts := vertices(polt);
-    printf "[B1] FD[%o] #vertices(polt) = %o\n", i, #verts;
-    F := facets(polt);
-    printf "[B1] FD[%o] #facets(polt) = %o\n", i, #F;
-    C := hyppolt_cone(polt);
+    verts := Vertices(polt);
+    printf "[B1] FD[%o] #Vertices(polt) = %o\n", i, #verts;
+    F := Facets(polt);
+    printf "[B1] FD[%o] #Facets(polt) = %o\n", i, #F;
+    C := HyppoltCone(polt);
     printf "[B1] FD[%o] cone dim = %o, #Rays = %o\n", i, Dimension(C), #Rays(C);
 end for;
 
@@ -58,7 +58,7 @@ end for;
 printf "\n--- B1 side pairing ---\n";
 t := Cputime();
 try
-    SP := side_pairing(O);
+    SP := SidePairing(O);
     printf "[B1] side_pairing: %o sec, #keys = %o\n", Cputime(t), #Keys(SP);
     for k in Keys(SP) do
         v := SP[k];
@@ -72,22 +72,22 @@ end try;
 // ── B2: Stabilizers ──────────────────────────────────────────────────────────
 printf "\n--- B2: stabilizers ---\n";
 // Q(sqrt(-7)) has 2 units: {+1, -1}
-Csp := cusps(cl);
-c0   := cusp(Csp, cl ! 0);
-cinf := infinity(Csp);
+Csp := Cusps(cl);
+c0   := Cusp(Csp, cl ! 0);
+cinf := Infinity(Csp);
 
 printf "[B2] stab at cusp 0:\n";
 try
-    stab_seq, stab_word, conj := stab_fp(SL2O, c0);
+    stab_seq, stab_word, conj := StabFP(SL2O, c0);
     printf "[B2]   #stabilizer matrices = %o\n", #stab_seq;
     printf "[B2]   conjugating matrix = %o\n", conj;
 catch e
-    printf "[B2]   stab_fp(c0) CRASH: %o\n", e`Object;
+    printf "[B2]   StabFP(c0) CRASH: %o\n", e`Object;
 end try;
 
 printf "[B2] stab at cusp infinity:\n";
 try
-    stab_inf, sinf_map, sinf_cusps := stabilizer_infty(SL2O);
+    stab_inf, sinf_map, sinf_cusps := StabilizerInfty(SL2O);
     printf "[B2]   #gens stabilizer_infty = %o\n", Ngens(stab_inf);
 catch e
     printf "[B2]   stabilizer_infty CRASH: %o\n", e`Object;
@@ -95,7 +95,7 @@ end try;
 
 printf "[B2] torsion reps:\n";
 try
-    tors_reps, tors_all, tors_graph, O_back := torsion(O);
+    tors_reps, tors_all, tors_graph, O_back := Torsion(O);
     printf "[B2]   #torsion reps (conj class reps) = %o\n", #tors_reps;
     printf "[B2]   #torsion all (all finite-order elts) = %o\n", #tors_all;
 catch e
@@ -105,28 +105,28 @@ end try;
 // Also capture stab at a sample interior vertex of FD
 printf "[B2] sample stab at non-zero cusp:\n";
 try
-    e7 := get_I(cl)[1]; // generator of Q(sqrt(-7))
-    c1 := cusp(Csp, e7);
-    stab_seq2, stab_word2, conj2 := stab_fp(SL2O, c1);
-    printf "[B2]   stab at cusp(e7): #mats = %o\n", #stab_seq2;
+    e7 := GetI(cl)[1]; // generator of Q(sqrt(-7))
+    c1 := Cusp(Csp, e7);
+    stab_seq2, stab_word2, conj2 := StabFP(SL2O, c1);
+    printf "[B2]   stab at Cusp(e7): #mats = %o\n", #stab_seq2;
 catch e
-    printf "[B2]   stab_fp(e7 cusp) CRASH: %o\n", e`Object;
+    printf "[B2]   StabFP(e7 cusp) CRASH: %o\n", e`Object;
 end try;
 
 // ── B3: Group actions on sample inputs ───────────────────────────────────────
 printf "\n--- B3: group actions ---\n";
-H     := hyperbolic_space(cl);
-dim_H := dimension(H);
+H     := HyperbolicSpace(cl);
+dim_H := Dimension(H);
 zero_seq := [Q!0 : _ in [1..dim_H - 1]] cat [Q!1];
-pt1 := elt(H, zero_seq);
+pt1 := Elt(H, zero_seq);
 e_seq := [Q!1] cat [Q!0 : _ in [1..dim_H - 2]] cat [Q!1];
-pt2 := elt(H, e_seq);
+pt2 := Elt(H, e_seq);
 
 printf "[B3] pt1 = %o\n", pt1;
 printf "[B3] pt2 = %o\n", pt2;
 
-cz := cusp(Csp, cl ! 0);
-printf "[B3] cusp(0) = %o\n", cz;
+cz := Cusp(Csp, cl ! 0);
+printf "[B3] Cusp(0) = %o\n", cz;
 
 for i in [1..Minimum(3, #mat_gens)] do
     g := mat_gens[i];
@@ -145,9 +145,9 @@ for i in [1..Minimum(3, #mat_gens)] do
     end try;
     try
         act_cz := g * cz;
-        printf "[B3]   g_%o * cusp(0) = %o\n", i, act_cz;
+        printf "[B3]   g_%o * Cusp(0) = %o\n", i, act_cz;
     catch e
-        printf "[B3]   g_%o * cusp(0) CRASH: %o\n", i, e`Object;
+        printf "[B3]   g_%o * Cusp(0) CRASH: %o\n", i, e`Object;
     end try;
 end for;
 
@@ -166,45 +166,45 @@ end if;
 // ── B4: FD-side intrinsics (first cell only) ──────────────────────────────────
 printf "\n--- B4: FD-side intrinsics (FD[1]) ---\n";
 pol  := FD[1];
-polt := polytope(pol);
+polt := Polytope(pol);
 
 t := Cputime();
-F := facets(polt);
-printf "[B4] facets(polt): %o sec, #facets = %o\n", Cputime(t), #F;
+F := Facets(polt);
+printf "[B4] Facets(polt): %o sec, #facets = %o\n", Cputime(t), #F;
 
 t := Cputime();
-er := extremal_rays(polt);
-printf "[B4] extremal_rays(polt): %o sec, #rays = %o\n", Cputime(t), #er;
+er := ExtremalRays(polt);
+printf "[B4] ExtremalRays(polt): %o sec, #rays = %o\n", Cputime(t), #er;
 for j in [1..#er] do
     printf "[B4]   ray[%o] = %o\n", j, Eltseq(er[j]);
 end for;
 
 t := Cputime();
-C := hyppolt_cone(polt);
+C := HyppoltCone(polt);
 printf "[B4] hyppolt_cone: %o sec, dim = %o, #Rays = %o\n", Cputime(t), Dimension(C), #Rays(C);
 for j in [1..#Rays(C)] do
     printf "[B4]   cone_ray[%o] = %o\n", j, Eltseq(Rays(C)[j]);
 end for;
 
-verts := vertices(polt);
-printf "[B4] #vertices(polt) = %o\n", #verts;
+verts := Vertices(polt);
+printf "[B4] #Vertices(polt) = %o\n", #verts;
 for v in verts do
-    printf "[B4]   vert = %o  (is_infinite=%o)\n", v, is_infinite(v);
+    printf "[B4]   vert = %o  (is_infinite=%o)\n", v, IsInfinite(v);
 end for;
 
-printf "[B4] scheme(polt):\n";
+printf "[B4] Scheme(polt):\n";
 try
-    sch := scheme(polt);
+    sch := Scheme(polt);
     printf "[B4]   scheme type = %o\n", Type(sch);
 catch e
-    printf "[B4]   scheme(polt) CRASH: %o\n", e`Object;
+    printf "[B4]   Scheme(polt) CRASH: %o\n", e`Object;
 end try;
 
 // ── B5: meet / is_subset / is_empty smoke ─────────────────────────────────────
 printf "\n--- B5: meet / is_subset / is_empty ---\n";
 try
-    ie := is_empty(pol);
-    printf "[B5] is_empty(FD[1]) = %o\n", ie;
+    ie := IsEmpty(pol);
+    printf "[B5] IsEmpty(FD[1]) = %o\n", ie;
 catch e
     printf "[B5] is_empty CRASH: %o\n", e`Object;
 end try;
@@ -220,7 +220,7 @@ try
     t := Cputime();
     mm := pol meet pol;
     printf "[B5] FD[1] meet FD[1]: %o sec, type = %o, is_empty = %o\n",
-        Cputime(t), Type(mm), is_empty(mm);
+        Cputime(t), Type(mm), IsEmpty(mm);
 catch e
     printf "[B5] meet CRASH: %o\n", e`Object;
 end try;

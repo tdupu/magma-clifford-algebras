@@ -26,9 +26,9 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O      := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O      := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 one    := cl_mag.1;
 im     := cl_mag.2;  // imaginary unit i in Z[i]
@@ -37,7 +37,7 @@ im     := cl_mag.2;  // imaginary unit i in Z[i]
 
 "--- Part A: prime level pdet = 5 (two primes above 5 in Z[i]) ---";
 
-dir := get_lmfdb_gamma0_path(O);
+dir := GetLMFDBGamma0Path(O);
 ok, _ := OpenTest(dir, "r");
 if not ok then
     "No Gamma0 data for 2.1; SKIP";
@@ -47,7 +47,7 @@ end if;
 // Load both pdet=5 entries from DATA/.
 function load_pdet5(SL2O, dir, cl_mag, M2)
     Z      := Integers();
-    sl2quo := sl2_fp(SL2O);
+    sl2quo := SL2FP(SL2O);
     if not assigned SL2O`gamma0fp_dict then
         SL2O`gamma0fp_dict := AssociativeArray();
     end if;
@@ -57,8 +57,8 @@ function load_pdet5(SL2O, dir, cl_mag, M2)
         parts := Split(fname, ".");
         if #parts lt 2 then continue; end if;
         if StringToInteger(parts[#parts - 1]) ne 5 then continue; end if;
-        X        := read_lmfdb_gamma0(dir * fname : single := true)[1];
-        beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+        X        := ReadLMFDBGamma0(dir * fname : single := true)[1];
+        beta_grp := DejsonifyMatrix(cl_mag, X`defining_element);
         beta     := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
         F        := FreeGroup(#X`fp_generators);
         gamma0, _ := quo<F | X`relations>;
@@ -69,7 +69,7 @@ function load_pdet5(SL2O, dir, cl_mag, M2)
         d["inclusion"] := incl;
         d["index"]     := X`index;
         SL2O`gamma0fp_dict[beta] := d;
-        Append(~results, <gamma0, Z ! X`index, pdet(beta)>);
+        Append(~results, <gamma0, Z ! X`index, Pdet(beta)>);
     end for;
     return results;
 end function;
@@ -102,8 +102,8 @@ end if;
 alpha1 := M2 ! [4*one + 7*im, 0*one, 0*one, one];   // IJ  = 4+7i
 alpha2 := M2 ! [8*one +(-1)*im, 0*one, 0*one, one];  // IJ' = 8-i
 
-G1, _, _ := Gamma0_fp(SL2O, alpha1);
-G2, _, _ := Gamma0_fp(SL2O, alpha2);
+G1, _, _ := Gamma0FP(SL2O, alpha1);
+G2, _, _ := Gamma0FP(SL2O, alpha2);
 
 tfr1 := TorsionFreeRank(AbelianQuotient(G1));
 tfr2 := TorsionFreeRank(AbelianQuotient(G2));

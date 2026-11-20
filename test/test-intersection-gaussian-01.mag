@@ -10,19 +10,19 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 4);
 SetLMFDBRootFolder("../");
 
-cl          := clifford_algebra(2, Q);
-stored_ords := read_lmfdb_clifford_orders(cl);
-SL2O        := clifford_bianchi_group(stored_ords[1]`label);
-O           := get_clifford_order(SL2O);
+cl          := CliffAlgebra(2, Q);
+stored_ords := ReadLMFDBCliffordOrders(cl);
+SL2O        := CliffordBianchiGroup(stored_ords[1]`label);
+O           := GetCliffordOrder(SL2O);
 
 
 
 "Loading stored Gamma0 data...";
 t0 := Cputime();
-load_gamma0_data(SL2O);
+LoadGamma0Data(SL2O);
 Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
 
-add_snfs_to_gamma0(~SL2O);
+AddSNFsToGamma0(~SL2O);
 Sprintf("Dict after SNF rekeying: %o entries.", #Keys(SL2O`gamma0fp_dict));
 "";
 
@@ -34,7 +34,7 @@ Sprintf("Dict after SNF rekeying: %o entries.", #Keys(SL2O`gamma0fp_dict));
 // such that M * B^{-1} in Gamma0(alpha).
 // ============================================================
 function get_get_rep(SL2O, alpha, T)
-    membership_test := Gamma0_mat_test(SL2O, alpha);
+    membership_test := Gamma0MatTest(SL2O, alpha);
     function get_rep(M)
         for B in T do
             if membership_test(M * B^-1) then
@@ -46,7 +46,7 @@ function get_get_rep(SL2O, alpha, T)
 end function;
 
 // ============================================================
-// coset_table(SL2O, alpha, T) -> SeqEnum[GrpPermElt]
+// CosetTablePerms(SL2O, alpha, T) -> SeqEnum[GrpPermElt]
 //
 // Builds the right coset action table for Gamma0(alpha) with
 // transversal T.  ct[j][i] = k means T[i]*M_j*T[k]^{-1} in H.
@@ -54,7 +54,7 @@ end function;
 // ============================================================
 function coset_table(SL2O, alpha, T)
     get_rep  := get_get_rep(SL2O, alpha, T);
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n        := #T;
     Sn       := SymmetricGroup(n);
     return [Sn ! [Index(T, get_rep(B * M)) : B in T] : M in mat_gens];
@@ -68,8 +68,8 @@ end function;
 // Returns T3: a right transversal for Gamma0(D1) cap Gamma0(D2).
 // ============================================================
 function transversal_of_intersection(SL2O, D1, D2, T1, T2)
-    sl2      := sl2_fp(SL2O);
-    mat_gens := matrix_generators(SL2O);
+    sl2      := SL2FP(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     ng       := #mat_gens;
     n2       := #T2;
 
@@ -103,7 +103,7 @@ end function;
 // ============================================================
 // Find a level-15 collision with both factors having transversals.
 // ============================================================
-snfs_by_det, col_data := snfs_up_to(O, 20);
+snfs_by_det, col_data := SNFsUpTo(O, 20);
 Sprintf("snf_collision_data: %o composite classes at pdet <= 20.", #Keys(col_data));
 
 D:=snfs_by_det[15][1];
@@ -138,8 +138,8 @@ Sprintf("  Index check: %o", #tv3 eq idx_expected select "PASS" else "FAIL");
 "";
 
 
-sl2    := sl2_fp(SL2O);
-mem_fp := Gamma0_fp_test(SL2O, D);
+sl2    := SL2FP(SL2O);
+mem_fp := Gamma0FPTest(SL2O, D);
 
 ct3:=coset_table(SL2O, D, tv3);
 
@@ -160,11 +160,11 @@ while #queue gt 0 do
     end for;
 end while;
 
-// Call presentation() from package-magma-fixes (Reidemeister-Schreier).
+// Call Presentation() from package-magma-fixes (Reidemeister-Schreier).
 // Returns: H_pres (GrpFP), H_to_sl2 (HomGrp), rewrite (UserProgram).
-"Running presentation()...";
+"Running Presentation()...";
 tP := Cputime();
-H_pres, H_to_sl2, rewrite := presentation(sl2, ct3, tv_pairs, mem_fp);
+H_pres, H_to_sl2, rewrite := Presentation(sl2, ct3, tv_pairs, mem_fp);
 Sprintf("  Generators: %o  Relations: %o  %.2o s",
     Ngens(H_pres), #Relations(H_pres), Cputime(tP));
 "";

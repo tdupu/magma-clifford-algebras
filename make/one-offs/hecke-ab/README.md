@@ -13,8 +13,8 @@ The intrinsic uses:
 
 - the stored right transversal for `Gamma0(D)`,
 - the stored right transversal for `Gamma0(diag(1,p))`,
-- `gamma0_presentation_from_stored_transversal`,
-- `relative_transversal_from_stored_delta`,
+- `Gamma0PresentationFromStoredTransversal`,
+- `RelativeTransversalFromStoredDelta`,
 - direct transfer on the torsion-free abelianization.
 
 It avoids Manin symbols, Magma `meet`, formal-subgroup Todd-Coxeter

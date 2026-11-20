@@ -5,9 +5,9 @@
 //
 // Mechanics being probed:
 //   1. load_lmfdb_gamma0 / read_lmfdb_gamma0 to get X`defining_element and X`label
-//   2. dejsonify_matrix(cl_mag, ...) + M2 coercion → AlgMatElt
-//   3. smith_normal_form_canonical(D, O) → canonical SNF
-//   4. get_label(O, D_can) → "<pdet>.<index>"  (compare against filename suffix)
+//   2. DejsonifyMatrix(cl_mag, ...) + M2 coercion → AlgMatElt
+//   3. SmithNormalFormCanonical(D, O) → canonical SNF
+//   4. GetLabel(O, D_can) → "<pdet>.<index>"  (compare against filename suffix)
 //
 // Run from magma/test/:  magma test-gamma0-label-check-poc.mag
 
@@ -21,39 +21,39 @@ ORDER_LABEL  := "3.1_1.m64.1.2.1.4.2.1.1";
 GAMMA0_LABEL := ORDER_LABEL * ".5.1";
 
 // Step 1: load the order.
-O      := clifford_order(ORDER_LABEL);
-cl     := get_clifford_algebra(O);
-cl_mag := get_algebra(cl);           // AlgClff — needed by dejsonify_matrix
+O      := CliffordOrder(ORDER_LABEL);
+cl     := GetCliffordAlgebra(O);
+cl_mag := GetAlgebra(cl);           // AlgClff — needed by dejsonify_matrix
 M2     := MatrixAlgebra(cl_mag, 2);  // coercion target
 
 // Step 2: read the gamma0 file.
-gamma0_dir := get_data_folder() * "gamma0/" * ORDER_LABEL * "/";
+gamma0_dir := GetDataFolder() * "gamma0/" * ORDER_LABEL * "/";
 fpath      := gamma0_dir * GAMMA0_LABEL;
 ok, _ := OpenTest(fpath, "r");
 error if not ok, "Gamma0 file not found: " * fpath;
 
-X := read_lmfdb_gamma0(fpath : single := true)[1];
+X := ReadLMFDBGamma0(fpath : single := true)[1];
 
 printf "File:               %o\n", GAMMA0_LABEL;
 printf "Stored label:       %o\n", X`label;
 printf "Stored def_el_lbl:  %o\n", X`defining_element_label;
 
 // Step 3: deserialize the defining element.
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];  // AlgMatElt
 
 printf "\nDefining element:\n  [1][1] = %o\n  [1][2] = %o\n  [2][1] = %o\n  [2][2] = %o\n",
     D[1][1], D[1][2], D[2][1], D[2][2];
 
 // Step 4: compute canonical SNF.
-D_can, L, R := smith_normal_form_canonical(D, O);
+D_can, L, R := SmithNormalFormCanonical(D, O);
 
 printf "\nCanonical SNF:\n  [1][1] = %o\n  [2][2] = %o\n",
     D_can[1][1], D_can[2][2];
 printf "D already canonical: %o\n", (D_can eq D);
 
 // Step 5: get the SNF label.  get_label requires D_can to be canonical (calls snfs_up_to internally).
-snf_label := get_label(O, D_can);
+snf_label := GetLabel(O, D_can);
 printf "\nSNF label:           %o\n", snf_label;
 printf "Stored def_el_lbl:   %o\n", X`defining_element_label;
 

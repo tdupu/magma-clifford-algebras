@@ -21,8 +21,8 @@
 //   Coverage:      halfspace_to_cone curved branch; sign-flip invariance;
 //                  center/radius cross-check; scaled equations; flat halfspaces.
 //   Cost:          <5s wall (no DATA; all halfspaces constructed live).
-//   Pitfalls:      curved_halfspace(cen, rad) takes RADIUS not radius^2.
-//                  cone(bub) != cone(hs_unit): bubble uses flip so sgn=-1 gives
+//   Pitfalls:      CurvedHalfspace(cen, rad) takes RADIUS not radius^2.
+//                  Cone(bub) != Cone(hs_unit): bubble uses flip so sgn=-1 gives
 //                  INTERIOR halfspace; sign-flip of (f,+1) is NOT the bubble.
 //                  Compare the sign-flip invariance, not bubble identity.
 //   Failure plan:  Exit 1 on any failed assertion; use require throughout.
@@ -39,11 +39,11 @@ printf "test-halfspace-cone-near-degenerate\n";
 printf "====================================\n";
 
 // Q(i) setup: cl = Cl(Q,[-1]), d=1, toric lattice Z^4 [top, u0, u1, bot].
-cl := clifford_algebra(2, Q);
-H  := hyperbolic_space(cl);
-C  := cusps(cl);
-L  := toric_lattice(H);
-AN := affine_space(H);
+cl := CliffAlgebra(2, Q);
+H  := HyperbolicSpace(cl);
+C  := Cusps(cl);
+L  := ToricLattice(H);
+AN := AffineSpace(H);
 R  := CoordinateRing(AN);
 u0 := R.1; u1 := R.2; t := R.3;
 
@@ -61,18 +61,18 @@ end function;
 // §A. Near-zero first component: rho close to 1 from below.
 //   Sphere at c0=0, radius rho < 1: Q(c0)=0, rho^2 < 1, const=-rho^2.
 //   n = (1-rho^2, 0, 0, 1+rho^2). First component 1-rho^2 → 0 as rho→1.
-//   Sign-flip: cone(f, +1) = cone(-f, -1) for all rho.
+//   Sign-flip: Cone(f, +1) = Cone(-f, -1) for all rho.
 // -------------------------------------------------------------------------
 printf "§A. Near-zero first normal component (rho near 1 from below)\n";
 for rho in [Q!9/10, Q!99/100, Q!999/1000] do
     rho_sq := rho^2;
     f := u0^2 + u1^2 + t^2 - rho_sq;
-    hs_pp := curved_halfspace(H, f, +1);
-    hs_mn := curved_halfspace(H, -f, -1);   // same halfspace, opposite signs
+    hs_pp := CurvedHalfspace(H, f, +1);
+    hs_mn := CurvedHalfspace(H, -f, -1);   // same halfspace, opposite signs
 
     // Sign-flip invariance.
-    C_pp := cone(hs_pp);
-    C_mn := cone(hs_mn);
+    C_pp := Cone(hs_pp);
+    C_mn := Cone(hs_mn);
     require C_pp eq C_mn :
         Sprintf("§A: sign-flip fails for rho=%o", rho);
 
@@ -87,8 +87,8 @@ for rho in [Q!9/10, Q!99/100, Q!999/1000] do
 
     // Cross-check vs center/radius constructor (rad=rho, NOT rho^2).
     cen := H ! (C ! (cl ! 0));
-    hs_ctr := curved_halfspace(cen, rho);
-    require cone(hs_pp) eq cone(hs_ctr) :
+    hs_ctr := CurvedHalfspace(cen, rho);
+    require Cone(hs_pp) eq Cone(hs_ctr) :
         Sprintf("§A: eqn path != ctr path for rho=%o", rho);
 
     printf "  rho=%o: sign-flip, closed-form, ctr agree [PASS]\n", rho;
@@ -97,31 +97,31 @@ end for;
 // -------------------------------------------------------------------------
 // §B. Exactly-zero first component: rho=1 (unit sphere, bubble radius).
 //   n = (0, 0, 0, 2). First component is exactly 0.
-//   cone(f, +1) = Dual(Cone([(0,0,0,2)])).
-//   The bubble() constructor uses flip (sgn=-1), giving a DIFFERENT halfspace
+//   Cone(f, +1) = Dual(Cone([(0,0,0,2)])).
+//   The Bubble() constructor uses flip (sgn=-1), giving a DIFFERENT halfspace
 //   (bubble is the interior of the unit ball, NOT the exterior).
 //   We verify:
-//     (i) cone(f, +1) has normal (0,0,0,2)
-//     (ii) cone(bub) has normal (-)(0,0,0,2) — opposite halfspace
-//     (iii) sign-flip: cone(f,+1) = cone(-f,-1)
+//     (i) Cone(f, +1) has normal (0,0,0,2)
+//     (ii) Cone(bub) has normal (-)(0,0,0,2) — opposite halfspace
+//     (iii) sign-flip: Cone(f,+1) = Cone(-f,-1)
 // -------------------------------------------------------------------------
 printf "§B. Exactly-zero first component: rho=1 (unit sphere)\n";
 f_unit := u0^2 + u1^2 + t^2 - 1;
-hs_ext := curved_halfspace(H, f_unit, +1);    // exterior: Q(u)+t^2 >= 1
-hs_int := curved_halfspace(H, f_unit, -1);    // interior: Q(u)+t^2 <= 1
+hs_ext := CurvedHalfspace(H, f_unit, +1);    // exterior: Q(u)+t^2 >= 1
+hs_int := CurvedHalfspace(H, f_unit, -1);    // interior: Q(u)+t^2 <= 1
 
-C_ext := cone(hs_ext);
-C_int := cone(hs_int);
+C_ext := Cone(hs_ext);
+C_int := Cone(hs_int);
 
 // Sign-flip invariance: (f,+1) and (-f,-1) represent the same exterior region.
-hs_mn := curved_halfspace(H, -f_unit, -1);
-require cone(hs_ext) eq cone(hs_mn) :
+hs_mn := CurvedHalfspace(H, -f_unit, -1);
+require Cone(hs_ext) eq Cone(hs_mn) :
     "§B: sign-flip (exterior) fails for rho=1";
 printf "  rho=1 exterior sign-flip: PASS\n";
 
 // Sign-flip for interior: (f,-1) and (-f,+1) represent the same interior region.
-hs_mp := curved_halfspace(H, -f_unit, +1);
-require cone(hs_int) eq cone(hs_mp) :
+hs_mp := CurvedHalfspace(H, -f_unit, +1);
+require Cone(hs_int) eq Cone(hs_mp) :
     "§B: sign-flip (interior) fails for rho=1";
 printf "  rho=1 interior sign-flip: PASS\n";
 
@@ -152,18 +152,18 @@ printf "§C. Large radius (negative first normal component)\n";
 for rho in [Q!10, Q!100, Q!3] do
     rho_sq := rho^2;
     f := u0^2 + u1^2 + t^2 - rho_sq;
-    hs := curved_halfspace(H, f, +1);
-    C_big := cone(hs);
+    hs := CurvedHalfspace(H, f, +1);
+    C_big := Cone(hs);
 
     // Sign-flip.
-    hs_mn := curved_halfspace(H, -f, -1);
-    require C_big eq cone(hs_mn) :
+    hs_mn := CurvedHalfspace(H, -f, -1);
+    require C_big eq Cone(hs_mn) :
         Sprintf("§C: sign-flip fails for rho=%o", rho);
 
     // Cross-check vs center/radius constructor.
     cen := H ! (C ! (cl ! 0));
-    hs_ctr := curved_halfspace(cen, rho);
-    require C_big eq cone(hs_ctr) :
+    hs_ctr := CurvedHalfspace(cen, rho);
+    require C_big eq Cone(hs_ctr) :
         Sprintf("§C: eqn path != ctr path for rho=%o", rho);
 
     printf "  rho=%o: sign-flip, ctr agree [PASS]\n", rho;
@@ -175,14 +175,14 @@ end for;
 //   Since sgn doesn't change, the normal n is also multiplied by k, and
 //   LCM normalization scales back — the cone is invariant.
 // -------------------------------------------------------------------------
-printf "§D. Equation scaling: cone(k*f, +1) = cone(f, +1)\n";
+printf "§D. Equation scaling: Cone(k*f, +1) = Cone(f, +1)\n";
 f0 := u0^2 + u1^2 + t^2 - Q!3/4;
-hs0 := curved_halfspace(H, f0, +1);
-C0  := cone(hs0);
+hs0 := CurvedHalfspace(H, f0, +1);
+C0  := Cone(hs0);
 
 for k in [2, 5, 100, Q!1/7] do
-    hs_k := curved_halfspace(H, k * f0, +1);
-    C_k  := cone(hs_k);
+    hs_k := CurvedHalfspace(H, k * f0, +1);
+    C_k  := Cone(hs_k);
     require C_k eq C0 :
         Sprintf("§D: scaling by %o changed cone", k);
     printf "  scale by %o: cone unchanged [PASS]\n", k;
@@ -195,8 +195,8 @@ end for;
 printf "§E. Near-degenerate flat halfspaces (small linear coefficient)\n";
 for a in [Q!1/100, Q!1/10000] do
     f_flat := a * u0 + Q!1;
-    hs_flat := flat_halfspace(H, f_flat, +1);
-    C_flat  := cone(hs_flat);
+    hs_flat := FlatHalfspace(H, f_flat, +1);
+    C_flat  := Cone(hs_flat);
 
     require Dimension(C_flat) eq 4 :
         Sprintf("§E: flat hs (a=%o) dim should be 4", a);
@@ -210,8 +210,8 @@ for a in [Q!1/100, Q!1/10000] do
         Sprintf("§E: flat hs (a=%o) closed-form mismatch", a);
 
     // Sign-flip for flat halfspace.
-    hs_flat_neg := flat_halfspace(H, -f_flat, -1);
-    require C_flat eq cone(hs_flat_neg) :
+    hs_flat_neg := FlatHalfspace(H, -f_flat, -1);
+    require C_flat eq Cone(hs_flat_neg) :
         Sprintf("§E: flat hs sign-flip fails for a=%o", a);
 
     printf "  a=%o: Dim=4, #Rays=0, closed-form, sign-flip [PASS]\n", a;
@@ -226,9 +226,9 @@ printf "§F. Möbius S on near-degenerate halfspace\n";
 S_alg := Matrix(2, 2, [cl ! 0, cl ! (-1), cl ! 1, cl ! 0]);
 
 f_small := u0^2 + u1^2 + t^2 - Q!1/10000;
-hs_small := curved_halfspace(H, f_small, +1);
+hs_small := CurvedHalfspace(H, f_small, +1);
 S_small  := S_alg * hs_small;
-C_S_small := cone(S_small);
+C_S_small := Cone(S_small);
 
 require Dimension(C_S_small) eq 4 :
     "§F: S*(small-radius hs) should have dim=4";
@@ -237,16 +237,16 @@ require #Rays(C_S_small) eq 0 :
 printf "  S*(small sphere): Dim=4, #Rays=0 [PASS]\n";
 
 // Sign-flip invariance preserved under Möbius pullback.
-hs_small_neg := curved_halfspace(H, -f_small, -1);
+hs_small_neg := CurvedHalfspace(H, -f_small, -1);
 S_small_neg  := S_alg * hs_small_neg;
-require cone(S_small) eq cone(S_small_neg) :
+require Cone(S_small) eq Cone(S_small_neg) :
     "§F: sign-flip invariance fails under Möbius S";
 printf "  S*(f,+1) = S*(-f,-1): sign-flip preserved [PASS]\n";
 
-// S^4 = I acts trivially: cone(S^4 * hs) = cone(hs).
+// S^4 = I acts trivially: Cone(S^4 * hs) = Cone(hs).
 S2 := S_alg * (S_alg * hs_small);
 S4 := S_alg * (S_alg * S2);
-require cone(S4) eq cone(hs_small) :
+require Cone(S4) eq Cone(hs_small) :
     "§F: S^4 should act trivially on halfspace cone";
 printf "  S^4*(hs) = hs: trivial action [PASS]\n";
 

@@ -3,14 +3,14 @@ Q:=Rationals();
 AttachSpec("../hecke.spec");
 SetLMFDBRootFolder("../");
 
-cl:=clifford_algebra(Q,[-1,-1]);
-ords:=load_clifford_orders(cl);
+cl:=CliffAlgebra(Q,[-1,-1]);
+ords:=LoadCliffordOrders(cl);
 O:=ords[1];
 zero := cl!0;
 
 function snf_coord_key(D, O)
-    c11 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[1][1]))));
-    c22 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[2][2]))));
+    c11 := Eltseq(GetOrderCoordinates(O ! (CliffAlgebra(O) ! (D[1][1]))));
+    c22 := Eltseq(GetOrderCoordinates(O ! (CliffAlgebra(O) ! (D[2][2]))));
     return <c11, c22>;
 end function;
 
@@ -25,7 +25,7 @@ procedure sort_reps(~reps, O)
 end procedure;
 
 function canonicalize_partition_reps(parts, O)
-    reps := [canonical_snf_of_diagonal(part[1], O) : part in parts];
+    reps := [CanonicalSNFOfDiagonal(part[1], O) : part in parts];
     sort_reps(~reps, O);
     return reps;
 end function;
@@ -36,32 +36,32 @@ function snf_reps_for_det(O, d)
     fac := Factorization(d);
     max_p := Maximum([f[1] : f in fac]);
     omega  := &+[f[2] : f in fac];
-    alphas := generate_alphas(O, max_p, omega, d);
-    alphas := [a : a in alphas | Z ! Eltseq(pdet(a))[1] eq d];
+    alphas := GenerateAlphas(O, max_p, omega, d);
+    alphas := [a : a in alphas | Z ! Eltseq(Pdet(a))[1] eq d];
     if #alphas eq 0 then return []; end if;
-    parts := smith_normal_form_partitions(alphas, O : method := "canonical");
+    parts := SmithNormalFormPartitions(alphas, O : method := "canonical");
     return canonicalize_partition_reps(parts, O);
 end function;
 
 // Method 2: norm enumeration.
-// For diag(f,g) with f*star(g)=d: k=Nrd(f) must divide d^2 and k<=d.
-// Then g=(d/k)*prime(f); check integrality via IsCoercible.
+// For diag(f,g) with f*Star(g)=d: k=Nrd(f) must divide d^2 and k<=d.
+// Then g=(d/k)*Prime(f); check integrality via IsCoercible.
 // Correct for all d.  Slower in practice.
 function snf_reps_by_norm_enum(O, d)
-    cl := clifford_algebra(O);
+    cl := CliffAlgebra(O);
     zero := cl!0;
     seen_keys := {@ @};
     reps := [];
     d_sq := d^2;
     ks := [k : k in Divisors(d_sq) | k le d];
     for k in ks do
-        for f in cg_of_norm(O, k) do
-            g_cl := (d/k) * prime(cl ! f);
+        for f in CgOfNorm(O, k) do
+            g_cl := (d/k) * Prime(cl ! f);
             ok, g_ord := IsCoercible(O, g_cl);
             if not ok then continue; end if;
             D := Matrix(2, 2, [cl | cl!f, zero, zero, cl!g_ord]);
-            D_norm, _, _ := smith_normal_form(D, O);
-            can := canonical_snf_of_diagonal(D_norm, O);
+            D_norm, _, _ := SmithNormalForm(D, O);
+            can := CanonicalSNFOfDiagonal(D_norm, O);
             key := snf_coord_key(can, O);
             if not (key in seen_keys) then
                 Include(~seen_keys, key);
@@ -81,8 +81,8 @@ function multiply_rep_sets(reps_a, reps_b, O)
     seen := {@ @};
     for Da in reps_a do
         for Db in reps_b do
-            Include(~seen, canonical_snf_of_diagonal(Da * Db, O));
-            Include(~seen, canonical_snf_of_diagonal(Db * Da, O));
+            Include(~seen, CanonicalSNFOfDiagonal(Da * Db, O));
+            Include(~seen, CanonicalSNFOfDiagonal(Db * Da, O));
         end for;
     end for;
     reps := [r : r in seen];

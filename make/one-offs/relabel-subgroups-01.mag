@@ -46,12 +46,12 @@ for pair_idx := 1 to #old_lbls do
     printf "\n=== %o → %o ===\n", old_lbl, new_lbl;
 
     // Load SL2O from the new-label cache
-    PSL2O  := clifford_bianchi_group(new_lbl);
-    psl2   := fp_group(PSL2O);
-    cl_mag := get_algebra(get_clifford_algebra(PSL2O));
+    PSL2O  := CliffordBianchiGroup(new_lbl);
+    psl2   := FPGroup(PSL2O);
+    cl_mag := GetAlgebra(GetCliffordAlgebra(PSL2O));
 
     // Create target dir
-    target_dir := get_data_folder() cat "subgroups/" cat new_lbl;
+    target_dir := GetDataFolder() cat "subgroups/" cat new_lbl;
     Pipe("mkdir -p " cat target_dir, "");
 
     // List and sort legacy files
@@ -89,19 +89,19 @@ for pair_idx := 1 to #old_lbls do
         // Two-step parse: strip outer quotes, then parse the JSON array
         mat_inner    := LoadJsonb(mat_field);     // outer quotes → inner JSON string (MonStgElt)
         gen_mats_raw := LoadJsonb(mat_inner);     // "[[ ... ]]" → nested List
-        gen_mats     := dejsonify_matrix_list(cl_mag, gen_mats_raw);
+        gen_mats     := DejsonifyMatrixList(cl_mag, gen_mats_raw);
 
         // Convert each 2x2 Clifford matrix to an element of the current psl2
         // dejsonify_matrix returns GrpMatElt; matrix_to_fp_element needs AlgMatElt
-        psl2_gens := [matrix_to_fp_element(PSL2O, Matrix(m) : group := "psl2") : m in gen_mats];
+        psl2_gens := [MatrixToFPElement(PSL2O, Matrix(m) : group := "psl2") : m in gen_mats];
 
         PSigma := sub<psl2 | psl2_gens>;
 
         // Compute new prelabel (cycle-structure string, conjugacy-invariant)
-        prelabel := get_prelabel(PSL2O, PSigma);
+        prelabel := GetPrelabel(PSL2O, PSigma);
 
         // Compute invariant involutions (which of 8 contravariant involutions preserve PSigma)
-        inv_names := get_invariant_involutions(PSL2O, PSigma, gen_mats);
+        inv_names := GetInvariantInvolutions(PSL2O, PSigma, gen_mats);
         inv_inner := "[" cat Join(["\"" cat s cat "\"" : s in inv_names], ",") cat "]";
         inv_field  := "\"" cat inv_inner cat "\"";
 

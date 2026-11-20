@@ -23,15 +23,15 @@ do_over   := false;
 max_index := 16;   // increase to expand scope; existing entries are skipped
 
 // ---- Initial call to learn total count and index boundaries ----
-cl_init   := clifford_algebra(Q, [-2]);
-O_init    := get_maximal_orders(cl_init)[1];
-SL2O_init := clifford_bianchi_group(get_label(O_init));
-subs_init := LowIndexSubgroups(fp_group(SL2O_init), max_index);
+cl_init   := CliffAlgebra(Q, [-2]);
+O_init    := GetMaximalOrders(cl_init)[1];
+SL2O_init := CliffordBianchiGroup(GetLabel(O_init));
+subs_init := LowIndexSubgroups(FPGroup(SL2O_init), max_index);
 n         := #subs_init;
 "Total low-index subgroups up to index", max_index, ":", n;
 
 // Compute the index of each subgroup in the initial enumeration
-psl2_init := fp_group(SL2O_init);
+psl2_init := FPGroup(SL2O_init);
 sub_indices := [Index(psl2_init, subs_init[k]) : k in [1..n]];
 
 // Find batch boundaries: last position where sub_indices[k] < sub_indices[k+1],
@@ -48,21 +48,21 @@ for b in [1..#batch_starts] do
         b, #batch_starts, bs, be, sub_indices[bs];
 
     // Rebuild SL2O from scratch to reset coset table state
-    cl    := clifford_algebra(Q, [-2]);
-    O     := get_maximal_orders(cl)[1];
-    SL2O  := clifford_bianchi_group(get_label(O));
-    psl2  := fp_group(SL2O);
+    cl    := CliffAlgebra(Q, [-2]);
+    O     := GetMaximalOrders(cl)[1];
+    SL2O  := CliffordBianchiGroup(GetLabel(O));
+    psl2  := FPGroup(SL2O);
     subs  := LowIndexSubgroups(psl2, max_index);
 
     for k in [bs..be] do
         PSigma := subs[k];
 
         // Compute Schreier presentation
-        pres, incl, _ := schreier_present_sub(SL2O, PSigma);
+        pres, incl, _ := SchreierPresentSub(SL2O, PSigma);
 
         // Check if already written
-        sub_label := get_subgroup_label(SL2O, pres, incl);
-        path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, sub_label);
+        sub_label := GetSubgroupLabel(SL2O, pres, incl);
+        path := GetLMFDBPSL2GrpCliffSubPath(SL2O, sub_label);
         exists_f, _ := OpenTest(path, "r");
         if exists_f and not do_over then
             printf "  [%o] Skipping (exists): %o\n", k, sub_label;
@@ -71,10 +71,10 @@ for b in [1..#batch_starts] do
 
         printf "  [%o] Computing: %o\n", k, sub_label;
         T0 := Cputime();
-        X  := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl
+        X  := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl
               : timing := Sprintf("%o", Cputime(T0)),
                 low_index_number := k);
-        write_lmfdb_psl2_grp_cliff_sub(X : overwrite := do_over);
+        WriteLMFDBPSL2GrpCliffSub(X : overwrite := do_over);
         printf "       -> written (%o s)\n", Cputime(T0);
     end for;
 end for;

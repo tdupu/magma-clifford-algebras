@@ -29,7 +29,7 @@ printf "=== test-repair-gamma0-335 ===\n\n";
 // Helper: load SL2O for a given order label
 // =====================================================================
 function load_sl2o(order_lbl)
-    return clifford_bianchi_group(order_lbl);
+    return CliffordBianchiGroup(order_lbl);
 end function;
 
 
@@ -44,13 +44,13 @@ label_1     := "3.1_3.m144.48.24.1.9.3.1.1.8.6";
 SL2O_1 := load_sl2o(order_lbl_1);
 
 // Pre-repair certify (should be corrupt or already fixed by a previous run).
-is_clean_1a, npass_1a, nfail_1a := certify_gamma0_presentation(SL2O_1, label_1 : verbose := false);
+is_clean_1a, npass_1a, nfail_1a := CertifyGamma0Presentation(SL2O_1, label_1 : verbose := false);
 printf "  Pre-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
     is_clean_1a, npass_1a, nfail_1a;
 
 // Repair.
 T0 := Cputime();
-repaired_1 := repair_gamma0_generators(SL2O_1, label_1 : verbose := true);
+repaired_1 := RepairGamma0Generators(SL2O_1, label_1 : verbose := true);
 printf "  repair returned: %o  (CPU=%.2os)\n", repaired_1, Cputime(T0);
 if is_clean_1a then
     // Already clean — repair should return false.
@@ -62,7 +62,7 @@ else
 end if;
 
 // Post-repair certify (must be clean regardless).
-is_clean_1b, npass_1b, nfail_1b := certify_gamma0_presentation(SL2O_1, label_1 : verbose := false);
+is_clean_1b, npass_1b, nfail_1b := CertifyGamma0Presentation(SL2O_1, label_1 : verbose := false);
 printf "  Post-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
     is_clean_1b, npass_1b, nfail_1b;
 assert is_clean_1b;
@@ -79,12 +79,12 @@ order_lbl_2 := "3.1_7.m784.112.56.1.49.7.1.1";
 label_2     := "3.1_7.m784.112.56.1.49.7.1.1.16.3";
 SL2O_2 := load_sl2o(order_lbl_2);
 
-is_clean_2a, npass_2a, nfail_2a := certify_gamma0_presentation(SL2O_2, label_2 : verbose := false);
+is_clean_2a, npass_2a, nfail_2a := CertifyGamma0Presentation(SL2O_2, label_2 : verbose := false);
 printf "  Pre-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
     is_clean_2a, npass_2a, nfail_2a;
 
 T0 := Cputime();
-repaired_2 := repair_gamma0_generators(SL2O_2, label_2 : verbose := true);
+repaired_2 := RepairGamma0Generators(SL2O_2, label_2 : verbose := true);
 printf "  repair returned: %o  (CPU=%.2os)\n", repaired_2, Cputime(T0);
 if is_clean_2a then
     assert not repaired_2;
@@ -93,7 +93,7 @@ else
     assert repaired_2;
 end if;
 
-is_clean_2b, npass_2b, nfail_2b := certify_gamma0_presentation(SL2O_2, label_2 : verbose := false);
+is_clean_2b, npass_2b, nfail_2b := CertifyGamma0Presentation(SL2O_2, label_2 : verbose := false);
 printf "  Post-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
     is_clean_2b, npass_2b, nfail_2b;
 assert is_clean_2b;
@@ -105,18 +105,18 @@ printf "  Case 2: PASS\n\n";
 // =====================================================================
 printf "--- Case 3: idempotency check on already-clean Case 1 record ---\n";
 // Evict any cache so we re-read from disk.
-O1 := clifford_order(SL2O_1);
-cl_mag_1 := get_algebra(get_clifford_algebra(O1));
+O1 := CliffordOrder(SL2O_1);
+cl_mag_1 := GetAlgebra(GetCliffordAlgebra(O1));
 M2_1 := MatrixAlgebra(cl_mag_1, 2);
-g0_1 := read_lmfdb_gamma0(get_lmfdb_gamma0_path(O1) * label_1 : single := true)[1];
-D_1   := M2_1 ! [dejsonify_matrix(cl_mag_1, g0_1`defining_element)[i][j] : i in [1..2], j in [1..2]];
-alpha_can_1, _, _ := smith_normal_form_canonical(D_1, O1);
+g0_1 := ReadLMFDBGamma0(GetLMFDBGamma0Path(O1) * label_1 : single := true)[1];
+D_1   := M2_1 ! [DejsonifyMatrix(cl_mag_1, g0_1`defining_element)[i][j] : i in [1..2], j in [1..2]];
+alpha_can_1, _, _ := SmithNormalFormCanonical(D_1, O1);
 // Guard: repair short-circuits on clean records BEFORE assigning gamma0fp_dict
 // (he-e5kv: Cases 1-2 above no longer assign it once the data is repaired).
 if assigned SL2O_1`gamma0fp_dict and IsDefined(SL2O_1`gamma0fp_dict, alpha_can_1) then
     Remove(~SL2O_1`gamma0fp_dict, alpha_can_1);
 end if;
-repaired_1b := repair_gamma0_generators(SL2O_1, label_1 : verbose := false);
+repaired_1b := RepairGamma0Generators(SL2O_1, label_1 : verbose := false);
 assert not repaired_1b;
 printf "  repair on already-clean record returned false: PASS\n\n";
 
@@ -153,7 +153,7 @@ for od in order_dirs do
         continue;  // order may not be loadable; skip
     end try;
     for it in items do
-        is_c, np, nf := certify_gamma0_presentation(sl2o_test, it : verbose := false);
+        is_c, np, nf := CertifyGamma0Presentation(sl2o_test, it : verbose := false);
         if not is_c then
             found_extra   := true;
             extra_label   := it;
@@ -170,10 +170,10 @@ end for;
 if found_extra then
     printf "  Repairing %o...\n", extra_label;
     T0 := Cputime();
-    repaired_extra := repair_gamma0_generators(extra_SL2O, extra_label : verbose := true);
+    repaired_extra := RepairGamma0Generators(extra_SL2O, extra_label : verbose := true);
     printf "  repair returned: %o  (CPU=%.2os)\n", repaired_extra, Cputime(T0);
     assert repaired_extra;
-    is_clean_e, np_e, nf_e := certify_gamma0_presentation(extra_SL2O, extra_label : verbose := false);
+    is_clean_e, np_e, nf_e := CertifyGamma0Presentation(extra_SL2O, extra_label : verbose := false);
     printf "  Post-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
         is_clean_e, np_e, nf_e;
     assert is_clean_e;

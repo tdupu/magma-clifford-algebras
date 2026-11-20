@@ -23,7 +23,7 @@ order_filter := GetEnv("MAGMA_ORDER");
 do_over      := false;
 
 // Collect sl2 labels matching target_dim (or arity >= 5 when target_dim = 5).
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 sl2_dir     := data_folder * "sl2/";
 labels      := [];
 for f in [x : x in Split(Pipe("ls " * sl2_dir * " 2>/dev/null || true", ""), "\n") | #x gt 0] do
@@ -31,7 +31,7 @@ for f in [x : x in Split(Pipe("ls " * sl2_dir * " 2>/dev/null || true", ""), "\n
     ex, _ := OpenTest(fpath, "r");
     if not ex then continue; end if;
     for line in [l : l in Split(Read(fpath), "\n") | #l gt 0] do
-        lbl := load_lmfdb_sl2(line)`label;
+        lbl := LoadLMFDBSL2(line)`label;
         n   := StringToInteger(Split(lbl, ".")[1]);
         if target_dim eq 5 then
             if n ge 5 then Append(~labels, lbl); end if;
@@ -44,9 +44,9 @@ end for;
 n_written := 0; n_skipped := 0;
 for ord_label in labels do
     if #order_filter gt 0 and ord_label ne order_filter then continue; end if;
-    SL2O := clifford_bianchi_group(ord_label);
+    SL2O := CliffordBianchiGroup(ord_label);
     printf "=== Order: %o  (dim=%o  max_index=%o) ===\n", ord_label, target_dim, max_index;
-    nw, ns := make_subgroups_low_index(SL2O, max_index : do_over := do_over);
+    nw, ns := MakeSubgroupsLowIndex(SL2O, max_index : do_over := do_over);
     n_written +:= nw; n_skipped +:= ns;
 end for;
 

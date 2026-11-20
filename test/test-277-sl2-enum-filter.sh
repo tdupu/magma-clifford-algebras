@@ -42,7 +42,7 @@ mkdir -p "$TMP/DATA/sl2"
 echo '[[]]|[[1]]|4|-9|t|t|t|3.0_test.m9.x.x.x.x.x.x.x.x|\N|0.01' \
   > "$TMP/DATA/orders/3.0_test.m9.x.x.x.x.x.x.x.x"
 
-# Bad on is_star_invariant (3.1_6.m144-like reproducer)
+# Bad on IsStarInvariant (3.1_6.m144-like reproducer)
 echo '[[]]|[[1,0],[6]]|4|-144|t|t|f|3.1_test.m144.x.x.x.x.x.x.x.x|\N|0.01' \
   > "$TMP/DATA/orders/3.1_test.m144.x.x.x.x.x.x.x.x"
 

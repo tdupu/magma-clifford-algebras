@@ -123,7 +123,7 @@ COSET ENUMERATION
 // with a membership test but no set of generators, etc.
 
 //////////////////////////
-intrinsic coset_table(g::GrpFP,test::UserProgram: limit := Infinity()) -> SeqEnum[GrpPermElt], SeqEnum
+intrinsic CosetTablePerms(g::GrpFP,test::UserProgram: limit := Infinity()) -> SeqEnum[GrpPermElt], SeqEnum
 {Construct a coset table for a subgroup of a finitely-presented group defined by a membership-testing function.}
 //////////////////////////
 /*
@@ -170,15 +170,15 @@ The output is the permutation representation of the coset representatives.
 end intrinsic;
 
 //////////////////////////
-intrinsic coset_table(g::GrpFP,h::GrpFP: limit := Infinity()) -> SeqEnum[GrpPermElt], SeqEnum
+intrinsic CosetTablePerms(g::GrpFP,h::GrpFP: limit := Infinity()) -> SeqEnum[GrpPermElt], SeqEnum
 {Construct a coset table for a subgroup of a finitely-presented group defined by generators.}
 //////////////////////////
-  ct,tv := coset_table(g,func<x|x in h>: limit := limit);
+  ct,tv := CosetTablePerms(g,func<x|x in h>: limit := limit);
   return ct, tv;
 end intrinsic;
 
 //////////////////////////
-intrinsic coset_table_matrices(g::GrpFP,test::UserProgram,g_to_mat::Assoc,cl::CliffAlg: limit := Infinity()) -> SeqEnum[GrpPermElt], SeqEnum
+intrinsic CosetTableMatrices(g::GrpFP,test::UserProgram,g_to_mat::Assoc,cl::CliffAlg: limit := Infinity()) -> SeqEnum[GrpPermElt], SeqEnum
 {Construct a coset table for a subgroup of a finitely-presented group defined by a membership-testing function with a representation as a group of matrices over a Clifford algebra.}
 //////////////////////////
 /*
@@ -235,7 +235,7 @@ end intrinsic;
 
 
 //////////////////////////
-intrinsic right_transversal_matrices(gens::SeqEnum, gens_inv::SeqEnum,
+intrinsic RightTransversalMatrices(gens::SeqEnum, gens_inv::SeqEnum,
     test_H::UserProgram) -> SeqEnum
 {BFS right transversal for H\<gens> where H is defined by a membership predicate.
 test_H(a * b^-1) returns true iff a and b lie in the same right H-coset.
@@ -275,11 +275,11 @@ No coset table, no FP group, no Reidemeister-Schreier.}
 end intrinsic;
 
 //////////////////////////
-intrinsic matrix_ct_bfs(SL2O::GrpPSL2Cliff, mem0::UserProgram) -> SeqEnum, SeqEnum
+intrinsic MatrixCtBFS(SL2O::GrpPSL2Cliff, mem0::UserProgram) -> SeqEnum, SeqEnum
 {Build a coset table for a subgroup H of PSL_2(O) defined by the matrix-level
 membership predicate mem0, without doing any Todd-Coxeter on the ambient
-fp_group(SL2O). Returns (ct, tv) in the same format as coset_table /
-coset_table_matrices, suitable for passing into presentation(G, ct, tv, test).
+FPGroup(SL2O). Returns (ct, tv) in the same format as coset_table /
+coset_table_matrices, suitable for passing into Presentation(G, ct, tv, test).
 
 This is the natural extension of coset_table for the case where the only
 practical membership test is at the matrix level (e.g. a formal Gamma0(D)
@@ -296,12 +296,12 @@ OUTPUT:
   ct — SeqEnum of 2*ng permutations of [1..nc] (nc = #cosets), one per
        generator and its inverse, suitable as ct argument to presentation.
   tv — SeqEnum of <fp_element, path>, where fp_element is a short word in
-       fp_group(SL2O) representing the coset and path is the gen-index sequence.
+       FPGroup(SL2O) representing the coset and path is the gen-index sequence.
 }
 //////////////////////////
-    G  := fp_group(SL2O);
+    G  := FPGroup(SL2O);
     ng := Ngens(G);
-    gen_mats     := [fp_element_to_matrix(SL2O, G.j) : j in [1..ng]];
+    gen_mats     := [FPElementToMatrix(SL2O, G.j) : j in [1..ng]];
     gen_inv_mats := [g^(-1) : g in gen_mats];
     all_mats     := gen_mats cat gen_inv_mats;
     id_mat := gen_mats[1]^0;
@@ -358,7 +358,7 @@ OUTPUT:
 end intrinsic;
 
 //////////////////////////
-intrinsic right_transversal_identity_first(SL2O::GrpPSL2Cliff,
+intrinsic RightTransversalIdentityFirst(SL2O::GrpPSL2Cliff,
     mem::UserProgram, T_in::SeqEnum) -> SeqEnum
 {Return a copy of the stored right transversal with the identity matrix in the
 first position and representing the subgroup coset.}
@@ -387,33 +387,33 @@ first position and representing the subgroup coset.}
 end intrinsic;
 
 //////////////////////////
-intrinsic right_transversal_identity_first(SL2O::GrpPSL2Cliff,
+intrinsic RightTransversalIdentityFirst(SL2O::GrpPSL2Cliff,
     alpha::AlgMatElt, T_in::SeqEnum) -> SeqEnum
 {Return a copy of the stored Gamma0(alpha) right transversal with the identity
 matrix in the first position.}
 //////////////////////////
-    return right_transversal_identity_first(SL2O, Gamma0_mat_test(SL2O, alpha), T_in);
+    return RightTransversalIdentityFirst(SL2O, Gamma0MatTest(SL2O, alpha), T_in);
 end intrinsic;
 
 //////////////////////////
-intrinsic Gamma0_diag_1_p_mat_test(SL2O::GrpPSL2Cliff, p::RngIntElt)
+intrinsic Gamma0Diag1PMatTest(SL2O::GrpPSL2Cliff, p::RngIntElt)
     -> UserProgram
 {Return the fast matrix membership test for Gamma0(diag(1,p)).}
 //////////////////////////
-    O := clifford_order(SL2O);
+    O := CliffordOrder(SL2O);
     return func<m | (m[2][1] / p) in O>;
 end intrinsic;
 
 //////////////////////////
-intrinsic coset_table_from_stored_transversal(SL2O::GrpPSL2Cliff,
+intrinsic CosetTableFromStoredTransversal(SL2O::GrpPSL2Cliff,
     mem::UserProgram, T::SeqEnum) -> SeqEnum
 {Build the right coset action table from a stored matrix transversal by scanning
 precomputed inverses.  The result has one permutation for each ambient matrix
-generator and can be passed to presentation(), which supplies inverse rows.}
+generator and can be passed to Presentation(), which supplies inverse rows.}
 //////////////////////////
     require #T gt 0 : "right transversal must be non-empty";
 
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n        := #T;
     Sn       := SymmetricGroup(n);
     T_inv    := [t^(-1) : t in T];
@@ -445,20 +445,20 @@ generator and can be passed to presentation(), which supplies inverse rows.}
 end intrinsic;
 
 //////////////////////////
-intrinsic coset_table_from_stored_transversal(SL2O::GrpPSL2Cliff,
+intrinsic CosetTableFromStoredTransversal(SL2O::GrpPSL2Cliff,
     alpha::AlgMatElt, T::SeqEnum) -> SeqEnum
 {Build the right coset action table from a stored Gamma0(alpha) matrix
 transversal.}
 //////////////////////////
-    return coset_table_from_stored_transversal(SL2O, Gamma0_mat_test(SL2O, alpha), T);
+    return CosetTableFromStoredTransversal(SL2O, Gamma0MatTest(SL2O, alpha), T);
 end intrinsic;
 
 //////////////////////////
-intrinsic psl_transversal_paths_from_coset_table(SL2O::GrpPSL2Cliff,
+intrinsic PslTransversalPathsFromCosetTable(SL2O::GrpPSL2Cliff,
     ct::SeqEnum, n::RngIntElt) -> SeqEnum
 {Build Schreier transversal path pairs from a PSL2(O) right coset table.}
 //////////////////////////
-    G     := fp_group(SL2O);
+    G     := FPGroup(SL2O);
     ng    := Ngens(G);
     tv    := [<G.0, [Z|]> : i in [1..n]];
     seen  := {1};
@@ -483,29 +483,29 @@ intrinsic psl_transversal_paths_from_coset_table(SL2O::GrpPSL2Cliff,
 end intrinsic;
 
 //////////////////////////
-intrinsic gamma0_presentation_from_stored_transversal(SL2O::GrpPSL2Cliff,
+intrinsic Gamma0PresentationFromStoredTransversal(SL2O::GrpPSL2Cliff,
     D::AlgMatElt, T::SeqEnum) -> GrpFP, UserProgram, SeqEnum, SeqEnum
 {Build a standalone presentation for Gamma0(D) from its stored matrix right
 transversal, returning the presentation, rewrite function, coset table, and
 Schreier transversal data.}
 //////////////////////////
-    T_id    := right_transversal_identity_first(SL2O, D, T);
-    ct      := coset_table_from_stored_transversal(SL2O, D, T_id);
-    tv      := psl_transversal_paths_from_coset_table(SL2O, ct, #T_id);
-    test_fp := PGamma0_fp_test(SL2O, D);
-    pres, _, rewrite := presentation(fp_group(SL2O), ct, tv, test_fp);
+    T_id    := RightTransversalIdentityFirst(SL2O, D, T);
+    ct      := CosetTableFromStoredTransversal(SL2O, D, T_id);
+    tv      := PslTransversalPathsFromCosetTable(SL2O, ct, #T_id);
+    test_fp := PGamma0FPTest(SL2O, D);
+    pres, _, rewrite := Presentation(FPGroup(SL2O), ct, tv, test_fp);
     return pres, rewrite, ct, tv;
 end intrinsic;
 
 //////////////////////////
-intrinsic ensure_gamma0_exact_entry(SL2O::GrpPSL2Cliff, delta::AlgMatElt)
+intrinsic EnsureGamma0ExactEntry(SL2O::GrpPSL2Cliff, delta::AlgMatElt)
     -> AlgMatElt
 {Ensure gamma0fp_dict contains the exact Gamma0(delta) key, using the stored
 Gamma0 loader and Gamma0_fp Case A conjugation path when needed.}
 //////////////////////////
-    _, _, _ := load_Gamma0_fp(SL2O, delta);
+    _, _, _ := LoadGamma0FP(SL2O, delta);
     if not IsDefined(SL2O`gamma0fp_dict, delta) then
-        _, _, _ := Gamma0_fp(SL2O, delta);
+        _, _, _ := Gamma0FP(SL2O, delta);
     end if;
     require IsDefined(SL2O`gamma0fp_dict, delta) :
         "could not construct exact gamma0fp_dict entry for the requested level";
@@ -513,7 +513,7 @@ Gamma0 loader and Gamma0_fp Case A conjugation path when needed.}
 end intrinsic;
 
 //////////////////////////
-intrinsic relative_transversal_from_stored_delta(SL2O::GrpPSL2Cliff,
+intrinsic RelativeTransversalFromStoredDelta(SL2O::GrpPSL2Cliff,
     Sigma_gens::SeqEnum, delta::AlgMatElt, p::RngIntElt)
     -> SeqEnum, SeqEnum, RngIntElt
 {Compute a right transversal for Sigma cap Gamma0(diag(1,p)) inside Sigma by
@@ -521,7 +521,7 @@ letting Sigma act on the stored right transversal for Gamma0(diag(1,p)).}
 //////////////////////////
     require #Sigma_gens gt 0 : "Sigma_gens must be non-empty";
 
-    delta_key := ensure_gamma0_exact_entry(SL2O, delta);
+    delta_key := EnsureGamma0ExactEntry(SL2O, delta);
     d_delta   := SL2O`gamma0fp_dict[delta_key];
     require IsDefined(d_delta, "right_transversal_matrix") :
         "stored delta Gamma0 entry has no right_transversal_matrix";
@@ -529,18 +529,18 @@ letting Sigma act on the stored right transversal for Gamma0(diag(1,p)).}
         "stored delta Gamma0 entry has an empty right_transversal_matrix";
 
     M2        := Parent(Sigma_gens[1]);
-    mem_delta := Gamma0_diag_1_p_mat_test(SL2O, p);
+    mem_delta := Gamma0Diag1PMatTest(SL2O, p);
     T_delta   := [M2 ! Eltseq(M) : M in d_delta["right_transversal_matrix"]];
-    T_delta   := right_transversal_identity_first(SL2O, mem_delta, T_delta);
+    T_delta   := RightTransversalIdentityFirst(SL2O, mem_delta, T_delta);
     require mem_delta(T_delta[1]) :
         "identity-normalized delta transversal does not start in Gamma0(diag(1,p))";
 
-    ct_delta := coset_table_from_stored_transversal(SL2O, mem_delta, T_delta);
-    G        := fp_group(SL2O);
+    ct_delta := CosetTableFromStoredTransversal(SL2O, mem_delta, T_delta);
+    G        := FPGroup(SL2O);
     id_mat   := Sigma_gens[1]^0;
 
     all_gens  := Sigma_gens cat [g^(-1) : g in Sigma_gens];
-    all_words := [Eltseq(G ! matrix_to_fp_element(SL2O, g)) : g in all_gens];
+    all_words := [Eltseq(G ! MatrixToFPElement(SL2O, g)) : g in all_gens];
 
     function apply_delta_word(i, word)
         idx := i;
@@ -598,7 +598,7 @@ end intrinsic;
 // that are trivial in GAP.
 
 //////////////////////////
-intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserProgram) -> GrpFP,HomGrp,UserProgram,HomGrp
+intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserProgram) -> GrpFP,HomGrp,UserProgram,HomGrp
 {Give a presentation of a subgroup of finite index defined by the membership-testing function test and specified by the given coset table and transversal (see coset_table, coset_table_matrices.  Also return a function for writing elements of G that are in the subgroup in terms of standard generators and the inverse function from the group to the Schreier presentation.}
 //////////////////////////
 /*
@@ -675,26 +675,26 @@ intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserPr
 end intrinsic;
 
 //////////////////////////
-intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,gp::GrpFP) -> GrpFP,HomGrp,UserProgram,HomGrp
+intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,gp::GrpFP) -> GrpFP,HomGrp,UserProgram,HomGrp
 //////////////////////////
 {}
   require Identity(gp) in G: "must be a subgroup";
-  pres,pres_to_h,rewrite := presentation(G,ct,tv,func<x|x in gp>);
+  pres,pres_to_h,rewrite := Presentation(G,ct,tv,func<x|x in gp>);
   h_to_pres := hom<gp->pres|[pres|rewrite(gp.i): i in [1..Ngens(gp)]]>;
   return pres,pres_to_h,rewrite,h_to_pres;
-  return a,b,c,d where a,b,c,d is presentation(G,ct,tv,func<x|x in gp>);
+  return a,b,c,d where a,b,c,d is Presentation(G,ct,tv,func<x|x in gp>);
 end intrinsic;
-                                                                               /*intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SetIndx,test::UserProgram) -> GrpFP,HomGrp
+                                                                               /*intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SetIndx,test::UserProgram) -> GrpFP,HomGrp
 {Give a presentation of a subgroup of finite index defined by the membership-testing function test and specified by the given coset table and transversal (see coset_table, coset_table_matrices.}
 
     tv_new:=[<t,Eltseq(t)> : t in tv ];
-    return presentation(G,ct,tv_new,test);
+    return Presentation(G,ct,tv_new,test);
 
 end intrinsic;*/
 
 
 //////////////////////////
-intrinsic lex_comparison(word1::GrpFPElt,word2::GrpFPElt)->RngIntElt
+intrinsic LexComparison(word1::GrpFPElt,word2::GrpFPElt)->RngIntElt
 //////////////////////////
 {Compares two words in a finitely presented group lexicographically.
 This is a magma comparison function so can be passed to Sort.}
@@ -710,7 +710,7 @@ This is a magma comparison function so can be passed to Sort.}
 end intrinsic;
 
 //////////////////////////
-intrinsic canonical_cosets(G::GrpFP,H::GrpFP,get_rep::Map,my_comparison::UserProgram) -> SetIndx
+intrinsic CanonicalCosets(G::GrpFP,H::GrpFP,get_rep::Map,my_comparison::UserProgram) -> SetIndx
 {Given a finitely presented group, a subgroup of finite index, a function for finding coset representatives, and a function that compares words in G, compute a minimal system of coset representatives with respect to the comparison.}
 //////////////////////////
 /*
@@ -759,11 +759,11 @@ https://github.com/tdupu/hecke/issues/81
 end intrinsic;
 
 //////////////////////////
-intrinsic canonical_cosets(G::GrpFP,H::GrpFP,get_rep::Map,my_comparison::Intrinsic) -> SetIndx
+intrinsic CanonicalCosets(G::GrpFP,H::GrpFP,get_rep::Map,my_comparison::Intrinsic) -> SetIndx
 {Given a finitely presented group, a subgroup of finite index, a function for finding coset representatives, and a function that compares words in G, compute a minimal system of coset representatives with respect to the comparison.}
 //////////////////////////
     my_comp:=func<x,y|my_comparison(x,y)>;
-    return canonical_cosets(G,H,get_rep,my_comp);
+    return CanonicalCosets(G,H,get_rep,my_comp);
 end intrinsic;
 
 /*
@@ -773,7 +773,7 @@ a:=S6.1;
 b:=S6.2;
 H:=sub<S6|a^2,b>;
 R,get_rep:=RightTransversal(S6,H);
-#canonical_cosets(S6,G,get_rep,lex_comparison);
+#CanonicalCosets(S6,G,get_rep,lex_comparison);
 Index(S6,H);
 */
 
@@ -783,7 +783,7 @@ Index(S6,H);
 // AML: should we be looking for the projective order?  I don't know, so I'll
 // just write another one.
 //////////////////////////
-intrinsic finite_order(m::AlgMatElt) -> RngIntElt
+intrinsic FiniteOrder(m::AlgMatElt) -> RngIntElt
 {Given a matrix m, determine whether m has finite order by checking whether all irreducible factors of its characteristic polynomial are cyclotomic. Returns the order of m if finite, or 0 if not.}
 //////////////////////////
     cp := CharacteristicPolynomial(m);
@@ -801,7 +801,7 @@ intrinsic finite_order(m::AlgMatElt) -> RngIntElt
 end intrinsic;
 
 //////////////////////////
-intrinsic finite_projective_order(m::AlgMatElt) -> RngIntElt
+intrinsic FiniteProjectiveOrder(m::AlgMatElt) -> RngIntElt
 {Given a matrix m, determine whether m has finite projective order by checking whether all irreducible factors of its characteristic polynomial are cyclotomic. Returns the order of m if finite, or 0 if not.}
 //////////////////////////
     cp := CharacteristicPolynomial(m);
@@ -819,7 +819,7 @@ intrinsic finite_projective_order(m::AlgMatElt) -> RngIntElt
 end intrinsic;
 
 //////////////////////////
-intrinsic expand_tree(T_old::GrphUnd, G_new::GrphUnd) -> GrphUnd
+intrinsic ExpandTree(T_old::GrphUnd, G_new::GrphUnd) -> GrphUnd
 {Kruskal extension of spanning tree T_old to cover all vertices of G_new.
  New vertices (those beyond #Vertices(T_old)) are added one at a time.
  Components are tracked as sequences of vertices from T_new so that
@@ -856,7 +856,7 @@ intrinsic expand_tree(T_old::GrphUnd, G_new::GrphUnd) -> GrphUnd
 end intrinsic;
 
 //////////////////////////
-intrinsic new_cycles(G_new::GrphUnd, T_new::GrphUnd, G_old::GrphUnd) -> SeqEnum
+intrinsic NewCycles(G_new::GrphUnd, T_new::GrphUnd, G_old::GrphUnd) -> SeqEnum
 {Incremental cycle basis: returns the non-tree edges of G_new that are absent
  from G_old and not in T_new, as cycles.
  Each cycle is a SeqEnum[GrphVert] giving the geodesic in T_new between the

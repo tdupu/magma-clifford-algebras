@@ -10,21 +10,21 @@ SetVerbose("Clifford", 0);
 // --- right_transversal_matrices: trivial sanity check (no DATA needed) ---
 // Use the identity matrix as both a generator and a membership test that
 // accepts everything.  The transversal should be exactly {I}.
-cl_q   := clifford_algebra(2, Q);
-O_q    := get_maximal_orders(cl_q)[1];
-cl_mag := get_algebra(cl_q);
+cl_q   := CliffAlgebra(2, Q);
+O_q    := GetMaximalOrders(cl_q)[1];
+cl_mag := GetAlgebra(cl_q);
 M2     := MatrixAlgebra(cl_mag, 2);
 I2     := M2 ! 1;
 
 // H = the whole group => test_H always true => transversal = {I}
 test_all := func<g | true>;
-T_trivial := right_transversal_matrices([I2], [I2], test_all);
+T_trivial := RightTransversalMatrices([I2], [I2], test_all);
 assert #T_trivial eq 1;
 printf "test-27: right_transversal_matrices trivial case OK\n";
 
 // --- fast Hecke paths: require sl2 + gamma0 DATA ---
 // sl2 files are stored by algebra label (e.g. sl2/2.1), not order label.
-sl2_path := get_data_folder() * "sl2/2.1";
+sl2_path := GetDataFolder() * "sl2/2.1";
 ok, _ := OpenTest(sl2_path, "r");
 if not ok then
     printf "test-27: skipping fast-Hecke checks (no 2.1 sl2 data)\n";
@@ -32,12 +32,12 @@ if not ok then
     quit;
 end if;
 
-SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(clifford_algebra(O));
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(CliffAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-g0_dir := get_data_folder() * "gamma0/2.1.m4.1.2.1.1.2.1.1/";
+g0_dir := GetDataFolder() * "gamma0/2.1.m4.1.2.1.1.2.1.1/";
 ok2, _ := OpenTest(g0_dir, "r");
 if not ok2 then
     printf "test-27: skipping fast-Hecke checks (no gamma0 data for 2.1)\n";
@@ -50,18 +50,18 @@ fnames := [f : f in Split(Pipe("ls " * g0_dir * " 2>/dev/null || true", ""), "\n
 alpha0 := M2 ! 0;
 found  := false;
 for fname in fnames do
-    X   := read_lmfdb_gamma0(g0_dir * fname : single := true)[1];
+    X   := ReadLMFDBGamma0(g0_dir * fname : single := true)[1];
     if IsPrime(Integers() ! X`level_norm) then
-        beta_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+        beta_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
         alpha0    := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
         F         := FreeGroup(#X`fp_generators);
         gamma0, _ := quo<F | X`relations>;
-        sl2quo    := sl2_fp(SL2O);
+        sl2quo    := SL2FP(SL2O);
         imgs      := [&*[sl2quo.x : x in y] : y in X`fp_generators];
         incl      := hom<gamma0 -> sl2quo | imgs>;
-        raw_gens  := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+        raw_gens  := DejsonifyMatrixList(cl_mag, X`matrix_generators);
         gens_mats := [M2 ! Eltseq(m) : m in raw_gens];
-        raw_reps  := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+        raw_reps  := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
         mat_reps  := [M2 ! Eltseq(m) : m in raw_reps];
         if not assigned SL2O`gamma0fp_dict then
             SL2O`gamma0fp_dict := AssociativeArray();
@@ -86,34 +86,34 @@ end if;
 // --- hecke_double_cosets_gamma0_fast ---
 beta := alpha0;
 t0   := Cputime();
-T_fast := hecke_double_cosets_gamma0_fast(SL2O, alpha0, beta);
+T_fast := HeckeDoubleCosetsGamma0Fast(SL2O, alpha0, beta);
 printf "test-27: gamma0_fast |T| = %o  (%.2o s)\n", #T_fast, Cputime(t0);
 assert #T_fast gt 0;
-pdet_beta := pdet(beta);
-assert forall{r : r in T_fast | pdet(r) eq pdet_beta};
+pdet_beta := Pdet(beta);
+assert forall{r : r in T_fast | Pdet(r) eq pdet_beta};
 printf "test-27: all gamma0_fast reps have correct pdet. OK\n";
 
 // --- hecke_double_cosets_subgroup_fast ---
-PSL2O_quo := fp_group(SL2O);
+PSL2O_quo := FPGroup(SL2O);
 mat_gens  := SL2O`gamma0fp_dict[alpha0]["matrix_generators"];
-fp_gens   := [matrix_to_fp_element(SL2O, m) : m in mat_gens];
+fp_gens   := [MatrixToFPElement(SL2O, m) : m in mat_gens];
 PSigma    := sub<PSL2O_quo | fp_gens>;
 
 t1        := Cputime();
-T_sub     := hecke_double_cosets_subgroup_fast(SL2O, PSigma, beta);
+T_sub     := HeckeDoubleCosetsSubgroupFast(SL2O, PSigma, beta);
 printf "test-27: subgroup_fast |T| = %o  (%.2o s)\n", #T_sub, Cputime(t1);
 assert #T_sub eq #T_fast;
-assert forall{r : r in T_sub | pdet(r) eq pdet_beta};
+assert forall{r : r in T_sub | Pdet(r) eq pdet_beta};
 printf "test-27: subgroup_fast count and pdet agree. OK\n";
 
 // --- right_transversal_matrices used inside gamma0_fast ---
 // Check directly: build transversal using Gamma0_mat_test and verify size.
 sg      := SL2O`gamma0fp_dict[alpha0]["matrix_generators"];
-mem_test := Gamma0_mat_test(SL2O, alpha0);
-O_ord   := clifford_order(SL2O);
-sigma_mem := func<m | is_integral(O_ord, m) and mem_test(m)>;
+mem_test := Gamma0MatTest(SL2O, alpha0);
+O_ord   := CliffordOrder(SL2O);
+sigma_mem := func<m | IsIntegral(O_ord, m) and mem_test(m)>;
 test_H    := func<g | sigma_mem(beta * g * beta^(-1))>;
-T_bfs := right_transversal_matrices(sg, [g^(-1) : g in sg], test_H);
+T_bfs := RightTransversalMatrices(sg, [g^(-1) : g in sg], test_H);
 assert #T_bfs eq #T_fast;
 printf "test-27: right_transversal_matrices gives same count as gamma0_fast. OK\n";
 
@@ -122,14 +122,14 @@ printf "test-27: right_transversal_matrices gives same count as gamma0_fast. OK\
 // passing to presentation; the resulting GrpFP should have the same
 // torsion-free abelian rank as AQInvariants on the stored pres.
 // SLOW (~5-15s depending on index)
-mem0_bfs  := Gamma0_mat_test(SL2O, alpha0);
-test_fp   := func<x | mem0_bfs(fp_element_to_matrix(SL2O, x))>;
+mem0_bfs  := Gamma0MatTest(SL2O, alpha0);
+test_fp   := func<x | mem0_bfs(FPElementToMatrix(SL2O, x))>;
 t_bfs     := Cputime();
-ct_bfs, tv_bfs := matrix_ct_bfs(SL2O, mem0_bfs);
+ct_bfs, tv_bfs := MatrixCtBFS(SL2O, mem0_bfs);
 printf "test-27: matrix_ct_bfs: %o cosets in %.2os\n", #tv_bfs, Cputime(t_bfs);
 assert #tv_bfs eq SL2O`gamma0fp_dict[alpha0]["index"];  // coset count matches stored index
 
-pres_bfs, _ := presentation(fp_group(SL2O), ct_bfs, tv_bfs, test_fp);
+pres_bfs, _ := Presentation(FPGroup(SL2O), ct_bfs, tv_bfs, test_fp);
 tf_rank := TorsionFreeRank(AbelianQuotient(pres_bfs));
 // tf_rank matches the stored ab_rank for this entry
 stored_rank := X`rank;  // TorsionFreeRank from stored gamma0 record

@@ -18,24 +18,24 @@ SetVerbose("Clifford", 1);
 do_over := false;
 
 configs := [
-    <clifford_algebra(Q, [-1]),    "../DATA/data-legacy-01/gamma0/2.1.m4.1W6TEV/">,
-    <clifford_algebra(Q, [-1,-1]), "../DATA/data-legacy-01/gamma0/3.1_1.m64.42cfVP/">
+    <CliffAlgebra(Q, [-1]),    "../DATA/data-legacy-01/gamma0/2.1.m4.1W6TEV/">,
+    <CliffAlgebra(Q, [-1,-1]), "../DATA/data-legacy-01/gamma0/3.1_1.m64.42cfVP/">
 ];
 
 for cfg in configs do
     cl       := cfg[1];
     leg_path := cfg[2];
 
-    O    := get_maximal_orders(cl)[1];
-    lab  := get_label(O);
+    O    := GetMaximalOrders(cl)[1];
+    lab  := GetLabel(O);
     Sprintf("=== Order: %o ===", lab);
 
-    SL2O := clifford_bianchi_group(lab);
-    O    := clifford_order(SL2O);
+    SL2O := CliffordBianchiGroup(lab);
+    O    := CliffordOrder(SL2O);
 
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
-    sl2quo := sl2_fp(SL2O);
+    sl2quo := SL2FP(SL2O);
 
     // Read legacy per-file entries directly.
     // We bypass load_gamma0_data to avoid the slow inclusion(gamma0) TC step.
@@ -50,11 +50,11 @@ for cfg in configs do
     n_skip_dup := 0;  // duplicate SNF class
 
     for fname in fnames do
-        X := load_lmfdb_gamma0(Split(Read(leg_path * fname), "\n")[1]);
+        X := LoadLMFDBGamma0(Split(Read(leg_path * fname), "\n")[1]);
 
         // Coerce GrpMatElt -> AlgMatElt.
         // Beta is diagonal so Eltseq and [i][j] give the same result.
-        beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+        beta_grp := DejsonifyMatrix(cl_mag, X`defining_element);
         beta     := M2 ! Eltseq(beta_grp);
 
         // Skip non-O-integral entries (legacy data may contain fractional matrices).
@@ -63,7 +63,7 @@ for cfg in configs do
             continue;
         end if;
 
-        D, L, R := smith_normal_form_canonical(beta, O);
+        D, L, R := SmithNormalFormCanonical(beta, O);
         key := Sprint(D);
         if IsDefined(can_map, key) then
             n_skip_dup +:= 1;
@@ -82,14 +82,14 @@ for cfg in configs do
         // Use Eltseq (not [i][j]) to load GrpMatElt correctly: jsonify_matrix
         // serializes via column-major [i][j] access (storing M^T), and
         // Eltseq+M2! correctly recovers M from the stored M^T.
-        mat_gens := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+        mat_gens := DejsonifyMatrixList(cl_mag, X`matrix_generators);
         mat_gens := [M2 ! Eltseq(m) : m in mat_gens];
-        T_raw    := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+        T_raw    := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
         T        := [M2 ! Eltseq(m) : m in T_raw];
         idx      := X`index;
 
         // Build inclusion Sigma -> sl2quo for D via conjugation by L.
-        L_fp   := matrix_to_sl2_fp_element(SL2O, L);
+        L_fp   := MatrixToSL2FPElement(SL2O, L);
         imgs_D := [img^(L_fp^-1) : img in imgs];
         to_sl2_D := hom<Sigma -> sl2quo | imgs_D>;
 
@@ -122,13 +122,13 @@ for cfg in configs do
         // Temporarily store in dict for create_lmfdb_object.
         SL2O`gamma0fp_dict[D] := <Sigma, to_sl2_D, mat_gens_D, idx_D, T_D>;
 
-        X_new := create_lmfdb_object(SL2O, D);
-        fname := get_lmfdb_gamma0_path(X_new);
+        X_new := CreateLMFDBObject(SL2O, D);
+        fname := GetLMFDBGamma0Path(X_new);
         if (not do_over) and OpenTest(fname, "r") then
             n_skipped +:= 1;
             continue;
         end if;
-        write_lmfdb_gamma0(X_new : overwrite := do_over);
+        WriteLMFDBGamma0(X_new : overwrite := do_over);
         n_written +:= 1;
         if n_written mod 10 eq 0 then
             Sprintf("  written %o so far...", n_written);

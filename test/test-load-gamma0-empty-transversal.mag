@@ -20,13 +20,13 @@ SetVerbose("Clifford", 0);
 // -----------------------------------------------------------------------
 // Setup: Gaussian integers, canonical SNF for diag(2,1).
 // -----------------------------------------------------------------------
-cl     := clifford_algebra(2, Q);
-O      := get_maximal_orders(cl)[1];
-SL2O   := clifford_bianchi_group(O);
-cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+cl     := CliffAlgebra(2, Q);
+O      := GetMaximalOrders(cl)[1];
+SL2O   := CliffordBianchiGroup(O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(GetCliffordOrder(SL2O)));
 M2     := MatrixAlgebra(cl_mag, 2);
-// Canonicalize diag(2,1) so get_label(O, alpha) does not require-error.
-alpha, _, _ := smith_normal_form_canonical(M2 ! [cl_mag | 2, 0, 0, 1], O);
+// Canonicalize diag(2,1) so GetLabel(O, alpha) does not require-error.
+alpha, _, _ := SmithNormalFormCanonical(M2 ! [cl_mag | 2, 0, 0, 1], O);
 
 // -----------------------------------------------------------------------
 // Temp directory for isolated disk I/O.
@@ -39,14 +39,14 @@ SetLMFDBRootFolder(tmp);
 // -----------------------------------------------------------------------
 // Step 1: Compute Gamma0_fp into the temp DATA directory.
 // -----------------------------------------------------------------------
-_ := Gamma0_fp(SL2O, alpha : method := "rs_fp");
+_ := Gamma0FP(SL2O, alpha : method := "rs_fp");
 
 // -----------------------------------------------------------------------
 // Step 2: Serialize and write record to disk.
 // -----------------------------------------------------------------------
-g0 := create_lmfdb_object(SL2O, alpha);
-write_lmfdb_gamma0(g0 : overwrite := true);
-fpath := get_lmfdb_gamma0_path(SL2O, alpha);
+g0 := CreateLMFDBObject(SL2O, alpha);
+WriteLMFDBGamma0(g0 : overwrite := true);
+fpath := GetLMFDBGamma0Path(SL2O, alpha);
 
 ok_write, _ := OpenTest(fpath, "r");
 error if not ok_write, "test: write_lmfdb_gamma0 did not create " * fpath;
@@ -58,11 +58,11 @@ line   := Split(Read(fpath), "\n")[1];
 fields := Split(line, "|" : IncludeEmpty := true);
 // Locate the field position via the exported intrinsic (package-level variables
 // are not accessible from test scripts).
-attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+attrs := GetTypenameAttrs("LMFDBGrpSL2CliffGamma0");
 pos   := Position(attrs, "matrix_coset_representatives");
 error if pos eq 0, "test: could not locate matrix_coset_representatives in ATTRS";
 fields[pos] := "[]";
-print_file(fpath, Join(fields, "|") : overwrite := true);
+PrintFileSafe(fpath, Join(fields, "|") : overwrite := true);
 
 // -----------------------------------------------------------------------
 // Step 4: load_Gamma0_fp with redo:=true forces a disk read.
@@ -71,7 +71,7 @@ print_file(fpath, Join(fields, "|") : overwrite := true);
 caught     := false;
 caught_msg := "";
 try
-    _, _, _ := load_Gamma0_fp(SL2O, alpha : redo := true);
+    _, _, _ := LoadGamma0FP(SL2O, alpha : redo := true);
 catch e
     caught     := true;
     caught_msg := e`Object;

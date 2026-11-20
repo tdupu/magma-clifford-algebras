@@ -4,17 +4,17 @@
 // cl(Q,[-1,-3]) has FD cells whose finite-vertex heights are irrational (e.g.,
 // norm of ray [2,1,0,0,0] is -3, so height = 1/sqrt(3)). The old vertex-path
 // (RationalPoints on TorPol) and the Path-B group action both failed here.
-// The halfspace path (cone(::HypPol)) is height-agnostic — it reads polynomial
+// The halfspace path (Cone(::HypPol)) is height-agnostic — it reads polynomial
 // coefficients only — so it must succeed for all FD cells.
 //
 // Six-checkpoint (is-good-experiment):
-//   Question:      Does cone(::HypPol) succeed for all FD cells of cl(Q,[-1,-3])
+//   Question:      Does Cone(::HypPol) succeed for all FD cells of cl(Q,[-1,-3])
 //                  even though the FD vertex heights are irrational?
 //   Outcomes:      PASS = no error, each cell cone Dim=5, #Rays>0.
 //   Coverage:      halfspace_to_cone curved + flat branches; LCM normalization;
-//                  cone(::HypPol) lazy caching; cl(-1,-3) order.
+//                  Cone(::HypPol) lazy caching; cl(-1,-3) order.
 //   Cost:          <10s wall (FD computation ~2-4s; no DATA needed).
-//   Pitfalls:      Do NOT call polytope(pol) or hyppolt_cone(polytope(pol)) on
+//   Pitfalls:      Do NOT call Polytope(pol) or HyppoltCone(Polytope(pol)) on
 //                  cl(-1,-3) FD cells — the vertex path will error on irrational
 //                  heights. The halfspace cone path is the whole point.
 //   Failure plan:  Exit 1 on any failed assertion; each cell is checked individually.
@@ -35,34 +35,34 @@ printf "=======================================\n";
 // Setup: cl(Q,[-1,-3]) — ambient ℝ^5, arity d=2, sqs=[-1,-3].
 // FD cells have timelike rays with non-square norms (e.g., -3, -15, -24).
 // -----------------------------------------------------------------------
-cl := clifford_algebra(Q, [-1, -3]);
-O  := maximal_orders(cl)[1];
-H  := hyperbolic_space(cl);
-L  := toric_lattice(H);
+cl := CliffAlgebra(Q, [-1, -3]);
+O  := MaximalOrders(cl)[1];
+H  := HyperbolicSpace(cl);
+L  := ToricLattice(H);
 
-d := #squares(cl);  // = 2 for cl(Q,[-1,-3])
-printf "d = #squares(cl) = %o (expected 2)\n", d;
+d := #Squares(cl);  // = 2 for cl(Q,[-1,-3])
+printf "d = #Squares(cl) = %o (expected 2)\n", d;
 require d eq 2 : "cl(Q,[-1,-3]) should have d = #squares = 2";
 
 // -----------------------------------------------------------------------
 // FD computation (required to get the halfspace cells).
 // -----------------------------------------------------------------------
 t0 := Cputime();
-FD := fundamental_domain(O);
+FD := FundamentalDomain(O);
 printf "FD: %o cells, computed in %os CPU\n", #FD, Cputime(t0);
 require #FD gt 0 : "FD must be nonempty";
 
 // -----------------------------------------------------------------------
-// Test A: cone(pol) succeeds for every FD cell.
+// Test A: Cone(pol) succeeds for every FD cell.
 // Key: halfspace_to_cone reads polynomial coefficients — no height computation.
 // -----------------------------------------------------------------------
-printf "Test A: cone(::HypPol) on all FD cells (irrational-height safe)\n";
+printf "Test A: Cone(::HypPol) on all FD cells (irrational-height safe)\n";
 for j in [1..#FD] do
     pol := FD[j];
-    n_hs := #halfspaces(pol);
+    n_hs := #Halfspaces(pol);
     t1   := Cputime();
     // This must succeed WITHOUT errors even though vertex heights are irrational.
-    C := cone(pol);
+    C := Cone(pol);
     t1 := Cputime(t1);
     dim_C := Dimension(C);
     nrays := #Rays(C);
@@ -84,7 +84,7 @@ printf "  PASS: all %o cells have dim=5 cone with rays\n", #FD;
 // Presence of this ray proves halfspace_to_cone succeeds on irrational-height cells.
 // -----------------------------------------------------------------------
 printf "Test B: verify irrational-height ray [2,1,0,0,0] in FD[1] cone\n";
-C1 := cone(FD[1]);
+C1 := Cone(FD[1]);
 rays_seqs := [Eltseq(r) : r in Rays(C1)];
 found_irrational := [2, 1, 0, 0, 0] in rays_seqs;
 error if not found_irrational,
@@ -94,13 +94,13 @@ printf "  PASS: ray [2,1,0,0,0] found; height t=sqrt(3)/2 confirmed via halfspac
 // -----------------------------------------------------------------------
 // Test C: Specific halfspace equations for cl(-1,-3).
 // The flat halfspaces of an FD cell are vertical planes with rational equations.
-// Verify cone(flat_hs) gives correct dimension.
+// Verify Cone(flat_hs) gives correct dimension.
 // -----------------------------------------------------------------------
 printf "Test C: flat halfspace cones in cl(-1,-3) ambient\n";
-flat_hss := flat_halfspaces(FD[1]);
+flat_hss := FlatHalfspaces(FD[1]);
 if #flat_hss gt 0 then
     for hs in flat_hss do
-        C_flat := cone(hs);
+        C_flat := Cone(hs);
         require Dimension(C_flat) eq 5 :
             "flat halfspace in cl(-1,-3) should have dim=5 cone";
         require #Rays(C_flat) eq 0 :
@@ -116,13 +116,13 @@ end if;
 // For the curved halfspaces of FD[1], verify (f,+1) and (-f,-1) give equal cones.
 // -----------------------------------------------------------------------
 printf "Test D: sign-flip invariance for cl(-1,-3) FD halfspaces\n";
-curved_hss := curved_halfspaces(FD[1]);
+curved_hss := CurvedHalfspaces(FD[1]);
 for hs in curved_hss do
-    eqn := equation(hs);
-    sgn := sign(hs);
-    hs_pos := curved_halfspace(H, eqn, +1);
-    hs_neg := curved_halfspace(H, -eqn, -1);
-    require cone(hs_pos) eq cone(hs_neg) :
+    eqn := Equation(hs);
+    sgn := Sign(hs);
+    hs_pos := CurvedHalfspace(H, eqn, +1);
+    hs_neg := CurvedHalfspace(H, -eqn, -1);
+    require Cone(hs_pos) eq Cone(hs_neg) :
         "cl(-1,-3): sign-flip invariance fails for curved halfspace";
 end for;
 printf "  PASS: sign-flip invariance holds for all %o curved halfspaces in FD[1]\n",
@@ -135,14 +135,14 @@ printf "  PASS: sign-flip invariance holds for all %o curved halfspaces in FD[1]
 if #FD ge 2 then
     printf "Test E: meet of FD[1] and FD[2] in cl(-1,-3)\n";
     P_meet := FD[1] meet FD[2];
-    C_meet := cone(P_meet);
+    C_meet := Cone(P_meet);
     printf "  meet cone: Dim=%o, #Rays=%o\n", Dimension(C_meet), #Rays(C_meet);
     require Dimension(C_meet) gt 0 :
         "meet of adjacent FD cells should have positive-dim cone";
     // Cones of each cell should contain the meet cone.
-    require C_meet subset cone(FD[1]) :
+    require C_meet subset Cone(FD[1]) :
         "meet cone should be subset of C(FD[1])";
-    require C_meet subset cone(FD[2]) :
+    require C_meet subset Cone(FD[2]) :
         "meet cone should be subset of C(FD[2])";
     printf "  PASS: meet cone Dim=%o, subset of both parents\n", Dimension(C_meet);
 else

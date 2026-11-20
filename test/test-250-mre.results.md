@@ -61,13 +61,13 @@ straightforward continuation if a stronger conclusion is required.
 22 OK · 0 FAIL · 0 SKIP
 
 Total wall through pdet 10: ~3:30, CPU 2:00. Each entry's
-`is_right_transversal` call is deterministic and exhaustively checks
+`IsRightTransversal` call is deterministic and exhaustively checks
 conditions (1)-(3) at `package-grpcliff.mag:2076`; transversals of all sizes
 1 through 216 validate cleanly.
 
 ## Interpretation
 
-The `is_right_transversal` check is the deterministic version of the
+The `IsRightTransversal` check is the deterministic version of the
 `right_transversal_rep_func: no coset representative found` failure mode:
 an incomplete transversal fails one of conditions (1)-(3). A clean sweep
 across pdets 2-10 (all stored 2.1 entries in that range) shows none of them
@@ -86,7 +86,7 @@ bomb run and then re-surfaced as #250:
 2. **Dynamic-only trigger.** The failing entry from the original bomb run
    was at pdet=840, far outside the stored data (max pdet in
    DATA/gamma0/2.1.m... is in the 30-40 range). The stored entries are
-   exactly those that completed `Gamma0_fp` without erroring; if
+   exactly those that completed `Gamma0FP` without erroring; if
    recomputation at large composite pdet still hits the bug, this MRE
    would not see it because the bad entry would never have been written
    to disk.
@@ -112,7 +112,7 @@ data**.
 - (Optional) Resume the sweep to pdets 11-40 on a quieter host — about 100
   more entries; budget ~30-45 min wall on an unloaded machine. The sweep is
   embarrassingly parallel per pdet block if needed.
-- (Optional) Run a sweep with `redo := true` to exercise FRESH `Gamma0_fp`
+- (Optional) Run a sweep with `redo := true` to exercise FRESH `Gamma0FP`
   construction across the stored α set — this would test the random branch,
   which is the suspected dynamic trigger.
 - (Optional) Run `make_gamma0_composite(SL2O, 1000)` to push pdet near 840

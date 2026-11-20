@@ -32,15 +32,15 @@ printf "=== #322 Hecke commute investigation started: CPU=%os wall=%os ===\n",
 order_label  := "2.7.m7.28.14.1.7.7.1.1";
 gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
 
-SL2O   := clifford_bianchi_group(order_label);
-O      := get_clifford_order(SL2O);
-cl     := clifford_algebra(O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(order_label);
+O      := GetCliffordOrder(SL2O);
+cl     := CliffAlgebra(O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-// conductor = pdet(α) only (he-2zv / project_hecke_commute_conjecture);
+// conductor = Pdet(α) only (he-2zv / project_hecke_commute_conjecture);
 // disc_abs is logged informational only.
-disc_abs   := AbsoluteValue(Integers() ! discriminant(O));
+disc_abs   := AbsoluteValue(Integers() ! Discriminant(O));
 level_norm := 12;
 conductor  := level_norm;
 printf "disc=%o (informational), conductor=%o\n", disc_abs, conductor;
@@ -52,20 +52,20 @@ seq := [cl![-6,0], cl![0,0], cl![0,0], cl![-2,0]];
 D   := Matrix(2, 2, seq);
 
 printf "--- Building Gamma0_fp (redo:=true) ---\n";
-Sigma, incl, _ := Gamma0_fp(SL2O, D : redo := true);
+Sigma, incl, _ := Gamma0FP(SL2O, D : redo := true);
 PSigma := SL2O`sl2_to_psl2_fp(incl(Sigma));
-printf "Index: %o\n", Index(fp_group(SL2O), PSigma);
+printf "Index: %o\n", Index(FPGroup(SL2O), PSigma);
 
 // ─── Modular symbols (fresh, default farey_depth) ────────────────────────────
 
 printf "--- Building modular symbols (farey_cycles_v2, default depth) ---\n";
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "wall=%os\n", Realtime()-T0_wall;
 
-TF, tf_map := manin_symbols_tf(MS);
+TF, tf_map := ManinSymbolsTf(MS);
 manin_rank := TorsionFreeRank(TF);
-num_cusps  := #cusps(SL2O, PSigma);
-_, hrank   := relative_h1(SL2O, PSigma);
+num_cusps  := #Cusps(SL2O, PSigma);
+_, hrank   := RelativeH1(SL2O, PSigma);
 printf "manin_rank=%o  num_cusps=%o  hrank=%o\n", manin_rank, num_cusps, hrank;
 printf "rank_formula_holds: %o (expected true if correct)\n",
     manin_rank eq hrank + num_cusps - 1;
@@ -76,7 +76,7 @@ printf "--- Manin module (torsion-free quotient) ---\n";
 printf "TF invariants: %o\n", AQInvariants(TF);
 printf "TF generators count: %o\n", Ngens(TF);
 // The underlying Manin symbol group before torsion-free quotient:
-MS_grp := manin_symbols(MS);
+MS_grp := ManinSymbols(MS);
 printf "Manin symbol group invariants: %o\n", AQInvariants(MS_grp);
 printf "Manin symbol group generators count: %o\n", Ngens(MS_grp);
 
@@ -89,9 +89,9 @@ a13 := M2 ! [cl_mag | 13, 0, 0, 1];
 printf "--- Hecke double cosets ---\n";
 printf "Expected: p+1 cosets for each rational prime p\n";
 
-cosets5  := hecke_double_cosets(MS, a5);
-cosets11 := hecke_double_cosets(MS, a11);
-cosets13 := hecke_double_cosets(MS, a13);
+cosets5  := HeckeDoubleCosets(MS, a5);
+cosets11 := HeckeDoubleCosets(MS, a11);
+cosets13 := HeckeDoubleCosets(MS, a13);
 
 printf "#cosets(T_5)=%o  (expected 6)\n",  #cosets5;
 printf "#cosets(T_11)=%o (expected 12)\n", #cosets11;
@@ -106,11 +106,11 @@ end for;
 // ─── Hecke matrices (torsion-free) ───────────────────────────────────────────
 
 printf "--- Building T_5, T_11, T_13 via hecke_matrix_tf ---\n";
-T5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+T5  := ChangeRing(HeckeMatrixTf(MS, a5),  Q);
 printf "T_5 built. wall=%os\n", Realtime()-T0_wall;
-T11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+T11 := ChangeRing(HeckeMatrixTf(MS, a11), Q);
 printf "T_11 built. wall=%os\n", Realtime()-T0_wall;
-T13 := ChangeRing(hecke_matrix_tf(MS, a13), Q);
+T13 := ChangeRing(HeckeMatrixTf(MS, a13), Q);
 printf "T_13 built. wall=%os\n", Realtime()-T0_wall;
 
 n := Nrows(T5);
@@ -181,9 +181,9 @@ end if;
 // the TF quotient map is the culprit (basis choice / tf_map asymmetry).
 
 printf "--- Slow-path cross-check: hecke_matrix on full Manin module ---\n";
-H5  := hecke_matrix(MS, a5);
-H11 := hecke_matrix(MS, a11);
-H13 := hecke_matrix(MS, a13);
+H5  := HeckeMatrix(MS, a5);
+H11 := HeckeMatrix(MS, a11);
+H13 := HeckeMatrix(MS, a13);
 
 D5_11  := H5*H11  - H11*H5;
 D5_13  := H5*H13  - H13*H5;
@@ -226,7 +226,7 @@ end for;
 
 printf "--- Additional probe: T_17 (also inert in Q(sqrt(-7))) ---\n";
 a17 := M2 ! [cl_mag | 17, 0, 0, 1];
-T17 := ChangeRing(hecke_matrix_tf(MS, a17), Q);
+T17 := ChangeRing(HeckeMatrixTf(MS, a17), Q);
 printf "T_17 built. wall=%os\n", Realtime()-T0_wall;
 T17;
 printf "Trace(T_17)=%o  Det(T_17)=%o\n", Trace(T17), Determinant(T17);

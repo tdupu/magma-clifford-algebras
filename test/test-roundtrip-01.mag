@@ -14,9 +14,9 @@ SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
 // ---- Setup ----
-cl  := clifford_algebra(Q, [-1]);
-O   := get_maximal_orders(cl)[1];
-ord_label := get_label(O);
+cl  := CliffAlgebra(Q, [-1]);
+O   := GetMaximalOrders(cl)[1];
+ord_label := GetLabel(O);
 printf "Order label: %o\n", ord_label;
 
 // =========================================================
@@ -24,10 +24,10 @@ printf "Order label: %o\n", ord_label;
 // =========================================================
 "--- [1] Order ---";
 
-X_ord  := create_lmfdb_object(O);
-write_lmfdb_clifford_order(O : overwrite := true);
+X_ord  := CreateLMFDBObject(O);
+WriteLMFDBCliffordOrder(O : overwrite := true);
 
-ords_back := read_lmfdb_clifford_orders(cl);
+ords_back := ReadLMFDBCliffordOrders(cl);
 X_ord_back := [X : X in ords_back | X`label eq ord_label][1];
 
 assert X_ord_back`label           eq X_ord`label;
@@ -41,10 +41,10 @@ printf "[1] Order round-trip OK: %o\n\n", ord_label;
 // =========================================================
 "--- [2] SL2 group ---";
 
-SL2O := clifford_bianchi_group(O);
-write_lmfdb_sl2(SL2O : overwrite := true);
+SL2O := CliffordBianchiGroup(O);
+WriteLMFDBSL2(SL2O : overwrite := true);
 
-sl2_back := read_lmfdb_sl2(cl);
+sl2_back := ReadLMFDBSL2(cl);
 Y_back := [Y : Y in sl2_back | Y`label eq ord_label][1];
 
 assert Y_back`label       eq ord_label;
@@ -60,14 +60,14 @@ printf "[2] SL2 round-trip OK: %o  (cusps=%o, manin_rank=%o)\n\n",
 "--- [3] Gamma0 ---";
 
 // Use canonical SNF for pdet=2 (snfs_up_to ensures the matrix is in canonical form).
-snfs_by_det, _ := snfs_up_to(O, 2);
+snfs_by_det, _ := SNFsUpTo(O, 2);
 alpha := snfs_by_det[2][1];
-_ := Gamma0_fp(SL2O, alpha);
+_ := Gamma0FP(SL2O, alpha);
 
-X_g0 := create_lmfdb_object(SL2O, alpha);
-write_lmfdb_gamma0(X_g0 : overwrite := true);
+X_g0 := CreateLMFDBObject(SL2O, alpha);
+WriteLMFDBGamma0(X_g0 : overwrite := true);
 
-X_g0_back := read_lmfdb_gamma0(SL2O, alpha);
+X_g0_back := ReadLMFDBGamma0(SL2O, alpha);
 assert X_g0_back`label   eq X_g0`label;
 assert X_g0_back`index   eq X_g0`index;
 assert X_g0_back`order   eq X_g0`order;
@@ -81,18 +81,18 @@ printf "[3] Gamma0 round-trip OK: %o  (index=%o)\n\n",
 "--- [4] Low-index subgroup ---";
 
 // Clear the subgroup directory so first_unused_letter always returns "a".
-sub_dir := get_lmfdb_psl2_grp_cliff_sub_dir(SL2O);
+sub_dir := GetLMFDBPSL2GrpCliffSubDir(SL2O);
 _ := Pipe("rm -rf " * sub_dir * " && mkdir -p " * sub_dir, "");
 
-psl2 := fp_group(SL2O);
+psl2 := FPGroup(SL2O);
 subs := LowIndexSubgroups(psl2, 1);    // just the full group (index 1)
-pres, incl, _ := schreier_present_sub(SL2O, subs[1]);
+pres, incl, _ := SchreierPresentSub(SL2O, subs[1]);
 
-X_sub := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl);
-write_lmfdb_psl2_grp_cliff_sub(X_sub : overwrite := true);
+X_sub := CreateLMFDBPSL2GrpCliffSub(SL2O, pres, incl);
+WriteLMFDBPSL2GrpCliffSub(X_sub : overwrite := true);
 
-path := get_lmfdb_psl2_grp_cliff_sub_path(X_sub);
-X_sub_back := read_lmfdb_psl2_grp_cliff_sub(path);
+path := GetLMFDBPSL2GrpCliffSubPath(X_sub);
+X_sub_back := ReadLMFDBPSL2GrpCliffSub(path);
 
 assert X_sub_back`label        eq X_sub`label;
 assert X_sub_back`index        eq X_sub`index;

@@ -3,15 +3,15 @@
 // TIMING / DIAGNOSTIC EXPERIMENT (issue #175).  NOT a cusp-count validation.
 //
 // Runs the matrix-BFS shortcut on three Hurwitz Gamma0 entries that are
-// blocked by the current cusps(SL2O, PSigma) double-coset Transversal.
+// blocked by the current Cusps(SL2O, PSigma) double-coset Transversal.
 // Confirms the matrix-BFS *terminates* on these entries (which the slow
-// cusps() does not).
+// Cusps() does not).
 //
 // **The num_cusps values printed below are NOT trustworthy.**  The matrix-
 // BFS is known to overcount cusps (see header of test-cusp-from-transversal-01.mag
 // and the disproof in test-cusp-arbitrate.mag).  This file's only purpose
 // is to demonstrate that the shortcut does not hang; it does not establish
-// correct cusp counts for these Hurwitz entries.  Slow cusps() on these
+// correct cusp counts for these Hurwitz entries.  Slow Cusps() on these
 // entries has not been run to completion, so we lack ground truth here.
 //
 // Run from magma/test/:  magma test-cusp-from-transversal-hurwitz.mag
@@ -24,27 +24,27 @@ SetLMFDBRootFolder("../");
 ord_label := "3.1_1.m64.1.2.1.4.2.1.1";   // Hurwitz quaternion order
 printf "Loading SL2 group: %o\n", ord_label;
 t_load := Cputime();
-SL2O   := clifford_bianchi_group(ord_label);
+SL2O   := CliffordBianchiGroup(ord_label);
 printf "Loaded in %o s\n\n", Cputime(t_load);
 
-O      := clifford_order(SL2O);
-cl     := clifford_algebra(O);
-cl_mag := get_algebra(cl);
+O      := CliffordOrder(SL2O);
+cl     := CliffAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
 
 // --- Pick one previously-blocked entry per index tier ------------------
 // All of these have num_cusps = \N in the stored file because make_gamma0_ranks
-// got stuck calling cusps(SL2O, PSigma).
+// got stuck calling Cusps(SL2O, PSigma).
 targets := [
     "3.1_1.m64.1.2.1.4.2.1.1.2.1",      // index 12
     "3.1_1.m64.1.2.1.4.2.1.1.3.1",      // index 40
     "3.1_1.m64.1.2.1.4.2.1.1.4.1"       // index 96
 ];
 
-data_dir := get_lmfdb_gamma0_path(O);
+data_dir := GetLMFDBGamma0Path(O);
 
 // Matrix gens of Stab(infty) — computed once and reused.
-_, _, gens_infty := stabilizer_infty(SL2O);
+_, _, gens_infty := StabilizerInfty(SL2O);
 gens_infty_list  := [g : g in gens_infty];
 printf "Stab(infty) has %o matrix generators.\n\n", #gens_infty_list;
 
@@ -55,16 +55,16 @@ for label in targets do
         printf "Skipping %o: file not found\n", label;
         continue;
     end if;
-    X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+    X := LoadLMFDBGamma0(Split(Read(fpath), "\n")[1]);
     printf "=== %o ===\n", label;
     printf "  stored: index=%o  level_norm=%o  num_cusps=%o (\\N means unset)\n",
         X`index, X`level_norm, X`num_cusps;
 
-    alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+    alpha := M2 ! [DejsonifyMatrix(cl_mag, X`defining_element)[i][j]
                     : i in [1..2], j in [1..2]];
 
     t1 := Cputime();
-    _  := Gamma0_fp(SL2O, alpha);
+    _  := Gamma0FP(SL2O, alpha);
     printf "  Gamma0_fp:    %o s\n", Cputime(t1);
 
     ok, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
@@ -82,8 +82,8 @@ for label in targets do
 
     // Fast BFS using existing infrastructure.
     t2       := Cputime();
-    mem_test := Gamma0_mat_test(SL2O, alpha);
-    get_rep  := right_transversal_rep_func(SL2O, mem_test, T_mat);
+    mem_test := Gamma0MatTest(SL2O, alpha);
+    get_rep  := RightTransversalRepFunc(SL2O, mem_test, T_mat);
 
     n        := #T_mat;
     visited  := [false : _ in [1..n]];

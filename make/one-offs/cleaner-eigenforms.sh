@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cleaner-eigenforms.sh
 #
-# Phase 8 pre-write (#280): scans DATA/cbmf_*_eigenforms/ for files that
+# Phase 8 pre-WriteLine (#280): scans DATA/cbmf_*_eigenforms/ for files that
 # currently store hecke_field_poly = [0,1] (the rational sentinel) and
 # lists them as candidates for regeneration once Phase 6.5 step 2 lands.
 #

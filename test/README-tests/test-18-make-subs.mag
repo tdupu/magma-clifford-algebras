@@ -16,8 +16,8 @@ SetLMFDBRootFolder("../../");
 SetVerbose("Clifford", 0);
 
 // sl2 files are stored by algebra label (e.g. sl2/2.1), not order label.
-orders_path := get_data_folder() * "orders/";
-sl2_src     := get_data_folder() * "sl2/2.1";
+orders_path := GetDataFolder() * "orders/";
+sl2_src     := GetDataFolder() * "sl2/2.1";
 // Check for any 2.1 order file (new per-order format has full label as filename).
 orders_fnames := [f : f in Split(Pipe("ls " * orders_path * " 2>/dev/null || true", ""), "\n")
                   | #f gt 0 and #f ge 3 and f[1..3] eq "2.1"];
@@ -32,20 +32,20 @@ end if;
 
 // Extract order label from the stored SL2 file.
 lines     := [l : l in Split(Read(sl2_src), "\n") | #l gt 0];
-X_sl2     := load_lmfdb_sl2(lines[1]);
+X_sl2     := LoadLMFDBSL2(lines[1]);
 ord_label := X_sl2`label;
 
-SL2O := clifford_bianchi_group(ord_label);
+SL2O := CliffordBianchiGroup(ord_label);
 
 // --- LowIndexSubgroups abelianization analysis (README example, Hurwitz) ---
-// The README example uses clifford_algebra(3, Q) (Hurwitz order, d=3).
+// The README example uses CliffAlgebra(3, Q) (Hurwitz order, d=3).
 // sl2 files are stored by algebra label: sl2/3.1_1 for the Hurwitz order.
-sl2_hurwitz := get_data_folder() * "sl2/3.1_1";
+sl2_hurwitz := GetDataFolder() * "sl2/3.1_1";
 ok_hurwitz, _ := OpenTest(sl2_hurwitz, "r");
 if ok_hurwitz then
     lines_h   := [l : l in Split(Read(sl2_hurwitz), "\n") | #l gt 0];
-    X_h       := load_lmfdb_sl2(lines_h[1]);
-    SL2O_h    := clifford_bianchi_group(X_h`label);
+    X_h       := LoadLMFDBSL2(lines_h[1]);
+    SL2O_h    := CliffordBianchiGroup(X_h`label);
 
     G_h  := SL2O_h`psl2_fp_group;
     li_h := LowIndexSubgroups(G_h, 20);
@@ -89,11 +89,11 @@ System("cp " * orders_src * " " * tmp * "/DATA/orders/" * orders_fnames[1]);
 System("cp " * sl2_src    * " " * tmp * "/DATA/sl2/2.1");
 SetLMFDBRootFolder(tmp);
 
-SL2O := clifford_bianchi_group(ord_label);
+SL2O := CliffordBianchiGroup(ord_label);
 
 // --- Phase 1: make_subgroups_low_index writes structure data --- // SLOW
 T0 := Cputime();
-make_subgroups_low_index(SL2O, 2);
+MakeSubgroupsLowIndex(SL2O, 2);
 printf "[18] make_subgroups_low_index (Gaussian, max_index=2): %o s\n", Cputime(T0);
 
 // Check files were written.
@@ -104,16 +104,16 @@ printf "[18] %o subgroup files written: OK\n", #fnames;
 
 // Check manin_rank is deferred (None) — Phase 2 has not run yet.
 line1 := [l : l in Split(Read(sub_dir * "/" * fnames[1]), "\n") | #l gt 0][1];
-X := load_lmfdb_psl2_grp_cliff_sub(line1);
+X := LoadLMFDBPSL2GrpCliffSub(line1);
 assert Type(X`manin_rank) eq NoneType;
 assert Type(X`homological_rank) eq NoneType;
 printf "[18] manin_rank and homological_rank are None after Phase 1: OK\n";
 
 // --- Phase 2: make_subgroups_ranks_all fills deferred fields ---
-make_subgroups_ranks_all();
+MakeSubgroupsRanksAll();
 
 line1 := [l : l in Split(Read(sub_dir * "/" * fnames[1]), "\n") | #l gt 0][1];
-X2 := load_lmfdb_psl2_grp_cliff_sub(line1);
+X2 := LoadLMFDBPSL2GrpCliffSub(line1);
 assert Type(X2`manin_rank) ne NoneType;
 assert Type(X2`homological_rank) ne NoneType;
 printf "[18] manin_rank and homological_rank filled after Phase 2: OK\n";

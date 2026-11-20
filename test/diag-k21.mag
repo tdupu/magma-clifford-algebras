@@ -6,21 +6,21 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-cl   := clifford_algebra(Q, [-1]);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
-psl2 := fp_group(SL2O);
+cl   := CliffAlgebra(Q, [-1]);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
+psl2 := FPGroup(SL2O);
 
 "Computing low-index subgroups (index <= 15)...";
 low_subs := LowIndexSubgroups(psl2, 15);
 
 function relative_h1(SL2O_arg, PSigma)
-    O         := clifford_order(SL2O_arg);
-    cl        := clifford_algebra(O);
-    psl2      := fp_group(SL2O_arg);
-    cusp_reps := cusps(SL2O_arg, PSigma);
+    O         := CliffordOrder(SL2O_arg);
+    cl        := CliffAlgebra(O);
+    psl2      := FPGroup(SL2O_arg);
+    cusp_reps := Cusps(SL2O_arg, PSigma);
 
     ind_sum  := 0;
     ker_list := [];
@@ -28,21 +28,21 @@ function relative_h1(SL2O_arg, PSigma)
     for c in cusp_reps do
         ker_elts := [PSigma|];
 
-        _, _, mat      := stab_fp(SL2O_arg, c);
-        cusp_stab, ind := cusp_stabilizer(SL2O_arg, PSigma, c);
+        _, _, mat      := StabFP(SL2O_arg, c);
+        cusp_stab, ind := CuspStabilizer(SL2O_arg, PSigma, c);
         ind_sum       +:= ind;
 
         trans_lat, mult_part, _, _ :=
-            langlands_decomposition(SL2O_arg, cusp_stab, mat);
+            LanglandsDecomposition(SL2O_arg, cusp_stab, mat);
 
-        unit_mats := [pi_repn(u) : u in mult_part];
+        unit_mats := [PiRepn(u) : u in mult_part];
         e1 := Basis(&meet [Eigenspace(A, 1) : A in unit_mats]);
 
         for b in e1 do
             nb     := rep{i*b : i in [1..1000] | i*b in trans_lat};
             tr_mat := mat^-1 * Matrix(2, 2, [cl | 1, nb, 0, 1]) * mat;
             assert tr_mat(c) eq c;
-            tr_fp  := psl2!matrix_to_fp_element(SL2O_arg, tr_mat);
+            tr_fp  := psl2!MatrixToFPElement(SL2O_arg, tr_mat);
             assert tr_fp in PSigma;
             Append(~ker_elts, PSigma!tr_fp);
         end for;
@@ -59,12 +59,12 @@ end function;
 
 // ---- Targeted test: low_subs[21] --------------------------------------------
 PSigma    := low_subs[21];
-num_cusps := #cusps(SL2O, PSigma);
+num_cusps := #Cusps(SL2O, PSigma);
 
 H1X, homology_rank := relative_h1(SL2O, PSigma);
 
-MS         := modular_symbols(PSigma, SL2O);
-MS_tf      := manin_symbols_tf(MS);
+MS         := ModularSymbols(PSigma, SL2O);
+MS_tf      := ManinSymbolsTf(MS);
 manin_rank := TorsionFreeRank(MS_tf);
 expected   := homology_rank + num_cusps - 1;
 ok         := manin_rank eq expected;

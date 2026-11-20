@@ -1,15 +1,15 @@
 // test-betti-gamma0-rank-formula.mag — Option B sanity check (he-un1, refs GH #329)
 //
-// betti_numbers Option B uses relative_h1(SL2O, PSigma) to compute b_1(X).
+// betti_numbers Option B uses RelativeH1(SL2O, PSigma) to compute b_1(X).
 // This is the sanity-check path, not the production Option A (cellular).
 //
 // The Manin-symbol rank formula (documented at
 // package-modular-symbols.mag:481 and used internally at line 1377):
 //
-//     rank Manin(PSigma)  =  homological_rank(PSigma)  +  #cusps(SL2O, PSigma)  -  1
+//     rank Manin(PSigma)  =  homological_rank(PSigma)  +  #Cusps(SL2O, PSigma)  -  1
 //
 // where homological_rank is the torsion-free rank returned by
-// relative_h1(SL2O, PSigma) — i.e. b_1 from Option B.
+// RelativeH1(SL2O, PSigma) — i.e. b_1 from Option B.
 //
 // This test exercises that identity on a handful of Gamma0(alpha) subgroups
 // of PSL2(Z[i]) (Gaussian) and one Hurwitz case. The same identity is what
@@ -32,10 +32,10 @@ SetLMFDBRootFolder("../");
 // --- Helper: check rank formula on a single PSigma ---------------------------
 
 procedure check_rank_formula(SL2O, PSigma, ~all_ok, label)
-    _, homology_rank := relative_h1(SL2O, PSigma);
-    num_cusps        := #cusps(SL2O, PSigma);
-    MS               := modular_symbols(PSigma, SL2O);
-    MS_tf            := manin_symbols_tf(MS);
+    _, homology_rank := RelativeH1(SL2O, PSigma);
+    num_cusps        := #Cusps(SL2O, PSigma);
+    MS               := ModularSymbols(PSigma, SL2O);
+    MS_tf            := ManinSymbolsTf(MS);
     manin_rank       := TorsionFreeRank(MS_tf);
     expected         := homology_rank + num_cusps - 1;
     if manin_rank eq expected then
@@ -54,12 +54,12 @@ all_ok := true;
 
 printf "=== Gamma0(alpha) rank-formula check: Gaussian Z[i] ===\n";
 
-cl_g  := clifford_algebra(2, Q);
-O_g   := get_maximal_orders(cl_g)[1];
-PSL2O_g := clifford_bianchi_group(O_g : word_length := 6);
+cl_g  := CliffAlgebra(2, Q);
+O_g   := GetMaximalOrders(cl_g)[1];
+PSL2O_g := CliffordBianchiGroup(O_g : word_length := 6);
 to_psl_g := PSL2O_g`sl2_to_psl2_fp;
 
-cl_g_mag := get_algebra(cl_g);
+cl_g_mag := GetAlgebra(cl_g);
 M2_g     := MatrixAlgebra(cl_g_mag, 2);
 one_g    := cl_g_mag.1;
 im_g     := cl_g_mag.2;
@@ -88,7 +88,7 @@ for entry in g_alphas do
     // we have to push G_pres through `incl` (into sl2_fp_group) and then
     // through `sl2_to_psl2_fp` — same pattern used in
     // test-step1-relative-h1-sweep.mag:58.
-    G_pres, incl := Gamma0_fp(PSL2O_g, alpha);
+    G_pres, incl := Gamma0FP(PSL2O_g, alpha);
     PSigma := to_psl_g(incl(G_pres));
     check_rank_formula(PSL2O_g, PSigma, ~all_ok, label);
 end for;
@@ -101,10 +101,10 @@ end for;
 
 printf "\n=== Gamma0(alpha) rank-formula check: Hurwitz order ===\n";
 
-cl_h    := clifford_algebra(3, Q);
-O_h     := get_maximal_orders(cl_h)[1];
-PSL2O_h := clifford_bianchi_group(O_h : word_length := 6);
-PSigma_h := fp_group(PSL2O_h);  // level 1: PSigma = whole group
+cl_h    := CliffAlgebra(3, Q);
+O_h     := GetMaximalOrders(cl_h)[1];
+PSL2O_h := CliffordBianchiGroup(O_h : word_length := 6);
+PSigma_h := FPGroup(PSL2O_h);  // level 1: PSigma = whole group
 check_rank_formula(PSL2O_h, PSigma_h, ~all_ok, "Hurwitz: level 1");
 
 // === Verdict ================================================================

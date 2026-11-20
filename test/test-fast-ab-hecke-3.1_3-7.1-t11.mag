@@ -11,12 +11,12 @@ Magma meet, and formal-subgroup Todd-Coxeter enumeration.
 Fast route used:
   1. load_Gamma0_fp_from_label reads the one stored Gamma0 record.
   2. The stored right_transversal_matrix for Gamma0(D) builds the ambient
-     coset table via coset_table(SL2O, D, T), then package-magma-fixes
-     presentation() builds a standalone GrpFP for AbelianQuotient.
+     coset table via CosetTablePerms(SL2O, D, T), then package-magma-fixes
+     Presentation() builds a standalone GrpFP for AbelianQuotient.
   3. For T_p, the intersection Gamma0(D) cap Gamma0(diag(1,p)) is computed
      as the orbit of Gamma0(D) on the stored right transversal for
      Gamma0(diag(1,p)).  This uses stored transversals instead of
-     right_transversal_matrices(..., G1_test) or Magma meet.
+     RightTransversalMatrices(..., G1_test) or Magma meet.
 
 The level pdet is 7, so p=2,3,5,11 are good primes even though 2 and 3 divide
 the order discriminant.  p=7 is deliberately skipped.
@@ -42,34 +42,34 @@ printf "=== fast abelianization Hecke test ===\n";
 printf "order  = %o\n", ORDER_LABEL;
 printf "Gamma0 = %o\n\n", GAMMA0_LABEL;
 
-SL2O   := clifford_bianchi_group(ORDER_LABEL);
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(ORDER_LABEL);
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-G      := fp_group(SL2O);
+G      := FPGroup(SL2O);
 
 function coerce_mats(M2, S)
     return [M2 ! Eltseq(M) : M in S];
 end function;
 
 function gamma0_record_and_key(SL2O, label)
-    O_loc      := clifford_order(SL2O);
-    cl_mag_loc := get_algebra(get_clifford_algebra(O_loc));
+    O_loc      := CliffordOrder(SL2O);
+    cl_mag_loc := GetAlgebra(GetCliffordAlgebra(O_loc));
     M2_loc     := MatrixAlgebra(cl_mag_loc, 2);
-    fpath      := get_lmfdb_gamma0_path(O_loc) * label;
+    fpath      := GetLMFDBGamma0Path(O_loc) * label;
     ok_f, _    := OpenTest(fpath, "r");
     error if not ok_f, "missing Gamma0 data file: " * fpath;
 
-    X     := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_raw := dejsonify_matrix(cl_mag_loc, X`defining_element);
+    X     := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_raw := DejsonifyMatrix(cl_mag_loc, X`defining_element);
     D     := M2_loc ! [D_raw[i][j] : i in [1..2], j in [1..2]];
-    D_can, _, _ := smith_normal_form_canonical(D, O_loc);
+    D_can, _, _ := SmithNormalFormCanonical(D, O_loc);
     return X, D_can;
 end function;
 
 function transversal_with_identity_first(SL2O, alpha, T_in)
     T   := T_in;
-    mem := Gamma0_mat_test(SL2O, alpha);
+    mem := Gamma0MatTest(SL2O, alpha);
     id  := T[1]^0;
     pos := 0;
     for i in [1..#T] do
@@ -89,7 +89,7 @@ function transversal_with_identity_first(SL2O, alpha, T_in)
 end function;
 
 function gamma0_diag_1_p_mat_test(SL2O, p)
-    O_loc := clifford_order(SL2O);
+    O_loc := CliffordOrder(SL2O);
     return func<m | (m[2][1] / p) in O_loc>;
 end function;
 
@@ -114,7 +114,7 @@ function transversal_with_identity_first_mem(mem, T_in)
 end function;
 
 function psl_transversal_paths_from_ct(SL2O, ct, n)
-    G_loc := fp_group(SL2O);
+    G_loc := FPGroup(SL2O);
     ng    := Ngens(G_loc);
     tv    := [<G_loc.0, [Z|]> : i in [1..n]];
     seen  := {1};
@@ -138,26 +138,26 @@ function psl_transversal_paths_from_ct(SL2O, ct, n)
 end function;
 
 function stored_gamma0_presentation_data(SL2O, D, T)
-    ct      := coset_table(SL2O, D, T);
+    ct      := CosetTablePerms(SL2O, D, T);
     tv      := psl_transversal_paths_from_ct(SL2O, ct, #T);
-    test_fp := PGamma0_fp_test(SL2O, D);
-    pres, _, rewrite := presentation(fp_group(SL2O), ct, tv, test_fp);
+    test_fp := PGamma0FPTest(SL2O, D);
+    pres, _, rewrite := Presentation(FPGroup(SL2O), ct, tv, test_fp);
     return pres, rewrite, ct, tv;
 end function;
 
 function ensure_exact_gamma0_entry(SL2O, delta)
     // Load the canonical stored prime-level row, then let Gamma0_fp Case A
     // derive the exact Gamma0(delta) row by conjugating the stored transversal.
-    _, _, _ := load_Gamma0_fp(SL2O, delta);
+    _, _, _ := LoadGamma0FP(SL2O, delta);
     if not IsDefined(SL2O`gamma0fp_dict, delta) then
-        _, _, _ := Gamma0_fp(SL2O, delta);
+        _, _, _ := Gamma0FP(SL2O, delta);
     end if;
     assert IsDefined(SL2O`gamma0fp_dict, delta);
     return delta;
 end function;
 
 function coset_table_from_stored_transversal(SL2O, mem, T)
-    mat_gens := matrix_generators(SL2O);
+    mat_gens := MatrixGenerators(SL2O);
     n        := #T;
     Sn       := SymmetricGroup(n);
     T_inv    := [t^(-1) : t in T];
@@ -192,12 +192,12 @@ function relative_transversal_from_stored_delta(SL2O, Sigma_gens, delta, p)
     assert mem_delta(T_delta[1]);
 
     ct_delta := coset_table_from_stored_transversal(SL2O, mem_delta, T_delta);
-    G_loc    := fp_group(SL2O);
+    G_loc    := FPGroup(SL2O);
 
     id_mat := Sigma_gens[1]^0;
 
     all_gens := Sigma_gens cat [g^(-1) : g in Sigma_gens];
-    all_words := [Eltseq(G_loc ! matrix_to_fp_element(SL2O, g)) : g in all_gens];
+    all_words := [Eltseq(G_loc ! MatrixToFPElement(SL2O, g)) : g in all_gens];
     function apply_delta_word(i, word)
         idx := i;
         for letter in word do
@@ -263,7 +263,7 @@ function rational_eigenvalues(M)
 end function;
 
 X, D := gamma0_record_and_key(SL2O, GAMMA0_LABEL);
-_, _, _ := load_Gamma0_fp_from_label(SL2O, GAMMA0_LABEL);
+_, _, _ := LoadGamma0FPFromLabel(SL2O, GAMMA0_LABEL);
 assert IsDefined(SL2O`gamma0fp_dict, D);
 
 d := SL2O`gamma0fp_dict[D];
@@ -271,7 +271,7 @@ d["matrix_generators"]        := coerce_mats(M2, d["matrix_generators"]);
 d["right_transversal_matrix"] := coerce_mats(M2, d["right_transversal_matrix"]);
 SL2O`gamma0fp_dict[D] := d;
 
-level_pdet := Z ! Eltseq(pdet(D))[1];
+level_pdet := Z ! Eltseq(Pdet(D))[1];
 printf "loaded index=%o pdet=%o stored_ab_rank=%o hom_rank=%o cusps=%o\n",
     d["index"], level_pdet, X`rank, X`homological_rank, X`num_cusps;
 assert level_pdet eq 7;
@@ -297,7 +297,7 @@ if Type(X`rank) ne NoneType then
 end if;
 
 function phi_mat(mat)
-    fp_w := matrix_to_fp_element(SL2O, mat);
+    fp_w := MatrixToFPElement(SL2O, mat);
     word, tail := rewrite(G ! fp_w);
     assert tail[1] eq G.0;
     if #word eq 0 then
@@ -323,7 +323,7 @@ function hecke_ab_fast_from_stored_transversals(p)
     T_rel_inv := [t^(-1) : t in T_rel];
 
     V_cols := [];
-    mem_D := Gamma0_mat_test(SL2O, D);
+    mem_D := Gamma0MatTest(SL2O, D);
     for j in [1..ng_sigma] do
         v_j := Zero(Btf);
         g_j := Sigma_gens[j];

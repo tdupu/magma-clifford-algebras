@@ -12,15 +12,15 @@ printf "=== test-q7-good-prime-noncommute-mre started: CPU=%os wall=%os ===\n",
 order_label  := "2.7.m7.28.14.1.7.7.1.1";
 gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";  // hrank=2, faster than .12.3
 
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl:=clifford_algebra(O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl:=CliffAlgebra(O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
-// conductor = pdet(α) only (he-2zv / project_hecke_commute_conjecture);
+// conductor = Pdet(α) only (he-2zv / project_hecke_commute_conjecture);
 // |disc(O)| (disc_abs) is logged informational only.
-disc_abs := AbsoluteValue(Integers() ! discriminant(O));
+disc_abs := AbsoluteValue(Integers() ! Discriminant(O));
 level_norm := 12;
 conductor  := level_norm;
 printf "conductor=%o (|disc|=%o informational), good primes: gcd(5,cond)=%o, gcd(11,cond)=%o, gcd(13,cond)=%o\n",
@@ -30,32 +30,32 @@ seq:=[cl![-6 ,0],cl![0, 0],cl![0,0],cl![-2,0]];
 D:=Matrix(2,2,seq);
 
 //The Key Formula Doesn't Work From A Fresh Computation!
-Sigma_fresh,incl:=Gamma0_fp(SL2O,D);
+Sigma_fresh,incl:=Gamma0FP(SL2O,D);
 PSigma_fresh := SL2O`sl2_to_psl2_fp(incl(Sigma_fresh));
-grp,cusp_rank_fresh:=relative_h1(SL2O,PSigma_fresh); printf "cuspidal_rank "; cusp_rank_fresh; //homological rank is 0
-MS_fresh:=modular_symbols(PSigma_fresh, SL2O : method := "farey_cycles_v2");
-manin_rank_fresh:=TorsionFreeRank(manin_symbols_tf(MS_fresh)); printf "manin_rank "; manin_rank_fresh;
-num_cusps_fresh:=#cusps(SL2O,PSigma_fresh); printf "num_cusps "; num_cusps_fresh;
+grp,cusp_rank_fresh:=RelativeH1(SL2O,PSigma_fresh); printf "cuspidal_rank "; cusp_rank_fresh; //homological rank is 0
+MS_fresh:=ModularSymbols(PSigma_fresh, SL2O : method := "farey_cycles_v2");
+manin_rank_fresh:=TorsionFreeRank(ManinSymbolsTf(MS_fresh)); printf "manin_rank "; manin_rank_fresh;
+num_cusps_fresh:=#Cusps(SL2O,PSigma_fresh); printf "num_cusps "; num_cusps_fresh;
 manin_rank_fresh eq cusp_rank_fresh + num_cusps_fresh-1; //returns false 
 
 //AQInvariants(PSigma_fresh);
 
 //The Key Formula From File, Run this on a separate run
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
-D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
+D_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-_     := Gamma0_fp(SL2O, D);
+_     := Gamma0FP(SL2O, D);
 ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
 assert ok;
 PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 
 //Compute this on a separate run 
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "Hecke space built. wall=%os\n", Realtime()-T0_wall;
-grp,cuspidal_rank:=relative_h1(SL2O,PSigma); printf "homological rank "; cuspidal_rank; //homological rank is 0
-manin_rank:=TorsionFreeRank(manin_symbols_tf(MS)); printf "manin rank "; manin_rank;
-num_cusps:=#cusps(SL2O,PSigma); printf "num cusps "; num_cusps;
+grp,cuspidal_rank:=RelativeH1(SL2O,PSigma); printf "homological rank "; cuspidal_rank; //homological rank is 0
+manin_rank:=TorsionFreeRank(ManinSymbolsTf(MS)); printf "manin rank "; manin_rank;
+num_cusps:=#Cusps(SL2O,PSigma); printf "num cusps "; num_cusps;
 manin_rank eq cuspidal_rank + num_cusps-1; 
 
 MS:=MS_fresh;
@@ -63,11 +63,11 @@ a5  := M2 ! [cl_mag | 5,  0, 0, 1];
 a11 := M2 ! [cl_mag | 11, 0, 0, 1];
 a13 := M2 ! [cl_mag | 13, 0, 0, 1];
 printf "Building T_5 (good prime)...\n";
-T5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+T5  := ChangeRing(HeckeMatrixTf(MS, a5),  Q);
 printf "Building T_11 (good prime)...\n";
-T11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+T11 := ChangeRing(HeckeMatrixTf(MS, a11), Q);
 printf "Building T_13 (good prime)...\n";
-T13 := ChangeRing(hecke_matrix_tf(MS, a13), Q);
+T13 := ChangeRing(HeckeMatrixTf(MS, a13), Q);
 printf "  done: dim=%o x %o, wall=%os\n", Nrows(T5), Ncols(T5), Realtime()-T0_wall;
 n := Nrows(T5);
 

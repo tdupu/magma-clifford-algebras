@@ -14,8 +14,8 @@ Tests run on Γ₀(α) with label 3.1_2.m64.32.16.1.4.2.1.1.12.5:
 
   TEST 1 - PSigma-action invariance:
     For each coset rep R_i and PSigma generator sigma, check:
-      manin_symbol(principal_symbol(MS, sigma * R_i))
-      == manin_symbol(principal_symbol(MS, R_i))
+      ManinSymbol(PrincipalSymbol(MS, sigma * R_i))
+      == ManinSymbol(PrincipalSymbol(MS, R_i))
     Missing {a,b}-{sigma(a),sigma(b)} relations show up as failures here.
 
   TEST 2 - Rank before/after adding missing Test-1 relations:
@@ -41,27 +41,27 @@ printf "Order:  %o\n", order_label;
 printf "Group:  %o\n\n", gamma0_label;
 
 // -- Load SL2(O) for the 3.1_2 order ------------------------------------------
-SL2O   := clifford_bianchi_group(order_label);
-O      := get_clifford_order(SL2O);
-cl     := get_clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O   := CliffordBianchiGroup(order_label);
+O      := GetCliffordOrder(SL2O);
+cl     := GetCliffordAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
-psl2   := fp_group(SL2O);
-sl2quo := sl2_fp(SL2O);
+psl2   := FPGroup(SL2O);
+sl2quo := SL2FP(SL2O);
 if not assigned SL2O`gamma0fp_dict then
     SL2O`gamma0fp_dict := AssociativeArray();
 end if;
 printf "SL2O loaded. CPU=%.2os\n\n", Cputime(T0);
 
 // -- Load stored Gamma0 entry --------------------------------------------------
-fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
 if not OpenTest(fpath, "r") then
     printf "ERROR: DATA file not found: %o\n", fpath;
     printf "Copy from server or other worktree before running.\n";
     quit;
 end if;
 
-X            := read_lmfdb_gamma0(fpath : single := true)[1];
+X            := ReadLMFDBGamma0(fpath : single := true)[1];
 hom_r        := X`homological_rank;
 cusps        := X`num_cusps;
 manin_stored := X`manin_rank;
@@ -76,13 +76,13 @@ printf "  expected = hom + cusps - 1 = %o + %o - 1 = %o\n\n",
     hom_r, cusps, expected_r;
 
 // -- Reconstruct PSigma -------------------------------------------------------
-D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
 D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 F_fp  := FreeGroup(#X`fp_generators);
 gamma0, _ := quo<F_fp | X`relations>;
 incl  := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
-gm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
-rm    := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+gm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_generators)];
+rm    := [M2 ! Eltseq(m) : m in DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives)];
 d_entry := AssociativeArray();
 d_entry["group"]                    := gamma0;
 d_entry["inclusion"]                := incl;
@@ -97,18 +97,18 @@ printf "PSigma reconstructed (%o coset reps). CPU=%.1os\n\n",
 // -- Build modular symbols (farey_cycles_v2, default depth=4) -----------------
 printf "Building modular_symbols (farey_cycles_v2, farey_depth=4)...\n";
 t_ms := Cputime();
-MS := modular_symbols(PSigma, SL2O
+MS := ModularSymbols(PSigma, SL2O
     : method                 := "farey_cycles_v2",
       gamma0_defining_matrix := D,
       right_transversal      := rm);
 printf "Done. CPU=%.1os\n", Cputime(t_ms);
 
-manin     := manin_symbols(MS);
-ms_tf     := manin_symbols_tf(MS);
+manin     := ManinSymbols(MS);
+ms_tf     := ManinSymbolsTf(MS);
 n_manin   := Ngens(manin);
 comp_rank := Ngens(ms_tf);
 rep_mats  := MS`right_transversal_matrices;
-sig_mats  := subgroup_matrix_generators(MS);
+sig_mats  := SubgroupMatrixGenerators(MS);
 
 printf "\nResults:\n";
 printf "  Ngens(manin)=%o  Ngens(ms_tf)=%o  expected=%o  (%o)\n\n",
@@ -124,10 +124,10 @@ n_fail_1 := 0;
 n_pairs  := #rep_mats * #sig_mats;
 for i in [1..#rep_mats] do
     Ri  := rep_mats[i];
-    v_i := manin_symbol(principal_symbol(MS, Ri));
+    v_i := ManinSymbol(PrincipalSymbol(MS, Ri));
     for j in [1..#sig_mats] do
         sigma := sig_mats[j];
-        v_sig := manin_symbol(principal_symbol(MS, sigma * Ri));
+        v_sig := ManinSymbol(PrincipalSymbol(MS, sigma * Ri));
         d := v_sig - v_i;
         if d ne manin ! 0 then
             if n_fail_1 lt 5 then

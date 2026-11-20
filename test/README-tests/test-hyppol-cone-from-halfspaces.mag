@@ -10,12 +10,12 @@
 //   - magma/test/test-sub-issue-B-v2-syntax-check.mag
 //
 // Production intrinsic under test (package-polyhedra.mag:1554):
-//   cone(P :: HypPol) -> TorCon
+//   Cone(P :: HypPol) -> TorCon
 //     Built from halfspace equations on first call; cached on P`cone.
 //     Eagerly set by meet(::HypPol,::HypPol) when both inputs share H.
 //
 // Helper alias (package-polyhedra.mag:1575):
-//   hyppol_cone(P :: HypPol) -> TorCon   (backward-compatible wrapper)
+//   HyppolCone(P :: HypPol) -> TorCon   (backward-compatible wrapper)
 //
 // Path independence: this file does NOT exercise group action on cones —
 // it stays inside the cone-construction lane and is unaffected by he-auo
@@ -27,7 +27,7 @@ AttachSpec("../../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../../");
 
-printf "=== test-hyppol-cone-from-halfspaces: cone(::HypPol) coverage ===\n";
+printf "=== test-hyppol-cone-from-halfspaces: Cone(::HypPol) coverage ===\n";
 
 // Normalize a ray to coprime integer coords with non-negative leading sign,
 // so that set-comparison across lattice instances is a true equality test.
@@ -43,10 +43,10 @@ function normalize_ray(r)
 end function;
 
 // ── Q(i) setup ─────────────────────────────────────────────────────────
-cl := clifford_algebra(Q, [-1]);   // d=1, Z^4 toric lattice
-O  := maximal_orders(cl)[1];
-H  := hyperbolic_space(cl);
-AN := affine_space(H);
+cl := CliffAlgebra(Q, [-1]);   // d=1, Z^4 toric lattice
+O  := MaximalOrders(cl)[1];
+H  := HyperbolicSpace(cl);
+AN := AffineSpace(H);
 R  := CoordinateRing(AN);
 
 // ── §1. Individual halfspace cones are non-pointed, full ambient dim ──
@@ -55,16 +55,16 @@ R  := CoordinateRing(AN);
 // cone built from one halfspace equation lives in the d+3 = 4 dimensional
 // ambient lattice with zero extreme rays.
 
-bub := bubble(H);
-require is_curved(bub) : "bubble(H) should produce a curved halfspace";
-C_bub := cone(bub);
+bub := Bubble(H);
+require IsCurved(bub) : "Bubble(H) should produce a curved halfspace";
+C_bub := Cone(bub);
 require Dimension(C_bub) eq 4 : "bubble cone: expected ambient dim 4";
 require #Rays(C_bub) eq 0 : "bubble cone: halfspace cone is non-pointed";
 printf "bubble cone: Dim=%o, #Rays=%o  [PASS]\n", Dimension(C_bub), #Rays(C_bub);
 
-hs_flat := flat_halfspace(H, R.1, 1);   // u0 >= 0
-require is_flat(hs_flat) : "flat_halfspace should produce a flat halfspace";
-C_flat := cone(hs_flat);
+hs_flat := FlatHalfspace(H, R.1, 1);   // u0 >= 0
+require IsFlat(hs_flat) : "flat_halfspace should produce a flat halfspace";
+C_flat := Cone(hs_flat);
 require Dimension(C_flat) eq 4 : "flat halfspace cone: expected ambient dim 4";
 require #Rays(C_flat) eq 0 : "flat halfspace cone: should be non-pointed";
 printf "flat u0>=0 cone: Dim=%o, #Rays=%o  [PASS]\n",
@@ -79,12 +79,12 @@ printf "flat u0>=0 cone: Dim=%o, #Rays=%o  [PASS]\n",
 P_meet := bub meet hs_flat;
 require assigned P_meet`cone :
     "meet(::HypPol,::HypPol) must eagerly set the cone attribute";
-C_meet := cone(P_meet);
+C_meet := Cone(P_meet);
 require Dimension(C_meet) eq 4 :
     "bubble meet flat: expected ambient dim 4 (rays may still be partial)";
-C_alias := hyppol_cone(bub);
+C_alias := HyppolCone(bub);
 require Dimension(C_alias) eq Dimension(C_bub) :
-    "hyppol_cone alias must match cone(::HypPol)";
+    "hyppol_cone alias must match Cone(::HypPol)";
 printf "meet eager-cone + alias: Dim(meet)=%o  [PASS]\n", Dimension(C_meet);
 
 // ── §3. Q(i) FD cell from halfspaces ──────────────────────────────────
@@ -93,14 +93,14 @@ printf "meet eager-cone + alias: Dim(meet)=%o  [PASS]\n", Dimension(C_meet);
 // walls), so its lazy halfspace-built cone has 5 extreme rays in the
 // ambient dimension-4 lattice.
 
-FD := fundamental_domain(O);
-require #FD gt 0 : "fundamental_domain(O) should be nonempty for Q(i)";
+FD := FundamentalDomain(O);
+require #FD gt 0 : "FundamentalDomain(O) should be nonempty for Q(i)";
 
 pol1 := FD[1];
-require #halfspaces(pol1) eq 5 :
+require #Halfspaces(pol1) eq 5 :
     "Q(i) FD cell should be cut out by 5 halfspaces";
 
-C1 := cone(pol1);
+C1 := Cone(pol1);
 require Dimension(C1) eq 4 :
     "Q(i) FD cone: expected ambient dim 4 (Lorentz space for H^3)";
 require #Rays(C1) eq 5 :
@@ -111,12 +111,12 @@ printf "Q(i) FD cell 1 halfspace path: Dim=%o, #Rays=%o  [PASS]\n",
 // ── §4. Halfspace-path rays agree with vertex-path rays (rational case) ─
 //
 // On Q(i) the FD vertices are rational cusps, so the polytope/vertex path
-// can be used as an independent oracle: hyppolt_cone(polytope(pol)) builds
+// can be used as an independent oracle: HyppoltCone(Polytope(pol)) builds
 // the SAME cone from `cone_ray` of each finite vertex. Both rays-of-cone
 // sets must agree as sets of normalized integer ray coordinates.
 
-polt1     := polytope(pol1);
-C1_verts  := hyppolt_cone(polt1);
+polt1     := Polytope(pol1);
+C1_verts  := HyppoltCone(polt1);
 hs_rays   := {normalize_ray(r) : r in Rays(C1)};
 verts_rays := {normalize_ray(r) : r in Rays(C1_verts)};
 require hs_rays eq verts_rays :
@@ -125,9 +125,9 @@ printf "Q(i) FD cell 1 halfspace == vertex (%o rays)  [PASS]\n", #hs_rays;
 
 if #FD ge 2 then
     pol2      := FD[2];
-    C2        := cone(pol2);
-    polt2     := polytope(pol2);
-    C2_verts  := hyppolt_cone(polt2);
+    C2        := Cone(pol2);
+    polt2     := Polytope(pol2);
+    C2_verts  := HyppoltCone(polt2);
     hs2_rays  := {normalize_ray(r) : r in Rays(C2)};
     v2_rays   := {normalize_ray(r) : r in Rays(C2_verts)};
     require hs2_rays eq v2_rays :
@@ -158,16 +158,16 @@ printf "Q(i) FD rays satisfy bubble halfspace (r[4]>=0)  [PASS]\n";
 // heights for which `polytope(::HypPol)` is not the right oracle. The point
 // of `cone(::HypPol)` is precisely that it does not need them.
 
-cl_h  := clifford_algebra(3, Q);    // Hurwitz
-O_h   := maximal_orders(cl_h)[1];
-FD_h  := fundamental_domain(O_h);
-require #FD_h gt 0 : "fundamental_domain(O_h) should be nonempty for Hurwitz";
+cl_h  := CliffAlgebra(3, Q);    // Hurwitz
+O_h   := MaximalOrders(cl_h)[1];
+FD_h  := FundamentalDomain(O_h);
+require #FD_h gt 0 : "FundamentalDomain(O_h) should be nonempty for Hurwitz";
 
 pol_h := FD_h[1];
-require #halfspaces(pol_h) eq 6 :
+require #Halfspaces(pol_h) eq 6 :
     "Hurwitz FD cell should be cut out by 6 halfspaces";
 
-C_h := cone(pol_h);
+C_h := Cone(pol_h);
 require Dimension(C_h) eq 5 :
     "Hurwitz FD cone: expected ambient dim 5 (Lorentz space for H^4)";
 require #Rays(C_h) eq 6 :

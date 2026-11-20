@@ -4,7 +4,7 @@
 // of psl2_fp on .12.4, despite Magma's heuristic `eq` returning false?
 //
 // Taylor's oracle for psl2_fp FP-equality: two elements a, b are equal in
-// psl2_fp iff fp_element_to_matrix(a) eq fp_element_to_matrix(b) modulo ±I
+// psl2_fp iff FPElementToMatrix(a) eq FPElementToMatrix(b) modulo ±I
 // (i.e., A * B^-1 ∈ {I, -I} as 2×2 matrices over the Clifford algebra).
 //
 // Bypasses Magma's potentially-heuristic eq on GrpFPElt / FP-subgroups.
@@ -32,22 +32,22 @@ SetLMFDBRootFolder("../");
 
 DATA_PATH := "/tmp/test-index-formula-data/gamma0/2.1.m4.1.2.1.1.2.1.1/2.1.m4.1.2.1.1.2.1.1.12.4";
 
-SL2O  := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O     := clifford_order(SL2O);
-cl    := clifford_algebra(O);
-clmag := get_algebra(cl);
+SL2O  := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O     := CliffordOrder(SL2O);
+cl    := CliffAlgebra(O);
+clmag := GetAlgebra(cl);
 M2    := MatrixAlgebra(clmag, 2);
-psl2  := fp_group(SL2O);
+psl2  := FPGroup(SL2O);
 
-X := load_lmfdb_gamma0(Split(Read(DATA_PATH), "\n")[1]);
-alpha := M2 ! [dejsonify_matrix(clmag, X`defining_element)[i][j] : i, j in [1..2]];
+X := LoadLMFDBGamma0(Split(Read(DATA_PATH), "\n")[1]);
+alpha := M2 ! [DejsonifyMatrix(clmag, X`defining_element)[i][j] : i, j in [1..2]];
 
-_ := Gamma0_fp(SL2O, alpha);
+_ := Gamma0FP(SL2O, alpha);
 _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
 
 PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 mat_gens := d_entry["matrix_generators"];
-PSigma_from_mat := sub<psl2 | [matrix_to_fp_element(SL2O, g) : g in mat_gens]>;
+PSigma_from_mat := sub<psl2 | [MatrixToFPElement(SL2O, g) : g in mat_gens]>;
 
 // --- Oracle helper: equal as psl2 elements? (modulo ±I via matrix eval) ---
 Id_M2  := M2 ! [1,0,0,1];
@@ -55,17 +55,17 @@ NegId  := -Id_M2;
 
 eq_in_psl2 := function(a, b)
     // Two psl2_fp elements equal iff their matrix images are equal mod ±I
-    Ma := fp_element_to_matrix(SL2O, a);
-    Mb := fp_element_to_matrix(SL2O, b);
+    Ma := FPElementToMatrix(SL2O, a);
+    Mb := FPElementToMatrix(SL2O, b);
     return (Ma eq Mb) or (Ma eq -Mb);
 end function;
 
 is_id_in_psl2 := function(a)
-    Ma := fp_element_to_matrix(SL2O, a);
+    Ma := FPElementToMatrix(SL2O, a);
     return (Ma eq Id_M2) or (Ma eq NegId);
 end function;
 
-mem_alpha := Gamma0_mat_test(SL2O, alpha);
+mem_alpha := Gamma0MatTest(SL2O, alpha);
 
 printf "=== test-fp-equality-oracle.mag — settle the conjugacy question on .12.4 ===\n\n";
 printf "Setup: PSigma index = %o, PSigma_from_mat index = %o\n",
@@ -78,7 +78,7 @@ isc, conj := IsConjugate(psl2, PSigma, PSigma_from_mat);
 printf "  IsConjugate (Magma): %o, conjugator Eltseq=%o (%o s)\n",
     isc, Eltseq(conj), Cputime(T0);
 if isc then
-    M_conj := fp_element_to_matrix(SL2O, conj);
+    M_conj := FPElementToMatrix(SL2O, conj);
     is_id := is_id_in_psl2(conj);
     printf "  conjugator matrix-eval: %o\n", M_conj;
     printf "  conjugator matrix-eval = ±I (i.e. identity in psl2)? %o\n", is_id;
@@ -93,7 +93,7 @@ if isc then
 end if;
 
 // --- Test 2: per-generator matrix-eval comparison (incl vs matrix routes) ---
-printf "\n--- Test 2: per-generator: do incl(lg_loc.i) and matrix_to_fp_element(mat_gens[i]) match modulo ±I? ---\n";
+printf "\n--- Test 2: per-generator: do incl(lg_loc.i) and MatrixToFPElement(mat_gens[i]) match modulo ±I? ---\n";
 lg_loc := d_entry["group"];
 incl   := d_entry["inclusion"];
 ngens  := Ngens(lg_loc);
@@ -102,7 +102,7 @@ n_match := 0;
 for i in [1..ngens] do
     incl_img_sl2 := incl(lg_loc.i);   // sl2_fp element
     incl_img_psl2 := SL2O`sl2_to_psl2_fp(incl_img_sl2);
-    direct_psl2  := matrix_to_fp_element(SL2O, mat_gens[i]);  // already psl2_fp
+    direct_psl2  := MatrixToFPElement(SL2O, mat_gens[i]);  // already psl2_fp
     eq_via_matrix := eq_in_psl2(incl_img_psl2, direct_psl2);
     eq_magma      := incl_img_psl2 eq direct_psl2;  // heuristic
     if eq_via_matrix then n_match +:= 1; end if;
@@ -113,7 +113,7 @@ for i in [1..ngens] do
 end for;
 printf "Total: %o/%o generators match via matrix oracle\n", n_match, ngens;
 if n_match eq ngens then
-    printf "→ Every incl(lg_loc.i) is psl2-equal to matrix_to_fp_element(mat_gens[i])\n";
+    printf "→ Every incl(lg_loc.i) is psl2-equal to MatrixToFPElement(mat_gens[i])\n";
     printf "  ⇒ sub<psl2 | incl images> = sub<psl2 | matrix images> = PSigma_from_mat = PSigma\n";
     printf "  ⇒ The conjugacy 'bug' is a MAGMA EQ HEURISTIC ARTIFACT, not a real subgroup difference\n";
 end if;
@@ -121,12 +121,12 @@ end if;
 // --- Test 3: matrix-subgroup membership for all generators ---
 printf "\n--- Test 3: matrix-eval of every PSigma generator passes Gamma0_mat_test? ---\n";
 gens_P := [SL2O`sl2_to_psl2_fp(incl(lg_loc.i)) : i in [1..ngens]];
-in_P_mat   := [mem_alpha(fp_element_to_matrix(SL2O, g)) : g in gens_P];
+in_P_mat   := [mem_alpha(FPElementToMatrix(SL2O, g)) : g in gens_P];
 printf "  PSigma generators in matrix-Γ₀(α)?   %o/%o pass\n",
     #[x : x in in_P_mat | x], #in_P_mat;
 
-gens_Pmat := [matrix_to_fp_element(SL2O, m) : m in mat_gens];
-in_Pmat_mat := [mem_alpha(fp_element_to_matrix(SL2O, g)) : g in gens_Pmat];
+gens_Pmat := [MatrixToFPElement(SL2O, m) : m in mat_gens];
+in_Pmat_mat := [mem_alpha(FPElementToMatrix(SL2O, g)) : g in gens_Pmat];
 printf "  PSigma_from_mat generators in matrix-Γ₀(α)? %o/%o pass\n",
     #[x : x in in_Pmat_mat | x], #in_Pmat_mat;
 
@@ -149,8 +149,8 @@ build_word := function(seq, G)
 end function;
 w1 := build_word(w_incl_seq, psl2);
 w2 := build_word(w_direct_seq, psl2);
-printf "  matrix-eval w1: %o\n", fp_element_to_matrix(SL2O, w1);
-printf "  matrix-eval w2: %o\n", fp_element_to_matrix(SL2O, w2);
+printf "  matrix-eval w1: %o\n", FPElementToMatrix(SL2O, w1);
+printf "  matrix-eval w2: %o\n", FPElementToMatrix(SL2O, w2);
 printf "  eq via matrix oracle: %o\n", eq_in_psl2(w1, w2);
 printf "  eq via Magma heuristic: %o\n", w1 eq w2;
 

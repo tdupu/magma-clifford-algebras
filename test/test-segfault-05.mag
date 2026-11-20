@@ -3,7 +3,7 @@
 // to reset Magma's internal FP group / coset table state, avoiding the
 // segfault in Transversal(psl2_quo, PSigma, psl2_infty).
 //
-// Fix A (inside the loop): cusps(SL2O, PSigma) is cached at the top of each
+// Fix A (inside the loop): Cusps(SL2O, PSigma) is cached at the top of each
 // iteration so it is only called once, not four times.  This reduces
 // Transversal calls from 4 to 3 per iteration.
 //
@@ -21,12 +21,12 @@ SetLMFDBRootFolder("../");
 batch_size := 50;   // rebuild SL2O every this many subgroups
 
 // ---- Initial setup: one LowIndexSubgroups call to get n ------------------
-cl   := clifford_algebra(Q, [-1]);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
-psl2 := fp_group(SL2O);
+cl   := CliffAlgebra(Q, [-1]);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
+psl2 := FPGroup(SL2O);
 n    := #LowIndexSubgroups(psl2, 15);
 "Number of subgroups up to index 15:", n;
 
@@ -44,17 +44,17 @@ for batch_start in [1..n by batch_size] do
     // Rebuild SL2O from scratch: fresh psl2_b with empty coset table state.
     // LowIndexSubgroups is deterministic so subs_b has the same 356 groups
     // in the same order as any prior run.
-    cl_b   := clifford_algebra(Q, [-1]);
-    O_b    := get_maximal_orders(cl_b)[1];
-    SL2O_b := clifford_bianchi_group(O_b);
-    subs_b := LowIndexSubgroups(fp_group(SL2O_b), 15);
+    cl_b   := CliffAlgebra(Q, [-1]);
+    O_b    := GetMaximalOrders(cl_b)[1];
+    SL2O_b := CliffordBianchiGroup(O_b);
+    subs_b := LowIndexSubgroups(FPGroup(SL2O_b), 15);
 
     for k in [batch_start..batch_end] do
         PSigma            := subs_b[k];
-        num_cusps         := #cusps(SL2O_b, PSigma);       // Fix A: cache here
-        H1X, homology_rank        := relative_h1(SL2O_b, PSigma);
-        MS                        := modular_symbols(PSigma, SL2O_b);
-        MS_tf                     := manin_symbols_tf(MS);
+        num_cusps         := #Cusps(SL2O_b, PSigma);       // Fix A: cache here
+        H1X, homology_rank        := RelativeH1(SL2O_b, PSigma);
+        MS                        := ModularSymbols(PSigma, SL2O_b);
+        MS_tf                     := ManinSymbolsTf(MS);
         manin_rank                := TorsionFreeRank(MS_tf);
         abelianization_rank       := Multiplicity(AQInvariants(PSigma), 0);
         expected                  := homology_rank + num_cusps - 1;

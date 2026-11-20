@@ -7,14 +7,14 @@ AttachSpec("../../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../../");
 
-cl<[I]>  := clifford_algebra(Q, [-1, -3]);
-cusp_set := cusps(cl);
-H        := hyperbolic_space_with_cusps(cl);
+cl<[I]>  := CliffAlgebra(Q, [-1, -3]);
+cusp_set := Cusps(cl);
+H        := HyperbolicSpaceWithCusps(cl);
 
-pt := elt(H, [1, 1, 1, 1]);
+pt := Elt(H, [1, 1, 1, 1]);
 assert pt eq H ! Eltseq(pt);
-assert pt eq H ! vector(pt);
-assert pt eq H ! clifford_vector(pt);
+assert pt eq H ! VectorCoordinates(pt);
+assert pt eq H ! CliffordVector(pt);
 
 print "[06] hyperbolic point round-tripping: OK";
 
@@ -28,52 +28,52 @@ assert pt0 eq inv * inv * pt0;       // inv has order 4 on SL2, order 2 in PSL2
 print "[06] inv action on cusps: OK";
 
 // --- map_of_affine_space ---
-// Uses Q(i) = clifford_algebra(2,Q) for minimal example (arity 1, dim(H)=3).
-cl2<[Iq]> := clifford_algebra(2, Q);
-H2        := hyperbolic_space_with_cusps(cl2);
-AN2       := affine_space(H2);
+// Uses Q(i) = CliffAlgebra(2,Q) for minimal example (arity 1, Dimension(H)=3).
+cl2<[Iq]> := CliffAlgebra(2, Q);
+H2        := HyperbolicSpaceWithCusps(cl2);
+AN2       := AffineSpace(H2);
 
 // Translation by I[1]: z -> z + I[1] shifts the second coordinate.
-mat_t       := translation_matrix(Iq[1]);
-g_t, _polys := map_of_affine_space(H2, mat_t);
+mat_t       := TranslationMatrix(Iq[1]);
+g_t, _polys := MapOfAffineSpace(H2, mat_t);
 e_t := Eltseq(g_t(AN2 ! [Q|2, 3, 5]));
 assert e_t[1] eq 2 and e_t[2] eq 4 and e_t[3] eq 5;
 
 // Inversion: z -> -1/z maps (1,0,0) to (-1,0,0).
 mat_inv         := Matrix(2, 2, [cl2 | 0, -1, 1, 0]);
-g_inv, _polys_i := map_of_affine_space(H2, mat_inv);
+g_inv, _polys_i := MapOfAffineSpace(H2, mat_inv);
 e_i := Eltseq(g_inv(AN2 ! [Q|1, 0, 0]));
 assert e_i[1] eq -1 and e_i[2] eq 0 and e_i[3] eq 0;
 
 print "[06] map_of_affine_space (translation + inversion): OK";
 
-// --- cusps(SL2O, PSigma) with optional params (#175, #179) ---
-SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(clifford_algebra(O));
+// --- Cusps(SL2O, PSigma) with optional params (#175, #179) ---
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(CliffAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
 
 // alpha = diag(-3-i, -3+i) -- composite pdet 10 = 2*5
 alpha := M2 ! [cl_mag | -3 - cl_mag.2, 0, 0, -3 + cl_mag.2];
 
-_ := Gamma0_fp(SL2O, alpha);
+_ := Gamma0FP(SL2O, alpha);
 d_entry := SL2O`gamma0fp_dict[alpha];
 PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
 
-csps_slow, _ := cusps(SL2O, PSigma);
+csps_slow, _ := Cusps(SL2O, PSigma);
 assert #csps_slow eq 4;
 
 T_mat := d_entry["right_transversal_matrix"];
-csps_fast, _ := cusps(SL2O, PSigma
+csps_fast, _ := Cusps(SL2O, PSigma
     : gamma0_defining_matrix := alpha,
       right_transversal := T_mat);
 assert #csps_fast eq #csps_slow;
 
 // Cache hit: re-call with just gamma0_defining_matrix returns the cached value.
-csps_cached, _ := cusps(SL2O, PSigma : gamma0_defining_matrix := alpha);
+csps_cached, _ := Cusps(SL2O, PSigma : gamma0_defining_matrix := alpha);
 assert csps_cached eq csps_fast;
 
-print "[06] cusps(SL2O, PSigma) with optional params: OK";
+print "[06] Cusps(SL2O, PSigma) with optional params: OK";
 
 print "test-06-cusps.mag: OK";
 quit;

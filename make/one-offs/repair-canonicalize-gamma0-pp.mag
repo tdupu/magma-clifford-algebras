@@ -7,9 +7,9 @@
 // 4 phases per eligible order (processing one order at a time to reuse
 // the snfs_up_to cache and avoid redundant enumeration):
 //
-//   Phase 1: Build canonical SNF set via snfs_up_to(O, 25).
+//   Phase 1: Build canonical SNF set via SNFsUpTo(O, 25).
 //   Phase 2: Validate existing files — log and delete non-canonical ordinals.
-//   Phase 3: Recompute missing entries via make_gamma0_prime_power(SL2O, 25).
+//   Phase 3: Recompute missing entries via MakeGamma0PrimePower(SL2O, 25).
 //   Phase 4: Coverage gate — error if any canonical pdet <= 25 entry is absent.
 //
 // Only processes orders whose gamma0 data directory already exists.
@@ -64,7 +64,7 @@ function get_sl2_labels(data_folder)
         ok, _ := OpenTest(fpath, "r");
         if not ok then continue; end if;
         for line in [l : l in Split(Read(fpath), "\n") | #l gt 0] do
-            X_lmfdb := load_lmfdb_sl2(line);
+            X_lmfdb := LoadLMFDBSL2(line);
             Append(~result, X_lmfdb`label);
         end for;
     end for;
@@ -77,7 +77,7 @@ tee("=======================================================");
 tee("repair-canonicalize-gamma0-pp.mag");
 tee("=======================================================");
 
-data_folder := get_data_folder();
+data_folder := GetDataFolder();
 
 // ---- globals for coverage check --------------------------------------------
 
@@ -90,8 +90,8 @@ n_total_skipped        := 0;
 // ---- per-order loop --------------------------------------------------------
 //
 // Each order is processed through phases 1-3 in a single pass so that
-// snfs_up_to(O, 25) is called only once and its result is cached on O.
-// make_gamma0_prime_power(SL2O, 25) reuses that cache for free.
+// SNFsUpTo(O, 25) is called only once and its result is cached on O.
+// MakeGamma0PrimePower(SL2O, 25) reuses that cache for free.
 //
 // Only orders whose gamma0/ directory exists are processed — orders
 // without any data yet are silently skipped.
@@ -101,13 +101,13 @@ for ord_label in get_sl2_labels(data_folder) do
     gamma0_dir := data_folder * "gamma0/" * ord_label * "/";
     if not dir_exists(gamma0_dir) then continue; end if;
 
-    SL2O := clifford_bianchi_group(ord_label);
-    O    := clifford_order(SL2O);
+    SL2O := CliffordBianchiGroup(ord_label);
+    O    := CliffordOrder(SL2O);
 
-    if not (is_norm_euclidean(O) and is_star_invariant(O)) then continue; end if;
+    if not (IsNormEuclidean(O) and IsStarInvariant(O)) then continue; end if;
 
-    cl     := get_clifford_algebra(O);
-    cl_mag := get_algebra(cl);
+    cl     := GetCliffordAlgebra(O);
+    cl_mag := GetAlgebra(cl);
 
     tee("");
     tee("=======================================================");
@@ -120,7 +120,7 @@ for ord_label in get_sl2_labels(data_folder) do
 
     tee("=== PHASE 1: Build canonical SNF set for prime-power pdet <= 25 ===");
 
-    snfs_by_det, _ := snfs_up_to(O, 25);    // populated and cached on O
+    snfs_by_det, _ := SNFsUpTo(O, 25);    // populated and cached on O
 
     expected := {};
     for n in [k : k in Keys(snfs_by_det) | IsPrimePower(k)] do
@@ -158,10 +158,10 @@ for ord_label in get_sl2_labels(data_folder) do
         if not ok_f then continue; end if;
 
         try
-            g0    := read_lmfdb_gamma0(fpath : single := true)[1];
-            alpha := dejsonify_matrix(cl_mag, g0`defining_element);
-            alpha_can, _, _ := smith_normal_form_canonical(alpha, O);
-            canonical_suffix := get_label(O, alpha_can);  // uses O's cached snfs_by_det
+            g0    := ReadLMFDBGamma0(fpath : single := true)[1];
+            alpha := DejsonifyMatrix(cl_mag, g0`defining_element);
+            alpha_can, _, _ := SmithNormalFormCanonical(alpha, O);
+            canonical_suffix := GetLabel(O, alpha_can);  // uses O's cached snfs_by_det
         catch e
             tee(Sprintf("  WARN: could not verify %o: %o", fname, e`Object));
             continue;
@@ -190,7 +190,7 @@ for ord_label in get_sl2_labels(data_folder) do
     // and excluded from the Phase 4 gate rather than crashing the whole run.
     phase3_ok := true;
     try
-        nw, ns := make_gamma0_prime_power(SL2O, 25 : do_over := false);
+        nw, ns := MakeGamma0PrimePower(SL2O, 25 : do_over := false);
         tee(Sprintf("  Phase 3: %o written, %o skipped.", nw, ns));
         n_total_written +:= nw;
         n_total_skipped +:= ns;

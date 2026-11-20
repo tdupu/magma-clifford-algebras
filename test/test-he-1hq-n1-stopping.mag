@@ -2,7 +2,7 @@
 //
 // Regression test for the Hecke-module stopping condition (he-1hq):
 // incremental_hecke_decomposition must short-circuit when the module
-// dimension n = TorsionFreeRank(manin_symbols_tf(MS)) is <= 1 — a module of
+// dimension n = TorsionFreeRank(ManinSymbolsTf(MS)) is <= 1 — a module of
 // dim <= 1 is trivially decomposed (Taylor 2026-06-23: "The only time we need
 // to do a decomposition is if the hecke-module has dimension bigger than
 // one"). homological_rank is NOT the stopping invariant.
@@ -43,24 +43,24 @@ printf "he-1hq stopping-condition regression (module dim <= 1)\n";
 printf "===================================================================\n";
 
 t0 := Cputime();
-SL2O := clifford_bianchi_group(order_lbl);
-O    := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_lbl);
+O    := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2   := MatrixAlgebra(cl_mag, 2);
 printf "[load] SL2O loaded in %o s\n", Cputime(t0);
 
 // Load a stored gamma0 item, rebuild PSigma, return <MS, n, level_norm>.
 function gamma0_ms(SL2O, cl_mag, M2, order_lbl, g0_lbl)
     fpath := "../DATA/gamma0/" * order_lbl * "/" * g0_lbl;
-    X := read_lmfdb_gamma0(fpath : single := true)[1];
-    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    X := ReadLMFDBGamma0(fpath : single := true)[1];
+    D_grp := DejsonifyMatrix(cl_mag, X`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    _     := Gamma0_fp(SL2O, D);
+    _     := Gamma0FP(SL2O, D);
     ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
     assert ok;
     PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
-    MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
-    n  := TorsionFreeRank(manin_symbols_tf(MS));
+    MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
+    n  := TorsionFreeRank(ManinSymbolsTf(MS));
     assert n eq X`manin_rank;   // stored vs live sanity
     return MS, n, X`level_norm;
 end function;
@@ -73,7 +73,7 @@ MS_A, n_A, lvl_A := gamma0_ms(SL2O, cl_mag, M2, order_lbl, g0_A);
 printf "[A] n = %o, level_norm = %o (MS in %o s)\n", n_A, lvl_A, Cputime(t_A);
 assert n_A eq 1;
 
-recs_A := incremental_hecke_decomposition(MS_A, lvl_A : label := g0_A);
+recs_A := IncrementalHeckeDecomposition(MS_A, lvl_A : label := g0_A);
 printf "[A] #recs = %o\n", #recs_A;
 assert #recs_A eq 1;
 V_A, kind_A, primes_A, eigs_A := Explode(recs_A[1]);
@@ -93,7 +93,7 @@ MS_B, n_B, lvl_B := gamma0_ms(SL2O, cl_mag, M2, order_lbl, g0_B);
 printf "[B] n = %o, level_norm = %o\n", n_B, lvl_B;
 assert n_B eq 0;
 
-recs_B := incremental_hecke_decomposition(MS_B, lvl_B : label := g0_B);
+recs_B := IncrementalHeckeDecomposition(MS_B, lvl_B : label := g0_B);
 printf "[B] #recs = %o\n", #recs_B;
 assert #recs_B eq 0;
 printf "[B] PASS — empty space returns []\n";

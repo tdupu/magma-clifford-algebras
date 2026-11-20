@@ -15,16 +15,16 @@ SetLMFDBRootFolder(".");
 // ---- d=3: Hurwitz order ----------------------------------------------------
 // Build the Clifford algebra with two generators squaring to -1 (label 3.1_1),
 // get its maximal order, and construct the Clifford-Bianchi group PSL2(O).
-cl   := clifford_algebra(Q, [-1,-1]);
-O3   := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(get_label(O3));
-O    := clifford_order(SL2O);
-cl   := clifford_algebra(O);
+cl   := CliffAlgebra(Q, [-1,-1]);
+O3   := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(GetLabel(O3));
+O    := CliffordOrder(SL2O);
+cl   := CliffAlgebra(O);
 
 // ---- Low-index subgroups ---------------------------------------------------
 // Take the FP presentation of PSL2(O) and enumerate subgroups up to index 15.
 // PSigma is the second subgroup in the list (index 2).
-psl2     := fp_group(SL2O);
+psl2     := FPGroup(SL2O);
 low_subs := LowIndexSubgroups(psl2, 15);
 PSigma   := low_subs[2];
 
@@ -44,7 +44,7 @@ function mat_to_free(Zn, g_mat, aa)
     if g_mat in Keys(aa) then
         i := aa[g_mat];
     else
-        g_fp := matrix_to_fp_element(SL2O, g_mat);
+        g_fp := MatrixToFPElement(SL2O, g_mat);
         r_g  := get_rep(g_fp);
         i    := Index(R, r_g);
         aa[g_mat] := i;
@@ -56,11 +56,11 @@ end function;
 // Get torsion representatives conjugated by all generators of SL2O (to get more).
 // Build a path from infty to tau(infty) for each torsion element tau
 // using get_convergents (continued fraction expansion).
-reps, pairs, gr := torsion(O);
+reps, pairs, gr := Torsion(O);
 
 ord          := func<x | rep{i : i in [1..1000] | IsScalar(x^i)}>;
 torsion_reps := {@y^-1*x*y: x in reps, y in Generators(SL2O)@};
-infty        := infinity(cusps(cl));
+infty        := Infinity(Cusps(cl));
 
 torsion_path_mats := [];
 for tau in torsion_reps do
@@ -70,7 +70,7 @@ for tau in torsion_reps do
         path := [];
     else
         // Compute convergents (continued fraction matrices) to tau(infty).
-        path := get_convergents(SL2O, clifford_vector(tau(infty)));
+        path := GetConvergents(SL2O, CliffordVector(tau(infty)));
     end if;
     Append(~torsion_path_mats, path);
 end for;
@@ -81,7 +81,7 @@ end for;
 function cfs_to_rels(Zn, cfs, aa)
     if #cfs eq 0 then return [];
     else
-        prodss := [cf_to_mats(O, i) : i in cfs];
+        prodss := [CfToMats(O, i) : i in cfs];
         znims := [];
         for p in prodss do
             zn := [];
@@ -99,14 +99,14 @@ end function;
 // ---- Torsion relations in Zn -----------------------------------------------
 // For each torsion element and each coset representative, sum over the orbit
 // of the torsion element and all path matrices to get a relation in Zn.
-R_mat    := [fp_element_to_matrix(SL2O, r) : r in R];
+R_mat    := [FPElementToMatrix(SL2O, r) : r in R];
 tor_rels := [[&+[Zn|mat_to_free(Zn, r * torsion_reps[i]^j * &*[torsion_path_mats[i,l]^(-1):l in [1..k]], aa): j in [0..ord(torsion_reps[i])-1], k in [1..#torsion_path_mats[i]]]: r in R_mat]: i in [1..#torsion_reps]];
 
 // ---- Mesh of small Clifford vectors ----------------------------------------
 // Build a set of rational points with small numerator/denominator in each
 // coordinate direction, then form all Clifford vectors from them.
 // These serve as the cusps whose continued fraction expansions give path relations.
-I       := get_I(cl);
+I       := GetI(cl);
 d       := #I + 1;
 d_bound := 5;
 
@@ -116,7 +116,7 @@ small_elts := {x[1] + &+[x[i+1]*I[i] : i in [1..d-1]]
 
 // ---- Compute many continued fractions --------------------------------------
 // For each small element, run many_cf to get all (branching) CF sequences.
-many_cfs := [many_cf(O, x) : x in small_elts];
+many_cfs := [ManyCf(O, x) : x in small_elts];
 
 // ============================================================================
 // FAREY GRAPH APPROACH
@@ -132,7 +132,7 @@ many_cfs := [many_cf(O, x) : x in small_elts];
 //   if [j,i] in Keys(matrix_dict)  => return matrix_dict[[j,i]]^-1
 
 // ---- Initialization --------------------------------------------------------
-my_cusps    := cusps(cl);
+my_cusps    := Cusps(cl);
 cusp_set    := {@ @};          // indexed set; Index(cusp_set, p) = vertex index of p in G
 G           := Graph<1 | >;    // start with one dummy vertex, then remove it
 RemoveVertex(~G, 1);           // now empty
@@ -169,8 +169,8 @@ end procedure;
 // matrix A by computing p = A(0) and q = A(inf) and calling update_data.
 
 procedure add_path(~cusp_set, ~matrix_dict, ~G, mats, my_cusps)
-    zero  := zero(my_cusps);
-    infty := infinity(my_cusps);
+    zero  := Zero(my_cusps);
+    infty := Infinity(my_cusps);
     for A in mats do
         p := A(zero);
         q := A(infty);
@@ -199,9 +199,9 @@ end function;
 // For each small element, get one CF sequence (the first branch) and run add_path.
 
 for x in small_elts do
-    cfs := many_cf(O, x);
+    cfs := ManyCf(O, x);
     if #cfs gt 0 then
-        mats := cf_to_mats(O, cfs[1]);
+        mats := CfToMats(O, cfs[1]);
         add_path(~cusp_set, ~matrix_dict, ~G, mats, my_cusps);
     end if;
 end for;
@@ -277,7 +277,7 @@ man_symb_cyc, quot_map_cyc := quo<Zn | &cat(tor_rels), cycle_rels>;
 manin_rank_cyc      := TorsionFreeRank(man_symb_cyc);
 aq_invs             := AQInvariants(PSigma);
 abelianization_rank := Multiplicity(aq_invs, 0);
-num_cusps           := #cusps(SL2O, PSigma);
+num_cusps           := #Cusps(SL2O, PSigma);
 "Manin symbol rank (cycle_rels):", manin_rank_cyc;
 "Abelianization rank:",            abelianization_rank;
 "Number of cusps:",                num_cusps;

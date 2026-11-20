@@ -3,26 +3,26 @@ Q:=Rationals();
 AttachSpec("../hecke.spec");
 SetLMFDBRootFolder("../");
 
-cl:=clifford_algebra(Q,[-1,-1]);
-ords:=load_clifford_orders(cl);
+cl:=CliffAlgebra(Q,[-1,-1]);
+ords:=LoadCliffordOrders(cl);
 O:=ords[1];
-SL2O:=clifford_bianchi_group(get_label(O));
-O:=clifford_order(SL2O);
-cl:=clifford_algebra(O);
-time load_gamma0_data(SL2O);
+SL2O:=CliffordBianchiGroup(GetLabel(O));
+O:=CliffordOrder(SL2O);
+cl:=CliffAlgebra(O);
+time LoadGamma0Data(SL2O);
 
-lvls_by_det:=levels_by_det(SL2O);
+lvls_by_det:=LevelsByDet(SL2O);
 integer_levels:=Sort([k : k in Keys(lvls_by_det) | k ge 1]);
-alphas:=levels(SL2O);
+alphas:=Levels(SL2O);
 
-snfs:=smith_normal_form_partitions(alphas,O);
+snfs:=SmithNormalFormPartitions(alphas,O);
 
 alphas_by_snf:=AssociativeArray();
 snfs_by_det:=AssociativeArray();
 for x in snfs do
-    D:=smith_normal_form_canonical(x[1],O);
+    D:=SmithNormalFormCanonical(x[1],O);
     alphas_by_snf[D]:=x[2];
-    n:=Eltseq(pdet(D))[1];
+    n:=Eltseq(Pdet(D))[1];
     if n in Keys(snfs_by_det) then
         Append(~snfs_by_det[n],D);
     else
@@ -32,8 +32,8 @@ end for;
 
 // ---- Cache helpers ----------------------------------------------------------
 
-order_label := get_label(O);
-cache_path := get_data_folder() cat "snf-invariants/" cat order_label cat ".txt";
+order_label := GetLabel(O);
+cache_path := GetDataFolder() cat "snf-invariants/" cat order_label cat ".txt";
 
 function serialize_inv(snf_key, n, inv)
     // inv = <torsion_part, abelian_rank, homology_rank, num_cusps, manin_rank, ok>
@@ -76,7 +76,7 @@ formula_failures := [];
 
 for n in integer_levels do
     for D in snfs_by_det[n] do
-        snf_key := get_label(D);
+        snf_key := GetLabel(D);
 
         if snf_key in Keys(cache) then
             inv := cache[snf_key];
@@ -88,14 +88,14 @@ for n in integer_levels do
 
         all_inv := [];
         for alpha in alphas_by_snf[D] do
-            PSigma      := PGamma0_fp(SL2O, [alpha]);
-            num_cusps   := #cusps(SL2O, PSigma);
-            _, hom_rank := relative_h1(SL2O, PSigma);
+            PSigma      := PGamma0FP(SL2O, [alpha]);
+            num_cusps   := #Cusps(SL2O, PSigma);
+            _, hom_rank := RelativeH1(SL2O, PSigma);
             aq_invs     := AQInvariants(PSigma);
             torsion     := [x : x in aq_invs | x ne 0];
             ab_rank     := Multiplicity(aq_invs, 0);
-            MS          := modular_symbols(PSigma, SL2O);
-            manin_rank  := TorsionFreeRank(manin_symbols_tf(MS));
+            MS          := ModularSymbols(PSigma, SL2O);
+            manin_rank  := TorsionFreeRank(ManinSymbolsTf(MS));
             expected    := hom_rank + num_cusps - 1;
             ok          := manin_rank eq expected;
             Append(~all_inv, <torsion, ab_rank, hom_rank, num_cusps, manin_rank, ok>);
@@ -119,8 +119,8 @@ for n in integer_levels do
         cache[snf_key] := inv;
 
         // Persist to cache file (one line per SNF class, appended)
-        System("mkdir -p " cat get_data_folder() cat "snf-invariants");
-        print_file(cache_path, serialize_inv(snf_key, n, inv));
+        System("mkdir -p " cat GetDataFolder() cat "snf-invariants");
+        PrintFileSafe(cache_path, serialize_inv(snf_key, n, inv));
 
         Sprintf("det %o snf %o: torsion=%o ab_rank=%o homology=%o cusps=%o manin=%o ok=%o",
             n, snf_key, inv[1], inv[2], inv[3], inv[4], inv[5], inv[6]);

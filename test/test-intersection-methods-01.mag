@@ -18,20 +18,20 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-cl          := clifford_algebra(3, Q);
-stored_ords := read_lmfdb_clifford_orders(cl);
-SL2O        := clifford_bianchi_group(stored_ords[1]`label);
-O           := get_clifford_order(SL2O);
-cl_obj      := get_clifford_algebra(O);
-cl_mag      := get_algebra(cl_obj);
+cl          := CliffAlgebra(3, Q);
+stored_ords := ReadLMFDBCliffordOrders(cl);
+SL2O        := CliffordBianchiGroup(stored_ords[1]`label);
+O           := GetCliffordOrder(SL2O);
+cl_obj      := GetCliffordAlgebra(O);
+cl_mag      := GetAlgebra(cl_obj);
 M2          := MatrixAlgebra(cl_mag, 2);
 
 "Loading stored Gamma0 data...";
 t0 := Cputime();
-load_gamma0_data(SL2O);
+LoadGamma0Data(SL2O);
 Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
 
-sl2 := sl2_fp(SL2O);
+sl2 := SL2FP(SL2O);
 
 // ---- Phase 1: populate canonical SNF keys ----
 "Phase 1: populating canonical SNF keys...";
@@ -39,7 +39,7 @@ t1 := Cputime();
 for k in Keys(SL2O`gamma0fp_dict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
-    D, L, R := smith_normal_form_canonical(alpha, O);
+    D, L, R := SmithNormalFormCanonical(alpha, O);
     if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
     gens_mats    := SL2O`gamma0fp_dict[k][3];
     stored_index := SL2O`gamma0fp_dict[k][4];
@@ -48,7 +48,7 @@ for k in Keys(SL2O`gamma0fp_dict) do
     if #conj_gens eq 0 then
         sg, sgto := sub<sl2 | [sl2.0]>;
     else
-        sg, sgto := sub<sl2 | [matrix_to_sl2_fp_element(SL2O, m) : m in conj_gens]>;
+        sg, sgto := sub<sl2 | [MatrixToSL2FPElement(SL2O, m) : m in conj_gens]>;
     end if;
     SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens, stored_index>;
 end for;
@@ -57,7 +57,7 @@ Sprintf("Phase 1 done in %.2o s. Dict now has %o entries.", Cputime(t1), #Keys(S
 
 // ---- Find a single level-15 collision entry ----
 "Computing snf_collision_data...";
-col_data := snf_collision_data(O, 20);
+col_data := SNFCollisionData(O, 20);
 Sprintf("  %o composite SNF classes at pdet <= 20.", #Keys(col_data));
 
 // Pick the first entry whose pdet is 15 and both factors are in the dict.
@@ -68,7 +68,7 @@ for key in Keys(col_data) do
     D_alpha      := t[2];   L_alpha      := t[3];
     D_beta_prime := t[4];   L_beta_prime := t[5];
     L_ab         := t[6];
-    n := Z ! Eltseq(pdet(D_n))[1];
+    n := Z ! Eltseq(Pdet(D_n))[1];
     if n ne 15 then continue; end if;
     if not IsDefined(SL2O`gamma0fp_dict, D_alpha) then continue; end if;
     if not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then continue; end if;
@@ -82,15 +82,15 @@ idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
 idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
 idx_expected := idx_alpha * idx_beta;
 
-Sprintf("pdet(D_n) = %o", Z ! Eltseq(pdet(D_n))[1]);
+Sprintf("Pdet(D_n) = %o", Z ! Eltseq(Pdet(D_n))[1]);
 Sprintf("idx(Gamma0(D_alpha))  = %o", idx_alpha);
 Sprintf("idx(Gamma0(D_beta'))  = %o", idx_beta);
 Sprintf("Expected intersection index = %o", idx_expected);
 "";
 
 // Build the two conjugated subgroups via Formula (***).
-C1_sl2 := matrix_to_sl2_fp_element(SL2O, L_ab * L_alpha^(-1));
-C2_sl2 := matrix_to_sl2_fp_element(SL2O, L_ab * L_beta_prime^(-1));
+C1_sl2 := MatrixToSL2FPElement(SL2O, L_ab * L_alpha^(-1));
+C2_sl2 := MatrixToSL2FPElement(SL2O, L_ab * L_beta_prime^(-1));
 
 sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
 sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
@@ -179,14 +179,14 @@ test_int := func<x | phi1(x)(1) eq 1 and phi2(x)(1) eq 1>;
 "=== Method B: CosetAction x2 + oracle coset_table ===";
 tB := Cputime();
 try
-    ct_B, tv_B := coset_table(sl2, test_int);
+    ct_B, tv_B := CosetTablePerms(sl2, test_int);
     n_cosets_B := #tv_B;
     Sprintf("  coset_table: %o cosets (expected %o)  %.2o s",
         n_cosets_B, idx_expected, Cputime(tB));
     Sprintf("  Coset count: %o", n_cosets_B eq idx_expected select "PASS" else "FAIL");
 
     tP := Cputime();
-    pres_B, _, _ := presentation(sl2, ct_B, tv_B, test_int);
+    pres_B, _, _ := Presentation(sl2, ct_B, tv_B, test_int);
     Sprintf("  presentation: %o gens, %o rels  %.2o s",
         Ngens(pres_B), #Relations(pres_B), Cputime(tP));
 
@@ -212,7 +212,7 @@ try
     Sprintf("  Coset count: %o", n_cosets_C eq idx_expected select "PASS" else "FAIL");
 
     tP := Cputime();
-    pres_C, _, _ := presentation(sl2, ct_C, tv_C, test_int);
+    pres_C, _, _ := Presentation(sl2, ct_C, tv_C, test_int);
     Sprintf("  presentation: %o gens, %o rels  %.2o s",
         Ngens(pres_C), #Relations(pres_C), Cputime(tP));
 

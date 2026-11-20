@@ -1,5 +1,5 @@
 // test-polyhedra-is-empty-subset.mag
-// Regression test for is_empty(::HypPol) and subset(::HypPol,::HypPol)
+// Regression test for IsEmpty(::HypPol) and subset(::HypPol,::HypPol)
 // (beads he-p2hcnk, he-41ptb7). Expected answers are geometric facts about
 // subsets of hyperbolic space; the exact criteria are hyperboloid.tex
 // prop:empty and prop:subset, formalized in
@@ -25,35 +25,35 @@ end procedure;
 // ---------------------------------------------------------------------------
 // Gaussian (a_1 = 1), coordinates u0, u1, t.
 // ---------------------------------------------------------------------------
-cl := clifford_algebra(2, Q);
-H  := hyperbolic_space(cl);
-R  := CoordinateRing(affine_space(H));
+cl := CliffAlgebra(2, Q);
+H  := HyperbolicSpace(cl);
+R  := CoordinateRing(AffineSpace(H));
 u0 := R.1; u1 := R.2; t := R.3;
 
-ge1   := flat_halfspace(H, u0 - 1, 1);              // u0 >= 1
-ge0   := flat_halfspace(H, u0, 1);                  // u0 >= 0
-le0   := flat_halfspace(H, u0, -1);                 // u0 <= 0
-in1   := curved_halfspace(H, u0^2+u1^2+t^2-1, -1);  // inside radius 1
-in2   := curved_halfspace(H, u0^2+u1^2+t^2-4, -1);  // inside radius 2
-out1  := curved_halfspace(H, u0^2+u1^2+t^2-1, 1);   // outside radius 1
+ge1   := FlatHalfspace(H, u0 - 1, 1);              // u0 >= 1
+ge0   := FlatHalfspace(H, u0, 1);                  // u0 >= 0
+le0   := FlatHalfspace(H, u0, -1);                 // u0 <= 0
+in1   := CurvedHalfspace(H, u0^2+u1^2+t^2-1, -1);  // inside radius 1
+in2   := CurvedHalfspace(H, u0^2+u1^2+t^2-4, -1);  // inside radius 2
+out1  := CurvedHalfspace(H, u0^2+u1^2+t^2-1, 1);   // outside radius 1
 
 // Ideal tetrahedron {oo, 0, 1, i}: all vertices ideal, cone has only null rays.
-T := flat_halfspace(H, u0, 1) meet flat_halfspace(H, u1, 1)
-   meet flat_halfspace(H, u0+u1-1, -1)
-   meet curved_halfspace(H, (u0-1/2)^2+(u1-1/2)^2+t^2-1/2, 1);
+T := FlatHalfspace(H, u0, 1) meet FlatHalfspace(H, u1, 1)
+   meet FlatHalfspace(H, u0+u1-1, -1)
+   meet CurvedHalfspace(H, (u0-1/2)^2+(u1-1/2)^2+t^2-1/2, 1);
 
 // is_empty
-check("single flat halfspace nonempty",   is_empty(ge1), false, ~npass);
-check("single curved halfspace nonempty", is_empty(in1), false, ~npass);
-check("outside hemisphere nonempty",      is_empty(out1), false, ~npass);
-check("ideal tetrahedron nonempty",       is_empty(T), false, ~npass);
-check("disjoint flats empty",             is_empty(ge1 meet le0), true, ~npass);
+check("single flat halfspace nonempty",   IsEmpty(ge1), false, ~npass);
+check("single curved halfspace nonempty", IsEmpty(in1), false, ~npass);
+check("outside hemisphere nonempty",      IsEmpty(out1), false, ~npass);
+check("ideal tetrahedron nonempty",       IsEmpty(T), false, ~npass);
+check("disjoint flats empty",             IsEmpty(ge1 meet le0), true, ~npass);
 // Tangent at an ideal point: hemisphere of radius 1 at 0 and u0 >= 1 meet
 // only at the boundary point (1,0,0), which is not in H.
-check("tangent at ideal point empty",     is_empty(in1 meet ge1), true, ~npass);
+check("tangent at ideal point empty",     IsEmpty(in1 meet ge1), true, ~npass);
 // Lower-dimensional: the face u0 = 0 of T (a geodesic plane piece).
 F := T meet le0;
-check("lower-dimensional face nonempty",  is_empty(F), false, ~npass);
+check("lower-dimensional face nonempty",  IsEmpty(F), false, ~npass);
 
 // subset
 check("{u0>=1} subset {u0>=0}",           ge1 subset ge0, true, ~npass);
@@ -72,26 +72,26 @@ check("empty subset anything",            (ge1 meet le0) subset in1, true, ~npas
 check("T subset {u0>=0} (touching face)", T subset ge0, true, ~npass);
 
 // eq (subset both ways) is robust to redundant halfspaces (he-b3hnc concern).
-check("T eq T meet {u0>=-1} (redundant)", T eq (T meet flat_halfspace(H, u0 + 1, 1)), true, ~npass);
+check("T eq T meet {u0>=-1} (redundant)", T eq (T meet FlatHalfspace(H, u0 + 1, 1)), true, ~npass);
 check("T eq face",                        T eq F, false, ~npass);
 
 // ---------------------------------------------------------------------------
 // Weight a_1 = 7: the Klein domain is a genuine ellipsoid.
 // ---------------------------------------------------------------------------
-cl7 := clifford_algebra(Q, [-7]);
-H7  := hyperbolic_space(cl7);
-R7  := CoordinateRing(affine_space(H7));
+cl7 := CliffAlgebra(Q, [-7]);
+H7  := HyperbolicSpace(cl7);
+R7  := CoordinateRing(AffineSpace(H7));
 v0 := R7.1; v1 := R7.2; s := R7.3;
-ball7 := curved_halfspace(H7, v0^2 + 7*v1^2 + s^2 - 1, -1);   // Q(u)+t^2 <= 1
-half7 := flat_halfspace(H7, 2*v1 - 1, 1);                       // u1 >= 1/2
+ball7 := CurvedHalfspace(H7, v0^2 + 7*v1^2 + s^2 - 1, -1);   // Q(u)+t^2 <= 1
+half7 := FlatHalfspace(H7, 2*v1 - 1, 1);                       // u1 >= 1/2
 // Q(u) >= 7/4 > 1 on u1 >= 1/2, so the intersection is empty for a_1 = 7
 // (it would be nonempty for a_1 = 1).
-check("a=7 ball meet {u1>=1/2} empty",     is_empty(ball7 meet half7), true, ~npass);
-check("a=7 ball nonempty",                 is_empty(ball7), false, ~npass);
+check("a=7 ball meet {u1>=1/2} empty",     IsEmpty(ball7 meet half7), true, ~npass);
+check("a=7 ball nonempty",                 IsEmpty(ball7), false, ~npass);
 check("a=7 ball subset {u1<=1/2}",
-      ball7 subset flat_halfspace(H7, 2*v1 - 1, -1), true, ~npass);
+      ball7 subset FlatHalfspace(H7, 2*v1 - 1, -1), true, ~npass);
 check("a=7 ball subset {u1<=1/3}",
-      ball7 subset flat_halfspace(H7, 3*v1 - 1, -1), false, ~npass);
+      ball7 subset FlatHalfspace(H7, 3*v1 - 1, -1), false, ~npass);
 
 NEXPECTED := 25;
 error if npass ne NEXPECTED, Sprintf("FAIL: only %o of %o checks ran", npass, NEXPECTED);

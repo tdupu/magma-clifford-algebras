@@ -33,11 +33,11 @@ printf "=== test-335-solver-hurwitz-91 ===\n\n";
 order_lbl := "3.1_1.m64.1.2.1.4.2.1.1";
 label     := "3.1_1.m64.1.2.1.4.2.1.1.9.1";
 
-SL2O   := clifford_bianchi_group(order_lbl);
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(order_lbl);
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-fpath  := get_lmfdb_gamma0_path(O) * label;
+fpath  := GetLMFDBGamma0Path(O) * label;
 
 // ---- Step 1: back up original file bytes. --------------------------------
 bak := fpath * ".hurwitz91.bak";
@@ -45,22 +45,22 @@ _ := Pipe("cp '" * fpath * "' '" * bak * "'", "");
 printf "Backed up %o\n", label;
 
 // Precondition: the record must be clean to start.
-is_clean0 := certify_gamma0_presentation(SL2O, label : verbose := false);
+is_clean0 := CertifyGamma0Presentation(SL2O, label : verbose := false);
 if not is_clean0 then
     printf "NOTE: record is already corrupt on disk; repairing first.\n";
-    _ := repair_gamma0_generators(SL2O, label : verbose := false);
-    is_clean0 := certify_gamma0_presentation(SL2O, label : verbose := false);
+    _ := RepairGamma0Generators(SL2O, label : verbose := false);
+    is_clean0 := CertifyGamma0Presentation(SL2O, label : verbose := false);
 end if;
 assert is_clean0;
 printf "Base record is clean.\n\n";
 
 try
     // ---- Step 2: manufacture a corrupt record via known permutation pi. --
-    g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+    g0 := ReadLMFDBGamma0(fpath : single := true)[1];
     ng := #g0`fp_generators;
 
     clean_fp  := g0`fp_generators;
-    clean_mat := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+    clean_mat := DejsonifyMatrixList(cl_mag, g0`matrix_generators);
     assert #clean_mat eq ng;
 
     // Cyclic shift by 2: sigma(i) = ((i+1) mod ng) + 1 for i in 1..ng.
@@ -68,20 +68,20 @@ try
     // by the cyclic-sweep repair path for Hurwitz gamma0 items.
     sigma := [ (i mod ng) + 1 : i in [3..ng+2] ];
     g0`fp_generators     := [clean_fp[sigma[k]]  : k in [1..ng]];
-    g0`matrix_generators := jsonify_matrix_list(cl_mag, [clean_mat[sigma[k]] : k in [1..ng]]);
-    write_lmfdb_gamma0(g0 : overwrite := true);
+    g0`matrix_generators := JsonifyMatrixList(cl_mag, [clean_mat[sigma[k]] : k in [1..ng]]);
+    WriteLMFDBGamma0(g0 : overwrite := true);
 
     // Evict cache so certify re-reads the corrupted disk file.
-    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, g0`defining_element);
     D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    alpha_can, _, _ := SmithNormalFormCanonical(D, O);
     if assigned SL2O`gamma0fp_dict and IsDefined(SL2O`gamma0fp_dict, alpha_can) then
         Remove(~SL2O`gamma0fp_dict, alpha_can);
     end if;
     printf "Manufactured corrupt record: ng=%o sigma=%o\n", ng, sigma;
 
     // ---- Step 3: certify must report CORRUPT. ----------------------------
-    is_c1, np1, nf1 := certify_gamma0_presentation(SL2O, label : verbose := false);
+    is_c1, np1, nf1 := CertifyGamma0Presentation(SL2O, label : verbose := false);
     printf "Post-corruption certify: is_clean=%o (%o/%o fail)\n", is_c1, nf1, np1 + nf1;
     assert not is_c1;
     assert nf1 gt 0;
@@ -89,13 +89,13 @@ try
     // ---- Step 4: repair (solver-only, no recompute). ---------------------
     // Measured CPU for this case: ~12.2s on the development machine.
     T0 := Cputime();
-    repaired := repair_gamma0_generators(SL2O, label : verbose := true);
+    repaired := RepairGamma0Generators(SL2O, label : verbose := true);
     dt := Cputime(T0);
     printf "repair returned %o in %.2os CPU\n", repaired, dt;
     assert repaired;
 
     // ---- Step 5: certify must report CLEAN. ------------------------------
-    is_c2, np2, nf2 := certify_gamma0_presentation(SL2O, label : verbose := false);
+    is_c2, np2, nf2 := CertifyGamma0Presentation(SL2O, label : verbose := false);
     printf "Post-repair certify: is_clean=%o (%o/%o pass)\n", is_c2, np2, np2 + nf2;
     assert is_c2;
     printf "\n=== ROUND-TRIP PASS: ng=%o corrupt->repair->clean in %.2os ===\n", ng, dt;

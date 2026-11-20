@@ -8,7 +8,7 @@
 - `lorentz_vector(::SetCspCliffElt)` (Sub-issue A) produces correct null rays: `r(∞)=(1,0,0,1)`, `r(0)=(1,0,0,-1)`, `r(1)=(2,2,0,0)`, `r(i)=(2,0,2,0)`
 - `<r,r>_Q = 0` verified for all null rays (Lorentz form layer-on-top using `squares(cl)`)
 - `Cone` ctor from `TorLatElt` rays: dim=4, `IsSimplicial=true`, `#Rays=4`
-- `Faces(C, 3)`: 4 codim-1 faces (facets), each containing 3 of the 4 cusp rays
+- `Faces(C, 3)`: 4 codim-1 Faces (facets), each containing 3 of the 4 cusp rays
 - `subset`: every facet ⊂ C
 - Shared 3-face: `F_shared = Cone([r_∞,r_0,r_1])` verified `subset C` and `subset C2`; uniqueness of r_i and r_{1+i} confirmed (`not subset` each other's cone)
 
@@ -23,5 +23,5 @@
 - `test-polyhedra-A-lorentz-cusps.mag` (forward direction: cusp → null ray)
 - `test-cones-poc-05-ray-roundtrip.mag` (forward + inverse maps via Sub-issue A)
 - `test-cones-meet-mre-01.mag` (MRE for `meet` behavior in 2D/3D/4D)
-- `test-sub-issue-A1-caching.mag` (`cone_ray` supersedes `to_tor_lat` helper used here)
+- `test-sub-issue-A1-caching.mag` (`ConeRay` supersedes `to_tor_lat` helper used here)
 - `latex/notes/hyperboloid.tex` §Hyperboloid, §UHS Bijection

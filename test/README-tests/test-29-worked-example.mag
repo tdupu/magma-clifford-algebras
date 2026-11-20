@@ -5,9 +5,9 @@
 // Requires DATA/sl2/2.1
 // Step 2 (low_index_by_rank) is SLOW (~several minutes).
 //
-// Note: the README shows load_gamma0_data() for the full rank table; that call
+// Note: the README shows LoadGamma0Data() for the full rank table; that call
 // loads ~100 stored entries and is too slow for a README-test. Here we validate
-// the same intrinsics using Gamma0_fp() for two specific small-index levels.
+// the same intrinsics using Gamma0FP() for two specific small-index levels.
 
 Z := Integers(); Q := Rationals();
 AttachSpec("../../hecke.spec");
@@ -15,7 +15,7 @@ SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../../");
 
 // ── Guard ────────────────────────────────────────────────────────────────────
-sl2_path := get_data_folder() * "sl2/2.1";
+sl2_path := GetDataFolder() * "sl2/2.1";
 ok, _ := OpenTest(sl2_path, "r");
 if not ok then
     printf "test-29: no sl2 data — SKIP\n";
@@ -23,39 +23,39 @@ if not ok then
 end if;
 
 // ── Step 0: Load stored Gaussian group ───────────────────────────────────────
-SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-cl_mag := magma_algebra(clifford_algebra(clifford_order(SL2O)));
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+cl_mag := MagmaAlgebra(CliffAlgebra(CliffordOrder(SL2O)));
 M2     := MatrixAlgebra(cl_mag, 2);
 
 printf "test-29: SL2O loaded\n";
 
 // ── Step 1: Gamma_0(alpha) Manin ranks at two prime levels ───────────────────
-// The README shows a full loop over load_gamma0_data(); here we spot-check
-// two small-index levels (pdet=2 and pdet=3) via Gamma0_fp() which computes
+// The README shows a full loop over LoadGamma0Data(); here we spot-check
+// two small-index levels (pdet=2 and pdet=3) via Gamma0FP() which computes
 // and caches each entry individually.
 alpha2 := M2 ! [cl_mag | 1 + cl_mag.2, 0, 0, 1 - cl_mag.2];   // diag(1+i, 1-i), pdet=2, index=3
 alpha3 := M2 ! [cl_mag | 3, 0, 0, 1];                           // diag(3, 1), pdet=3, index=4
 
 for alpha in [alpha2, alpha3] do
     t0 := Cputime();
-    _, _, _ := Gamma0_fp(SL2O, alpha);   // compute and cache
+    _, _, _ := Gamma0FP(SL2O, alpha);   // compute and cache
     de    := SL2O`gamma0fp_dict[alpha];
     T_mat := de["right_transversal_matrix"];
     PS    := SL2O`sl2_to_psl2_fp(de["inclusion"](de["group"]));
-    MS    := modular_symbols(PS, SL2O
+    MS    := ModularSymbols(PS, SL2O
         : gamma0_defining_matrix := alpha,
           right_transversal := T_mat);
-    rk    := TorsionFreeRank(manin_symbols_tf(MS));
-    printf "  pdet=%o  manin_rank=%o  (%o s)\n", pdet(alpha)[1], rk, Cputime(t0);
+    rk    := TorsionFreeRank(ManinSymbolsTf(MS));
+    printf "  pdet=%o  manin_rank=%o  (%o s)\n", Pdet(alpha)[1], rk, Cputime(t0);
     assert rk ge 0;
 end for;
 
 printf "test-29: Step 1 (Gamma0 rank table, two levels) OK\n";
 
 // ── Step 2: Low-index subgroups by rank ───────────────────────────────────── SLOW
-printf "test-29: computing low_index_by_rank(<1,6>) ...\n";
+printf "test-29: computing LowIndexByRank(<1,6>) ...\n";
 t0 := Cputime();
-libr, subs := low_index_by_rank(SL2O, <1, 6>);
+libr, subs := LowIndexByRank(SL2O, <1, 6>);
 printf "  %o subgroups in %o s\n", #subs, Cputime(t0);
 
 assert 0 in Keys(libr);
@@ -68,15 +68,15 @@ de_3   := SL2O`gamma0fp_dict[alpha3];
 T_3    := de_3["right_transversal_matrix"];
 PSigma := SL2O`sl2_to_psl2_fp(de_3["inclusion"](de_3["group"]));
 
-MS := modular_symbols(PSigma, SL2O
+MS := ModularSymbols(PSigma, SL2O
     : gamma0_defining_matrix := alpha3,
       right_transversal := T_3);
 
-manin_rank := TorsionFreeRank(manin_symbols_tf(MS));
-csps, _    := cusps(SL2O, PSigma
+manin_rank := TorsionFreeRank(ManinSymbolsTf(MS));
+csps, _    := Cusps(SL2O, PSigma
     : gamma0_defining_matrix := alpha3,
       right_transversal := T_3);
-_, hrank   := relative_h1(SL2O, PSigma
+_, hrank   := RelativeH1(SL2O, PSigma
     : gamma0_defining_matrix := alpha3,
       right_transversal := T_3);
 
@@ -88,8 +88,8 @@ printf "test-29: Step 3 (rank formula, pdet=3) OK\n";
 // Hecke commutativity
 alpha5 := M2 ! [cl_mag | 5, 0, 0, 1];
 
-Ta3 := hecke_matrix_tf(MS, alpha3);
-Ta5 := hecke_matrix_tf(MS, alpha5);
+Ta3 := HeckeMatrixTf(MS, alpha3);
+Ta5 := HeckeMatrixTf(MS, alpha5);
 
 Z0   := MatrixAlgebra(Rationals(), manin_rank) ! 0;
 comm := Ta5 * Ta3 - Ta3 * Ta5;

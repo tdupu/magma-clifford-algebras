@@ -46,14 +46,14 @@ n_skipped := 0;  // norm-Euclidean orders skipped (not star-invariant)
 n_sigs    := 0;  // signatures with at least one pipeline run
 
 for sq in squares do
-    cl := clifford_algebra(Q, sq);
-    orders := get_maximal_orders(cl);
+    cl := CliffAlgebra(Q, sq);
+    orders := GetMaximalOrders(cl);
     assert #orders ge 1;
     ran_this_sig := false;
     for i in [1..#orders] do
         O := orders[i];
-        assert is_norm_euclidean(O);   // defining property of the sweep list
-        if not is_star_invariant(O) then
+        assert IsNormEuclidean(O);   // defining property of the sweep list
+        if not IsStarInvariant(O) then
             // No star structure => no extended unit action on the lattice;
             // the PSL₂(O) pipeline does not apply. Honest skip, pinned below.
             n_skipped +:= 1;
@@ -63,19 +63,19 @@ for sq in squares do
         end if;
 
         t := Cputime();
-        FD := fundamental_domain_infty(O : include_inv:=false, inv_stable:=true);
+        FD := FundamentalDomainInfty(O : include_inv:=false, inv_stable:=true);
         assert #FD ge 1;
 
-        side_pair := side_pairing_infty(O, FD);
+        side_pair := SidePairingInfty(O, FD);
         assert #Keys(side_pair) ge 1;
         // Side pairing is an involution on facets: paired steps compose to ±id.
         assert forall{F : F in Keys(side_pair) |
-            order_in_psl2(side_pair[F][1] * side_pair[side_pair[F][2]][1]) eq 1};
+            OrderInPSL2(side_pair[F][1] * side_pair[side_pair[F][2]][1]) eq 1};
 
-        stab, gens := stabilizer_infty(O, FD, side_pair);
+        stab, gens := StabilizerInfty(O, FD, side_pair);
         rels := [Eltseq(rel[1]*rel[2]^-1) : rel in Relations(stab)];
         // Every relation evaluates to ±id in PSL₂ (no torsion in stab_infty).
-        assert forall{r : r in rels | order_in_psl2(evaluate_relation(gens, r)) eq 1};
+        assert forall{r : r in rels | OrderInPSL2(EvaluateRelation(gens, r)) eq 1};
 
         n_ran +:= 1;
         ran_this_sig := true;

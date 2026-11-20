@@ -5,8 +5,8 @@
 // (hecke#335, he-qbrp, he-66vr, he-b43l).
 //
 // Two helper intrinsics are used:
-//   repair_gamma0_generators(SL2O, label) -> BoolElt
-//   repair_gamma0_from_transversal(SL2O, label) -> BoolElt
+//   RepairGamma0Generators(SL2O, label) -> BoolElt
+//   RepairGamma0FromTransversal(SL2O, label) -> BoolElt
 //
 //   Solver stages (applied in order):
 //     (A) look_here_perm + cyclic sweep [O(ord(perm)), fixes ~98%]
@@ -15,7 +15,7 @@
 //         fixes entries where stored matrices are invalid but transversal is good]
 //   RECOMPUTE_IQ only for records where all three stages fail (both data and
 //   transversal corrupt — the couple of genuinely corrupt entries from hecke#335).
-//   certify_gamma0_presentation(SL2O, label) -> BoolElt, RngIntElt, RngIntElt
+//   CertifyGamma0Presentation(SL2O, label) -> BoolElt, RngIntElt, RngIntElt
 //
 // ABORT POLICY (he-66vr, solver-only / no fallback): if repair_gamma0_generators
 // cannot recover a valid permutation for any record it hard-errors, and this
@@ -65,7 +65,7 @@ tee("=======================================================");
 
 // ---- enumerate order directories in DATA/gamma0/ --------------------------
 
-data_folder   := get_data_folder();
+data_folder   := GetDataFolder();
 gamma0_dir    := data_folder * "gamma0/";
 
 order_dirs := [f : f in Split(Pipe("ls " * gamma0_dir * " 2>/dev/null || true", ""), "\n")
@@ -108,7 +108,7 @@ n_skipped_inflight := 0;
 // ALLOW_RECOMPUTE_FALLBACK=1  — wrap repair+certify in try/catch; log failures
 //   to recompute_list (and logs/recompute-list.txt) instead of aborting.
 //   Intended for items where the permutation solver cannot recover (e.g. ng=79
-//   ternary-heavy items like 2.1.m4...40.1); those need Gamma0_fp(:redo:=true).
+//   ternary-heavy items like 2.1.m4...40.1); those need Gamma0FP(:redo:=true).
 //
 // RESUME_FROM=<item_label>  — skip all items before the named item (globally
 //   across orders) and START PROCESSING from that item (inclusive). Useful when
@@ -188,10 +188,10 @@ for order_label in order_dirs do
     // An order dir under DATA/gamma0/ that will not load is itself an anomaly;
     // per the he-66vr abort policy we surface it rather than silently skipping.
     try
-        SL2O := clifford_bianchi_group(order_label);
+        SL2O := CliffordBianchiGroup(order_label);
     catch e
         tee("  ERROR loading clifford_bianchi_group for " * order_label * ": " * e`Object);
-        error "SWEEP ABORT: could not load clifford_bianchi_group(" * order_label *
+        error "SWEEP ABORT: could not load CliffordBianchiGroup(" * order_label *
               ") — investigate this order's stored data before re-running (he-66vr).";
     end try;
 
@@ -226,7 +226,7 @@ for order_label in order_dirs do
 
         if allow_fallback then
             // Fallback mode: certify first, then cyclic sweep on failure.
-            ok_pre, np_pre, nf_pre := certify_gamma0_presentation(SL2O, item_label : verbose := false, quick_only := true);
+            ok_pre, np_pre, nf_pre := CertifyGamma0Presentation(SL2O, item_label : verbose := false, quick_only := true);
             if ok_pre then
                 tee(Sprintf("  %o: repaired=false  npass=%o nfail=0  [OK]", item_label, np_pre));
                 n_processed +:= 1;
@@ -236,7 +236,7 @@ for order_label in order_dirs do
                 // to see whether a reorder would fix this record. Returns false
                 // if genuinely corrupt (cyclic sweep cannot find a permutation).
                 try
-                    found := repair_gamma0_generators(
+                    found := RepairGamma0Generators(
                         SL2O, item_label : verbose := false, detect_only := true, quick_only := true);
                     if found then
                         tee(Sprintf("  %o: [DRY_RUN] route=REORDER (solver found permutation)", item_label));
@@ -259,8 +259,8 @@ for order_label in order_dirs do
                 end try;
             else
                 try
-                    was_repaired := repair_gamma0_generators(SL2O, item_label : verbose := false, quick_only := true);
-                    ok, np, nf   := certify_gamma0_presentation(SL2O, item_label : verbose := false);
+                    was_repaired := RepairGamma0Generators(SL2O, item_label : verbose := false, quick_only := true);
+                    ok, np, nf   := CertifyGamma0Presentation(SL2O, item_label : verbose := false);
                     if not ok then
                         error Sprintf("certify failed after repair (%o/%o relators fail)", nf, np + nf);
                     end if;
@@ -276,14 +276,14 @@ for order_label in order_dirs do
             end if;
         elif dry_run then
             // Default mode + DRY_RUN: read-only classification, never abort.
-            ok_pre_d := certify_gamma0_presentation(SL2O, item_label : verbose := false, quick_only := true);
+            ok_pre_d := CertifyGamma0Presentation(SL2O, item_label : verbose := false, quick_only := true);
             if ok_pre_d then
                 tee(Sprintf("  %o: [DRY_RUN] route=ALREADY_CLEAN", item_label));
                 n_processed +:= 1;
                 n_clean +:= 1;
             else
                 try
-                    found := repair_gamma0_generators(
+                    found := RepairGamma0Generators(
                         SL2O, item_label : verbose := false, detect_only := true, quick_only := true);
                     if found then
                         tee(Sprintf("  %o: [DRY_RUN] route=REORDER (solver found permutation)", item_label));
@@ -308,9 +308,9 @@ for order_label in order_dirs do
         else
             // Default abort-on-failure behavior (he-66vr solver-only policy).
             // NO try/catch: a permutation solver failure MUST abort the sweep.
-            was_repaired := repair_gamma0_generators(SL2O, item_label : verbose := false, quick_only := true);
+            was_repaired := RepairGamma0Generators(SL2O, item_label : verbose := false, quick_only := true);
 
-            ok, np, nf   := certify_gamma0_presentation(SL2O, item_label : verbose := false);
+            ok, np, nf   := CertifyGamma0Presentation(SL2O, item_label : verbose := false);
 
             // Belt-and-suspenders gate: abort loudly if still not clean.
             error if not ok,
@@ -335,7 +335,7 @@ tee(Sprintf("SUMMARY  processed=%o  repaired=%o  already_clean=%o  inflight_skip
 
 if #recompute_iq_list gt 0 then
     tee("");
-    tee(Sprintf("--- RECOMPUTE_IQ_LIST (%o items: all solver stages failed; need Gamma0_fp(:redo:=true)) ---",
+    tee(Sprintf("--- RECOMPUTE_IQ_LIST (%o items: all solver stages failed; need Gamma0FP(:redo:=true)) ---",
                 #recompute_iq_list));
     for lbl in recompute_iq_list do
         tee("  RECOMPUTE_IQ: " * lbl);
@@ -391,8 +391,8 @@ for pair in spot_labels do
     item_lbl := pair[2];
 
     try
-        SL2O_sc := clifford_bianchi_group(ord_lbl);
-        ok, np, nf := certify_gamma0_presentation(SL2O_sc, item_lbl : verbose := false);
+        SL2O_sc := CliffordBianchiGroup(ord_lbl);
+        ok, np, nf := CertifyGamma0Presentation(SL2O_sc, item_lbl : verbose := false);
         if ok then
             tee(Sprintf("  PASS  %o  (%o/%o relators)", item_lbl, np, np));
             spot_pass +:= 1;

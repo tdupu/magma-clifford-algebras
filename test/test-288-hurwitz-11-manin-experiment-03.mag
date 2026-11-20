@@ -7,44 +7,44 @@ SetLMFDBRootFolder("../");
 printf "== Hurwitz \xCE\x93\xE2\x82\x80([11, 0; 0, 1]) Manin-symbol experiment ==\n\n";
 
 // Hurwitz: dim 3, label 3.1_1.m... (project conventions)
-cl := clifford_algebra(Q,[-1,-1]);
-printf "Constructed clifford_algebra(3, Q) - Hurwitz quaternions\n";
+cl := CliffAlgebra(Q,[-1,-1]);
+printf "Constructed CliffAlgebra(3, Q) - Hurwitz quaternions\n";
 
-orders := get_maximal_orders(cl);
+orders := GetMaximalOrders(cl);
 printf "Hurwitz maximal order(s): %o\n", #orders;
 assert #orders ge 1;
 O := orders[1];
 printf "Using O = %o\n", O;
-printf "O label: %o\n", get_label(O);
+printf "O label: %o\n", GetLabel(O);
 
-SL2O := load_clifford_bianchi_group(O);
-printf "SL2O = clifford_bianchi_group(O) built\n\n";
-O:=clifford_order(SL2O);
-cl:=clifford_algebra(O);
+SL2O := LoadCliffordBianchiGroup(O);
+printf "SL2O = CliffordBianchiGroup(O) built\n\n";
+O:=CliffordOrder(SL2O);
+cl:=CliffAlgebra(O);
 "blah";
 
 // Gamma0([11, 0; 0, 1])
-cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+cl_mag := GetAlgebra(GetCliffordAlgebra(GetCliffordOrder(SL2O)));
 M2     := MatrixAlgebra(cl_mag, 2);
 D      := M2 ! [cl_mag | 11, 0, 0, 1];
 
 // Canonicalize to the SNF form stored in DATA, then load from disk.
-// (Calling Gamma0_fp(SL2O, D::AlgMatElt) would hit the computational overload
+// (Calling Gamma0FP(SL2O, D::AlgMatElt) would hit the computational overload
 // and redo the full BFS - ~37 min. We have the stored entry; use it.)
 printf "Canonicalizing D = [11, 0; 0, 1] to SNF...\n";
-D_can, _, _ := smith_normal_form_canonical(D, get_clifford_order(SL2O));
+D_can, _, _ := SmithNormalFormCanonical(D, GetCliffordOrder(SL2O));
 printf "Loading Gamma0_fp from DATA (fp_generators + relations)...\n";
 t0 := Cputime();
-_, _, _ := load_Gamma0_fp(SL2O, D_can);
+_, _, _ := LoadGamma0FP(SL2O, D_can);
 printf "  Gamma0_fp loaded in %o s\n", Cputime() - t0;
 
-G, incl, gens := load_Gamma0_fp(SL2O, D);              // fast
+G, incl, gens := LoadGamma0FP(SL2O, D);              // fast
 PSigma := SL2O`sl2_to_psl2_fp(incl(G));            
                                                         
-D_can, _, _ := smith_normal_form_canonical(D, O);
+D_can, _, _ := SmithNormalFormCanonical(D, O);
 T := SL2O`gamma0fp_dict[D_can]["right_transversal_matrix"];                                                                                                                                                                                       
                                            
-MS := modular_symbols(PSigma, SL2O                                                                                                                                                                                                                
+MS := ModularSymbols(PSigma, SL2O                                                                                                                                                                                                                
                        : gamma0_defining_matrix := D_can,                                                                                                                                                                                         
                          right_transversal      := T);
 
@@ -52,13 +52,13 @@ MS := modular_symbols(PSigma, SL2O
 // THIS IS THE CRASH POINT (#300): hard crash on Hurwitz Gamma0(11) at PSigma index=1464
 // Process disappears without Runtime error or Total time line.
 // Run cells before this one to set up; then run this cell to reproduce.
-printf "Computing modular_symbols(PSigma, SL2O : method = farey_cycles_v2)...\n";
+printf "Computing ModularSymbols(PSigma, SL2O : method = farey_cycles_v2)...\n";
 t0 := Cputime();
-MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2");
 printf "  modular_symbols built in %o s\n", Cputime() - t0;
 
 // Free + torsion ranks
-manin_tf := manin_symbols_tf(MS);
+manin_tf := ManinSymbolsTf(MS);
 n := TorsionFreeRank(manin_tf);
 printf "  manin_symbols_tf TorsionFreeRank = %o\n", n;
 
@@ -68,9 +68,9 @@ ab_rank := TorsionFreeRank(AbelianQuotient(PSigma));
 printf "  ab_rank (Rank(AbelianQuotient(PSigma))) = %o\n", ab_rank;
 
 // Cusps
-cusp_list := cusps(SL2O, PSigma);
+cusp_list := Cusps(SL2O, PSigma);
 nc := #cusp_list;
-printf "  #cusps(SL2O, PSigma) = %o\n\n", nc;
+printf "  #Cusps(SL2O, PSigma) = %o\n\n", nc;
 
 // Homological rank from the formula: hrank = n - (#cusps - 1)
 // Equivalently: hrank = ab_rank (since manin_rank = ab_rank + #cusps - 1)
@@ -92,14 +92,14 @@ end if;
 
 // Live vs stored comparison
 printf "\n-- Live vs Stored comparison --\n";
-D_can, _, _ := smith_normal_form_canonical(D, get_clifford_order(SL2O));
-data_path   := get_lmfdb_gamma0_path(SL2O, D_can);
+D_can, _, _ := SmithNormalFormCanonical(D, GetCliffordOrder(SL2O));
+data_path   := GetLMFDBGamma0Path(SL2O, D_can);
 data_ok     := OpenTest(data_path, "r");
 if not data_ok then
     printf "No stored DATA entry at %o - cannot compare.\n", data_path;
     printf "(Run test-288-hurwitz-11-snf-check.mag to diagnose.)\n";
 else
-    X := read_lmfdb_gamma0(SL2O, D_can);
+    X := ReadLMFDBGamma0(SL2O, D_can);
     printf "  stored manin_rank = %o,  live = %o,  match = %o\n",
         X`manin_rank, n, X`manin_rank eq n;
     printf "  stored num_cusps  = %o,  live = %o,  match = %o\n",
@@ -125,7 +125,7 @@ if hrank gt 0 then
     printf "\nQuick Hecke probe (T_2 if available)...\n";
     alpha := M2 ! [cl_mag | 2, 0, 0, 1];
     try
-        T2 := hecke_matrix_tf(MS, alpha);
+        T2 := HeckeMatrixTf(MS, alpha);
         printf "  T_2 matrix dim = %o\n", Nrows(T2);
         printf "  T_2 char poly = %o\n", CharacteristicPolynomial(T2);
     catch e

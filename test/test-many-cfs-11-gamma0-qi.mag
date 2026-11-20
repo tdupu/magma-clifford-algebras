@@ -11,23 +11,23 @@ AttachSpec("../hecke.spec");
 SetLMFDBRootFolder(".");
 
 // ---- d=2: Gaussian integers -------------------------------------------------
-cl   := clifford_algebra(Q, [-1]);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
+cl   := CliffAlgebra(Q, [-1]);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
 
-reps_t, pairs_t, gr_t := torsion(O);
+reps_t, pairs_t, gr_t := Torsion(O);
 "Number of torsion reps:", #reps_t;
-ord_t          := func<x|finite_projective_order(x)>;
+ord_t          := func<x|FiniteProjectiveOrder(x)>;
 torsion_reps_t := {@ y^-1*x*y : x in reps_t, y in Generators(SL2O) @};
 tors_path_mats := [];
-infty_c := infinity(cusps(cl));
+infty_c := Infinity(Cusps(cl));
 for tau in torsion_reps_t do
   path := (tau(infty_c) eq infty_c) select []
-          else get_convergents(SL2O, clifford_vector(tau(infty_c)));
+          else GetConvergents(SL2O, CliffordVector(tau(infty_c)));
   Append(~tors_path_mats, path);
 end for;
 
-fp_tors := [matrix_to_fp_element(SL2O, tau) : tau in torsion_reps_t];
+fp_tors := [MatrixToFPElement(SL2O, tau) : tau in torsion_reps_t];
 
 // ---- Build list of Gamma0 subgroups from small prime levels ----------------
 // Use prime elements of Z[i] with small norm.
@@ -42,10 +42,10 @@ betas := [Matrix(2,2,[cl|Eltseq(a),0,0,1]) : a in alpha_vals];
 sub_list := [];
 for k in [1..#betas] do
     beta := betas[k];
-    gamma0, g0_map := Gamma0_fp(SL2O, beta);
+    gamma0, g0_map := Gamma0FP(SL2O, beta);
     PGamma0 := quot_map(g0_map(gamma0));
     Append(~sub_list, <beta, PGamma0>);
-    Sprintf("  level %o: index %o", k, Index(fp_group(SL2O), PGamma0));
+    Sprintf("  level %o: index %o", k, Index(FPGroup(SL2O), PGamma0));
 end for;
 
 // ---- mat_to_free ------------------------------------------------------------
@@ -53,7 +53,7 @@ function mat_to_free(S, g_mat, aa, SL2O_arg, R_arg, get_rep_arg, PSigma)
     if g_mat in Keys(aa) then
         i := aa[g_mat];
     else
-        g_fp := matrix_to_fp_element(SL2O_arg, g_mat);
+        g_fp := MatrixToFPElement(SL2O_arg, g_mat);
         r_g := rep{r: r in R_arg|r*g_fp^-1 in PSigma};
         i    := Index(R_arg, r_g);
         aa[g_mat] := i;
@@ -83,25 +83,25 @@ end function;
 
 // ---- matrix_for_v -----------------------------------------------------------
 function matrix_for_v(SL2O_arg, v)
-    mats := get_convergents(SL2O_arg, clifford_vector(v));
+    mats := GetConvergents(SL2O_arg, CliffordVector(v));
     return &*Reverse(mats);
 end function;
 
 // ---- farey_adjacent_to ------------------------------------------------------
 function farey_adjacent_to(O_arg, SL2O_arg, v, ws)
-    if is_infinite(v) then
-        return [w : w in ws | not is_infinite(w) and clifford_vector(w) in O_arg];
+    if IsInfinite(v) then
+        return [w : w in ws | not IsInfinite(w) and CliffordVector(w) in O_arg];
     else
         Mv := matrix_for_v(SL2O_arg, v);
-        assert is_infinite(Mv(v));
-        nbrs := [w: w in ws|(not is_infinite(u) and clifford_vector(u) in O_arg) where u is Mv(w)];
+        assert IsInfinite(Mv(v));
+        nbrs := [w: w in ws|(not IsInfinite(u) and CliffordVector(u) in O_arg) where u is Mv(w)];
         return nbrs;
     end if;
 end function;
 
-init_mesh := [[<infinity(cusps(cl)),IdentityMatrix(cl,2)>]];
+init_mesh := [[<Infinity(Cusps(cl)),IdentityMatrix(cl,2)>]];
 function next_mesh(mesh,I,cl,SL2O)
-  cs := cusps(cl); n := #mesh;
+  cs := Cusps(cl); n := #mesh;
   vec_gens := [cl|1] cat I;
   new_cusps := {@@};
   for i in [1..n] do
@@ -169,22 +169,22 @@ end function;
 
 // ---- manin_symbols_farey ----------------------------------------------------
 function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: use_torsion := true)
-    psl2_arg := fp_group(SL2O_arg);
-    O_arg    := clifford_order(SL2O_arg);
-    cl_arg   := clifford_algebra(O_arg);
-    I_arg    := get_I(cl_arg);
-    my_cusps := cusps(cl_arg);
-    infty_c  := infinity(my_cusps);
+    psl2_arg := FPGroup(SL2O_arg);
+    O_arg    := CliffordOrder(SL2O_arg);
+    cl_arg   := CliffAlgebra(O_arg);
+    I_arg    := GetI(cl_arg);
+    my_cusps := Cusps(cl_arg);
+    infty_c  := Infinity(my_cusps);
 
     R_transv, get_rep := RightTransversal(psl2_arg, PSigma);
     S  := FreeAbelianGroup(#R_transv);
     aa := AssociativeArray();
 
     ab_rank    := Multiplicity(AQInvariants(PSigma), 0);
-    num_cusps  := #cusps(SL2O_arg, PSigma);
+    num_cusps  := #Cusps(SL2O_arg, PSigma);
     manin_rank := ab_rank + num_cusps - 1;
 
-    R_mat_t    := [fp_element_to_matrix(SL2O_arg, r) : r in R_transv];
+    R_mat_t    := [FPElementToMatrix(SL2O_arg, r) : r in R_transv];
     tor_rels_t := (use_torsion select &cat[
         [&+[S | mat_to_free(S, r * torsion_reps_t[i]^j *
                   &*[tors_path_mats[i,l]^(-1) : l in [1..k]], aa,
@@ -218,7 +218,7 @@ function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: u
             nbrs     := farey_adjacent_to(O_arg, SL2O_arg, x_c, existing);
             for w_c in nbrs do
                 Mv := matrix_for_v(SL2O_arg, x_c);
-                u  := clifford_vector(Mv(w_c));
+                u  := CliffordVector(Mv(w_c));
                 B  := Matrix(2, 2, [cl_arg | cl_arg!u, -(cl_arg!1), cl_arg!1, cl_arg!0]);
                 A  := Mv^(-1) * B;
                 update_data(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
@@ -234,9 +234,9 @@ function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: u
         iter +:= 1;
     end while;
 
-    ps_mats := [fp_element_to_matrix(SL2O,PSigma.i): i in [1..Ngens(PSigma)]];
+    ps_mats := [FPElementToMatrix(SL2O,PSigma.i): i in [1..Ngens(PSigma)]];
     im_inf := [m*infty_c: m in ps_mats];
-    paths := [get_convergents(SL2O,clifford_vector(i)): i in im_inf|i ne infty_c];
+    paths := [GetConvergents(SL2O,CliffordVector(i)): i in im_inf|i ne infty_c];
     paths_S := [&+[S|mat_to_free(S,&*[p[l]^-1: l in [1..k]],aa,SL2O_arg,R_transv,get_rep,PSigma): k in [1..#p]]: p in paths];
     q,toq := quo<S|tor_rels_t cat farey_rels>;
     im_gamma := toq(sub<S|paths_S>);
@@ -256,7 +256,7 @@ for k in [1..#sub_list] do
     tor_rank, cf_rank, full_rank := Explode([TorsionFreeRank(i): i in MS]);
     aq_invs             := AQInvariants(PSigma);
     abelianization_rank := Multiplicity(aq_invs, 0);
-    num_cusps           := #cusps(SL2O, PSigma);
+    num_cusps           := #Cusps(SL2O, PSigma);
     expected            := abelianization_rank + num_cusps - 1;
 
     tors_count := #{t : t in fp_tors | t in PSigma};

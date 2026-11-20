@@ -1,7 +1,7 @@
 # Wider #308 probe results (cusp 2026-06-12)
 
 Partial dataset — wider probe was killed at the `.11.2` item after 11 min
-CPU + 15 GB memory (the `incremental_hecke_decomposition` call on
+CPU + 15 GB memory (the `IncrementalHeckeDecomposition` call on
 hrank-rich pdet=11 items consumed unbounded memory locally; needs different
 instrumentation or hardware to complete the full 23-item sweep). The
 combined data from `probe-308-smoke.mag` (early run) and
@@ -17,7 +17,7 @@ combined data from `probe-308-smoke.mag` (early run) and
 | 2.7.m7.28.14.1.7.7.1.1 | 12.2 | 12 | 1 | 84 | 2 s | **SUCCESS** | 2 Q-line + 0 K-conj |
 | 2.7.m7.28.14.1.7.7.1.1 | 12.3 | 12 | 7 | 84 | <60s | **ASSERT_FAIL** | line 2305 commute-stable |
 
-(*) Local DATA copies of these items have `homological_rank = \N` because UPF computed ranks but local hasn't synced. The probe bypasses the constructor's hrank gate and goes straight to `incremental_hecke_decomposition`, mirroring the path that would run after the gate on populated data.
+(*) Local DATA copies of these items have `homological_rank = \N` because UPF computed ranks but local hasn't synced. The probe bypasses the constructor's hrank gate and goes straight to `IncrementalHeckeDecomposition`, mirroring the path that would run after the gate on populated data.
 
 ## Summary
 
@@ -44,4 +44,4 @@ T_11 dim: 12 x 12
 [T_5, T_11] = T_5·T_11 - T_11·T_5 nonzero entries: 120 / 144
 ```
 
-i.e. 120 of 144 commutator entries are nonzero on `.12.3` — heavy non-commutativity. This is the root cause that will keep `.4.1` / `.12.3`-class items broken until the upstream `hecke_double_cosets` / `right_transversal_matrices` fix lands. The wire does NOT introduce or worsen this — it just exposes it earlier in the call chain (assertion instead of CES crash).
+i.e. 120 of 144 commutator entries are nonzero on `.12.3` — heavy non-commutativity. This is the root cause that will keep `.4.1` / `.12.3`-class items broken until the upstream `HeckeDoubleCosets` / `RightTransversalMatrices` fix lands. The wire does NOT introduce or worsen this — it just exposes it earlier in the call chain (assertion instead of CES crash).

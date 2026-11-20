@@ -7,10 +7,10 @@ SetLMFDBRootFolder("../../");
 SetVerbose("Clifford", 0);
 
 // --- ATTRS identical to Gamma0Eigenform ---
-attrs := get_typename_attrs("LMFDBCBMFSubEigenform");
+attrs := GetTypenameAttrs("LMFDBCBMFSubEigenform");
 assert attrs eq Sort(attrs);
 assert #attrs eq 11;
-assert attrs eq get_typename_attrs("LMFDBCBMFGamma0Eigenform");
+assert attrs eq GetTypenameAttrs("LMFDBCBMFGamma0Eigenform");
 
 // --- New / Print / eq ---
 X := New(LMFDBCBMFSubEigenform);
@@ -33,42 +33,42 @@ assert not (X eq Y);
 assert X eq X;
 
 // --- Path shape ---
-cl   := clifford_algebra(3, Q);
-O    := get_maximal_orders(cl)[1];
-SL2O := clifford_bianchi_group(O);
-dir  := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+cl   := CliffAlgebra(3, Q);
+O    := GetMaximalOrders(cl)[1];
+SL2O := CliffordBianchiGroup(O);
+dir  := GetLMFDBCBMFSubEigenformDir(SL2O);
 assert "cbmf_sub_eigenforms" in dir;
-path1 := get_lmfdb_cbmf_sub_eigenform_path(SL2O, X`label);
-path2 := get_lmfdb_cbmf_sub_eigenform_path(X);
+path1 := GetLMFDBCBMFSubEigenformPath(SL2O, X`label);
+path2 := GetLMFDBCBMFSubEigenformPath(X);
 assert path1 eq path2;
 
 // --- Commutativity + constructor + write + roundtrip (skips if DATA absent) ---
 order_label := "3.2_6.m576.192.24.1.36.6.1.1";
 sub_label   := order_label * ".6.6-1e4-6-1-2e3.a";
-SL2O36 := clifford_bianchi_group(order_label);
+SL2O36 := CliffordBianchiGroup(order_label);
 sub_path := GetLMFDBRootFolder() * "DATA/subgroups/" * order_label * "/" * sub_label;
 ok, _ := OpenTest(sub_path, "r");
 if ok then
     printf "Testing constructor for %o ...\n", sub_label;
-    X_sub  := read_lmfdb_psl2_grp_cliff_sub(sub_path);
-    grp, inclusion, _, _, _ := subgroup_fp(SL2O36, X_sub);
+    X_sub  := ReadLMFDBPSL2GrpCliffSub(sub_path);
+    grp, inclusion, _, _, _ := SubgroupFP(SL2O36, X_sub);
     PSigma := inclusion(grp);
-    is_comm := hecke_commutative(SL2O36, PSigma);
+    is_comm := HeckeCommutative(SL2O36, PSigma);
     printf "  hecke_commutative: %o\n", is_comm;
     if is_comm then
         T0  := Cputime();
-        efs := create_lmfdb_cbmf_sub_eigenform(SL2O36, sub_label, [3, 5, 7]);
+        efs := CreateLMFDBCBMFSubEigenform(SL2O36, sub_label, [3, 5, 7]);
         printf "  %o eigenform(s) in %.2f s\n", #efs, Cputime(T0);
         assert Type(efs) eq SeqEnum;
         for ef in efs do
             assert #ef`label gt 0;
             assert "-" in ef`label;
             assert ef`order eq order_label;
-            write_lmfdb_cbmf_sub_eigenform(ef : overwrite := true);
+            WriteLMFDBCBMFSubEigenform(ef : overwrite := true);
         end for;
         if #efs gt 0 then
-            loaded := read_lmfdb_cbmf_sub_eigenform(
-                get_lmfdb_cbmf_sub_eigenform_path(SL2O36, efs[1]`label));
+            loaded := ReadLMFDBCBMFSubEigenform(
+                GetLMFDBCBMFSubEigenformPath(SL2O36, efs[1]`label));
             assert loaded eq efs[1];
             printf "  Roundtrip OK: %o\n", loaded`label;
         end if;

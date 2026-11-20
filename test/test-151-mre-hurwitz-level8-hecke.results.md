@@ -25,7 +25,7 @@ Issue: hecke#151. Bug bead: he-531c. Reproduce-polecat: he-iywm.2.
 ## Implication
 
 The nontermination claim in hecke#151 holds. The hang lives **upstream** of
-`hecke_matrices_for_p` — `Gamma0_fp` for the level-8 Hurwitz subgroup
+`HeckeMatricesForP` — `Gamma0FP` for the level-8 Hurwitz subgroup
 (`D = diag(8, 1)`) never returns. This is consistent with the closure-plan
 in he-531c (`conjugate_intersection -> RightTransversal` index blow-up
 candidate) and with the family of related Hurwitz-Manin reports
@@ -36,7 +36,7 @@ exercised by this MRE until the upstream subgroup construction completes.
 
 ## Next steps (not in scope for this bead)
 
-- Localize within `Gamma0_fp` — instrument or use a smaller level-2/level-4
+- Localize within `Gamma0FP` — instrument or use a smaller level-2/level-4
   Hurwitz control to bracket the threshold.
 - Cross-check against the `magma/test/test-300-modular-symbols-crash-hurwitz.mag`
   family — same order, smaller D's may already reproduce.

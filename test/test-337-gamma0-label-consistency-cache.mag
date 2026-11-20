@@ -41,21 +41,21 @@ end function;
 function load_expected_labels(O, order_label)
     expected_by_D := AssociativeArray();
     expected_labels := [];
-    cache_path := get_lmfdb_order_snfs_path(O);
+    cache_path := GetLMFDBOrderSNFsPath(O);
     ok_cache, _ := OpenTest(cache_path, "r");
     if not ok_cache then
         return expected_by_D, expected_labels, -1, cache_path, false;
     end if;
-    X := read_lmfdb_order_snfs(cache_path);
+    X := ReadLMFDBOrderSNFs(cache_path);
     error if X`label ne order_label,
         Sprintf("order_snfs label mismatch: file=%o stored=%o expected=%o",
             cache_path, X`label, order_label);
-    attach_lmfdb_order_snfs(O, X);
+    AttachLMFDBOrderSNFs(O, X);
     for pd in Sort([k : k in Keys(O`snfs_by_det)]) do
         reps := O`snfs_by_det[pd];
-        Sort(~reps, func<A, B | StringToInteger(Split(get_label(O, A), ".")[2]) - StringToInteger(Split(get_label(O, B), ".")[2])>);
+        Sort(~reps, func<A, B | StringToInteger(Split(GetLabel(O, A), ".")[2]) - StringToInteger(Split(GetLabel(O, B), ".")[2])>);
         for D in reps do
-            lbl := order_label * "." * get_label(O, D);
+            lbl := order_label * "." * GetLabel(O, D);
             expected_by_D[D] := lbl;
             Append(~expected_labels, lbl);
         end for;
@@ -63,7 +63,7 @@ function load_expected_labels(O, order_label)
     return expected_by_D, expected_labels, X`pdet_max, cache_path, true;
 end function;
 
-gamma0_base := get_data_folder() * "gamma0/";
+gamma0_base := GetDataFolder() * "gamma0/";
 order_dirs := [f : f in Split(Pipe("ls " * gamma0_base * " 2>/dev/null", ""), "\n") | #f gt 0];
 Sort(~order_dirs);
 
@@ -84,9 +84,9 @@ for order_label in order_dirs do
     expected_labels := [];
     pdet_max := -1;
     source_path := "(not requested)";
-    O := clifford_order(order_label);
+    O := CliffordOrder(order_label);
     O`is_norm_euclidean := true;
-    cl_mag := get_algebra(get_clifford_algebra(O));
+    cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2 := MatrixAlgebra(cl_mag, 2);
 
     if check_snf_cache then
@@ -129,9 +129,9 @@ for order_label in order_dirs do
 
         if not check_snf_cache or not has_expected_cache then continue; end if;
         if pd_file gt pdet_max then continue; end if;
-        D_grp := dejsonify_matrix(cl_mag, LoadJsonb(fields[2]));
+        D_grp := DejsonifyMatrix(cl_mag, LoadJsonb(fields[2]));
         D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
-        D_can, _, _ := smith_normal_form_canonical(D, O);
+        D_can, _, _ := SmithNormalFormCanonical(D, O);
         if D ne D_can then bad_stale +:= 1; printf "BAD_STALE file=%o\n", fname; end if;
         if IsDefined(seen_by_D, D_can) then bad_duplicate +:= 1; printf "BAD_DUP file=%o other=%o\n", fname, seen_by_D[D_can]; end if;
         seen_by_D[D_can] := fname;

@@ -1,6 +1,6 @@
 # test-cones-poc-05-ray-roundtrip.mag
 
-**Purpose:** Tests the inverse Lorentz lift (cone ray → Bianchi point/cusp round-trip) using Sub-issue A intrinsics. Verifies that `lorentz_vector` → inverse map recovers the original object exactly.
+**Purpose:** Tests the inverse Lorentz lift (cone ray → Bianchi point/cusp round-trip) using Sub-issue A intrinsics. Verifies that `LorentzVector` → inverse map recovers the original object exactly.
 
 **Runtime:** 0.06s (22 cases)
 
@@ -19,5 +19,5 @@
 **Cross-refs:**
 - `test-polyhedra-A-lorentz-vector.mag` (forward direction with `recover_uhs` helper)
 - `test-cones-poc-06-hyppolt-to-cone.mag` (HypPolt → Cone using these rays)
-- `test-sub-issue-A1-caching.mag` (`cone_ray` = LCM-scaled `TorLatElt` production form)
+- `test-sub-issue-A1-caching.mag` (`ConeRay` = LCM-scaled `TorLatElt` production form)
 - `latex/notes/hyperboloid.tex` §UHS Bijection (inverse map derivation)

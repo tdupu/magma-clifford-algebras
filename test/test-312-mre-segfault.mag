@@ -38,14 +38,14 @@ item_lbl  := "2.2.m8.2.4.1.2.4.1.1.12.6e2-12e2-6e2-1-2e6.a";
 
 // Load order + SL2O from stored DATA/
 printf "[MRE-312] loading SL2O for %o\n", order_lbl;
-ok, SL2O := try_clifford_bianchi_group(order_lbl);
+ok, SL2O := TryCliffordBianchiGroup(order_lbl);
 error if not ok, Sprintf("[MRE-312] SL2O not found for %o", order_lbl);
 printf "[MRE-312] SL2O loaded (CPU=%.2o s)\n", Cputime();
 
 // Load the specific subgroup entry directly (avoids scanning all subs)
-sub_path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, item_lbl);
+sub_path := GetLMFDBPSL2GrpCliffSubPath(SL2O, item_lbl);
 printf "[MRE-312] reading sub from: %o\n", sub_path;
-sub := read_lmfdb_psl2_grp_cliff_sub(sub_path);
+sub := ReadLMFDBPSL2GrpCliffSub(sub_path);
 printf "[MRE-312] sub loaded: abelian_rank=%o index=%o num_cusps=%o (CPU=%.2o s)\n",
     sub`abelian_rank, sub`index, sub`num_cusps, Cputime();
 
@@ -54,7 +54,7 @@ assert sub`abelian_rank gt 0;
 
 // ── CHECKPOINT 1 ──────────────────────────────────────────────────────────
 printf "[MRE-312] CHECKPOINT 1: calling psl2_sub_group_data (CPU=%.2o s)\n", Cputime();
-sub_data := psl2_sub_group_data(SL2O, sub);
+sub_data := PSL2SubGroupData(SL2O, sub);
 PSigma   := sub_data["inclusion"](sub_data["group"]);
 printf "[MRE-312] CHECKPOINT 1 done: PSigma constructed (CPU=%.2o s)\n", Cputime();
 
@@ -63,14 +63,14 @@ printf "[MRE-312] CHECKPOINT 1 done: PSigma constructed (CPU=%.2o s)\n", Cputime
 // on a degree-12 coset action. The Magma segfault in all 6 failing runs
 // happened at CPU ~44.5-44.97s, which corresponds to this call.
 printf "[MRE-312] CHECKPOINT 2: calling modular_symbols (farey_cycles_v2) (CPU=%.2o s)\n", Cputime();
-ms := modular_symbols(PSigma, SL2O
+ms := ModularSymbols(PSigma, SL2O
     : method := "farey_cycles_v2",
       right_transversal := sub_data["right_transversal_matrix"]);
 printf "[MRE-312] CHECKPOINT 2 done: modular_symbols returned (CPU=%.2o s)\n", Cputime();
 
 // ── CHECKPOINT 3 ──────────────────────────────────────────────────────────
 printf "[MRE-312] CHECKPOINT 3: calling manin_symbols_tf (CPU=%.2o s)\n", Cputime();
-ms_tf := manin_symbols_tf(ms);
+ms_tf := ManinSymbolsTf(ms);
 printf "[MRE-312] CHECKPOINT 3 done: Ngens(ms_tf)=%o (CPU=%.2o s)\n", Ngens(ms_tf), Cputime();
 
 manin_rank       := Ngens(ms_tf);

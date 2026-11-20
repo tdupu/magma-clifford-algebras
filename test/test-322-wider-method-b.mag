@@ -3,10 +3,10 @@ test-322-wider-method-b.mag — Method B (fast abelianization Hecke) vs Method A
 on the Q(i) real Cremona levels with known eigenvalue data.
 
 Fast routes used:
-  Method B: hecke_operator_gamma0_fast(SL2O, D, alpha) + matrix_on_torsion_free
+  Method B: HeckeOperatorGamma0Fast(SL2O, D, alpha) + matrix_on_torsion_free
             — uses stored matrix_generators from gamma0fp_dict, no FP coset table.
-  Loading:  Gamma0_fp(SL2O, D) per level (reads specific file), not load_gamma0_data.
-  Method A: modular_symbols(..., gamma0_defining_matrix := D) which uses
+  Loading:  Gamma0FP(SL2O, D) per level (reads specific file), not load_gamma0_data.
+  Method A: ModularSymbols(..., gamma0_defining_matrix := D) which uses
             hecke_double_cosets_gamma0_fast internally.
 
 Cremona eigenvalue conversion (notes.tex §Cremona-comparison lines 4712-4737):
@@ -29,12 +29,12 @@ printf "=== test-322-wider-method-b ===\n\n";
 
 ORDER_LABEL := "2.1.m4.1.2.1.1.2.1.1";
 printf "Loading SL2O for %o ...\n", ORDER_LABEL;
-SL2O   := clifford_bianchi_group(ORDER_LABEL);
-O      := clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O   := CliffordBianchiGroup(ORDER_LABEL);
+O      := CliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2     := MatrixAlgebra(cl_mag, 2);
-psl2   := fp_group(SL2O);
-sl2quo := sl2_fp(SL2O);
+psl2   := FPGroup(SL2O);
+sl2quo := SL2FP(SL2O);
 printf "  Done. CPU=%.2os\n\n", Cputime(T0);
 
 // ── Fast single-file gamma0 loader ────────────────────────────────────────
@@ -43,19 +43,19 @@ printf "  Done. CPU=%.2os\n\n", Cputime(T0);
 procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, ~sl2quo, n)
     order_label  := ORDER_LABEL;
     gamma0_label := order_label * "." * IntegerToString(n) * ".1";
-    fpath        := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-    X            := read_lmfdb_gamma0(fpath : single := true)[1];
+    fpath        := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+    X            := ReadLMFDBGamma0(fpath : single := true)[1];
 
-    beta_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+    beta_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
     beta      := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
 
     F           := FreeGroup(#X`fp_generators);
     gamma0, _   := quo<F | X`relations>;
     imgs        := [&*[sl2quo.x : x in y] : y in X`fp_generators];
     inclusion   := hom<gamma0->sl2quo | imgs>;
-    raw_gens    := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+    raw_gens    := DejsonifyMatrixList(cl_mag, X`matrix_generators);
     gens_mats   := [M2 ! Eltseq(m) : m in raw_gens];
-    raw_reps    := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+    raw_reps    := DejsonifyMatrixList(cl_mag, X`matrix_coset_representatives);
     mat_reps    := [M2 ! Eltseq(m) : m in raw_reps];
 
     if not assigned SL2O`gamma0fp_dict then
@@ -197,10 +197,10 @@ for lev in LEVELS do
     B_Tps  := [];
     for p in TEST_PS do
         alpha := M2 ! [cl_mag | p, 0, 0, 1];
-        Tp_B  := hecke_operator_gamma0_fast(SL2O, D, alpha);
+        Tp_B  := HeckeOperatorGamma0Fast(SL2O, D, alpha);
         Append(~B_Tps, Tp_B);
     end for;
-    B_Tbad := hecke_operator_gamma0_fast(SL2O, D, M2![cl_mag|bad_p,0,0,1]);
+    B_Tbad := HeckeOperatorGamma0Fast(SL2O, D, M2![cl_mag|bad_p,0,0,1]);
     printf "  [Method B matrices computed. CPU=%.2os]\n", Cputime(T0);
 
     // Print Method B results
@@ -254,9 +254,9 @@ for lev in LEVELS do
 
     // ── Method A: Manin symbols (fast path via gamma0_defining_matrix) ────
     printf "\n  ── Method A (Manin symbols farey_cycles_v2, target dim=%o) ─\n", manin;
-    MS := modular_symbols(PSigma, SL2O
+    MS := ModularSymbols(PSigma, SL2O
         : method := "farey_cycles_v2", gamma0_defining_matrix := D);
-    manin_actual := TorsionFreeRank(manin_symbols_tf(MS));
+    manin_actual := TorsionFreeRank(ManinSymbolsTf(MS));
     printf "  manin_rank=%o (target %o) CPU=%.2os\n", manin_actual, manin, Cputime(T0);
     if manin_actual ne manin then
         printf "  *** RANK MISMATCH: got %o, expected %o (farey_cycles_v2 bug?)\n",
@@ -268,9 +268,9 @@ for lev in LEVELS do
     A_Tps := [];
     for p in TEST_PS do
         alpha := M2 ! [cl_mag | p, 0, 0, 1];
-        Append(~A_Tps, ChangeRing(hecke_matrix_tf(MS, alpha), Q));
+        Append(~A_Tps, ChangeRing(HeckeMatrixTf(MS, alpha), Q));
     end for;
-    A_Tbad := ChangeRing(hecke_matrix_tf(MS, M2![cl_mag|bad_p,0,0,1]), Q);
+    A_Tbad := ChangeRing(HeckeMatrixTf(MS, M2![cl_mag|bad_p,0,0,1]), Q);
 
     if manin_actual eq 1 then
         printf "\n  Prime  | Method A | Cremona  | Match\n";

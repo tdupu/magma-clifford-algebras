@@ -79,7 +79,7 @@ These were previously FIXTURE-BLOCKED with the error `FAIL  SL2O loaded / Cannot
 
 ## Notes
 
-- `gamma0` data (in `magma/DATA/gamma0/`) is NOT required by these tests — `Gamma0_fp`
+- `gamma0` data (in `magma/DATA/gamma0/`) is NOT required by these tests — `Gamma0FP`
   computes from scratch for small index (e.g., index-3 subgroups complete in <1s).
 - Only `2.1` and `3.1_1` data are needed for the currently known FIXTURE-BLOCKED tests.
   Other algebra labels (`2.2`, `2.3`, `3.1_2`, etc.) are in the upstream repo if

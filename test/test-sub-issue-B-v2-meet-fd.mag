@@ -1,26 +1,26 @@
-// Sub-issue B v2: cone(::HypPol) works on real FD cells without RationalPoints crash.
+// Sub-issue B v2: Cone(::HypPol) works on real FD cells without RationalPoints crash.
 // Validates: no crash, correct dimension, meet eager-sets cone, Hurwitz FD too.
 Z := Integers();
 Q := Rationals();
 AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
-printf "=== Sub-issue B v2: cone(::HypPol) FD test ===\n";
+printf "=== Sub-issue B v2: Cone(::HypPol) FD test ===\n";
 
 // ── Q(i) FD ──────────────────────────────────────────────────────────
-cl := clifford_algebra(Q, [-1]);
-O  := maximal_orders(cl)[1];
+cl := CliffAlgebra(Q, [-1]);
+O  := MaximalOrders(cl)[1];
 
 t0 := Cputime();
-FD := fundamental_domain(O);
+FD := FundamentalDomain(O);
 printf "Q(i) FD: %o sec, #cells = %o\n", Cputime(t0), #FD;
 
 for j in [1..#FD] do
     pol := FD[j];
-    n_hs := #halfspaces(pol);
+    n_hs := #Halfspaces(pol);
 
     t1 := Cputime();
-    C := cone(pol);
+    C := Cone(pol);
     t1 := Cputime(t1);
 
     n_rays := #Rays(C);
@@ -31,7 +31,7 @@ for j in [1..#FD] do
     require d gt 0 : "cone dimension should be > 0 for nonempty FD cell " * Sprint(j);
 
     // Caching: second call should return the same cached cone.
-    C2 := cone(pol);
+    C2 := Cone(pol);
     require Seqset(Rays(C)) eq Seqset(Rays(C2)) : "caching: second cone call gave different rays";
 end for;
 
@@ -45,35 +45,35 @@ if #FD ge 2 then
 
     // The eager cone should equal the explicit meet.
     C_eager  := P3`cone;
-    C_manual := cone(P1) meet cone(P2);
+    C_manual := Cone(P1) meet Cone(P2);
     require Seqset(Rays(C_eager)) eq Seqset(Rays(C_manual)) :
-        "meet cone mismatch: eager P3`cone != cone(P1) meet cone(P2)";
+        "meet cone mismatch: eager P3`cone != Cone(P1) meet Cone(P2)";
     printf "Q(i) meet cone check: PASS (#rays = %o)\n", #Rays(C_eager);
 end if;
 
 // ── Q(i): compare vs vertex-based hyppolt_cone where polytope is available ──
 // Build a simple sphere + flat halfspace intersection and compare both paths.
-H  := hyperbolic_space(cl);
-L  := toric_lattice(H);
-C  := cusps(cl);
-i1 := get_I(cl)[1];
+H  := HyperbolicSpace(cl);
+L  := ToricLattice(H);
+C  := Cusps(cl);
+i1 := GetI(cl)[1];
 
 // Halfspace path (new): bubble + two flat halfspaces.
-bub   := bubble(H);                                         // Q(u)+t^2 >= 1
-hs_re := flat_halfspace(H, CoordinateRing(affine_space(H)).1, 1);    // u0 >= 0
+bub   := Bubble(H);                                         // Q(u)+t^2 >= 1
+hs_re := FlatHalfspace(H, CoordinateRing(AffineSpace(H)).1, 1);    // u0 >= 0
 P_hs  := bub meet hs_re;
-C_from_hs := cone(P_hs);
+C_from_hs := Cone(P_hs);
 printf "simple cell (halfspace path): Dim=%o, #rays=%o\n",
     Dimension(C_from_hs), #Rays(C_from_hs);
 
 // Vertex path (old): known vertices of the same region.
 // Region: Q(u)+t^2>=1, u0>=0. Vertices: infinity + cusp at i (on sphere, u0=0).
-csp_inf := infinity(C);
-csp_i   := cusp(C, i1);
+csp_inf := Infinity(C);
+csp_i   := Cusp(C, i1);
 polt_verts := New(HypPolt);
 polt_verts`hyperbolic_space := H;
 polt_verts`vertices := {@ csp_inf, csp_i @};
-C_from_verts := hyppolt_cone(polt_verts);
+C_from_verts := HyppoltCone(polt_verts);
 printf "simple cell (vertex path): Dim=%o, #rays=%o\n",
     Dimension(C_from_verts), #Rays(C_from_verts);
 
@@ -104,20 +104,20 @@ else
 end if;
 
 // ── Hurwitz FD ───────────────────────────────────────────────────────
-cl_h := clifford_algebra(3, Q);
-O_h  := maximal_orders(cl_h)[1];
+cl_h := CliffAlgebra(3, Q);
+O_h  := MaximalOrders(cl_h)[1];
 
 t0 := Cputime();
-FD_h := fundamental_domain(O_h);
+FD_h := FundamentalDomain(O_h);
 printf "Hurwitz FD: %o sec, #cells = %o\n", Cputime(t0), #FD_h;
 
 for j in [1..#FD_h] do
     pol := FD_h[j];
-    C_h := cone(pol);
+    C_h := Cone(pol);
     printf "  Hurwitz cell %o: #hs=%o, Dim=%o, #rays=%o\n",
-        j, #halfspaces(pol), Dimension(C_h), #Rays(C_h);
+        j, #Halfspaces(pol), Dimension(C_h), #Rays(C_h);
     require Dimension(C_h) gt 0 :
-        "Hurwitz cone(pol) zero dimension for cell " * Sprint(j);
+        "Hurwitz Cone(pol) zero dimension for cell " * Sprint(j);
 end for;
 
 printf "=== PASS ===\n";

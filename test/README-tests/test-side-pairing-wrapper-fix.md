@@ -26,8 +26,8 @@ The wrapper fix (f → fg) resolves the main rotation case but leaves one known 
 
 **Gotchas / known issues:**
 
-- Taylor flagged this wrapper at line 2162 as a candidate for future deprecation in favor of `sl2_data`-based access (the wrapper reconstructs data that is already stored). Until that refactor, the wrapper is the public API for `side_pairing(::CliffOrd)`.
-- Do NOT use `side_pairing(O)` to obtain action matrices for cone-primary group action on `HypPolt` — the matrices it returns can be improper (creek's 2026-06-20 report). Use the `sl2_data` dict directly.
+- Taylor flagged this wrapper at line 2162 as a candidate for future deprecation in favor of `SL2Data`-based access (the wrapper reconstructs data that is already stored). Until that refactor, the wrapper is the public API for `side_pairing(::CliffOrd)`.
+- Do NOT use `side_pairing(O)` to obtain action matrices for cone-primary group action on `HypPolt` — the matrices it returns can be improper (creek's 2026-06-20 report). Use the `SL2Data` dict directly.
 
 **Cross-refs:**
 

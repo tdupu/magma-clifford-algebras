@@ -1,7 +1,7 @@
 // sweep-stale-on-upf.mag
 //
 // For every stored Gamma0 entry across all orders, check whether
-// defining_element == smith_normal_form_canonical(defining_element).
+// defining_element == SmithNormalFormCanonical(defining_element).
 // Report all stale entries (where they differ). Pre-#182 entries had
 // non-canonical SNF defining_elements that the post-#182 code skips
 // instead of overwriting.
@@ -31,9 +31,9 @@ for ord_label in orders do
 
     n_stale := 0; n_ok := 0; n_err := 0;
     try
-        SL2O   := clifford_bianchi_group(ord_label);
-        O      := clifford_order(SL2O);
-        cl_mag := get_algebra(clifford_algebra(O));
+        SL2O   := CliffordBianchiGroup(ord_label);
+        O      := CliffordOrder(SL2O);
+        cl_mag := GetAlgebra(CliffAlgebra(O));
         M2     := MatrixAlgebra(cl_mag, 2);
     catch e
         printf "  SKIP (clifford_bianchi_group failed)\n";
@@ -43,10 +43,10 @@ for ord_label in orders do
     for f in fnames do
         path := sub_dir * f;
         try
-            X      := load_lmfdb_gamma0(Split(Read(path), "\n")[1]);
-            beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+            X      := LoadLMFDBGamma0(Split(Read(path), "\n")[1]);
+            beta_grp := DejsonifyMatrix(cl_mag, X`defining_element);
             beta   := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
-            D_can, _, _ := smith_normal_form_canonical(beta, O);
+            D_can, _, _ := SmithNormalFormCanonical(beta, O);
             if beta ne D_can then
                 n_stale +:= 1;
                 Append(~stale_files, path);

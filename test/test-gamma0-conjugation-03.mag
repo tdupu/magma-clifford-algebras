@@ -4,17 +4,17 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford",0);
 SetLMFDBRootFolder("../");
 
-cl:=clifford_algebra(Q,[-1,-1]);
-ords:=load_clifford_orders(cl);
+cl:=CliffAlgebra(Q,[-1,-1]);
+ords:=LoadCliffordOrders(cl);
 O:=ords[1];
-SL2O:=clifford_bianchi_group(get_label(O));
-O:=clifford_order(SL2O);
-cl:=clifford_algebra(O);
-cl_mag:=get_algebra(cl);
+SL2O:=CliffordBianchiGroup(GetLabel(O));
+O:=CliffordOrder(SL2O);
+cl:=CliffAlgebra(O);
+cl_mag:=GetAlgebra(cl);
 M2:=MatrixAlgebra(cl_mag,2);
 
 "Loading stored Gamma0 data...";
-load_gamma0_data(SL2O);
+LoadGamma0Data(SL2O);
 "Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
 
 // Group by canonical SNF.
@@ -30,7 +30,7 @@ parts := AssociativeArray();   // D (AlgMatElt) -> SeqEnum of entries
 for k in Keys(SL2O`gamma0fp_dict) do
     alpha := M2!k;
     if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
-    D, L, R := smith_normal_form_canonical(alpha, O);
+    D, L, R := SmithNormalFormCanonical(alpha, O);
     gens_mats := SL2O`gamma0fp_dict[k][3];
     entry := <alpha, k, L, gens_mats>;
     if IsDefined(parts, D) then
@@ -44,12 +44,12 @@ end for;
 "Classes with >= 2 members:", #[D : D in Keys(parts) | #parts[D] ge 2];
 "";
 
-psl2 := fp_group(SL2O);
+psl2 := FPGroup(SL2O);
 
 // ── SL2 version: work with generator matrices ─────────────────────────────
 // Gamma0(D) = L * Gamma0(alpha) * L^{-1}, so conjugated generators satisfy
 // the matrix membership condition alpha^{-1} * m * alpha in M_2(O) iff
-// D^{-1} * (L*g*L^{-1}) * D in M_2(O), which is exactly Gamma0_mat_test(SL2O, D).
+// D^{-1} * (L*g*L^{-1}) * D in M_2(O), which is exactly Gamma0MatTest(SL2O, D).
 
 "=== SL2 (matrix) version ===";
 sl2_pass := 0;
@@ -57,7 +57,7 @@ sl2_pass := 0;
 for D in Keys(parts) do
     members := parts[D];
     if #members lt 2 then continue; end if;
-    mat_test := Gamma0_mat_test(SL2O, D);
+    mat_test := Gamma0MatTest(SL2O, D);
     for entry in members do
         alpha := entry[1]; k := entry[2]; L := entry[3]; gens_mats := entry[4];
         L_inv     := L^(-1);
@@ -82,12 +82,12 @@ psl2_pass := 0;
 for D in Keys(parts) do
     members := parts[D];
     if #members lt 2 then continue; end if;
-    psl2_test := PGamma0_fp_test(SL2O, D);
+    psl2_test := PGamma0FPTest(SL2O, D);
     for entry in members do
         alpha := entry[1]; k := entry[2]; L := entry[3]; gens_mats := entry[4];
         L_inv      := L^(-1);
         conj_gens  := [L * g * L_inv : g in gens_mats];
-        fp_gens    := [matrix_to_fp_element(SL2O, g) : g in conj_gens];
+        fp_gens    := [MatrixToFPElement(SL2O, g) : g in conj_gens];
         assert &and[psl2_test(g) : g in fp_gens];
     end for;
     psl2_pass +:= 1;

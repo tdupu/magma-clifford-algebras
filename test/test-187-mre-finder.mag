@@ -3,7 +3,7 @@
 // Issue #187/#188 unified investigation — Step 1: find the minimal failing
 // entry.  Iterate every stored 2.1 (Gaussian) Gamma0 entry; for each, load
 // alpha + the stored right_transversal_matrix, build PSigma, call
-// is_right_transversal(psl2_quo, PSigma, T).  The first label where ok=false
+// IsRightTransversal(psl2_quo, PSigma, T).  The first label where ok=false
 // is the MRE for #187 (and presumably the upstream of #188).
 //
 // Output: ordered list of all entries with pass/fail + index + pdet so we
@@ -16,12 +16,12 @@ AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
 SetLMFDBRootFolder("../");
 
-SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
-O      := clifford_order(SL2O);
-cl     := clifford_algebra(O);
-cl_mag := get_algebra(cl);
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+O      := CliffordOrder(SL2O);
+cl     := CliffAlgebra(O);
+cl_mag := GetAlgebra(cl);
 M2     := MatrixAlgebra(cl_mag, 2);
-data_dir := get_lmfdb_gamma0_path(O);
+data_dir := GetLMFDBGamma0Path(O);
 
 // Enumerate every entry on disk.
 entry_files := Split(Pipe("ls " * data_dir, ""), "\n");
@@ -45,16 +45,16 @@ Sort(~labelled, func<a, b | a[1] - b[1]>);
 first_failing := "";
 all_results := [];
 
-psl2_quo := fp_group(SL2O);
+psl2_quo := FPGroup(SL2O);
 
 for pair in labelled do
     label := pair[2];
     pdet  := pair[1];
     fpath := data_dir * label;
-    X     := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
-    alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+    X     := LoadLMFDBGamma0(Split(Read(fpath), "\n")[1]);
+    alpha := M2 ! [DejsonifyMatrix(cl_mag, X`defining_element)[i][j]
                     : i in [1..2], j in [1..2]];
-    _ := Gamma0_fp(SL2O, alpha);
+    _ := Gamma0FP(SL2O, alpha);
     ok_def, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
     error if not ok_def, "Gamma0_fp failed for " cat label;
 
@@ -66,11 +66,11 @@ for pair in labelled do
     PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
 
     // is_right_transversal takes (SL2O, mem::UserProgram, T::SeqEnum[AlgMatElt]).
-    // For Gamma0(alpha), the membership test is Gamma0_mat_test(SL2O, alpha).
-    mem := Gamma0_mat_test(SL2O, alpha);
+    // For Gamma0(alpha), the membership test is Gamma0MatTest(SL2O, alpha).
+    mem := Gamma0MatTest(SL2O, alpha);
 
     t := Cputime();
-    ok_T := is_right_transversal(SL2O, mem, T_mat);
+    ok_T := IsRightTransversal(SL2O, mem, T_mat);
     t_check := Cputime(t);
 
     Append(~all_results, <label, pdet, X`index, ok_T, t_check>);

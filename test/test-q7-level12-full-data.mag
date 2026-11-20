@@ -27,15 +27,15 @@ printf "=== Q(sqrt(-7)) Gamma_0(12) full data ===\n";
 printf "Start: CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime()-T0_wall;
 
 order_label := "2.7.m7.28.14.1.7.7.1.1";
-SL2O := clifford_bianchi_group(order_label);
-O    := get_clifford_order(SL2O);
-cl_mag := get_algebra(get_clifford_algebra(O));
+SL2O := CliffordBianchiGroup(order_label);
+O    := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
 M2   := MatrixAlgebra(cl_mag, 2);
 
 good_primes := [5, 11, 13, 17, 19, 23];
 conductor   := 84;  // 12 * 7
 printf "Order: %o  (disc=%o)\n", order_label,
-    AbsoluteValue(Integers() ! discriminant(O));
+    AbsoluteValue(Integers() ! Discriminant(O));
 printf "Level: 12  conductor: %o = 2^2 * 3 * 7\n", conductor;
 printf "Good primes: %o\n\n", good_primes;
 
@@ -49,10 +49,10 @@ for gamma0_label in items do
     printf "ITEM: %o\n", gamma0_label;
     printf "============================================================\n";
 
-    fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
-    X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+    fpath := GetDataFolder() * "gamma0/" * order_label * "/" * gamma0_label;
+    X_stored := ReadLMFDBGamma0(fpath : single := true)[1];
 
-    D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+    D_grp := DejsonifyMatrix(cl_mag, X_stored`defining_element);
     D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
 
     printf "\n1. DEFINING MATRIX:\n";
@@ -61,7 +61,7 @@ for gamma0_label in items do
     printf "   level_norm = %o\n", X_stored`level_norm;
 
     // --- Build PSigma (uses cached gamma0fp_dict after first call) ---
-    _ := Gamma0_fp(SL2O, D);
+    _ := Gamma0FP(SL2O, D);
     ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
     assert ok;
     T_mat := d_entry["right_transversal_matrix"];  // SeqEnum[AlgMatElt]
@@ -71,16 +71,16 @@ for gamma0_label in items do
     printf "   CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime()-T0_wall;
 
     // --- Manin rank from first principles ---
-    MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2",
+    MS := ModularSymbols(PSigma, SL2O : method := "farey_cycles_v2",
         gamma0_defining_matrix := D, right_transversal := T_mat);
-    manin_computed := rank(MS);
+    manin_computed := Rank(MS);
 
     // --- Homological rank from relative_h1 (must pass right_transversal) ---
-    _, hom_computed := relative_h1(SL2O, PSigma
+    _, hom_computed := RelativeH1(SL2O, PSigma
         : gamma0_defining_matrix := D, right_transversal := T_mat);
 
     // --- Cusps (must pass right_transversal for consistent result) ---
-    cusp_reps := cusps(SL2O, PSigma
+    cusp_reps := Cusps(SL2O, PSigma
         : gamma0_defining_matrix := D, right_transversal := T_mat);
     cusps_computed := #cusp_reps;
 
@@ -93,7 +93,7 @@ for gamma0_label in items do
     printf "    stored homological_rank = %o\n", X_stored`homological_rank;
     printf "    stored num_cusps        = %o\n", X_stored`num_cusps;
     printf "  Computed from scratch:\n";
-    printf "    computed manin (rank(MS))   = %o\n", manin_computed;
+    printf "    computed manin (Rank(MS))   = %o\n", manin_computed;
     printf "    computed hom (relative_h1)  = %o\n", hom_computed;
     printf "    computed cusps              = %o\n", cusps_computed;
     formula_val := hom_computed + cusps_computed - 1;
@@ -118,7 +118,7 @@ for gamma0_label in items do
     printf "   -----+-----+--------------------------------------------------\n";
     for p in good_primes do
         alpha_p := M2 ! [cl_mag | p, 0, 0, 1];
-        Tp := ChangeRing(hecke_matrix_tf(MS, alpha_p), Q);
+        Tp := ChangeRing(HeckeMatrixTf(MS, alpha_p), Q);
         chpoly := CharacteristicPolynomial(Tp);
         rts := Roots(chpoly);
         if #rts gt 0 then
