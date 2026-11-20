@@ -1,0 +1,125 @@
+Z:=Integers();
+Q:=RationalField();
+
+AttachSpec("../hecke.spec");
+load "fundamental-domain.mag";
+
+cl:=clifford_algebra(Q,[-1,-1,-1]);
+I:=get_I(cl);
+cl_big:=clifford_algebra(Q,[-1,-1,-1,-1]);
+I_big:=get_I(cl_big);
+Inds_big:=get_vector_indices(cl_big);
+Inds:=get_vector_indices(cl);
+O:=get_maximal_orders(cl)[1];
+
+inner_product:=func<x,y|Eltseq((nm(x+y)-nm(x)-nm(y)))[1]/2>;
+
+function vec_seq(w)
+    cl:=Parent(w);
+    I:=get_I(cl);
+    vs:=[cl!1] cat I;
+    return Vector([inner_product(w,v) : v in vs]);
+end function;
+
+vec_seq(I[1]);
+
+function vec_seq_trun(w)
+    v:=Eltseq(vec_seq(w));
+    return Vector(v[1..#v-1]);
+end function;
+
+vec_seq_trun(I[1]);
+
+function make_vector(cl,wv)
+    I:=get_I(cl);
+    wv_seq:=Eltseq(wv);
+    vs:=[cl!1] cat I;
+    return &+[wv[i]*vs[i] : i in [1..#wv_seq]];
+end function;
+
+//We are going to do 2*x the element then test.
+vecs:=[cl!Eltseq(v) : v in Basis(vec(O))];
+M:=Matrix([vec_seq(w) : w in vecs]);
+Lat:=2*LatticeWithBasis(M);
+gp := sub<GL(4,Z)|[PermutationMatrix(Z,i): i in Generators(SymmetricGroup(4))],[DiagonalMatrix([i eq j select 1 else -1: i in [1..4]]): j in [1..4]]>;
+//fd := voronoi_cell(Lat);
+new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(Lat,gp); // 6 seconds
+
+/*
+For each Facet the is some v in lps such that the facet is equidistant from v and 0.
+*/
+
+function reduce1(x,seq)
+/*
+This function reduces a clifford vector to its
+fundamental domain for the stabilizer of infinity.
+*/
+    cl_big:=Parent(x);
+    xv1:=vec_seq_trun(2*x);
+    add,pt:=to_vor(fd,lps,xv1);
+    return x-make_vector(cl_big,vec_seq_trun(x))+make_vector(cl_big,pt/2),seq cat [Matrix(2,2,[cl|1,make_vector(cl,add/2),0,1])];
+end function;
+
+function reduce0(x,seq)
+/*
+This function reduces a clifford vector in H^{n+1}
+to its fundamental domain for PSL2(O).
+*/
+    redx,seq1:=reduce1(x,seq);
+    if x ne redx then
+        return reduce0(redx,seq1);
+    end if;
+    
+    if Eltseq(nm(x))[1] lt 1 then
+        return reduce0(-x^(-1),seq1 cat [Matrix(2,2,[cl|0,1,-1,0])]);
+    else
+        return x,seq;
+    end if;
+end function;
+
+function reduce0_vec(cl_big,xv,seq)
+/*
+This function reduces a clifford vector in H^{n+1}
+to its fundamental domain for PSL2(O).
+*/
+    x:=reduce0(make_vector(cl_big,xv),seq);
+    x_red,seq1:=reduce0(x,seq);
+    return vec_seq(x_red),seq1;
+end function;
+
+function height(y)
+    cl:=Parent(y);
+    yv:=vec_seq(y);
+    seq:=Eltseq(yv);
+    return seq[#seq];
+end function;
+
+/*
+m:=4;
+//x:=13+2*I_big[1]+3/5*I_big[2]+6/11*I_big[3]+10*I_big[4];
+x:=10*I_big[4];
+y:=I_big[3]*(-(x+1)^(-1)+I_big[2])*star(I_big[3]);
+reduce1(y);
+reduce0(y);
+*/
+
+
+
+/*
+After all of that code runs, in that order, then
+
+--reduce0 is used to reduce a clifford vector in cl_big where its first part n components are in the  fundamental domain for the stabilizer of infinity.
+
+--reduce1 will reduce to the stabilizer of infinity.
+
+--reduce0_vec, gives a magma-vector space version of reduce0.
+*/
+
+/*
+m:=4;
+//x:=13+2*I_big[1]+3/5*I_big[2]+6/11*I_big[3]+10*I_big[4];
+x:=10*I_big[4];
+y:=I_big[3]*(-(x+1)^(-1)+I_big[2])*star(I_big[3]);
+reduce1(y);
+reduce0(y);
+*/

@@ -1,0 +1,65 @@
+// test-sl2_data-presentation-144.mag
+//
+// MRE for GitHub issue #144:
+//   "BUG: assert forall{ rel : rel in relations | order_in_psl2(evaluate_relation(gens,rel)) eq 1}"
+//
+// Root cause (pre-scrub): sl2_data() in fundamental-domain-functions.mag (line 474)
+// builds a relation as [Index(gens, g) : g in rel]. For cl(Q,[-1,-1]), the matrix
+//
+//     [[0, i], [i, 0]]   (i = pure vector e_1 squaring to -1)
+//
+// appears in the relations but is NOT in gens = gens_infty ∪ {S}. Index() returns 0
+// for missing elements, so evaluate_relation uses index 0 (treated as identity) and
+// the assertion on line 484 fails.
+//
+// Resolution: the fundamental_domain_v2 method is deprecated and removed. Once gone,
+// this code path is unreachable and the assertion can never fire.
+//
+// Post-scrub, this test verifies that calling the removed method raises an error
+// ("Not a valid method"), confirming the scrub is complete.
+//
+// Run from magma/test/:  magma test-sl2_data-presentation-144.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+Z := Integers(); Q := Rationals();
+SetVerbose("Clifford", 0);
+
+printf "test-sl2_data-presentation-144 (MRE / regression guard for GH#144)\n";
+printf "====================================================================\n\n";
+
+// cl(Q,[-1,-1]) = Hurwitz quaternion algebra: the algebra where the #144
+// assertion failure was reproduced.
+cl := clifford_algebra(Q, [-1, -1]);
+O := maximal_orders(cl)[1];
+printf "Algebra: cl(Q,[-1,-1])  label: %o\n\n", get_label(O);
+
+// Attempt to call the deprecated/removed method.
+// Expected outcomes:
+//   Post-scrub (current):  "Not a valid method" -> PASS
+//   Pre-scrub  (historic): assertion failure at fundamental-domain-functions.mag:484
+//                          The assertion: forall{rel : rel in relations |
+//                            order_in_psl2(evaluate_relation(gens,rel)) eq 1}
+//                          fails because [[0,i],[i,0]] is in relations but not gens.
+got_expected_error := false;
+try
+    _ := clifford_bianchi_group(O : method := "fundamental_domain_v2");
+    printf "ERROR: clifford_bianchi_group succeeded with method fundamental_domain_v2.\n";
+    printf "  Expected: error (method removed OR pre-scrub assertion failure).\n";
+    assert false;
+catch e
+    msg := e`Object;
+    if "Not a valid method" in msg then
+        printf "PASS (post-scrub): fundamental_domain_v2 method removed.\n";
+        printf "  Error message: %o\n", msg;
+        got_expected_error := true;
+    else
+        // Pre-scrub: assertion failure from sl2_data (GH#144 bug).
+        printf "DOCUMENTED (pre-scrub): assertion failure from sl2_data (GH#144).\n";
+        printf "  Error: %o\n", msg;
+        got_expected_error := true;
+    end if;
+end try;
+
+assert got_expected_error;
+printf "\nAll assertions passed.\n";

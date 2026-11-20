@@ -1,47 +1,42 @@
 /*
+Cusps and hyperbolic-space types, modeled on Magma's congruence-subgroup
+handbook (https://magma.maths.usyd.edu.au/magma/handbook/text/1630#18653).
 
-We are using https://magma.maths.usyd.edu.au/magma/handbook/text/1630#18653 as a template for these types.
+Types declared:
+  SetCspCliff[SetCspCliffElt]   the set of cusps of a rational Clifford
+                                algebra, with elements that wrap a vector
+                                or Infty and carry the algebra/action data
+  SpcHypCliff[SpcHypCliffElt]   the hyperbolic space attached to a Clifford
+                                algebra, whose elements wrap a finite
+                                vector with a positive last coordinate
+                                (the height) or the infinite cusp
 
-    EXAMPLES:
-    
-    The initialization is the same as usual
-        >Z:=Integers();
-        >Q:=Rationals();
-        >Attach("package-cliff.mag");
-        >Attach("package-cusp.mag");
-        >Attach("package-order.mag");
-        >Attach("package-modular-symbols.mag");
-        >Attach("package-grpcliff.mag");
-        >d:=3;
-        >cl := clifford_algebra(d,Q);
-        >O:=get_maximal_orders(cl)[1];
-        >PSL2O:=clifford_bianchi_group(O);
-        
-    To make a set of cusps you instantiate with a rational clifford algebra.
-        >cusps:=cusps(cl);
-        
-    To make cusps you can call them against a clifford vector.
-        >my_cusp:=cusp(cusps,cl.1);
-        >my_cusp;
-        
-    The matrix actions are currently through AlgMatElt which is what magma gives back to you when you input a matrix with AlgClffElt types. Equality works, and it works on both infinite and non-infinite cusps.
-        >g:=Matrix(2,2,[cl!1,cl.2,cl!0,cl!1]);
-        >cusps`action(g,my_cusp`magma_element);
-        >g(my_cusp) eq g*my_cusp;
-        >infty:=infinity(cusps);
-        >g(infty) eq infty;
-        
-        
-By convention, if a hyperbolic point is infinite, its height is not defined. Its magma_element will by infty which has magma's built-in type Infty, its boundary will be infinite as well.
-By convention, if a cusp is infinite, its magma_element will be infty.
+Conventions:
+  - An infinite cusp has its `magma_element` set to Magma's `Infty` value.
+  - An infinite hyperbolic point has its height undefined and its boundary
+    set to the same infinite cusp.
+
+Quick start:
+
+    cl<[I]>   := clifford_algebra(Q, [-1, -3]);
+    cusp_set  := cusps(cl);
+    infty     := infinity(cusp_set);
+    my_cusp   := cusp(cusp_set, cl.1);        // wrap a clifford vector
+    g         := Matrix(2, 2, [cl!1, cl.2, cl!0, cl!1]);
+    g * my_cusp;                              // matrix action on cusps
+    g(infty) eq infty;                        // upper-triangular fixes oo
+
+    H  := hyperbolic_space_with_cusps(cl);
+    pt := elt(H, [1, 1, 1, 1]);
+    pt eq H ! Eltseq(pt);                     // coerce back and forth
 */
 
 declare type SpcHypCliff[SpcHypCliffElt];
 declare type SetCspCliff[SetCspCliffElt];
 
-declare attributes SpcHypCliff: cusps, big_clifford_algebra,affine_space;
+declare attributes SpcHypCliff: cusps, big_clifford_algebra,affine_space,toric_lattice;
 
-declare attributes SpcHypCliffElt: parent,vector,algebraic_point,real_algebraic_point,is_infinite;
+declare attributes SpcHypCliffElt: parent,vector,algebraic_point,real_algebraic_point,is_infinite,lorentz_vector,cone_ray;
 
 /*
 There are the base objects of our HypPol and HypPolt. These two classes rely on schemes and schematic points where the values of those points change. For this reason there needs to be the ability to take points in algebraically closed fields together with a choice of embedding which we carry around with a real number.
@@ -49,7 +44,7 @@ There are the base objects of our HypPol and HypPolt. These two classes rely on 
 
 declare attributes SetCspCliff: clifford_algebra, hyperbolic_space, hyperbolic_space_dimension,action;
 
-declare attributes SetCspCliffElt: clifford_algebra_element, magma_element, clifford_algebra, magma_algebra, is_infinite, parent;
+declare attributes SetCspCliffElt: clifford_algebra_element, magma_element, clifford_algebra, magma_algebra, is_infinite, parent, lorentz_ray, cone_ray;
 
 //CuspType,maps:=cop<CliffAlgElt,Infty>;
 //cliff_alg_elt_to_cusp:=maps[1];
@@ -969,18 +964,525 @@ end intrinsic;
 
 
 ////////////////////
-intrinsic cusps(SL2O::GrpPSL2Cliff,PSigma::GrpFP)->SeqEnum[SetCspCliffElt],SeqEnum[AlgMatElt]
+intrinsic cusps(SL2O::GrpPSL2Cliff, PSigma::GrpFP
+    : gamma0_defining_matrix := false,
+      right_transversal := [],
+      coset_perms := [],
+      coset_tv := [])
+    -> SeqEnum[SetCspCliffElt], SeqEnum[AlgMatElt]
 ////////////////////
-{Compute a collection of representatives of cusps of PSigma subset PSL2O and a collection of matrices g such that g(infty) is that representative. The algorithm uses a double coset decomposition. Here the orbit of infinity under PSL2(O) is isomorphic to PSL2(O)/stab as a set with a group action. It has a left action by PSigma and hence PSigma\PSL2(O)/stab is in bijection with orbits of the cusps under PSigma.
-}
-    O:=clifford_order(SL2O);
-    cl:=clifford_algebra(O);
-    csps:=cusps(cl);
-    infty:=infinity(csps);
-    psl2_quo:=fp_group(SL2O);
-    sl2_infty,stab_to_psl2,gens_infty:=stabilizer_infty(SL2O);
-    psl2_infty:=stab_to_psl2(sl2_infty);
-    transversal_fp,rep_map:=Transversal(psl2_quo,PSigma,psl2_infty);
-    transversal_mat:=[fp_element_to_matrix(SL2O,g) : g in transversal_fp];
-    return [g(infty) : g in transversal_mat],transversal_mat;
+{Compute representatives of cusps of PSigma subset PSL2O and matrices g in
+SL2(O) with g(infty) = csps[i].  The cusps of PSigma correspond to double
+cosets PSigma\PSL2(O)/Stab(infty), with -I in Gamma0 and -I in Stab(infty)
+making the SL2 and PSL2 counts equal.
+
+Optional parameters (issue #175 acceleration):
+
+  gamma0_defining_matrix -- if set to an AlgMatElt alpha for which PSigma is
+    the projective image of Gamma0(alpha), results are cached in
+    SL2O`gamma0fp_dict[alpha]["cusps"], ["cusp_matrices"], and ["num_cusps"].
+    Subsequent calls with the same alpha return the cached result.
+
+  right_transversal -- if set to a non-empty SeqEnum[AlgMatElt] (typically the
+    stored right_transversal_matrix), the fast transversal-driven algorithm
+    is used instead of the slow double-coset Transversal.  The supplied
+    sequence MUST be a right transversal for Gamma0(alpha) in SL2(O); no
+    certification is performed here (use is_right_transversal in
+    package-grpcliff.mag:1953 to certify externally if needed).
+
+  coset_perms -- optional cached Gamma0(alpha)\PSL2(O) coset table.  When
+    supplied, or when gamma0_coset_data(SL2O, alpha) is already cached, the
+    fast path reuses it instead of rebuilding the table from right_transversal.
+
+  coset_tv -- optional Schreier transversal paired with coset_perms.  This is
+    required when coset_perms comes from gamma0_coset_data, whose BFS order need
+    not match right_transversal_matrix.
+
+Algorithm:
+  1. If gamma0_defining_matrix is set and a cached value exists in
+     gamma0fp_dict[alpha], return it.
+  2. If right_transversal is supplied, use the fast path:
+       ct  := coset_perms if supplied, otherwise cached gamma0_coset_data
+              when available, otherwise coset_table(SL2O, alpha, T)
+       For each matrix generator g of Stab(infty) (translations by vec_basis
+       and unit diagonals, same as stab_fp constructs), trace
+       Eltseq(matrix_to_sl2_fp_element(SL2O,g)) through ct to get the
+       induced permutation on T.
+       For each Stab(infty)-orbit on [1..#T], pick the smallest-index
+       representative i; T[i] is the orbit's matrix rep and T[i](infty) is
+       the cusp.
+  3. Otherwise (default), use the slow but always-correct double-coset
+     enumeration Transversal(psl2_quo, PSigma, psl2_infty).
+
+When gamma0_defining_matrix is supplied, the result is written to
+gamma0fp_dict[alpha]["cusps"], ["cusp_matrices"], ["num_cusps"] for reuse.}
+
+    use_cache := not (gamma0_defining_matrix cmpeq false);
+    has_T     := not (right_transversal cmpeq []);
+    has_ct    := not (coset_perms cmpeq []);
+    has_tv    := not (coset_tv cmpeq []);
+
+    // 1. Cache check
+    if use_cache then
+        alpha := gamma0_defining_matrix;
+        if assigned SL2O`gamma0fp_dict and
+           alpha in Keys(SL2O`gamma0fp_dict) and
+           "cusps" in Keys(SL2O`gamma0fp_dict[alpha])
+        then
+            return SL2O`gamma0fp_dict[alpha]["cusps"],
+                   SL2O`gamma0fp_dict[alpha]["cusp_matrices"];
+        end if;
+    end if;
+
+    O    := clifford_order(SL2O);
+    cl   := clifford_algebra(O);
+    csp_set := cusps(cl);
+    infty   := infinity(csp_set);
+
+    // The fast path needs alpha for coset_table(SL2O, alpha, T).  If a
+    // caller passes right_transversal without gamma0_defining_matrix
+    // (e.g. forwarded from modular_symbols in the low-index subgroup case
+    // where PSigma is not Gamma0 of any single matrix), silently fall back
+    // to the slow path rather than crashing.  This makes the intrinsic
+    // robust to internal forwarding without requiring conditional logic at
+    // every call site (issue #185).
+    if has_T and not use_cache then
+        has_T := false;
+    end if;
+
+    if has_T then
+        // 2. Fast transversal-driven path
+        T  := right_transversal;
+        if has_ct and has_tv then
+            T := [fp_element_to_matrix(SL2O, coset_tv[i][1]) : i in [1..#coset_tv]];
+        end if;
+        n  := #T;
+        use_cached_ct := false;
+        if (not has_ct) and assigned SL2O`gamma0fp_dict then
+            alpha_ct_can, _, _ := smith_normal_form_canonical(alpha, O);
+            use_cached_ct := alpha in Keys(SL2O`gamma0fp_dict) or
+                             alpha_ct_can in Keys(SL2O`gamma0fp_dict);
+        end if;
+        if has_ct then
+            ct := coset_perms;
+        elif use_cached_ct then
+            ct, tv_cached := gamma0_coset_data(SL2O, alpha);
+            T := [fp_element_to_matrix(SL2O, tv_cached[i][1]) : i in [1..#tv_cached]];
+            n := #T;
+        else
+            ct := coset_table(SL2O, alpha, T);
+        end if;
+        Sn := SymmetricGroup(n);
+
+        // Explicit Stab(infty) matrix generators (same construction as
+        // stab_fp at package-grpcliff.mag:2589): translations + units != -I.
+        uns       := units(O);
+        trans_inf := [translation_matrix(b) : b in vec_basis(O)];
+        unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`star(u)^-1])
+                      : u in uns | u ne -(cl ! 1)];
+        stab_mats := trans_inf cat unit_inf;
+
+        infty_perms := [];
+        for g in stab_mats do
+            word := Eltseq(matrix_to_sl2_fp_element(SL2O, g));
+            p := Sn ! [1..n];
+            for i in word do
+                if i gt 0 then
+                    p := p * ct[i];
+                else
+                    p := p * (ct[-i])^-1;
+                end if;
+            end for;
+            Append(~infty_perms, p);
+        end for;
+
+        K        := sub<Sn | infty_perms>;
+        orbs     := Orbits(K);
+        rep_idxs := Sort([Min({Integers() | j : j in orb}) : orb in orbs]);
+        mats     := [T[i] : i in rep_idxs];
+        csps     := [g(infty) : g in mats];
+    else
+        // 3. Default slow path: double-coset enumeration
+        psl2_quo := fp_group(SL2O);
+        sl2_infty, stab_to_psl2, _ := stabilizer_infty(SL2O);
+        psl2_infty := stab_to_psl2(sl2_infty);
+        transversal_fp, _ := Transversal(psl2_quo, PSigma, psl2_infty);
+        mats := [fp_element_to_matrix(SL2O, g) : g in transversal_fp];
+        csps := [g(infty) : g in mats];
+    end if;
+
+    // Cache result when alpha provided
+    if use_cache then
+        SL2O`gamma0fp_dict[alpha]["cusps"]         := csps;
+        SL2O`gamma0fp_dict[alpha]["cusp_matrices"] := mats;
+        SL2O`gamma0fp_dict[alpha]["num_cusps"]     := #csps;
+    end if;
+
+    return csps, mats;
+end intrinsic;
+
+////////////////////
+intrinsic matrix_for_cusp(PSL2O::GrpPSL2Cliff, v::SetCspCliffElt) -> AlgMatElt
+////////////////////
+{Returns M in SL2(O) such that M(v) = infinity.
+ Uses the continued fraction algorithm: takes the product of the individual
+ CF step matrices in reverse order. Requires v to be a finite cusp.}
+    require not is_infinite(v) : "v must be a finite cusp";
+    mats := get_convergents(PSL2O, clifford_vector(v));
+    return &*Reverse(mats);
+end intrinsic;
+
+////////////////////
+intrinsic farey_adjacent_to(PSL2O::GrpPSL2Cliff, v::SetCspCliffElt, ws::SeqEnum) -> SeqEnum
+////////////////////
+{Returns the subsequence of ws that are Farey-adjacent to v.
+ A cusp w (w ne v) is Farey-adjacent to v if M_v(w) is a finite cusp with
+ integral Clifford vector, where M_v = matrix_for_cusp(PSL2O, v).
+ When v = infinity the adjacency condition is that w is a finite integral cusp.
+ A cusp is never considered adjacent to itself.}
+    O := clifford_order(PSL2O);
+    if is_infinite(v) then
+        return [w : w in ws | w ne v
+                               and not is_infinite(w)
+                               and clifford_vector(w) in O];
+    else
+        Mv := matrix_for_cusp(PSL2O, v);
+        return [w : w in ws | w ne v
+                               and not is_infinite(u)
+                               and clifford_vector(u) in O
+                               where u is Mv * w];
+    end if;
+end intrinsic;
+
+////////////////////
+intrinsic farey_next_mesh(PSL2O::GrpPSL2Cliff, mesh::SeqEnum) -> SeqEnum
+////////////////////
+{Expand the Farey mesh by one level and return the updated mesh.
+
+ mesh is a sequence of layers; layer i is a sequence of pairs
+   <cusp :: SetCspCliffElt, M :: AlgMatElt>
+ where M = matrix_for_cusp(PSL2O, cusp) (M(cusp) = infinity).
+ The initial mesh [[<infinity, id>]] should be constructed by the caller.
+
+ Algorithm (Adam Logan's "expands at infinity" version):
+   Let n = #mesh (current depth).  For each existing layer i, generate
+   candidate Clifford vectors with coordinates ranging over [i-n..n-i]
+   with at least one coordinate on the boundary.  Pull each candidate back
+   through the stored matrix M^(-1) to get a new cusp in the original
+   coordinates.  Collect all such cusps not already in the mesh, compute
+   their matrix_for_cusp, and append them as the new layer.
+
+ Note: this procedure can produce a disconnected Farey graph at intermediate
+ iterations (flagged by Adam Logan).  The caller should be aware of this.}
+    cl       := get_clifford_algebra(PSL2O);
+    cs       := cusps(cl);
+    I        := get_I(cl);
+    n        := #mesh;
+    vec_gens := [cl|1] cat I;
+    new_cusps := {@@};
+    for i in [1..n] do
+        ints_i := [&+[v[j]*vec_gens[j] : j in [1..#vec_gens]] :
+                   v in CartesianPower({i-n..n-i}, #vec_gens) |
+                   exists{k : k in [1..#vec_gens] | v[k] in {n-i, i-n}}];
+        new_cusps join:= {@ (x[2]^-1)(cs ! c) : c in ints_i, x in mesh[i] @};
+    end for;
+    known_cusps := {@ x[1] : x in &cat mesh @};
+    Append(~mesh, [<x, matrix_for_cusp(PSL2O, x)> :
+                   x in new_cusps diff known_cusps | not is_infinite(x)]);
+    return mesh;
+end intrinsic;
+
+
+//////////////////////////
+intrinsic ht(c::SetCspCliffElt) -> FldRatElt
+{Projective height of a cusp: 0 for infinity, otherwise HeightOnAmbient of the
+coordinate vector.  Used to pick canonical (lowest-height) cusp representatives.}
+//////////////////////////
+    if is_infinite(c) then return 0; end if;
+    cs := Eltseq(c);
+    return HeightOnAmbient(AffineSpace(Rationals(), #cs) ! cs);
+end intrinsic;
+
+
+//////////////////////////
+// Lorentz lift (Sub-issue A)
+//////////////////////////
+//
+// For a Clifford algebra cl of arity d (d generators I[1],...,I[d]):
+//   A UHS point (u, t) with u = u_0 + u_1*I[1] + ... + u_d*I[d] in Vec(cl), t > 0
+//   lifts to the unit timelike vector in R^{d+3}:
+//       v = ( (Q+t^2+1)/(2t),  u_0/t, ..., u_d/t,  (Q+t^2-1)/(2t) )
+//   where Q = Q(u) = u_0^2 + a_1*u_1^2 + ... + a_d*u_d^2, a_k = -I[k]^2.
+//   Satisfies <v,v>_Q = -1.
+//
+//   A finite cusp u_0 lifts to the unnormalized null ray in R^{d+3}:
+//       r = ( Q(u_0)+1,  2*u_0, ..., 2*u_d,  Q(u_0)-1 )
+//   Satisfies <r,r>_Q = 0.
+//   The cusp at infinity lifts to (1, 0, ..., 0, 1).
+//
+// The Lorentz inner product on R^{d+3} is:
+//   <x,y>_Q = -x[1]*y[1] + x[2]*y[2] + a_1*x[3]*y[3] + ... + a_d*x[d+2]*y[d+2] + x[d+3]*y[d+3]
+//
+// Coordinate layout of the lift vector (1-indexed):
+//   pos 1     = top coordinate
+//   pos 2     = u_0 (scalar part of u, weight 1)
+//   pos 3..d+2 = u_1..u_d (vector parts, weights a_1..a_d)
+//   pos d+3   = bottom coordinate
+
+intrinsic lorentz_vector(pt :: SpcHypCliffElt) -> ModTupFldElt
+{Lorentz lift of a finite UHS point (u, t) to a unit timelike vector.
+The output lives in R^(d+3) where d = #squares of the Clifford algebra.
+Satisfies the Lorentz norm condition: inner product with itself = -1.
+Result is cached on pt`lorentz_vector after first computation.
+Raises an error if pt is the point at infinity;
+for that, use lorentz_vector on the corresponding SetCspCliffElt.}
+//////////////////////////
+    require not is_infinite(pt) :
+        "lorentz_vector: pt is the point at infinity. " *
+        "Call lorentz_vector on the SetCspCliffElt cusp instead.";
+    if assigned pt`lorentz_vector then
+        return pt`lorentz_vector;
+    end if;
+    H   := Parent(pt);
+    cl  := clifford_algebra(H);
+    sqs := squares(cl);          // [I[k]^2 : k=1..d], each negative
+    d   := #sqs;
+    Q   := Rationals();
+    seq := Eltseq(pt);           // [u_0, u_1, ..., u_d, t], length d+2
+    t_val  := seq[d + 2];
+    u_seq  := seq[1 .. d + 1];  // [u_0, ..., u_d]
+    Q_u := u_seq[1]^2;
+    for k in [1..d] do
+        Q_u +:= (-sqs[k]) * u_seq[k+1]^2;
+    end for;
+    top := (Q_u + t_val^2 + 1) / (2*t_val);
+    mid := [u / t_val : u in u_seq];
+    bot := (Q_u + t_val^2 - 1) / (2*t_val);
+    v := Vector(Q, [top] cat mid cat [bot]);
+    pt`lorentz_vector := v;
+    return v;
+end intrinsic;
+
+//////////////////////////
+intrinsic lorentz_vector(cusp :: SetCspCliffElt) -> ModTupFldElt
+{Unnormalized null ray of a cusp. Output lives in R^(d+3), d = #squares.
+Satisfies the Lorentz inner product with itself = 0.
+The cusp at infinity maps to (1, 0, ..., 0, 1).
+A finite cusp u_0 maps to (Q(u_0)+1, 2*u_0, ..., 2*u_d, Q(u_0)-1).
+Result is cached on cusp`lorentz_ray after first computation.}
+//////////////////////////
+    if assigned cusp`lorentz_ray then
+        return cusp`lorentz_ray;
+    end if;
+    cl  := clifford_algebra(Parent(cusp));
+    sqs := squares(cl);
+    d   := #sqs;
+    Q   := Rationals();
+    if is_infinite(cusp) then
+        v := Vector(Q, [Q!1] cat [Q!0 : _ in [1..d+1]] cat [Q!1]);
+    else
+        u   := cusp`clifford_algebra_element;
+        vec := Eltseq(vector(u));              // [u_0, ..., u_d], length d+1
+        Q_u := vec[1]^2;
+        for k in [1..d] do
+            Q_u +:= (-sqs[k]) * vec[k+1]^2;
+        end for;
+        top := Q_u + 1;
+        mid := [2*c : c in vec];
+        bot := Q_u - 1;
+        v := Vector(Q, [Q!top] cat [Q!m : m in mid] cat [Q!bot]);
+    end if;
+    cusp`lorentz_ray := v;
+    return v;
+end intrinsic;
+
+//////////////////////////
+intrinsic toric_lattice(H :: SpcHypCliff) -> TorLat
+{The toric lattice Z^(d+3) used for cone_ray output.
+d = #squares of the Clifford algebra; ambient cone rays live in Z^(d+3).
+Cached on H`toric_lattice after first call.}
+//////////////////////////
+    if not assigned H`toric_lattice then
+        d := #squares(clifford_algebra(H));
+        H`toric_lattice := ToricLattice(d + 3);
+    end if;
+    return H`toric_lattice;
+end intrinsic;
+
+//////////////////////////
+intrinsic cone_ray(pt :: SpcHypCliffElt) -> TorLatElt
+{Integer-scaled un-normalized Lorentz lift of a finite UHS point.
+Uses v = (Q_u + t^2 + 1, 2u_0, ..., 2u_d, Q_u + t^2 - 1) directly,
+skipping the /(2t) normalization that lorentz_vector applies.
+Result direction matches lorentz_vector up to positive scaling.
+Requires t^2 to be rational — holds for all Bianchi/Clifford-Bianchi
+FDs where heights are 1/sqrt(positive rational). Cached on pt`cone_ray.}
+//////////////////////////
+    require not is_infinite(pt) :
+        "cone_ray: pt is the point at infinity. " *
+        "Call cone_ray on the SetCspCliffElt cusp instead.";
+    if assigned pt`cone_ray then
+        return pt`cone_ray;
+    end if;
+    H      := Parent(pt);
+    cl     := clifford_algebra(H);
+    sqs    := squares(cl);
+    d      := #sqs;
+    seq    := Eltseq(pt);
+    t_val  := seq[d + 2];
+    u_seq  := seq[1 .. d + 1];
+    Q_u    := u_seq[1]^2 + &+[(-sqs[k]) * u_seq[k+1]^2 : k in [1..d]];
+    t_sq   := t_val^2;
+    require IsCoercible(Q, t_sq) :
+        "cone_ray: t^2 must be rational; got " * Sprint(t_sq) *
+        " — Bianchi-FD assumption violated.";
+    t_sq_Q := Q ! t_sq;
+    r_seq  := [Q | Q_u + t_sq_Q + 1] cat [Q | 2*u : u in u_seq] cat [Q | Q_u + t_sq_Q - 1];
+    L      := toric_lattice(H);
+    lcm    := LCM([Denominator(x) : x in r_seq]);
+    r      := L ! [Integers()!(lcm * x) : x in r_seq];
+    pt`cone_ray := r;
+    return r;
+end intrinsic;
+
+//////////////////////////
+intrinsic cone_ray(cusp :: SetCspCliffElt) -> TorLatElt
+{Integer-scaled null ray of a cusp, as a TorLatElt.
+Scales lorentz_vector(cusp) by LCM of denominators. Cached on cusp`cone_ray.
+For finite cusps the null ray already has integer entries (LCM = 1).}
+//////////////////////////
+    if assigned cusp`cone_ray then
+        return cusp`cone_ray;
+    end if;
+    v    := lorentz_vector(cusp);
+    cl   := clifford_algebra(Parent(cusp));
+    d    := #squares(cl);
+    // Use a local ToricLattice — or get one from the hyperbolic_space if assigned.
+    L    := (assigned Parent(cusp)`hyperbolic_space)
+                select toric_lattice(Parent(cusp)`hyperbolic_space)
+                else  ToricLattice(d + 3);
+    rseq := Eltseq(v);
+    lcm  := LCM([Denominator(x) : x in rseq]);
+    r    := L ! [Integers()!(lcm * x) : x in rseq];
+    cusp`cone_ray := r;
+    return r;
+end intrinsic;
+
+
+//////////////////////////
+// Reverse maps: Lorentz cone ray (TorLatElt) -> SpcHypCliffElt / SetCspCliffElt
+// (Sub-issue B: promotes POC-05 helpers to package intrinsics.)
+//////////////////////////
+//
+// Coordinate layout of a Lorentz ray r in toric_lattice(H) = Z^(d+3):
+//   r[1]      = top coordinate
+//   r[2]      = u_0 (scalar Clifford part, weight 1)
+//   r[3..d+2] = u_1..u_d (vector parts, weights a_k = -squares(cl)[k])
+//   r[d+3]    = bottom coordinate
+//
+// For a null ray (cusp): r = (Q(u)+1, 2*u_0, ..., 2*u_d, Q(u)-1) or (1, 0, ..., 0, 1) for infinity.
+//   delta := r[1] - r[d+3] = 2 for finite cusps, 0 for infinity.
+//   u_k = r[k+1] / delta.
+//
+// For a timelike ray (finite UHS point): r = lambda * v where v is unit-normalized,
+//   <v,v>_Q = -1. Recover u_k = r[k+1] / delta where delta = r[1] - r[d+3] = 2*lambda/t.
+//   Height t = lambda/delta * 2 = sqrt(-<r,r>_Q) / delta.
+
+intrinsic lorentz_inner_product(r1 :: TorLatElt, r2 :: TorLatElt,
+                                 cl :: CliffAlg) -> FldRatElt
+{Lorentz inner product of two cone rays in Z^(d+3) for d = #squares(cl):
+  <r1,r2>_Q = -r1[1]*r2[1] + r1[2]*r2[2] + sum a_k*r1[k+2]*r2[k+2] + r1[d+3]*r2[d+3]
+where a_k = -squares(cl)[k] are the Clifford generator weights.}
+//////////////////////////
+    Q   := Rationals();
+    s1  := [Q!x : x in Eltseq(r1)];
+    s2  := [Q!x : x in Eltseq(r2)];
+    sqs := squares(cl);
+    d   := #sqs;
+    val := -s1[1] * s2[1] + s1[2] * s2[2];
+    for k in [1..d] do
+        val +:= (-sqs[k]) * s1[k+2] * s2[k+2];
+    end for;
+    val +:= s1[d+3] * s2[d+3];
+    return val;
+end intrinsic;
+
+////////////////////
+intrinsic is_timelike(r :: TorLatElt, cl :: CliffAlg) -> BoolElt
+////////////////////
+{True iff r is a future-pointing timelike Lorentz ray: lorentz_inner_product(r,r,cl) lt 0.}
+    return lorentz_inner_product(r, r, cl) lt 0;
+end intrinsic;
+
+////////////////////
+intrinsic is_null(r :: TorLatElt, cl :: CliffAlg) -> BoolElt
+////////////////////
+{True iff r is an ideal (null) Lorentz ray: lorentz_inner_product(r,r,cl) eq 0.}
+    return lorentz_inner_product(r, r, cl) eq 0;
+end intrinsic;
+
+////////////////////
+intrinsic is_rational_height(r :: TorLatElt, cl :: CliffAlg) -> BoolElt
+////////////////////
+{True iff r is timelike AND -<r,r>_Q is a rational square.
+This is the condition under which elt(H, r::TorLatElt) succeeds without error:
+the UHS height t = sqrt(-<r,r>_Q)/delta is rational.}
+    nrm := lorentz_inner_product(r, r, cl);
+    if nrm ge 0 then return false; end if;
+    sq, _ := IsSquare(-nrm);
+    return sq;
+end intrinsic;
+
+intrinsic cusp(cusp_set :: SetCspCliff, r :: TorLatElt) -> SetCspCliffElt
+{Inverse of cone_ray for a null Lorentz ray: build the SetCspCliffElt
+whose cone_ray (modulo positive rescaling) is r.
+Rays with r[1] = r[d+3] map to infinity; otherwise u_k = r[k+1] / (r[1] - r[d+3]).
+Loud error if r is not null (use elt(H, r::TorLatElt) for timelike rays).}
+//////////////////////////
+    cl   := clifford_algebra(cusp_set);
+    d    := #squares(cl);
+    nrm  := lorentz_inner_product(r, r, cl);
+    require nrm eq 0 :
+        "cusp(::SetCspCliff, ::TorLatElt): ray is not null (Lorentz norm = " *
+        Sprint(nrm) * "). Use elt(H, r::TorLatElt) for timelike rays.";
+    Q     := Rationals();
+    rseq  := [Q!x : x in Eltseq(r)];
+    delta := rseq[1] - rseq[d+3];
+    if delta eq 0 then
+        return infinity(cusp_set);
+    end if;
+    u_seq  := [rseq[k+1] / delta : k in [1..d+1]];
+    // Pad to 2^d entries (zero-fill non-vector slots in the Clifford algebra).
+    padded := u_seq cat [Q!0 : _ in [1..(2^d - (d+1))]];
+    return cusp(cusp_set, cl ! padded);
+end intrinsic;
+
+intrinsic elt(H :: SpcHypCliff, r :: TorLatElt) -> SpcHypCliffElt
+{Inverse of cone_ray for a timelike Lorentz ray: build the finite UHS point
+whose cone_ray (modulo positive rescaling) is r.
+Coordinates u_k = r[k+1] / delta where delta = r[1] - r[d+3]; height
+t = sqrt(-<r,r>_Q) / delta. Requires -<r,r>_Q to be a rational square.
+Loud error if r is null (use cusp(cs, r::TorLatElt) for null rays).}
+//////////////////////////
+    cl  := clifford_algebra(H);
+    d   := #squares(cl);
+    nrm := lorentz_inner_product(r, r, cl);
+    require nrm lt 0 :
+        "elt(::SpcHypCliff, ::TorLatElt): ray is not timelike (Lorentz norm = " *
+        Sprint(nrm) * "). Use cusp(cs, r::TorLatElt) for null rays.";
+    Q     := Rationals();
+    rseq  := [Q!x : x in Eltseq(r)];
+    delta := rseq[1] - rseq[d+3];
+    require delta gt 0 :
+        "elt(::SpcHypCliff, ::TorLatElt): r[top] - r[bot] = " *
+        Sprint(delta) * " is not strictly positive; ray is not future-pointing.";
+    u_seq  := [rseq[k+1] / delta : k in [1..d+1]];
+    norm_sq := -nrm;     // > 0
+    is_sq, sq_root := IsSquare(norm_sq);
+    require is_sq :
+        "elt(::SpcHypCliff, ::TorLatElt): -<r,r>_Q = " * Sprint(norm_sq) *
+        " is not a rational square; UHS height is irrational " *
+        "(not representable in the current Q-valued elt interface).";
+    t := sq_root / delta;
+    return elt(H, u_seq cat [t]);
 end intrinsic;

@@ -1,0 +1,84 @@
+// hecke#150 reproducer / regression test (he-iywm.1)
+//
+// Original report: Magma 'Runtime error in meet: product of indices is too
+// large' at package-modular-symbols.mag:1505 'return PSigma0a_conj meet PSigma'
+// when computing Hecke operators on PGamma0_130 in PSL2(Z[i]) and checking
+// [T_3, T_7] commutativity. Magma caps subgroup-intersection index near 1e6.
+//
+// Closure plan (he-555n): replace meet with BFS fast path
+// (hecke_double_cosets_subgroup_fast). The fast path is now wired into
+// hecke_double_cosets via try/catch fallback; conjugate_intersection / meet
+// is only reached if the BFS branch errors.
+//
+// This test minimally reproduces the offending code path (level 130 / Q(i) /
+// hecke_matrix_tf at an inert-prime alpha). If the meet-index ceiling is
+// reachable, this run fails with 'meet: product of indices is too large'
+// during T_3 computation; if the fast path catches it, T_3 returns a finite
+// integer matrix.
+//
+// Level 130 = 2 * 5 * 13. Gaussian integer with norm 130: -3 + 11i
+// (= 9 + 121 = 130). In Z[i]: 2 ramifies, 5 and 13 each split.
+//
+// Scope note: the original GH#150 also checked [T_3, T_7] commutativity.
+// T_7 on this index is computationally heavy (>2h observed) but is downstream
+// of the bug; T_3 alone exercises the conjugate_intersection / meet code path
+// that triggered the original failure, so it is sufficient as a regression
+// gate for the bug fix. See evidence log for the historical T_7 timing.
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+
+d := 2;
+cl := clifford_algebra(d, Q);
+O := get_maximal_orders(cl)[1];
+PSL2O := clifford_bianchi_group(O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2 := MatrixAlgebra(cl_mag, 2);
+
+SetVerbose("Clifford", 1);
+psl2_fp := fp_group(PSL2O);
+quot_map := PSL2O`sl2_to_psl2_fp;
+
+Qi := QuadraticField(-1);
+
+// beta = diag(1, -3 + 11i), so Gamma0(beta) is "level 130" Gamma0.
+level := [-3, 11];
+assert Norm(Qi ! level) eq 130;
+beta := Matrix(2, 2, [cl | 1, 0, 0, level]);
+
+printf "\n[test-150] Building Gamma0_130_fp...\n";
+t_g := Cputime();
+Gamma0_130, incl_130 := Gamma0_fp(PSL2O, beta :
+    batch_size := 10000, num_rels := 100000, len := 50);
+printf "[test-150] Gamma0_130 built in %o s; Ngens=%o\n",
+    Cputime(t_g), Ngens(Gamma0_130);
+
+// quot_map's domain is sl2_fp_group, not Gamma0_130 itself; apply via the
+// inclusion that Gamma0_fp returns (probe-322 idiom).
+PGamma0_130 := quot_map(incl_130(Gamma0_130));
+printf "[test-150] PGamma0_130 built; Index=%o\n", Index(psl2_fp, PGamma0_130);
+
+printf "[test-150] Building modular symbols...\n";
+t_ms := Cputime();
+MS130 := modular_symbols(PGamma0_130, PSL2O
+    : method := "farey_cycles_v2", gamma0_defining_matrix := beta);
+printf "[test-150] modular_symbols built in %o s\n", Cputime(t_ms);
+
+// alpha_3 = diag(3, 1). 3 is inert in Z[i], so this is the Hecke operator at
+// the prime above 3 with norm 9. Computing it exercises hecke_matrix_tf ->
+// hecke_double_cosets -> conjugate_intersection / hecke_double_cosets_subgroup_fast.
+alpha_3 := M2 ! [cl_mag | 3, 0, 0, 1];
+
+printf "[test-150] Computing T_3 = hecke_matrix_tf(MS, diag(3,1))...\n";
+t3 := Cputime();
+T3 := hecke_matrix_tf(MS130, alpha_3);
+printf "[test-150] T_3 computed in %o s; T3 is %o x %o\n",
+    Cputime(t3), Nrows(T3), Ncols(T3);
+
+assert Nrows(T3) gt 0;
+printf "[test-150] PASS: hecke#150 meet-index bug DOES NOT reproduce — T_3 returned a %o x %o matrix without 'meet: product of indices is too large' error.\n",
+    Nrows(T3), Ncols(T3);
+
+exit;

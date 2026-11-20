@@ -1,0 +1,208 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl := clifford_algebra(3, Q);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+load_gamma0_data(SL2O);
+lvls_by_det := levels_by_det(SL2O);
+clifford_units, _, _, _ := units(O);
+n_units := #clifford_units;
+print "Order:", get_label(O);
+print "Unit group size:", n_units;
+
+// Collect test SNFs from all alphas at pdet 2..15.
+snfs := [];
+for n in [2..15] do
+    if IsDefined(lvls_by_det, n) then
+        for alpha in Eltseq(lvls_by_det[n]) do
+            D, _, _ := smith_normal_form(alpha, O);
+            Append(~snfs, D);
+        end for;
+    end if;
+end for;
+n_snfs := #snfs;
+print "Test collection size:", n_snfs;
+
+// -----------------------------------------------------------------------
+// PROBLEM 1: Decide if two SNFs D1, D2 are equivalent.
+// -----------------------------------------------------------------------
+
+// Way 1: compare canonical forms.
+function p1_way1(D1, D2, O)
+    return canonical_snf_of_diagonal(D1, O) eq canonical_snf_of_diagonal(D2, O);
+end function;
+
+// Way 2: compute full orbit of D1, test D2 for membership.
+function p1_way2(D1, D2, clifford_units)
+    orb := {};
+    for u in clifford_units do
+        for v in clifford_units do
+            Include(~orb, rotation_matrix(u) * D1 * rotation_matrix(v));
+        end for;
+    end for;
+    return D2 in orb;
+end function;
+
+// Way 3: generate orbit of D1 lazily, return true on first match with D2.
+function p1_way3(D1, D2, clifford_units)
+    for u in clifford_units do
+        for v in clifford_units do
+            if rotation_matrix(u) * D1 * rotation_matrix(v) eq D2 then
+                return true;
+            end if;
+        end for;
+    end for;
+    return false;
+end function;
+
+// -----------------------------------------------------------------------
+// PROBLEM 2: Partition a collection of SNFs into equivalence classes.
+// -----------------------------------------------------------------------
+
+// Way 1: canonical form bucketing.
+function p2_way1(snfs, O)
+    keys := [];
+    for D in snfs do
+        Append(~keys, Sprint(canonical_snf_of_diagonal(D, O)));
+    end for;
+    seen := {};
+    n_classes := 0;
+    for k in keys do
+        if k notin seen then
+            n_classes +:= 1;
+            Include(~seen, k);
+        end if;
+    end for;
+    return n_classes;
+end function;
+
+// Way 2: orbit-based, build full orbit then batch membership test.
+function p2_way2(snfs, clifford_units)
+    n := #snfs;
+    class_of := [0 : i in [1..n]];
+    class_id := 0;
+    for i in [1..n] do
+        if class_of[i] ne 0 then continue; end if;
+        class_id +:= 1;
+        class_of[i] := class_id;
+        orb := {};
+        for u in clifford_units do
+            for v in clifford_units do
+                Include(~orb, rotation_matrix(u) * snfs[i] * rotation_matrix(v));
+            end for;
+        end for;
+        for j in [i+1..n] do
+            if class_of[j] eq 0 and snfs[j] in orb then
+                class_of[j] := class_id;
+            end if;
+        end for;
+    end for;
+    return class_id;
+end function;
+
+// Way 3: orbit-based, test candidates lazily as orbit elements are generated,
+// exit early if all candidates are classified before the orbit is exhausted.
+function p2_way3(snfs, clifford_units)
+    n := #snfs;
+    class_of := [0 : i in [1..n]];
+    class_id := 0;
+    for i in [1..n] do
+        if class_of[i] ne 0 then continue; end if;
+        class_id +:= 1;
+        class_of[i] := class_id;
+        candidates := [j : j in [i+1..n] | class_of[j] eq 0];
+        done := #candidates eq 0;
+        for u in clifford_units do
+            if done then break; end if;
+            for v in clifford_units do
+                img := rotation_matrix(u) * snfs[i] * rotation_matrix(v);
+                still := [];
+                for j in candidates do
+                    if snfs[j] eq img then
+                        class_of[j] := class_id;
+                    else
+                        Append(~still, j);
+                    end if;
+                end for;
+                candidates := still;
+                if #candidates eq 0 then done := true; break; end if;
+            end for;
+        end for;
+    end for;
+    return class_id;
+end function;
+
+// -----------------------------------------------------------------------
+// Correctness check: all three P1 methods agree on all pairs vs snfs[1].
+// -----------------------------------------------------------------------
+print "";
+print "== Problem 1 correctness (all elements vs snfs[1]) ==";
+ok := true;
+for i in [1..n_snfs] do
+    r1 := p1_way1(snfs[1], snfs[i], O);
+    r2 := p1_way2(snfs[1], snfs[i], clifford_units);
+    r3 := p1_way3(snfs[1], snfs[i], clifford_units);
+    if not (r1 eq r2 and r2 eq r3) then
+        print "  MISMATCH at i=", i, ": way1=", r1, "way2=", r2, "way3=", r3;
+        ok := false;
+    end if;
+end for;
+if ok then print "  All agree."; end if;
+
+// -----------------------------------------------------------------------
+// Correctness check: all three P2 methods agree on class count.
+// -----------------------------------------------------------------------
+print "";
+print "== Problem 2 correctness ==";
+n1 := p2_way1(snfs, O);
+n2 := p2_way2(snfs, clifford_units);
+n3 := p2_way3(snfs, clifford_units);
+print "  Way 1 classes:", n1;
+print "  Way 2 classes:", n2;
+print "  Way 3 classes:", n3;
+print "  All agree:", n1 eq n2 and n2 eq n3;
+
+// -----------------------------------------------------------------------
+// Timing: Problem 1 (n_snfs equivalence tests vs snfs[1])
+// -----------------------------------------------------------------------
+print "";
+print "== Problem 1 timing (", n_snfs, "tests vs snfs[1]) ==";
+
+t := Cputime();
+for i in [1..n_snfs] do _ := p1_way1(snfs[1], snfs[i], O); end for;
+print "  Way 1 (canonical):   ", Cputime(t), "sec";
+
+t := Cputime();
+for i in [1..n_snfs] do _ := p1_way2(snfs[1], snfs[i], clifford_units); end for;
+print "  Way 2 (full orbit):  ", Cputime(t), "sec";
+
+t := Cputime();
+for i in [1..n_snfs] do _ := p1_way3(snfs[1], snfs[i], clifford_units); end for;
+print "  Way 3 (lazy orbit):  ", Cputime(t), "sec";
+
+// -----------------------------------------------------------------------
+// Timing: Problem 2 (full partition of snfs)
+// -----------------------------------------------------------------------
+print "";
+print "== Problem 2 timing (partition", n_snfs, "SNFs) ==";
+
+t := Cputime();
+_ := p2_way1(snfs, O);
+print "  Way 1 (canonical):          ", Cputime(t), "sec";
+
+t := Cputime();
+_ := p2_way2(snfs, clifford_units);
+print "  Way 2 (full orbit, batch):  ", Cputime(t), "sec";
+
+t := Cputime();
+_ := p2_way3(snfs, clifford_units);
+print "  Way 3 (lazy, early exit):   ", Cputime(t), "sec";
+
+print "";
+print "Done.";

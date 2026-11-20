@@ -1,0 +1,1028 @@
+// functions to write a polyhedral fundamental domain, given a lattice and
+// a group of automorphisms
+Q:=Rationals();
+Z:=Integers();
+
+// Example of usage:
+/*
+load "fundamental-domain.mag";
+d4 := LatticeWithBasis(Matrix([[1,1,0,0],[0,1,1,0],[0,0,1,1],[0,0,0,2]]));
+// full automorphism group of D_4: permute coordinates and change signs
+gp := sub<GL(4,Q)|[PermutationMatrix(Z,i): i in Generators(SymmetricGroup(4))],[DiagonalMatrix([i eq j select 1 else -1: i in [1..4]]): j in [1..4]]>; //this is replaced by the matrix group representation of the units
+fd := voronoi_cell(d4);
+new_fd, new_fd_ind, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(d4,gp); // 6 seconds
+new_pres,to_new_pres,gens,inv_trs,gen_maps := pres_psl2(d4,gp,new_fd,pairing_table,fd,lps); 
+*/
+
+// Example of the group calculation:
+/*
+AttachSpec("../hecke.spec");
+load "fundamental-domain.mag";
+lat := LatticeWithBasis(Matrix([[1,1,0,0],[0,1,1,0],[0,0,1,1],[0,0,0,2]]));
+// full automorphism group of D_4: permute coordinates and change signs
+gp := sub<GL(4,Q)|[PermutationMatrix(Z,i): i in Generators(SymmetricGroup(4))],[DiagonalMatrix([i eq j select 1 else -1: i in [1..4]]): j in [1..4]]>; //this is replaced by the matrix group representation of the units
+new_fd, new_fd_ind, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(lat,gp);
+pres, topres, rels1, r2seq, gens, ks := present_stab_inf(lat,new_fd,pairing_table,fd);
+semidir,semimats,toq,fromfp,rfp,torfp := make_semidirect(lat,gp);
+pres_to_semidir,pres_to_gp,semidir_to_pres,tomatp1 := match_semidirect(lat,gp,pres,topres,gens,semidir,semimats,toq,fromfp,rfp,torfp);
+*/
+
+/*
+NOTE:
+--units in package-order has the matrix representation of units of an order as the third output. (This is a left representation I think and in this function there is a right representation I think. We need to check this.)
+*/
+
+
+// OUTPUT of fund_domain:
+// --sorted_cones, the subdivided cones on the faces of the Voronoi cell
+// --sorted_pg, a permutation group giving the action on sorted_cones
+// --sorted_pg_to, the homomorphism from the matrix group to sorted_pg
+// --fd, the Voronoi cell TorPol type
+// --lps, is the sequence of lattice points corresponding to its facets; The facet is defined by the hyperplane which is equidistant from the origin and that lattice point.
+// --new_fd, the collection of cones constituting a fundamental domain for the
+// action of D4 semidirect gp on R^4, or equivalently of the group on the
+// Voronoi cell, seq of TorPol objects
+// --new_fd_inds, their indices
+// --pairing_table,an associative array taking facets of a cone of new_fd
+// to triples consisting of a lattice element, a group element, and an index,
+// indicating that translation by the lattice element followed by the action
+// of the group element goes to the index in sorted_cones
+
+// CONVENTION: The facet is defined by the hyperplane which is equidistant from the origin and that lattice point.
+
+// CONVENTION:We write a half-space as a pair (v,c), representing the half-space
+// (v,x) >= c.  For example, ([1,1],1) means the half-space x+y >= 1.
+
+////////////////////
+function bisect(p,q: gram := IdentityMatrix(Q,#Eltseq(p)))
+////////////////////
+/*
+Given two points, write the half-space bounded by points equidistant
+from the two and containing the second one.  Optional argument: the Gram
+matrix of the ambient.
+*/
+  error if p eq q, "can't find a half-space containing and not containing the same point";
+  vs := VectorSpace(Q,#Eltseq(p),gram);
+  // p := Eltseq(p); q := Eltseq(q);
+  p := vs!Eltseq(p); q := vs!Eltseq(q);
+  // n := #p;
+  // mid := [(p[i]+q[i])/2: i in [1..n]];
+  mid := (p+q)/2;
+  // vec := [q[i]-p[i]: i in [1..n]];
+  vec := q-p;
+  // c := &+[mid[i]*vec[i]: i in [1..n]];
+  // cp := &+[vec[i]*p[i]: i in [1..n]];
+  c := (mid,vec);
+  cp := (vec,p);
+  assert cp ne c;
+  if cp gt c then
+    // vec := [-i: i in vec];
+    vec := -vec;
+    c := -c;
+  end if;
+  // assert &+[vec[i]*p[i]: i in [1..n]] lt c;
+  // assert &+[vec[i]*q[i]: i in [1..n]] gt c;
+  assert (vec,p) lt c and (vec,q) gt c;
+  hs := HalfspaceToPolyhedron(Eltseq(vec*gram),c);
+  tl := Universe(Vertices(hs));
+  assert tl!p notin hs and tl!q in hs;
+  return hs, vec, c;
+end function;
+
+////////////////////
+function voronoi_cell(lat)
+////////////////////
+/*
+Given a lattice (a Lat type), find the fundamental domain.
+There is probably a better way to know when to stop, but in low dimensions
+this won't be a problem.
+Magma does have a VoronoiCell function, which should make this unnecessary.
+*/
+  covolsq := Determinant(lat);
+  min := Minimum(lat);
+  // start with the whole space
+  fd := FixedSubspaceToPolyhedron(sub<GL(Rank(lat),Z)|>);
+  repeat
+    for i in ShortVectors(lat,min), s in [1,-1] do
+      fd meet:= bisect(s*i[1],lat!0);
+    end for;
+    min *:= 2;
+  // Magma's normalizations are a bit odd
+  until IsPolytope(fd) and (Volume(fd)/Factorial(Dimension(lat)))^2 eq covolsq;
+  return fd;
+end function;
+
+////////////////////
+function gp_action(cs,gp)
+////////////////////
+/*
+    --cs-cones
+    --gp the MatGrp representation of Clifford Units
+*/
+  vert_sets := [{@x: x in Vertices(i)@}: i in cs];
+  action := [[Index(vert_sets,{@v*gp.i: v in vs@}): vs in vert_sets]: i in [1..Ngens(gp)]];
+  pg := PermutationGroup<#vert_sets|action>;
+  pgto := hom<gp->pg|action>;
+  return pg,pgto;
+end function;
+
+////////////////////
+function min_spanning_tree(gr)
+////////////////////
+/*
+    --gr is a magma Undirected Graph object GrphUnd
+*/
+  vs := VertexSet(gr);
+  es := EdgeSet(gr);
+  subvs := [vs!1];
+  subes := {@@};
+  while #subvs lt #vs do
+    newv := rep{vs!i: i in [1..#vs]|vs!i notin subvs and exists{j: j in subvs|j adj vs!i}};
+    // or we could take the smallest vertex, not the first one--doesn't matter?
+    newe := rep{es!{i,newv}: i in subvs|i adj newv};
+    Append(~subvs,newv);
+    Include(~subes,newe);
+  end while;
+  // this was failing in an obscure case where there was only one orbit
+  st := sub<gr|(#subes eq 0 select Set(subvs) else Set(subes))>;
+  assert IsTree(st) and VertexSet(st) eq vs;
+  return st,subvs,subes; // so as to keep the order
+end function;
+
+
+////////////////////
+function fund_domain(lat,gp: gram := IdentityMatrix(Q,#Eltseq(lat.1)))
+////////////////////
+/*
+lat is a lattice as above and gp is a group of matrices that acts on it.
+We construct a fundamental domain for the semidirect product.
+This is not a fully general crystallographic group, but we could deduce
+a fundamental domain for a general group as a union of copies of this one.
+
+This works for crystallographic groups which are a semidirect product of gp and lat.
+*/
+    // maybe rather than fighting with things defined over Z vs. over Q
+    // all through this file we should just insist that everything be over Q
+    error if exists{l: l in Basis(lat), g in Generators(gp)|Vector(BaseRing(g),Eltseq(l))*g notin lat}, "group does not act on lattice";
+    bd := BasisDenominator(lat);
+    fd := Polyhedron([Eltseq(i): i in VoronoiCell(lat)]);
+    dim := Rank(lat);
+    facets := Faces(fd)[dim];
+    tl := Universe(Vertices(fd));
+    
+    // To each face there corresponds a lattice point.
+    // That is, each face consists of points equidistant from the origin and
+    // a certain point of the lattice.  Let's write it down.
+    lps := [lat|];
+    
+    for f in facets do
+        ker := Kernel(Transpose(Matrix(Q,[Eltseq(x-y): x,y in Vertices(f)])*ChangeRing(gram,Q)));
+        assert Dimension(ker) eq 1;
+        l1 := LatticeWithBasis(Matrix([LCM([Denominator(i): i in Eltseq(ker.1)])*ker.1])/bd,ChangeRing(InnerProductMatrix(lat),Q));
+        lp := l1 meet lat;
+        // and it's either the generator of this or its negative.
+        p1 := Polytope([tl|lp.1,-lp.1]);
+        pt := p1 meet f;
+        assert Dimension(pt) eq 0;
+        spt := Sign(rep{x: x in Eltseq(Rep(Vertices(pt)))|x ne 0});
+        slp := rep{p: p in [lp.1,-lp.1]|Sign(rep{x: x in Eltseq(p)|x ne 0}) eq spt};
+        Append(~lps,slp);
+    end for;
+    
+    zero := tl![0^^dim];
+    cones := [Polyhedron(Append(Vertices(i),zero)): i in facets];
+    // if the cones all have trivial stabilizer, then we're done.  If not,
+    // we subdivide.  One way to do this, though rather brutal, is to break
+    // up a cone according to the order of the distances to the vertices.
+    // The point is that a nontrivial element can't fix all the vertices,
+    // so the stabilizer of such a cone is trivial.
+    // Another way would start from a G-invariant triangulation, but it's not
+    // clear to me how to construct such a thing canonically.
+    
+    pg,pgto := gp_action(cones,gp);
+    
+    // note to self: need to make sure bisect does the right thing when the
+    // lattice isn't standard
+    if exists{c: c in [1..#cones]|#Stabilizer(pg,c) gt 1} or true then
+        new_cones := [];
+        s := (dim mod 2)+2;
+        // pr := PolynomialRing(Q,dim); // why do we need this?
+        // pols := MonomialsOfDegree(pr,s);
+        orbs := Orbits(pg);
+        
+        for orb in orbs do
+            f := facets[Rep(orb)];
+           
+            stab_f := Stabilizer(pg,Rep(orb));
+           
+            v_action := PermutationGroup<#vs|[[Index(vs,Vector(v)*ChangeRing(i@@pgto,Q)): v in vs]: i in Generators(stab_f)]> where vs is Vertices(f);
+           
+            f_pieces := [f meet &meet [bisect(v[i^(p^-1)],v[(i+1)^(p^-1)]): i in [1..#v-1]]: p in /*SymmetricGroup(#v)*/Transversal(SymmetricGroup(#v),v_action)] where v is Vertices(f);
+            f_pieces := [x: x in f_pieces|Dimension(x) eq dim-1];
+           
+            new_cones cat:= [Polyhedron(Append([v*g@@pgto: v in Vertices(m)],zero)): m in f_pieces, g in /*Transversal(pg,Stabilizer(pg,Rep(orb)))*/pg];
+        end for;
+        
+        //assert &+[Volume(i): i in new_cones] eq &+[Volume(i): i in cones];
+        new_pg,new_pgto := gp_action(new_cones,gp);
+        // no nontrivial stabilizers
+        assert forall{i: i in Orbits(new_pg)|#i eq #new_pg};
+    else // not likely in real problems
+            new_pg := pg; new_pgto := pgto; new_cones := cones;
+    end if;
+
+    // to make sure this is canonical, let's sort them in order.
+    new_vs := [Vertices(i): i in new_cones];
+    new_vseqs := [Sort([Eltseq(i): i in v]): v in new_vs];
+    Sort(~new_vseqs,~perm);
+    sorted_cones := [new_cones[i^perm]: i in [1..#new_cones]];
+    
+    sorted_pg := PermutationGroup<#new_cones|[new_pg.i^(perm^-1): i in [1..Ngens(new_pg)]]>;
+    assert sorted_pg eq gp_action(sorted_cones,gp);
+    sorted_pgto := hom<gp->sorted_pg|[new_pgto(gp.i)^(perm^-1): i in [1..Ngens(gp)]]>;
+    
+    orbs := [Sort(i): i in Orbits(sorted_pg)];
+    _,orb_perm := Sort([Min(i): i in orbs],func<x,y|x-y>);
+    sorted_orbs := [orbs[i^orb_perm]: i in [1..#orbs]];
+    
+    
+    gr := Graph<{1..#orbs}|{{i,j}: j in [i+1..#orbs], i in [1..#orbs]|exists{v: v in sorted_orbs[j]|Dimension(sorted_cones[sorted_orbs[i,1]] meet sorted_cones[v]) eq dim-1}}>;
+    st,subvs,subes := min_spanning_tree(gr);
+      
+    // now we have to lift to a connected fundamental domain.
+    // Can we always do this in such a way that the f.d. is convex?
+    new_fd := [sorted_cones[orbs[Index(subvs[1])][1]]];
+    assert new_fd eq [sorted_cones[1]];
+    new_fd_inds := [1];
+    for v in [2..#orbs] do
+        // the commented-out part tries to make the f.d. convex
+        Append(~new_fd_inds,rep{c: c in sorted_orbs[Index(subvs[v])]|Dimension(sorted_cones[c] meet new_fd[rep{Index(i): i in EndVertices(subes[v-1])|i ne subvs[v]}]) eq dim-1} /*and Volume(Polytope(&cat [Vertices(i): i in Append(new_fd,sorted_cones[c])])) eq &+[Volume(i): i in Append(new_fd,sorted_cones[c])]*/);
+        Append(~new_fd,sorted_cones[new_fd_inds[v]]);
+    end for;
+
+  // and the union of these cones is a fundamental domain.  Now we need the
+  // side pairing, i.e., the function that takes a face of this fundamental
+  // domain to the group element that takes the f.d. to the translate.
+  // We have to return this element as a pair consisting of an element of
+  // the finite group and an element of the lattice, indicating the
+  // automorphism of the Voronoi cell and the translation.
+
+    pairing_table := AssociativeArray();
+    
+    for n in new_fd, f in Facets(n) do
+        nind := new_fd_inds[Index(new_fd,n)];
+        
+        // if it's a face internal to the fundamental domain, do nothing--we stay
+        // in the fundamental domain
+        if exists{r: r in new_fd|r ne n and f in Faces(r)[dim]} then
+            pairing_table[f] := <lat!0,gp!1,0>;
+            continue;
+        end if;
+        
+        // Otherwise we construct a point on the face (and not on anything of
+        // lower dimension).  If the face is external
+        // to the Voronoi cell, we need to add the corresponding lattice point.
+        // If not, there is one other cone containing the point.
+        
+        fpt := &+Vertices(f)/#Vertices(f);
+        
+        if not exists(l){lps[n]: n in [1..#facets]|Dimension(f meet facets[n]) eq dim-1} then
+            l := lat!0;
+        end if;
+        
+        ind := rep{x: x in [1..#sorted_cones]|x ne nind and fpt-tl!l in sorted_cones[x]};
+        pgelt := rep{x: x in sorted_pg|ind^x eq rep{x: x in new_fd_inds|x in o}} where o is rep{o: o in orbs|ind in o};
+        gpelt := pgelt@@sorted_pgto;
+        pairing_table[f] := <-l,gpelt,ind>;
+    end for;
+
+    return new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto;
+end function;
+
+/*
+ sorted_pg: There is a permutation representation which permutes the subdivided of the cones. This is new_pg (new permutation group).
+ sorted_pgto: The group homomorphism from gp to sorted_pg.
+ */
+ 
+ /*
+ This join polyhedron should probably be made into an intrinsic with some checking.
+ It's best if polys is a set of polyhedron. 
+ */
+ 
+
+////////////////////
+function to_vor(fd,lps,pt)
+////////////////////
+/*
+// inefficient but it might be good enough
+// of course, the general problem is hard
+// This is a closest vector problem.
+*/
+  tl := Universe(Vertices(fd));
+  lat := Universe(lps);
+  dim := #Eltseq(pt);
+  ineqs := Inequalities(fd);
+  assert #ineqs eq #lps;
+  vals := func<pt|[ie[2]-&+[pt[i]*Eltseq(ie[1])[i]: i in [1..dim]]: ie in ineqs]>;
+  score := func<pt|&+[Q|x: x in vals(pt)|x gt 0]>;
+  ineq_vals := vals(pt);
+  // we know that 0 is inside
+  add := lat!0;
+  while score(pt) gt 0 do
+    moves := [score(pt+Vector(i)): i in lps];
+    min,minind := Min(moves);
+    assert min lt score(pt);
+    add +:= lps[minind];
+    pt +:= Vector(lps[minind]);
+  end while;
+  assert tl!pt in fd;
+  return add,pt;
+end function;
+
+// inverse of an element of an affine group
+inv := func<gpelt|<Parent(gpelt[1])!(Vector(BaseRing(gpelt[2]),Eltseq(-gpelt[1]))*gpelt[2]),gpelt[2]^-1>>;
+
+////////////////////
+function apply_gp_elt(poly,gpelt)
+////////////////////
+/*
+Given a polytope and an element of the group, given as a translation and
+an automorphism of the Voronoi cell, apply the element to get a new polytope
+*/
+  // we could do this by manipulating inequalities, but easier just to act
+  // on the vertices
+  new_verts := [(x+Parent(x)!gpelt[1])*gpelt[2]: x in Vertices(poly)];
+  new_poly := Polyhedron(new_verts);
+  return new_poly;
+end function;
+
+////////////////////
+function apply_gp_elts(poly,gpelts)
+////////////////////
+  for i in gpelts do poly := apply_gp_elt(poly,i); end for;
+  return poly;
+end function;
+
+// we are just composing maps of the form x -> (a+x)*b
+// so (a2+(a1+x)*b1)*b2 = a2*b2+a1*b1*b2+x*b1*b2
+// maybe I should have done it the other way around
+//
+/*
+There was the option of doing x*b+a.
+We could have also acted on the left.
+*/
+
+
+////////////////////
+function multiply_elts(gpelts)
+////////////////////
+  pair := <Parent(gpelts[1,1])!0,Identity(Parent(gpelts[1,2]))>;
+  vb := func<x|Vector(BaseRing(pair[2]),Eltseq(x))>;
+  for g in gpelts do
+    pair := <vb(g[1])*pair[2]^-1+vb(pair[1]),pair[2]*g[2]>;
+  end for;
+  return pair;
+end function;
+
+////////////////////
+function present_stab_inf(lat,new_fd,pairing_table,fd)
+////////////////////
+/*
+Given information about the fundamental domain for the stabilizer of infinite compute a presentation for PSL2(O)_{\infty}.
+    
+    --new_fd, collection of cones constituting the fundamental domains for stablizer of infinity.
+
+Note that we could get a presentation just by looking at how the finite
+group of units acts on the group of translations, but we need more information.
+*/
+  // external facets
+  ks := [x: x in Keys(pairing_table)|pairing_table[x,3] ne 0];
+  assert forall{x: x in ks|Dimension(x) eq Rank(lat)-1};
+  gens := {@<pairing_table[i,1],pairing_table[i,2]>: i in ks@};
+  fg := FreeGroup(#gens);
+  // make sure this is right--worried about some signs
+  // these are the "type 1" relations that say that translating across a facet
+  // and back gives you the identity
+  rels1 := [fg.i*fg.Index(gens,<Parent(gens[i,1])!(Vector(BaseRing(gens[i,2]),Eltseq(-gens[i,1]))*gens[i,2]),gens[i,2]^-1>): i in [1..#gens]];
+  int_pairs := [<i,j>: i,j in [1..#ks]|i lt j and Dimension(ks[i] meet ks[j]) eq Rank(lat)-2];
+  // now we need the "type 2" relations that come from walking around a
+  // codimension 2 face.
+  facets := {*x: x in &cat [Facets(i): i in new_fd]*};
+  // we don't need the internal ones, but I think they give correct relations
+  outer_facets := {@x: x in facets|Multiplicity(facets,x) eq 1@};
+  codim2 := {@i meet j: i,j in outer_facets|Dimension(i meet j) eq Rank(lat)-2@};
+  // each codimension-2 face gives us a relation; see first paper.
+  // However, we have to do this correctly.
+  rels2 := [];
+  for f2 in codim2 do
+    rel2 := [];
+    assert #[x: x in ks|f2 in Facets(x)] eq 2;
+    face := rep{x: x in ks|f2 in Facets(x)};
+    Append(~rel2,pairing_table[face]);
+    new_f2 := apply_gp_elt(f2,rel2[1]);
+    repeat
+      // avoid choosing the inverse
+      choices := [x: x in ks|Dimension(new_f2 meet x) eq Dimension(new_f2)];
+      // good_choices := [x: x in choices|apply_gp_elts(new_f2,[rel2[#rel2],pairing_table[x]]) ne new_f2];
+      good_choices := [x: x in choices|(<p[1],p[2]> where p is pairing_table[x]) ne inv(rel2[#rel2])];
+      assert #good_choices eq 1 or (#{<p[1],p[2]> where p is pairing_table[i]: i in choices} eq 1 and #good_choices eq 0 and #rel2 eq 1);
+      ptc := pairing_table[(#good_choices eq 1 select good_choices else choices)[1]];
+      Append(~rel2,ptc);
+      new_f2 := apply_gp_elt(new_f2,ptc);
+    until apply_gp_elts(new_fd[1],rel2) eq new_fd[1];
+    Append(~rels2,rel2);
+  end for;    
+  /*for f2 in codim2 do
+    rel2 := [];
+    edge := f2; // irrelevant
+    repeat
+      wandering_table := AssociativeArray();
+      for k in Keys(pairing_table) do
+        wandering_table[apply_gp_elts(k,Reverse(rel2))] := pairing_table[k];
+      end for;
+      poss_edges := {x: x in Keys(wandering_table)|f2 in Facets(x) and wandering_table[x,3] ne 0 and (#rel2 eq 0 or x ne edge)};
+      assert #rel2 eq 0 or #poss_edges eq 1;
+      edge := Rep(poss_edges);
+      next_gen := wandering_table[edge];
+      Append(~rel2,next_gen);
+      wandering_fd := [apply_gp_elts(k,Reverse(rel2)): k in new_fd];
+    until Set(wandering_fd) eq Set(new_fd); // or are they in the same order?
+    Append(~rels2,rel2);
+  end for;*/
+  assert forall{r: r in rels2|m eq <Parent(m[1])!0,Identity(Parent(m[2]))> where m is multiply_elts(r)};
+  r2seq := [[Index(gens,<i[1],i[2]>): i in r]: r in rels2];
+  pres,topres := quo<fg|rels1,r2seq>;
+  return pres, topres, rels1, r2seq, gens, ks;
+end function;
+
+// we now match the presentation with the obvious semidirect product.
+// write a function that takes a (translation,rotation) pair to an element
+function make_semidirect(lat,gp)
+  rk := Rank(lat);
+  vs := VectorSpace(gp);
+  fpgp, fromfp := FPGroup(gp);
+  rfp,torfp := ReduceGenerators(fpgp); // is this deterministic?
+  // not too slow if the group is small
+  gpgens := [fromfp(rfp.i): i in [1..Ngens(rfp)]];
+  fg := FreeGroup(rk+#gpgens);
+  rels := [(fg.i,fg.j): i,j in [1..rk]|i lt j] cat [fg.i^fg.(rk+j)*&*[(fg.a)^c[a]: a in [1..rk]] where c is Coordinates(lat!(-(vs!lat.i)*gpgens[j])): i in [1..rk], j in [1..#gpgens]] cat [&*[fg.(Sign(i)*(rk+AbsoluteValue(i))): i in Eltseq(LHS(r))]: r in Relations(rfp)];
+  semidir := quo<fg|rels>;
+  q,toq := quo<semidir|[fg.i: i in [1..rk]]>;
+  assert #q eq #gp; // really should check that they're isomorphic
+  // now we test the relations
+  semimats := [DiagonalJoin(i,IdentityMatrix(Q,1)): i in [IdentityMatrix(Q,rk)^^rk] cat gpgens];
+  for i,j in [1..rk] do semimats[i,rk+1,j] := (lat.i)[j]; end for;      
+  semimats := [GL(rk+1,Q)!i: i in semimats];
+  assert IsSatisfied(Relations(semidir),semimats);
+
+  function tr_to_semidir(trans,rot) // trans should belong to lat and rot to gp
+    lat_elt := &*[semidir.i^c[i]: i in [1..rk]] where c is Coordinates(lat!trans);
+    gp_elt := rot@@fromfp;
+    prod_elt := lat_elt*semidir![(Sign(i)*(AbsoluteValue(i)+rk)): i in Eltseq(torfp(gp_elt))];
+    return prod_elt;
+  end function;
+  
+  return semidir,semimats,toq,fromfp,rfp,torfp,tr_to_semidir;
+end function;
+
+mult_wd := func<gens,pres,x|multiply_elts([i gt 0 select gens[i] else inv(gens[-i]): i in Eltseq(pres!x)])>;
+function match_semidirect(lat,gp,pres,topres,gens,semidir,semimats,toq,fromfp,rfp,torfp)
+  assert forall{x: x in gens|x[1] in lat and x[2] in gp};
+  q := Image(toq);
+  rk := Rank(lat);
+  // for a warmup, we write down a homomorphism from the presented group
+  // to a matrix group of one larger rank.
+  p1gens := [DiagonalJoin(i[2],IdentityMatrix(Q,1)): i in gens];
+  for i in [1..#gens], j in [1..rk] do
+    // p1gens[i,rk+1,j] := gens[i,1,j];
+    p1gens[i,j,rk+1] := gens[i,1,j];
+  end for;
+  p1gens := [GL(rk+1,Q)!i: i in p1gens];
+  assert IsSatisfied(Relations(pres),p1gens);
+  matp1 := sub<GL(rk+1,Q)|p1gens>;
+  tomatp1 := hom<pres->matp1|p1gens>;
+  
+  // first we write down the map from the presented group to the
+  // semidirect product.  The point is just that a map is given as a
+  // translation followed by a rotation; we express the translation in terms
+  // of the generators of the lattice and the rotation as an element of the
+  // finitely-presented incarnation of the rotation group.
+  ims_pres := [(&*[semidir.i^c[i]: i in [1..rk]] where c is Coordinates(lat,g[1]))*(&*[semidir.(Sign(i)*(AbsoluteValue(i)+rk)): i in Eltseq(torfp(g[2]@@fromfp))]): g in gens];
+  pres_to_semidir := hom<pres->semidir|ims_pres>;
+
+  // the trickier part is to define the homomorphism the other way.  We need
+  // to find the translations and rotations.
+  // Mapping to the rotation is a homomorphism, whose kernel is the
+  // translation group.
+  pres_to_gp := hom<pres->gp|[x[2]: x in gens]>;
+  trsub := Kernel(pres_to_gp);
+  assert AQInvariants(trsub) eq [0^^rk];
+  lat_gens := [mult_wd(gens,pres,trsub.i)[1]: i in [1..Ngens(trsub)]];
+  assert sub<lat|lat_gens> eq lat; // so we have all the translations
+
+  genmat := Matrix(Z,[Coordinates(lat!i): i in lat_gens]);
+  tr_gens := [&*[(trsub.i)^r[i]: i in [1..rk]]: r in Rows(genmat^-1)];
+  assert forall{x: x in [1..rk]|(mw[1] eq lat.x and mw[2] eq Identity(gp)) where mw is mult_wd(gens,pres,tr_gens[x])};
+  // we now have the translations, so we can find the rotations.
+  // Given a generator as a rotation and a translation, we can undo the
+  // translation and recover the rotation.  We just have to be careful to
+  // do things in the right order.
+
+  // There is a sign here that I don't understand.
+  rot_gens := [x[2]: x in gens];
+  assert sub<gp|rot_gens> eq gp;
+  undo_tr := [&*[(trsub.i)^r[i]: i in [1..rk]] where r is -Vector(Coordinates(lat!g[1]))*genmat^-1: g in gens];
+  rot_elts := [undo_tr[i]*pres.i: i in [1..#gens]];
+  rots := [tomatp1(rot_elts[i]): i in [1..#gens]];
+  assert forall{i: i in [1..rk], r in rots|r[rk+1,i] eq 0 and r[i,rk+1] eq 0};
+  rot_rk := [RemoveRowColumn(i,rk+1,rk+1): i in rots];
+  rot_rk_gp := sub<GL(rk,Q)|rot_rk>;
+  assert gp eq rot_rk_gp;
+  gen_inds := {@Index(rot_rk,i): i in rot_rk@};
+  rot_to_pres := hom<rot_rk_gp->pres|[rot_elts[i]: i in gen_inds]>;
+  to_rot := hom<gp->rot_rk_gp|[gp.i: i in [1..Ngens(gp)]]>;
+  gp_gens := [fromfp(rfp.i): i in [1..Ngens(rfp)]];
+  stp_ims := tr_gens cat [rot_to_pres(to_rot(i)): i in gp_gens];
+  semidir_to_pres := hom<semidir->pres|stp_ims>;
+  assert IsSatisfied(Relations(semidir),[tomatp1(i): i in stp_ims]);
+  return pres_to_semidir,pres_to_gp,semidir_to_pres,tomatp1;
+end function;
+
+
+
+// To compute the fundamental domain for PSL2(O), it remains to
+// find the elements of PSL_2 that move you across the unit sphere
+// and into the fundamental domain.
+
+// TRICK: The point is that x -> -1/x, i.e., the matrix (0,1;-1,0),
+// just negates the real part and preserves the imaginary
+// parts for points on the unit hemisphere.  So we just need to find the way
+// back to the fundamental domain from negation on the first coordinate.
+
+// To be clear, the correspondence in make_inverses is that a polytope corresponds to
+// a matrix (a,b) such that (a,b) followed by x -> -1/x goes from just inside the
+// polytope to just outside on the other side of the unit hypersphere.
+
+
+
+////////////////////
+function make_inverses(lat,new_fd,fd,lps,gp)
+////////////////////
+/*
+    --new_fd, collection of cones constituting the fundamental domain for stabilizer of infinity.
+    --This function is for every cone in new_fd, apply inversion, then take it back to one of the cones.
+*/
+  inv_trs := [];
+  for pol in new_fd do
+    inpt := &+Vertices(pol)/#Vertices(pol); // interior point
+    inpt := Parent(inpt)!([-inpt.1] cat [inpt.i: i in [2..Dimension(lat)]]);
+    tv := Parent(inpt)!to_vor(fd,lps,Eltseq(inpt));
+    // it used to be rep{x^-1: ...}; does this always work now?
+    Append(~inv_trs, <tv,rep{x: x in gp|exists{d: d in new_fd|(tv+inpt)*x in d}}>);
+  end for;
+  return inv_trs;
+end function;
+
+// this is a truly horrible hack that results from a clash of conventions
+// between linear maps and sphere-inversion maps.  I (AML) really should
+// clean this up.
+function old_tr_to_map(An,v)
+/*
+v is a vector that we turn into a scheme map.
+*/
+  d := Dimension(An)-1;
+  // was Rows(v[2]), not Rows(v[2]^-1)
+  anmap := Expand(map<An->An|Append([An.i+Eltseq(v[1])[i]: i in [1..d]],An.(d+1))>*map<An->An|Append([&+[An.i*r[i]: i in [1..d]]: r in Rows(v[2])],An.(d+1))>);
+  return anmap;
+end function;
+
+////////////////////
+function tr_to_map(An,v)
+////////////////////
+/*
+v is a vector that we turn into a scheme map.
+*/
+  d := Dimension(An)-1;
+  // anmap := Expand(map<An->An|Append([An.i+Eltseq(v[1])[i]: i in [1..d]],An.(d+1))>*map<An->An|Append([&+[An.i*r[i]: i in [1..d]]: r in Rows(v[2])],An.(d+1))>);
+  // changed this by changing v[2] to v[2]^-1; is that correct?
+  anmap := Expand(map<An->An|Append([An.i+Eltseq(v[1])[i]: i in [1..d]],An.(d+1))>*map<An->An|Append([&+[An.i*r[i]: i in [1..d]]: r in Rows(v[2]^-1)],An.(d+1))>);
+  // anmap := Expand(map<An->An|Append([&+[An.i*r[i]: i in [1..d]]: r in Rows(v[2])],An.(d+1))>*map<An->An|Append([An.i+Eltseq(v[1])[i]: i in [1..d]],An.(d+1))>);
+  return anmap;
+end function;
+
+////////////////////
+function pol_to_lin(An,pol)
+////////////////////
+/*
+pol, polytope
+linear equations vanishing on polytope.
+For polytopes of maximal dimension this is trivial.
+
+*/
+  c := Cone(pol);
+  lse := LinearSpanEquations(c);
+  sch := Scheme(An,[&+[v.(i+1)*An.i: i in [1..Dimension(An)-1]]-v.1: v in lse]);
+  return sch;
+end function;
+
+//CONVENTION: A face should be represented by its vertices and its zariski closure.
+//Below this is applied to hyperbolic faces.
+
+// If the optional argument unit_list is given, it should be the list of
+// units in the Clifford order under consideration.
+
+// AML: I should modify this code so that it returns S = (0,1;-1,0) as
+// one of the generators
+////////////////////
+function pres_psl2(lat,gp,new_fd,pairing_table,fd,lps,cl: unit_list := false, gram := IdentityMatrix(Q,#Eltseq(lat.1)))
+////////////////////
+/*
+// And now, analogously to the above, we should be able to find the
+// presentation of the group.  Things might be tricky if we have two
+// different facets defined by the same equations, but maybe it doesn't
+// happen in the cases we care about.
+// a lot of this is junk, now that I'm doing it in a simpler way
+
+
+//Taylor: I did my best on filling these out. Please check that I understood this correctly.
+
+INPUT:
+    --lat, lattice of vec(O)
+    --gp, the permutation group as a matrix group inside the GLn(Q)
+    --new_fd, the collection of cones constituting a fundamental domain for the action of lat semidirect gp on R^4, or equivalently of the group on the Voronoi cell
+    --pairing_table, an associative array taking facets of a cone of new_fd to triples consisting of a lattice element, a group element, and an index, indicating that translation by the lattice element followed by the action of the group element goes to the index in sorted_cones
+    //Taylor: I guess then the transformation is (x+b)a where a is the group element and b is the lattice element.
+    --fd, the Voronoi cell
+    --lps, lattice points corresponding to facets under CONVENTION
+
+
+OUTPUT:
+    --new_pres, FPGroup
+    --to_new_pres, the map that comes from the quo of a free group
+    --gens, generators
+    --inv_trs, returned from make_inv --- elements of the group that cross the walls of the unit hemisphere
+    --mats, 2 x 2 matrices that give the generators of PSL_2(O) corresponding
+      to the presentation (i.e., the function from new_pres to PSL_2(O)
+      taking generator i to mats[i] for all i extends to an isomorphism)
+    --gen_maps, maps that take you across the facets given as maps of schemes. 
+
+*/
+  // We start by presenting the stabilizer of infinity.
+  // Maybe these should be arguments to the function, given that they are
+  // needed to compute the relation among the presentation, the semidirect
+  // product, the rotation group, the units of the order, etc.
+  pres, topres, rels1, r2seq, gens := present_stab_inf(lat,new_fd,pairing_table,fd);
+  d := Rank(lat);
+  sqs := [Q!Eltseq(nm(cl.i))[1]: i in [1..2^(d-1)]];
+  Ad1 := AffineSpace(Q,d+1);
+  gen_maps := [tr_to_map(Ad1,g): g in gens];
+  // now we find the elements that cross the hemisphere.
+  inv_trs := make_inverses(lat,new_fd,fd,lps,gp);
+  // the relations involving these are made the same way as before,
+  // except that now we have to use schemes since things aren't linear.
+
+  // sphere := Scheme(Ad1,&+[sqs[i]*Ad1.i^2: i in [1..d+1]]-1);
+  // we are assuming that the Gram matrix is diagonal; in general I guess
+  // we'd use the inverse
+  sphere := Scheme(Ad1,&+[Ad1.i^2/(i eq d+1 select 1 else gram[i,i]): i in [1..d+1]]-1);
+  // invert_sphere := map<Ad1->Ad1|[(i eq 1 select -1 else 1)*Ad1.i/&+[sqs[i]*Ad1.i^2: i in [1..d+1]]: i in [1..d+1]]>;
+  invert_sphere := map<Ad1->Ad1|[(i eq 1 select -1 else 1)*Ad1.i/&+[(i eq d+1 select 1 else 1/gram[i,i])*Ad1.i^2: i in [1..d+1]]: i in [1..d+1]]>;
+  assert invert_sphere(sphere) eq sphere;
+  // apologies for what I'm about to do
+  inv_maps := [old_tr_to_map(Ad1,i)*invert_sphere: i in inv_trs];
+  inv_inv_inds := [rep{x: x in [1..#inv_maps]|inv_maps[x]*i eq IdentityMap(Ad1)}: i in inv_maps];
+  assert 0 notin inv_inv_inds; // unnecessary; it made sense when we used Index
+  
+  facets := {*x: x in &cat [Facets(i): i in new_fd]*};
+  // we don't need the internal ones, but I think they give correct relations
+  outer_facets := {@x: x in facets|Multiplicity(facets,x) eq 1@};
+  codim2 := {@i meet j: i,j in outer_facets|Dimension(i meet j) eq Rank(lat)-2@};
+
+  // now, in codim 2, we have the intersections of outer facets with each
+  // other and with the sphere.
+
+  Qbar := AlgebraicClosure(Q);
+  
+  v_to_acpt := func<v,gram|Ad1(Qbar)!Append(ChangeUniverse(Eltseq(v),Qbar),x) where _,x is IsSquare(Qbar!1-&+[Eltseq(v)[i]^2/gram[i,i]: i in [1..#Eltseq(v)]])>;
+  flat_faces := [<pol_to_lin(Ad1,i),{v_to_acpt(v,gram): v in Vertices(i)}>: i in outer_facets]; // same order as before
+  curved_faces := [<sphere,{v_to_acpt(v,gram): v in Vertices(i)}>: i in new_fd];
+  assert forall{f: f in i[2], i in flat_faces cat curved_faces|Evaluate(DefiningPolynomial(sphere),Eltseq(f)) eq 0};
+  
+  flat_cd2 := [];
+  curved_cd2 := [];
+
+  new_pairing_table := AssociativeArray();
+  for i in outer_facets do
+    key := <pol_to_lin(Ad1,i),{v_to_acpt(v,gram): v in Vertices(i)}>;
+    Append(~flat_cd2,key);
+    new_pairing_table[key] := tr_to_map(Ad1,pairing_table[i]);
+  end for;
+
+  for i in new_fd do
+    key := <sphere,{v_to_acpt(v,gram): v in Vertices(i)}>;
+    Append(~curved_cd2,key);
+    new_pairing_table[key] := inv_maps[Index(new_fd,i)];
+    Append(~gen_maps,inv_maps[Index(new_fd,i)]);
+  end for;
+  
+  ptsets := [x[2]: x in curved_cd2];
+  // There is something confusing about this.  Somehow it seems that
+  // in the [-1,-2] example you need to take the map corresponding to the
+  // transpose of the matrix, and then it does land.
+  // tr_inv_maps := [invert_sphere*map<Ad1->Ad1|[&+[MonomialCoefficient(DefiningPolynomials(Components(m)[1])[i],Ad1.j)*Ad1.i: i in [1..d+1]]: j in [1..d+1]]>: m in inv_maps];
+  // scsets := [{@Vector(Eltseq(i)): i in Vertices(c)@}: c in sorted_cones];
+  // sptsets := [{@Vector(Q,Eltseq(i)[1..3]): i in Vertices(c)@}: c in ptsets];
+  // assert forall{x: x in [1..#ptsets]|{@Vector(Eltseq(tr_inv_maps[x](i))[1..3]): i in ptsets[x]@} in sptsets};
+  assert forall{x: x in [1..#new_fd]|inv_maps[x](ptsets[x]) in ptsets};
+  
+  cd2_edges := [<i[1] meet sphere,i[2]>: i in Keys(new_pairing_table)|Degree(i[1]) eq 1];
+  // so for each of these edges we have to find an appropriate relation.
+  ng_old := Ngens(pres);
+  new_fg := FreeGroup(ng_old+#new_fd);
+  new_rels := [Eltseq(LHS(i)): i in Relations(pres)];
+  new_rels cat:= [[ng_old+i,ng_old+inv_inv_inds[i]]: i in [1..#inv_maps]];
+
+  key_seq := [new_pairing_table[i]: i in flat_cd2 cat curved_cd2];
+
+  // Is this all we have to do?  Just make sure we take the map at every stage
+  // that fixes the edge without retracing our steps.
+  allmaps := {@new_pairing_table[i]: i in Keys(new_pairing_table)@};
+  // We follow Taylor's idea here:
+  // start with an edge, choose a facet (which might as well be the one on
+  // the sphere), and reflect.  Pull the edge back to an edge on the original
+  // fundamental domain.  Choose the facet on that edge that doesn't give us
+  // the inverse of the step we just took.  Continue in this way until we
+  // get the identity.
+  for i in cd2_edges do
+    map_seq := [];
+    the_face := rep{x: x in [1..#new_fd]|forall{v: v in i[2]|[v[j]: j in [1..d]] in [Eltseq(i): i in Vertices(new_fd[x])]}};
+    Append(~map_seq,inv_maps[the_face]);
+    // new_edge := <m(i[1]),m(i[2])> where _,m is IsInvertible(inv_maps[the_face]);
+    new_edge := <m(i[1]),m(i[2])> where m is inv_maps[the_face];
+    repeat
+      poss_elts := [x: x in Keys(new_pairing_table)|new_pairing_table[x]*map_seq[#map_seq] ne IdentityMap(Ad1) /*and x[1] meet new_edge[1] eq new_edge[1] */and new_edge[2] subset x[2]];
+      error if #poss_elts ne 1, "we should have one choice at step", #map_seq+1, "for edge", Index(cd2_edges,i), "not", #poss_elts;
+      np := new_pairing_table[Rep(poss_elts)];
+      Append(~map_seq,np);
+      // new_edge := <m(new_edge[1]),m(new_edge[2])> where _,m is IsInvertible(np);
+      new_edge := <np(new_edge[1]),np(new_edge[2])>;
+    until &*map_seq eq IdentityMap(Ad1);
+    assert new_edge eq i;
+    Append(~new_rels,[Index(gen_maps,i): i in map_seq]);
+  end for;
+  new_pres,to_new_pres := quo<new_fg|new_rels>;
+
+  // we need the information that allows converting this into a group
+  // of matrices.  In particular gens is a collection of (vector, matrix)
+  // pairs, representing translation followed by multiplication, and
+  // inv_trs is the same, except preceded by (0,1;1,0).
+
+  if unit_list cmpne false then
+    ord := Universe(unit_list);
+    cl := ord`clifford_algebra;
+    // this took me an embarrassingly long time to get right
+    ufl := func<x|rep{u: u in unit_list|pi_repn(u) eq x[2]}>;
+    cv := func<x|clifford_vector(cl,x[1])>;
+    cp := cl`prime;
+    to_ord := func<x|Matrix(2,2,[cl|u,cv(x)*cp(u),0,cp(u)]) where u is ufl(x)>;
+    inv_mat := Matrix(2,2,[cl|0,1,-1,0]);
+    mats := [to_ord(i): i in gens] cat [inv_mat*to_ord(i): i in inv_trs];
+    assert forall{x: x in new_rels|&*[mats[i]: i in x] in [ScalarMatrix(cl,2,s): s in [1,-1]]};
+  else mats := [];
+  end if;
+  return new_pres,to_new_pres,gens,inv_trs,mats,gen_maps;
+
+end function;
+
+
+////////////////////
+////////////////////
+////////////////////
+//EXAMPLES
+////////////////////
+////////////////////
+////////////////////
+
+/* example of usage:
+load "fundamental-domain.mag";
+zi := StandardLattice(2);
+gp := sub<GL(2,Q)|ScalarMatrix(2,-1)>;
+new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(zi,gp);
+// next line calls present_stab_inf, so you don't have to do it yourself
+new_pres,to_new_pres,gens,inv_trs,mats,gen_maps := pres_psl2(zi,gp,new_fd,pairing_table,fd,lps); 
+/*
+
+/*
+EXAMPLE USING OUTPUT FROM package-orders.mag
+AttachSpec("../hecke.spec");
+load "fundamental-domain.mag";
+cl:=clifford_algebra(Q,[-1,-1,-1]);
+O:=get_maximal_orders(cl)[1];
+lat,den := vec(O:small,integral);
+lat /:= den;
+// lat :=vec(O:small:=true); 
+gp:=units_matrix_group(O);
+new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(lat,gp);
+new_pres,to_new_pres,gens,inv_trs,mats,gen_maps := pres_psl2(lat,gp,new_fd,pairing_table,fd,lps:unit_list := units(O));
+*/
+
+/*
+AttachSpec("../hecke.spec");
+load "fundamental-domain.mag";
+cl:=clifford_algebra(Q,[-1,-1]);
+O:=get_maximal_orders(cl)[1];
+cl:=clifford_algebra(O);
+lat:=vec(O:small:=true);
+gp:=units_matrix_group(O);
+new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(lat,gp);
+pres, topres, rels1, r2seq, gens, ks := present_stab_inf(lat,new_fd,pairing_table,fd);
+new_pres,to_new_pres,gens,inv_trs,mats,gen_maps := pres_psl2(lat,gp,new_fd,pairing_table,fd,lps: unit_list := units(O));
+semidir,semimats,toq,fromfp,rfp,torfp,tr_to_semidir := make_semidirect(lat,gp);
+pres_to_semidir,pres_to_gp,semidir_to_pres,tomatp1 := match_semidirect(lat,gp,pres,topres,gens,semidir,semimats,toq,fromfp,rfp,torfp);
+// check that the function does the right thing
+assert forall{x: x,y in gens|tomatp1(semidir_to_pres(tr_to_semidir(x[1],x[2])))*tomatp1(semidir_to_pres(tr_to_semidir(y[1],y[2]))) eq tomatp1(semidir_to_pres(tr_to_semidir(r[1],r[2]))) where r is multiply_elts([x,y])};
+
+// answer: there was an assertion that was confusing Magma.  I took it out.
+*/
+
+
+////////////////////
+////////////////////
+////////////////////
+//JUNK
+////////////////////
+////////////////////
+////////////////////
+
+/* junk
+
+TAYLOR: I propose we delete this entire section. --Friday, Mar 14, 2025
+
+///CODE TO GO FROM PSL2 to SL2
+
+
+////////////////////////////////////////////////////
+
+  for i in cd2_edges do
+    new_rel := [];
+    edge := i; // irrelevant
+    tnr := func<x|x>;
+    repeat
+      wandering_table := AssociativeArray();
+      for k in Keys(new_pairing_table) do
+        //wandering_table[apply_gp_elts(k,Reverse(new_rel))] := pairing_table[k];
+        wandering_table[<tnr(k[1]),tnr(k[2])>] := new_pairing_table[k];
+      end for;
+      poss_edges := {x: x in Keys(wandering_table)|i[1] meet x[1] eq i[1] and i[2] subset x[2] and (#new_rel eq 0 or x ne edge)};
+      assert (#new_rel eq 0 and #poss_edges eq 2) or #poss_edges eq 1;
+      edge := Rep(poss_edges);
+      next_gen := wandering_table[edge];
+      Append(~new_rel,next_gen);
+      tnr := &*Reverse(new_rel);
+      // wandering_fd := [apply_gp_elts(k,Reverse(new_rel)): k in new_fd];
+      // until Set(wandering_fd) eq Set(new_fd); // or are they in the same order?
+    until tnr eq IdentityMap(Ad1);
+    Append(~new_rels,new_rel);
+  end for;
+  // now we convert them into group elements
+  
+    
+  cd1_flat := [pol_to_lin(Ad1,i): i in outer_facets];
+  curved_edges := [<Vertices(i),pol_to_lin(Ad1,i) meet sphere>: i in cd1_flat];
+
+  
+  ad1_table := AssociativeArray();
+  for i in outer_facets do
+    ad1_table[pol_to_lin(Ad1,i)] := tr_to_map(Ad1,pairing_table[i]);
+  end for;
+  for i in 
+  
+  for i in [1..#new_fd] do
+    walls := Append([Scheme(Ad1,&+[v[1].i*Ad1.i: i in [1..d]]-v[2]): v in Inequalities(new_fd[i])],sphere);
+    // for each of these walls we should get a relation.
+    facets := Facets(new_fd[i]);
+    pairing_maps := [tr_to_map(Ad1,pairing_table[i]): i in facets|#[f: f in new_fd|i in Facets(f)] eq 1];
+    Append(~pairing_maps,tr_to_map(Ad1,<[0^^d],inv_trs[1]>)*invert_sphere);
+    for w in walls do
+      new_rel := [];
+    end for;
+  end for;
+
+  old_rels := [Eltseq(LHS(i)): i in Relations(pres)];
+  rels := old_rels cat new_rels;
+  newpres,tonewpres := quo<new_fg|rels>;
+  return newpres,tonewpres,rels; // should we return the pairing maps too?
+end function;
+
+  // don't need these; we already know
+  // cd2_sch := {@Scheme(Ad1,[&+[v[1].i*Ad1.i: i in [1..d]]-v[2]: v in Inequalities(c)]): c in codim2@};
+  cd2_flat := [pol_to_lin(Ad1,i): i in codim2];
+*/
+
+/* more junk: this was my wrong approach to generating the codimension-2 
+relations */
+
+/*
+Adam: I got to the last line but now I'll have to think a bit harder
+*/
+
+
+/*
+
+
+bisect(p,q) -- general function
+voronoi_cell(lat) -- lattice utility
+gp_action(cs,gp) -- '*'.
+min_spanning_tree(gr) -- graph utility
+fund_domain(lat,gp) -- we should maybe wrap this with HypCliffSpc
+to_vor(fd,lps,pt) -- lattice
+apply_gp_elt(poly,gpelt) --'*' or '@'
+apply_gp_elts(poly,gpelts) -- '*' or '@'
+multiply_elts(gpelts) -- '*'
+present_stab_inf(lat,new_fd,pairing_table,fd) -- package-grpcliff.mag
+make_inverses(lat,new_fd,fd,lps,gp) -- this is really a function for crossing walls of the full fundamental domain (the sigma map).
+tr_to_map(An,v) -- map utility for actions
+pol_to_lin(An,pol) -- map utility for actions
+pres_psl2(lat,gp,new_fd,pairing_table,fd,lps) -- package--grpcliff.mag
+
+thought: Maybe internally we want to take units and then have them act via this representation which we hide from the user.
+thought: If we are going to make a type it needs to be able to handle both Cones, Polyhedra, and Edges in both the boundary and hyperbolic space.
+thought: If we do have a fundamental domain type, then perhaps the pairing table should be an intrinsic.
+thought: All the utilities can be moved off into something separate.
+
+*/
+
+/*
+Taylor:
+
+--I just wanted to make a note that in modsym_function.mag there is a function lift_relations which converts a PSL2 presentation to an SL2 presentation.
+
+EASY THINGS:
+    PSL2O`gl2:=GL2;
+    PSL2O`matrix_group:=SL2O_mat;
+    PSL2O`matrix_algebra:=MatrixAlgebra(cl_magma,2);
+    PSL2O`clifford_order:=O;
+    PSL2O`clifford_algebra:=cl;
+
+
+LESS EASY THINGS:
+
+    PSL2O`psl2_fp_group:=PSL2Oquo; //duplicate
+    PSL2O`sl2_to_psl2_fp:=quot_map; //duplicate
+    PSL2O`fp_group:=PSL2Oquo;
+    
+    PSL2O`relations:=relations; //from lifted_relations
+    PSL2O`sl2_fp_group:=SL2Oquo;
+    
+    PSL2O`sl2_to_psl2_map:=quot3*quot4; //from lifted_relations
+    
+    //For the ones below we need a way of converting our generators into 2x2 matrices.
+    //Maybe we want to work with our group elements and then define the intrinsic '*' to act through the desired n\times n representation on Clifford vectors converted to magma vectors.
+    PSL2O`sl2quo_to_mat:=sl2quo_to_mat;
+    PSL2O`mat_to_sl2quo:=mat_to_sl2quo;
+    PSL2O`psl2quo_to_mat:=psl2quo_to_mat; //not implemented
+    PSL2O`mat_to_psl2quo:=mat_to_psl2quo;
+    
+    //MAIN CONVERSIONS
+    PSL2O`matrix_generators:=matrix_generators;
+    PSL2O`psl2_fp_generators:=Generators(PSL2Oquo); //kill?
+    PSL2O`sl2_fp_generators:=Generators(SL2Oquo); //kill?
+    
+    //This can be done at the time of creating the lattice and units.
+    //This is all done before any fundamental domains are computed.
+    PSL2O`mat_to_unit:=mat_to_unit;
+    PSL2O`unit_to_mat:=unit_to_mat;
+    PSL2O`vec_to_mat:=vec_to_mat;
+    PSL2O`mat_to_vec:=mat_to_vec;
+    
+    //MAIN CONVERSIONS:
+    It looks like we will have
+    vec-> nxn mat -> psl2_quo
+    unit -> nxn mat -> psl2_quo
+    
+    So I propose we add some dictionaries for nxn matrices and vectors/units which we can use for iterating:
+    unit_to_matn
+    matn_to_unit
+    vec_to_matn
+    matn_to_vec
+    
+    matn_to_sl2quo
+    sl2quo_to_matn
+    
+    PSL2O`unit_to_sl2quo:=unit_to_sl2quo; //not implemented
+    PSL2O`sl2quo_to_unit:=sl2quo_to_unit;
+    PSL2O`vec_to_sl2quo:=vec_to_sl2quo; //not implemented
+    PSL2O`sl2quo_to_vec:=sl2quo_to_vec;
+    PSL2O`unit_to_psl2quo:=unit_to_psl2quo; //not implemented
+    PSL2O`psl2quo_to_unit:=psl2quo_to_unit;
+    PSL2O`vec_to_psl2quo:=vec_to_psl2quo; //not implemented
+    PSL2O`psl2quo_to_vec:=psl2quo_to_vec;
+    
+    PSL2O`cusps:=cusp_set;
+
+    //need to look these up.
+    PSL2O`sl2quo_to_mat_func := sl2quo_to_mat_func;
+    PSL2O`psl2quo_to_mat_func := psl2quo_to_mat_func;
+   
+
+*/

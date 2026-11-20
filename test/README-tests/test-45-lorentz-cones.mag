@@ -1,0 +1,48 @@
+// test-45-lorentz-cones.mag — README coverage for: Lorentz Cones: meet, subset, and emptiness
+// Run from magma/test/README-tests/:  magma test-45-lorentz-cones.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- cone(::HypPol): TorCon from halfspace equations, cached on P`cone ---
+cl<[I]> := clifford_algebra(Q, [-1]);      // Gaussian order Z[i]
+O    := get_maximal_orders(cl)[1];
+FD   := fundamental_domain(O);             // 2 HypPol cells, 5 halfspaces each
+assert #FD eq 2;
+pol1 := FD[1];
+pol2 := FD[2];
+assert #halfspaces(pol1) eq 5;
+assert #halfspaces(pol2) eq 5;
+
+C := cone(pol1);                           // TorCon in Z^4, from halfspaces
+assert Dimension(C) eq 4;
+assert #Rays(C) eq 5;
+assert cone(pol1) eq C;                    // cached on pol1`cone
+assert hyppol_cone(pol1) eq C;             // backward-compatible alias
+
+// --- meet / subset / is_empty delegate to TorCon arithmetic (#109) ---
+P12 := pol1 meet pol2;                     // 7 halfspaces; cone set eagerly
+assert #halfspaces(P12) eq 7;
+assert Dimension(cone(P12)) eq 3;          // the shared wall
+assert #Rays(cone(P12)) eq 3;
+assert P12 subset pol1;
+assert P12 subset pol2;
+assert not (pol1 subset pol2);
+assert not (pol1 subset P12);
+assert not is_empty(P12);                  // the wall is a nonempty face
+
+// --- extremal_rays: timelike (finite vertex) + null (ideal cusp) rays ---
+rays := extremal_rays(pol1);
+assert #rays eq 5;
+assert &and[Type(r) eq TorLatElt : r in rays];
+ray_seqs := {Eltseq(r) : r in rays};
+assert ray_seqs eq {[1,0,0,0], [1,0,0,1], [2,0,1,0], [2,1,0,0], [2,1,1,0]};
+assert [1,0,0,1] in ray_seqs;              // null ray of the cusp at infinity
+
+// --- facets(::HypPolt) is cone-first: hyppolt_cone + Faces(C, dim-1) (#118, #153) ---
+polt := polytope(pol1);
+assert #facets(polt) eq 5;                 // one per extremal ray here
+
+printf "test-45-lorentz-cones.mag: OK\n";

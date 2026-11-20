@@ -1,0 +1,86 @@
+/*
+We are going to form a relation assuming that we have a pairing table for a fundamental domain . for the action of PSL2(O) on hyperbolic space.
+We assume that there is a function facets(D) which is faces(D, dimension(D)-1) returns the facets of D.
+We also assume that we can find the codimension 2 faces of D by faces(D, dimension(D)-2).
+
+For each codimension two faces e we are going to form a relation. The relation is going to be given as a sequence of elements from the side pairing, which are the generators.
+*/
+
+/*
+The convention for the pairing table is as follows. Return an associative array which for each facet f1 of the fundamental domain D returns <g,f2>.
+    --The g is an AlgMatElt which is is the "step" across the facet f1. That is g(fundamental_domain) meet fundamental_domain is f1.
+    --The f2 is a facet which is what you get from pulling back the intersection to the original fundamental domain.
+We always have f1=g*f2 since f2 = (g^-1)*f1.
+*/
+
+pairing_table:=pairing_table(D,O);
+generators:={@ pairing_table[k][1] : k in Keys(pairing_table) @};
+
+for e in faces(D, dimension(D)-2) do
+    relation:=[];
+    faces_with_e:=[ f : f in facets(D) | e in facets(f)];
+    assert #faces_with_e eq 1;
+    f:=faces_with_e[1];
+    gf,f_new:=Explode(pairing_table[f]); //gf*f_new eq f;
+    Append(~relation,gf);
+    e_new:=gf^-1*e;
+    
+    repeat
+        e:=e_new;
+        gf:=relation[#relation];
+        //now we need to avoid going backwards unless we have an order two element
+        faces_with_e:=[ f : f in facets(D) | e in f];
+        g_choices:=[ pairing_table[f][1]: f in faces_with_e];
+        g_choices_good:=[ g : g in g_choices | not g*gf^-1 in [id_mat,neg_mat]];
+        
+        if #g_choices_good eq 1
+            //we are in the normal case
+            g_new:=g_choices_good[1];
+        else
+            assert #relation eq 1;
+            g_new:=gf;
+            Append(~relation,gf_new);
+        end if;
+        
+        e_new:=g_new*e;
+    
+    until &*relation in [id_mat,neg_mat];
+
+    Append(relations,~relation);
+
+end for;
+
+/*
+I just want to outline how to make the fundamental domain for the PSL2(O) given the fundamental domain for PSL2(O)_{infty} and some functions.
+
+--extend a flat Euclidean halfspace to a hyperbolic halfspace
+--project a flat hyperbolic halfspaces to a halfspace in the Euclidean space
+--create spherical halfspaces in hyperbolic space
+
+Then the construction of the new fundamental domain is easy. Just take half-space above the bubble meet with the half spaces obtained by extending the half spaces for the fundamental domain of the stabilizers of infinity.
+*/
+
+
+/*
+The side pairing for the full fundamental domains is easy to construct. For the extensions of the half spaces corresponding to halfspaces for the stabilizer of infinity, the side pairing is the same. For the single curves half space, it pairs with itself via the map S.
+
+*/
+
+//this is for a Clifford-Euclidean order
+
+H:=hyperbolic_space(cl);
+FD:=fundamental_domain_infty(O);
+side_pair_infty:=side_pairing(O,FD);
+side_pair:=AssociativeArray();
+sides:=[s : s in Keys(side_pairing_infty)];
+
+for f in sides do
+    g,fg:=side_pair_infty[f];
+    fE:=extension(f,H); //check command
+    fgE:=extemsion(f,H); //check command
+    side_pair[fE]:=<g,fgE>;
+end for;
+
+bubble:=spherical(origin,1,1)]; //check sphere command
+S:=Matrix(2,2,[cl|-1,0,1,0]);
+side_pair[bubble]:=<S,bubble>;

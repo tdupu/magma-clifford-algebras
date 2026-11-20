@@ -1,0 +1,97 @@
+// test-28-gamma0-abelianization.mag — README coverage for:
+//   "Γ₀ subgroups of the same norm can be non-isomorphic"
+//
+// Covers three observations from issue #76 (Adam Logan):
+//  A. Z[i] counterexample: IJ=4+7i vs IJ'=8-i at norm 65 give different AQ.
+//  B. Prime-level Z[i]: all primes above 5 give the same AQ=[2,2,2,2,4,4].
+//  C. Quaternion algebra (-1,-3)/Q: all primes above 7 give AQ=[2,6,6,0,0].
+//     (SLOW: ~70s)
+//
+// Run from magma/test/README-tests/:  magma test-28-gamma0-abelianization.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// Helper: load FP groups for gamma0 entries with a given integer norm.
+// Returns a sequence of <GrpFP, index> pairs.
+function load_norm_entries(SL2O, norm_val)
+    O      := get_clifford_order(SL2O);
+    dir    := get_lmfdb_gamma0_path(O);
+    results := [];
+    fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
+    for fname in fnames do
+        parts := Split(fname, ".");
+        if #parts lt 2 then continue; end if;
+        if StringToInteger(parts[#parts - 1]) ne norm_val then continue; end if;
+        X        := read_lmfdb_gamma0(dir * fname : single := true)[1];
+        F        := FreeGroup(#X`fp_generators);
+        gamma0, _ := quo<F | X`relations>;
+        Append(~results, <gamma0, Z ! X`index>);
+    end for;
+    return results;
+end function;
+
+// ── A. Z[i] counterexample at composite level ─────────────────────────────────
+
+ok_qi, _ := OpenTest("../../DATA/sl2/2.1", "r");
+if not ok_qi then
+    "No SL2 data for 2.1; SKIP sections A and B";
+else
+    SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+    cl_mag := get_algebra(clifford_algebra(clifford_order(SL2O)));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    one    := cl_mag.1;  im := cl_mag.2;
+
+    alpha1 := M2 ! [4*one + 7*im, 0*one, 0*one, one];   // IJ  = 4+7i
+    alpha2 := M2 ! [8*one +(-1)*im, 0*one, 0*one, one];  // IJ' = 8-i
+
+    G1, _, _ := Gamma0_fp(SL2O, alpha1);
+    G2, _, _ := Gamma0_fp(SL2O, alpha2);
+
+    assert TorsionFreeRank(AbelianQuotient(G1)) eq 1;  // infinite
+    assert TorsionFreeRank(AbelianQuotient(G2)) eq 0;  // finite
+
+    // ── B. Prime-level Z[i]: all primes above 5 give equal AQ ────────────────
+
+    ok_g0, _ := OpenTest("../../DATA/gamma0/2.1.m4.1.2.1.1.2.1.1/", "r");
+    if ok_g0 then
+        entries5 := load_norm_entries(SL2O, 5);
+        aq5 := {Invariants(AbelianQuotient(e[1])) : e in entries5};
+        assert #aq5 eq 1;  // all primes above 5 give the same AQ
+    end if;
+end if;
+
+// ── C. Quaternion algebra (-1,-3)/Q: primes above 7 all give equal AQ ────────
+// SLOW
+
+cl       := clifford_algebra(Q, [-1,-3]);
+ord_quat := maximal_orders(cl)[1];
+ord_lbl  := get_label(ord_quat);
+parts    := Split(ord_lbl, ".");
+alg_pfx  := parts[1] cat "." cat parts[2];
+
+ok_quat, _ := OpenTest("../../DATA/sl2/" cat alg_pfx, "r");
+if not ok_quat then
+    Sprintf("No SL2 data for %o; SKIP section C", alg_pfx);
+else
+    assert #units(ord_quat) eq 12;
+
+    SL2O_quat := clifford_bianchi_group(ord_lbl);
+
+    ok_g0q, _ := OpenTest("../../DATA/gamma0/" cat ord_lbl cat "/", "r");
+    if ok_g0q then
+        t0 := Cputime();
+        entries7 := load_norm_entries(SL2O_quat, 7);
+        Sprintf("  load pdet=7: %.1o s", Cputime(t0));
+
+        aq7  := {Invariants(AbelianQuotient(e[1])) : e in entries7};
+        idx7 := {e[2] : e in entries7};
+        assert #aq7 eq 1;             // all same AQ
+        assert idx7 eq {400};         // index = 7^3+7^2+7+1
+        assert aq7 eq {[2,6,6,0,0]};
+    end if;
+end if;
+
+printf "test-28-gamma0-abelianization.mag: OK\n";

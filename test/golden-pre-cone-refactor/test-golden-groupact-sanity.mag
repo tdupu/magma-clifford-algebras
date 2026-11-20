@@ -1,0 +1,115 @@
+// test-golden-groupact-sanity.mag
+// Cross-order group-action sanity checks — pre-cone-refactor snapshot.
+// Tests: action homomorphism, cusp orbit, FP-to-matrix round-trip, side-pairing matrix acts.
+// All 3 algebras (Q(i), Hurwitz, Q(sqrt(-7))) in one lightweight script.
+// DON'T assert specific values — just print for diff-based regression.
+// Run from magma/test/golden-pre-cone-refactor/:  magma test-golden-groupact-sanity.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+printf "=== GOLDEN: cross-order group-action sanity ===\n";
+
+procedure run_sanity(cl, label_str)
+    printf "\n--- %o ---\n", label_str;
+    O := maximal_orders(cl)[1];
+    SL2O := clifford_bianchi_group(O);
+    H    := hyperbolic_space(cl);
+    Csp  := cusps(cl);
+    I    := get_I(cl);
+
+    mat_gens := matrix_generators(SL2O);
+    fp        := fp_group(SL2O);
+    printf "[GA] #mat_gens = %o, #fp_gens = %o\n", #mat_gens, Ngens(fp);
+
+    // Sample points
+    dim_H := dimension(H);
+    pt_base := elt(H, [Q!0 : _ in [1..dim_H-1]] cat [Q!1]);
+    cinf     := infinity(Csp);
+    c0       := cusp(Csp, cl ! 0);
+
+    // FP-to-matrix round-trip for each generator
+    printf "[GA] FP-to-matrix round-trip:\n";
+    for i in [1..Ngens(fp)] do
+        fi := fp.i;
+        try
+            m := fp_element_to_matrix(SL2O, fi);
+            printf "[GA]   gen_%o fp→mat OK, type=%o\n", i, Type(m);
+        catch e
+            printf "[GA]   gen_%o fp→mat CRASH: %o\n", i, e`Object;
+        end try;
+    end for;
+
+    // Action homomorphism check: g * (h * pt) = (g*h) * pt for first two gens
+    if #mat_gens ge 2 then
+        g := mat_gens[1];
+        h := mat_gens[2];
+        try
+            lhs := g * (h * pt_base);
+            rhs := (g * h) * pt_base;
+            printf "[GA] action-hom check (g1*(g2*pt)==(g1*g2)*pt): %o\n", lhs eq rhs;
+        catch e
+            printf "[GA] action-hom check CRASH: %o\n", e`Object;
+        end try;
+
+        // Same for cusps
+        try
+            lhs_c := g * (h * c0);
+            rhs_c := (g * h) * c0;
+            printf "[GA] cusp action-hom check: %o\n", lhs_c eq rhs_c;
+        catch e
+            printf "[GA] cusp action-hom CRASH: %o\n", e`Object;
+        end try;
+    end if;
+
+    // Inversion check: g * (g^{-1} * pt) = pt
+    if #mat_gens ge 1 then
+        g := mat_gens[1];
+        try
+            ginv := g^(-1);
+            recovered := g * (ginv * pt_base);
+            printf "[GA] inversion check (g*(g^-1*pt)==pt): %o\n", recovered eq pt_base;
+        catch e
+            printf "[GA] inversion check CRASH: %o\n", e`Object;
+        end try;
+    end if;
+
+    // Cusp orbit under generators: capture images of 0 and infinity
+    printf "[GA] cusp images under generators:\n";
+    for i in [1..Minimum(3, #mat_gens)] do
+        g := mat_gens[i];
+        try
+            g_cinf := g * cinf;
+            g_c0   := g * c0;
+            printf "[GA]   g_%o * inf = %o  (is_infinite=%o)\n",
+                i, g_cinf, is_infinite(g_cinf);
+            printf "[GA]   g_%o * 0   = %o\n", i, g_c0;
+        catch e
+            printf "[GA]   g_%o cusp orbit CRASH: %o\n", i, e`Object;
+        end try;
+    end for;
+
+    // FD-level sanity: poly structure consistent across all FD cells
+    printf "[GA] FD cell type consistency:\n";
+    try
+        FD := fundamental_domain(O);
+        printf "[GA]   #FD = %o\n", #FD;
+        types := {Type(p) : p in FD};
+        printf "[GA]   FD cell types: %o\n", types;
+        facet_counts := [#facets(polytope(p)) : p in FD];
+        printf "[GA]   facet counts across cells: %o\n", facet_counts;
+    catch e
+        printf "[GA]   FD sanity CRASH: %o\n", e`Object;
+    end try;
+end procedure;
+
+// Run for all three algebras
+run_sanity(clifford_algebra(2, Q), "Q(i)");
+run_sanity(clifford_algebra(3, Q), "Hurwitz");
+run_sanity(clifford_algebra(Q, [-7]), "Q(sqrt(-7))");
+
+printf "\n=== END GOLDEN: cross-order group-action sanity ===\n";
+quit;

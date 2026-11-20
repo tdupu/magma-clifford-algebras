@@ -1,0 +1,34 @@
+/*
+probe-quat-hom-rank.mag — quick timing probe for the scan-quaternion-hom-ranks workflow.
+Loads one quaternion order, computes hom_rank for one Gamma0 subgroup, prints elapsed time.
+
+Run from magma/make/one-offs/.
+*/
+
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+printf "=== probe-quat-hom-rank.mag ===\n";
+T0 := Cputime();
+
+ol := "3.1_2.m64.32.16.1.4.2.1.1";
+gl := "3.1_2.m64.32.16.1.4.2.1.1.3.1";  // index 40
+
+printf "Loading order %o ...\n", ol;
+t := Cputime();
+SL2O := clifford_bianchi_group(ol);
+printf "  loaded in %.1os\n", Cputime(t);
+
+fpath := get_data_folder() * "gamma0/" * ol * "/" * gl;
+printf "Reading %o ...\n", gl;
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+
+printf "Computing ranks for %o ...\n", gl;
+t := Cputime();
+make_gamma0_ranks_single(SL2O, X : do_over := true);
+printf "  manin=%o cusps=%o hom_rank=%o   step=%.1os\n",
+    X`manin_rank, X`num_cusps, X`homological_rank, Cputime(t);
+
+printf "=== PROBE DONE in %.1os ===\n", Cputime(T0);
+quit;

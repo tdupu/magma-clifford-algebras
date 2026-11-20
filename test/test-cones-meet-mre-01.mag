@@ -1,0 +1,139 @@
+// test-cones-meet-mre-01.mag
+// MRE: does TorCon `meet` give set-theoretic intersection?
+// Taylor: run cell-by-cell to inspect outputs at each stage.
+// Context: POC-03 observed Dimension(C meet C2) = 4 (expected 3) for two
+// 4-dim cones sharing a 3-face. Is this a misuse of the API or is
+// `meet` not set-theoretic intersection for TorCon?
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+// -----------------------------------------------------------------------
+// Cell 2: 2D sanity check
+// Two 2D cones sharing one boundary ray. Geometric intersection = that ray (dim 1).
+// -----------------------------------------------------------------------
+
+L2 := ToricLattice(2);
+
+// C1 = first quadrant-ish cone (between [1,0] and [1,1])
+C1_2d := Cone([L2![1,0], L2![1,1]]);
+// C2 = between [0,1] and [1,1]
+C2_2d := Cone([L2![0,1], L2![1,1]]);
+
+printf "=== 2D sanity check ===\n";
+printf "C1_2d rays: %o\n", [Eltseq(r) : r in Rays(C1_2d)];
+printf "C2_2d rays: %o\n", [Eltseq(r) : r in Rays(C2_2d)];
+printf "Geometric intersection: ray [1,1] only  (expected dim 1, 1 ray)\n";
+
+M_2d := C1_2d meet C2_2d;
+printf "Dimension(C1_2d meet C2_2d) = %o\n", Dimension(M_2d);
+printf "#Rays(C1_2d meet C2_2d)     = %o\n", #Rays(M_2d);
+printf "Rays of meet: %o\n", [Eltseq(r) : r in Rays(M_2d)];
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Cell 3: 3D sanity check
+// Two 3D cones sharing a 2-face. Geometric intersection = that 2-face (dim 2).
+// -----------------------------------------------------------------------
+
+L3 := ToricLattice(3);
+
+// C1_3d = cone({[1,0,0],[0,1,0],[0,0,1]})
+C1_3d := Cone([L3![1,0,0], L3![0,1,0], L3![0,0,1]]);
+// C2_3d = cone({[1,0,0],[0,1,0],[1,1,-1]}) — shares face {[1,0,0],[0,1,0]}
+C2_3d := Cone([L3![1,0,0], L3![0,1,0], L3![1,1,-1]]);
+
+printf "=== 3D sanity check ===\n";
+printf "C1_3d rays: %o\n", [Eltseq(r) : r in Rays(C1_3d)];
+printf "C2_3d rays: %o\n", [Eltseq(r) : r in Rays(C2_3d)];
+printf "Geometric intersection: 2-face cone({[1,0,0],[0,1,0]})  (expected dim 2, 2 rays)\n";
+
+M_3d := C1_3d meet C2_3d;
+printf "Dimension(C1_3d meet C2_3d) = %o\n", Dimension(M_3d);
+printf "#Rays(C1_3d meet C2_3d)     = %o\n", #Rays(M_3d);
+printf "Rays of meet: %o\n", [Eltseq(r) : r in Rays(M_3d)];
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Cell 4: Reproduce the POC-03 case (4D Lorentz rays)
+// C = cone({r_inf, r_0, r_1, r_i}), C2 = cone({r_inf, r_0, r_1, r_1pi})
+// Geometric intersection = cone({r_inf, r_0, r_1}), expected dim 3.
+// -----------------------------------------------------------------------
+
+L4 := ToricLattice(4);
+r_inf := L4![1, 0, 0,  1];
+r_0   := L4![1, 0, 0, -1];
+r_1   := L4![2, 2, 0,  0];
+r_i   := L4![2, 0, 2,  0];
+r_1pi := L4![3, 2, 2,  1];   // r(1+i)
+
+C_4d  := Cone([r_inf, r_0, r_1, r_i]);
+C2_4d := Cone([r_inf, r_0, r_1, r_1pi]);
+
+printf "=== 4D PSL2(Z[i]) case (POC-03 reproduction) ===\n";
+printf "C_4d  rays: %o\n", [Eltseq(r) : r in Rays(C_4d)];
+printf "C2_4d rays: %o\n", [Eltseq(r) : r in Rays(C2_4d)];
+printf "Geometric intersection: cone({r_inf,r_0,r_1})  (expected dim 3, 3 rays)\n";
+
+M_4d := C_4d meet C2_4d;
+printf "Dimension(C_4d meet C2_4d) = %o  (observed, compare to expected 3)\n", Dimension(M_4d);
+printf "#Rays(C_4d meet C2_4d)     = %o\n", #Rays(M_4d);
+printf "Rays of meet: %o\n", [Eltseq(r) : r in Rays(M_4d)];
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Cell 5: Try alternatives
+// -----------------------------------------------------------------------
+
+printf "=== Alternatives for intersection ===\n";
+
+// Alt A: rays of C that are in C2 (i.e., each single-ray sub-cone subset C2)
+printf "Rays of C_4d that are in C2_4d:\n";
+for r in Rays(C_4d) do
+    rc := Cone([r]);
+    if rc subset C2_4d then
+        printf "  %o  IN C2_4d\n", Eltseq(r);
+    else
+        printf "  %o  NOT in C2_4d\n", Eltseq(r);
+    end if;
+end for;
+printf "\n";
+
+// Alt B: construct F_shared = cone({r_inf,r_0,r_1}) directly, verify subset both
+F_shared := Cone([r_inf, r_0, r_1]);
+printf "F_shared = Cone([r_inf,r_0,r_1])\n";
+printf "  Dimension(F_shared) = %o  (expected 3)\n", Dimension(F_shared);
+printf "  F_shared subset C_4d:  %o  (expected true)\n",  F_shared subset C_4d;
+printf "  F_shared subset C2_4d: %o  (expected true)\n",  F_shared subset C2_4d;
+printf "\n";
+
+// Alt C: dual cone intersection (polar/dual)
+printf "Dual cone approach:\n";
+D_4d  := Dual(C_4d);
+D2_4d := Dual(C2_4d);
+printf "  #Rays(Dual(C_4d))  = %o\n", #Rays(D_4d);
+printf "  #Rays(Dual(C2_4d)) = %o\n", #Rays(D2_4d);
+D_meet := D_4d meet D2_4d;
+printf "  Dual(C_4d) meet Dual(C2_4d): dim=%o, #rays=%o\n",
+    Dimension(D_meet), #Rays(D_meet);
+D_back := Dual(D_meet);
+printf "  Dual(Dual(C) meet Dual(C2)): dim=%o, #rays=%o\n",
+    Dimension(D_back), #Rays(D_back);
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Cell 6: Conclusion
+// -----------------------------------------------------------------------
+
+printf "=== Conclusion ===\n";
+printf "2D result: C1 meet C2 dim = %o (geometric intersection: 1)\n", Dimension(C1_2d meet C2_2d);
+printf "3D result: C1 meet C2 dim = %o (geometric intersection: 2)\n", Dimension(C1_3d meet C2_3d);
+printf "4D result: C  meet C2 dim = %o (geometric intersection: 3)\n", Dimension(C_4d meet C2_4d);
+printf "\n";
+printf "If 2D and 3D give the geometric dim and 4D gives dim=4:\n";
+printf "  -> 4D cone is NOT simplicial as expected, or rays are coplanar,\n";
+printf "     or the Lorentz null rays span only a lower-dim rational cone.\n";
+printf "If 2D and 3D also give wrong dims:\n";
+printf "  -> TorCon `meet` is not set-theoretic intersection at all.\n";
+printf "If all match geometric dims:\n";
+printf "  -> POC-03's 4D case was a usage error (wrong rays).\n";

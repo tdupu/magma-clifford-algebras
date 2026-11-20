@@ -181,6 +181,26 @@ intrinsic write(filename::MonStgElt,str::MonStgElt: console:=false, rewrite:=fal
   end if;
 end intrinsic;
 
+intrinsic dispatch_stage(stage::MonStgElt)
+{Emit a STAGE marker line for silent-kill diagnostics. Use in dispatch-*
+ scripts to bracket major computational stages so that worker-<pid>.out
+ preserves a trail of where the process was at the moment of a
+ SIGKILL/OOM/timeout.
+
+ Writes one line to stdout: "STAGE: <stage> (cputime=<seconds>)".
+
+ The cputime suffix lets us correlate stage transitions against the
+ worker's total elapsed time and against history.log's [WARN] stuck-worker
+ lines.
+
+ Caveat: Magma's printf to a redirected stdout is block-buffered, so the
+ very last STAGE line before a SIGKILL may be lost in the buffer. With
+ normally-multiple stage transitions per worker run, the previous N-1
+ stages survive on disk — so the last visible STAGE in worker-<pid>.out
+ brackets the kill to the [last visible stage, next planned stage] window.}
+    printf "STAGE: %o (cputime=%.1o)\n", stage, Cputime();
+end intrinsic;
+
 intrinsic Classify (S::[], E::UserProgram) -> SeqEnum[SeqEnum]
 { Given a list of objects S and an equivalence relation E on them returns a list of equivalence classes (each of which is a list). }
     if #S eq 0 then return []; end if;

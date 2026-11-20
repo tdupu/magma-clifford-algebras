@@ -1,0 +1,65 @@
+// low-index-timing-probe.mag
+//
+// Quick timing probe for LowIndexSubgroups on available dim-3 quaternion
+// orders (already have sl2 data cached). Used as the dim-3 (quaternion)
+// BASELINE for the he-j7en low-index restriction sub-experiment.
+//
+// Measures: sl2 load time + LowIndexSubgroups enumeration time only.
+// (Rank computation is deferred — too slow for a quick probe.)
+// Run from magma/make/one-offs/:  magma low-index-timing-probe.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+SetColumns(0);
+
+MAX_INDEX := 12;
+
+probe_orders := [
+    "3.1_1.m64.1.2.1.4.2.1.1",      // Cl(-1,-1) Hurwitz
+    "3.1_2.m64.32.16.1.4.2.1.1",    // Cl(-1,-1) #2
+    "3.2_6.m576.192.24.1.36.6.1.1"  // Cl(-2,-6) — has positive ranks
+];
+
+printf "=== low-index-timing-probe ===\n";
+printf "MAX_INDEX=%o\n\n", MAX_INDEX;
+T_global := Cputime();
+
+for ord_lbl in probe_orders do
+    printf "--- Order: %o ---\n", ord_lbl;
+    T0 := Cputime();
+    SL2O := clifford_bianchi_group(ord_lbl);
+    t_load := Cputime(T0);
+    printf "PROBE | %o | step=sl2_load | elapsed=%.4o\n", ord_lbl, t_load;
+
+    psl2 := fp_group(SL2O);
+    T0   := Cputime();
+    subs := LowIndexSubgroups(psl2, MAX_INDEX);
+    t_enum := Cputime(T0);
+    n_subs := #subs;
+    printf "PROBE | %o | step=enum | MAX_INDEX=%o | n_subs=%o | elapsed=%.4o\n",
+        ord_lbl, MAX_INDEX, n_subs, t_enum;
+
+    // Count by index
+    by_idx := AssociativeArray();
+    for k in [1..n_subs] do
+        idx := Index(psl2, subs[k]);
+        s := IntegerToString(idx);
+        if IsDefined(by_idx, s) then
+            by_idx[s] +:= 1;
+        else
+            by_idx[s] := 1;
+        end if;
+    end for;
+    sorted_keys := Sort([k : k in Keys(by_idx)], func<a,b | StringToInteger(a) - StringToInteger(b)>);
+    for k in sorted_keys do
+        printf "PROBE | %o | idx=%o | count=%o\n", ord_lbl, k, by_idx[k];
+    end for;
+
+    printf "PROBE_SUMMARY | %o | n_subs=%o | t_sl2_load=%.4o | t_enum=%.4o\n\n",
+        ord_lbl, n_subs, t_load, t_enum;
+end for;
+
+printf "=== Total elapsed: %.3o s ===\n", Cputime(T_global);
+quit;

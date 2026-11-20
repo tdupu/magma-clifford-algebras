@@ -1,0 +1,72 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl := clifford_algebra(Q, [-1,-1]);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+
+// Expected lower bounds on f(d) := #{SNF double-coset classes with pdet = d}.
+// Derived from test-intersections-08.ipynb (Hurwitz order).
+expected := AssociativeArray();
+expected[2]  := 2;
+expected[3]  := 2;
+expected[4]  := 3;
+expected[5]  := 2;
+expected[6]  := 4;
+expected[7]  := 3;
+expected[8]  := 4;
+expected[9]  := 4;
+expected[10] := 4;
+
+"Generating alphas (bound_p=7, num_factors=3, bound_det=10)...";
+alphas := generate_alphas(O, 7, 3, 10);
+"Total alphas:", #alphas;
+
+// Compute canonical SNF per matrix.  Use coordinate-sequence keys for robust
+// deduplication: {@ @} indexed sets rely on AlgMatElt eq which can misbehave
+// for Clifford algebra matrices.
+snf_by_det := AssociativeArray();   // Z -> AssociativeArray(key -> D)
+
+for alpha in alphas do
+    d := Z ! Eltseq(pdet(alpha))[1];
+    D := smith_normal_form_canonical(alpha, O);
+
+    // Diagonal check.
+    c21 := Eltseq(cl ! (D[2][1]));
+    c12 := Eltseq(cl ! (D[1][2]));
+    if c21 ne [0,0,0,0] or c12 ne [0,0,0,0] then
+        printf "ERROR: canonical form not diagonal for pdet=%o\n", d;
+    end if;
+
+    // Coordinate-based key for deduplication.
+    key := Sprint(Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))) cat "|"
+         cat Sprint(Eltseq(get_order_coordinates(O ! (cl ! D[2][2]))));
+
+    if not IsDefined(snf_by_det, d) then
+        snf_by_det[d] := AssociativeArray();
+    end if;
+    snf_by_det[d][key] := D;
+end for;
+
+"";
+"SNF classes and lower-bound check:";
+all_ok := true;
+for d in Sort([d : d in Keys(snf_by_det)]) do
+    fd := #Keys(snf_by_det[d]);
+    lb := IsDefined(expected, d) select expected[d] else 0;
+    ok := fd ge lb;
+    if not ok then all_ok := false; end if;
+    printf "pdet=%2o: f(d)=%o  (expected >= %o)  %o\n", d, fd, lb, ok select "OK" else "FAIL";
+end for;
+
+"";
+if all_ok then
+    "ALL lower bounds satisfied.";
+else
+    "SOME lower bounds NOT satisfied -- generator set is incomplete.";
+end if;

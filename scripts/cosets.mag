@@ -1,0 +1,185 @@
+function reps(mo,i)
+  n := Norm(i);
+  r := {@mo|@};
+  for d,c,b,a in [0..n-1] do
+    e := a*mo.1+b*mo.2+c*mo.3+d*mo.4;
+    if forall{s: s in r|e-s notin i} then
+      Include(~r,e);
+    end if;
+    if #r eq n^2 then return r; end if;
+  end for;
+  error "failed to find representatives";
+end function;
+
+action := func<m,vecs,p|SymmetricGroup(#vecs)![rep{x: x in [1..#vecs]|m[1]*v[1]+m[2]*v[2]-vecs[x,1] in p and m[3]*v[1]+m[4]*v[2]-vecs[x,2] in p}: v in vecs]>;
+
+red := func<x,p|Parent(x)![Z!(GF(p)!i): i in Eltseq(x)]>;
+
+function preps(r,p)
+  orbs := [];
+  char := rep{x: x in [1..Norm(p)]|x in p};
+  pairs := {@[x,y]: x,y in r|x notin p or y notin p@};
+  while #pairs gt 0 do
+    orb := {@[red(i*pairs[1,1],char),red(i*pairs[1,2],char)]: i in [1..char-1]@};
+    Append(~orbs,orb); 
+    // pairs diff:= {@x: x in pairs|exists{y: y in orb|forall{i: i in [1,2]|x[i]-y[i] in p}}@};
+    pairs diff:= orb;
+  end while;
+  assert #orbs eq (#r^2-1)/(char-1);
+  return orbs;
+end function;
+
+function p_action(m,pvecs,p)
+  perm := [];
+  char := rep{x: x in [1..Norm(p)]|x in p};
+  for pv in pvecs do
+    impv := [red(i,char): i in [m[1]*pv[1,1]+m[2]*pv[1,2],m[3]*pv[1,1]+m[4]*pv[1,2]]];
+    Append(~perm,rep{i: i in [1..#pvecs]|exists{v: v in pvecs[i]|forall{j: j in [1,2]|impv[j]-v[j] in p}}});
+    printf ".";
+  end for;
+  perm := SymmetricGroup(#pvecs)!perm;
+  printf "\n";
+  return perm;
+end function;
+
+if not assigned qa then
+  qa := QuaternionAlgebra<Q|-1,-1>;
+  mo := MaximalOrder(qa);
+  ccmo := ConjugacyClasses(mo);
+end if;
+
+function gamma1(mo,pbd:full := false)
+  qa := QuaternionAlgebra(mo);
+  isv := func<x|Eltseq(qa!x)[4] eq 0>;
+  // elts := [mo|a+b*qa.2+c*qa.3+d*qa.1: a,b,c,d in [-2..2]];
+  // elts := {@x+i*mo.4: x in elts, i in [0,1,-1]@};
+  elts := [&+[v[i]*mo.i: i in [1..4]]: v in CartesianPower({-3..3},4)];
+  // anti-automorphism, not automorphism
+  star := hom<qa->qa|1,qa.1,qa.2,-qa.3>;
+  prime := hom<qa->qa|1,-qa.1,-qa.2,-qa.3>;
+  "working out possible rows of matrices";
+  pairs := {@[x,y]: x,y in elts|isv(x*star(y))@};
+  det := func<m|m[1]*star(m[4])-m[2]*star(m[3])>;
+  sl := [];
+  "finding matrices";
+  repeat
+    // repeat mat := Random(pairs) cat Random(pairs); until isv(star(mat[1])*mat[3]) and isv(star(mat[2])*mat[4]) and det(mat) eq 1;
+    mat := Random(pairs);
+    gps := [{x: x in elts|isv(star(mat[i])*x)}: i in [1,2]];
+    gp2 := {@[x,y]: x in gps[1], y in gps[2]|[x,y] in pairs@};
+    if exists{g: g in gp2|det(mat cat g) eq 1} then
+      Append(~sl,mat cat random{p: p in pairs|det(mat cat p) eq 1});
+      printf ".";
+    end if;
+    until #sl ge 240;
+  issl := func<mat|forall{x: x in [mat[1]*star(mat[2]),mat[3]*star(mat[4]),star(mat[1])*mat[3],star(mat[2])*mat[4]]} and det(mat) eq 1>;
+  mult := func<m,n|[m[1]*n[1]+m[2]*n[3],m[1]*n[2]+m[2]*n[4],m[3]*n[1]+m[4]*n[3],m[3]*n[2]+m[4]*n[4]]>;
+  inv := func<m|[star(m[4]),-star(m[2]),-star(m[3]),star(m[1])]>;
+  // error checking
+  "checking them";
+  assert forall(but){[x,y]: x,y in sl|issl(mult(x,y))};
+
+  sl2 := {@mult(x,y): x,y in sl@};
+  ss := {@x: x in RandomSubset(Set(sl2),4000)@}; // or something
+  in_g0 := func<m,p|m[1]-1 in p and m[3] in p>;
+  // same_g0 := func<m1,m2,p|in_g0(mult(m1,inv(m2)),p)>;
+  same_g0 := func<m1,m2,p|in_g0(mult(inv(m1),m2),p)>;
+  // it's better to search for these among small things
+  // for gp in [1+qa.1,1+qa.1+qa.2,2+qa.1,2+qa.1+qa.2+qa.3,3+qa.1+qa.2,3+2*qa.1,2+2*qa.1+2*qa.2+qa.3] do
+  //   p := lideal<mo|gp>;
+
+  // nps := [[x: x in elts|Norm(x) eq p]: p in PrimesUpTo(20)];
+  // lids := [{@lideal<mo|i>: i in n@}: n in nps];
+  lids := [MaximalLeftIdeals(mo,i): i in PrimesUpTo(pbd)];
+  ans := [];
+  pgs := [];
+  for p in (full select &cat lids else [x[1]: x in lids|#x gt 0]) do
+    printf "starting prime of norm %o ", Norm(p);
+    pairs := {};
+    for i in [1..#ss] do
+      if i mod 100 eq 0 then printf "."; end if;
+      if exists{p: p in pairs|Max(p) eq i} then continue; end if;
+      pairs join:= {{i,j}: j in [i+1..#ss]|same_g0(ss[i],ss[j],p)};
+    end for;
+    gr := Graph<{1..#ss}|pairs>;
+    cc := ConnectedComponents(gr);
+    ans_p := <#cc,Norm(p)>; ans_p;
+    Append(~ans,ans_p);
+    // test the condition
+    cind := [{@Index(i): i in c@}: c in cc];
+    assert forall{x: x in c, c in cind|ss[x,1]-ss[c[1],1] in p and ss[x,3]-ss[c[1],3] in p};
+    same_p := func<x,y,p|x[1]-y[1] in p and x[3]-y[3] in p>;
+    sreps := [ss[i[1]]: i in cind];
+    // can now try to find more, if desired
+
+    r := reps(mo,p);
+    orbs := preps(r,p);
+    "working out the group";
+    acts := [];
+    for i in RandomSubset(Set(ss),100) do
+      Append(~acts,p_action(i,orbs,p)); printf ".";
+    end for;
+    pg := PermutationGroup<#orbs|acts>;
+    ReduceGenerators(~pg);
+    Append(~pgs,pg);
+    printf " group has %o elements\n", #pg;
+  end for;
+  return ans, pgs;
+end function;
+
+// 9 2; 80 3; and I could believe 624 5, though not really enough data.
+// so we guess (p+1)^2 if p is ramified in the algebra and p^4-1 otherwise.
+// This could be checked for another algebra, of course.  I wonder what
+// the criterion is ... looks like it has to do with the entries in the
+// left column of the inverses being the same, which probably means I have
+// my cosets in the wrong order.  Yes, indeed, that seems to be it.
+// If the two left-hand entries in the inverses differ by an element of p, we
+// get the same coset, and conversely.  So I should redefine
+// same_g0 := func<m1,m2,p|in_g0(mult(inv(m1),m2),p)>;
+// and then it's just the left column.
+
+// the 9 that we get are pairs where exactly one is 0 or both are equal.
+// Taking random elements seems to convince me that this is real.
+
+// we can change to another quaternion algebra easily enough:
+/*qa := QuaternionAlgebra<Q|-1,-3>;
+assert RamifiedPrimes(qa) eq [3];
+mo := MaximalOrder(qa);
+elts := [(&+[v[i]*mo.i: i in [1..4]])/2: v in CartesianPower({-6..6},4)];
+elts := [x: x in elts|x in mo];*/
+// and proceed as above
+// interesting, in this case we seem to get p^4-1 for 3 as well ....
+// same if we look at <Q|-3,-10>, which is bad at 2, 3, 5.  The obvious
+// maximal order is not principal at 2 and 5, but maybe we can get it to work
+// somehow ... well, we don't have to assume that the ideals are principal.
+// Weird, I wonder why <Q|-1,-1> is different at 2.
+
+// For <Q|-2,-5>, which is bad at 5, we seem to get 12 at 2?  But maybe
+// it's just an artifact somehow?  In that case we have to have at least
+// one that isn't congruent to 0 or mo.2+1 mod 2.  Weird.
+
+// for <Q|-2,-13>, bad at 13, we also get 12 at 2, same sort of thing
+// as before.  And yes, it does seem to be the same way.  Also, more
+// surprisingly, for the nonstandard maximal order of <-1,-11>, bad at 11.
+
+
+
+/* 
+F := FreeGroup(6);
+q,toq := quo<F|sub<F|F.1^2,F.2^2,F.3^2,(F.1*F.2)^2,(F.2*F.3)^2,(F.3*F.1)^2,F.4^3,(F.3*F.4)^2,(F.4*F.2)^2,F.5^3,(F.3*F.5)^2,(F.5*F.1)^2,F.6^3,(F.2*F.6)^2,(F.6*F.1)^2,(F.4*F.5^-1)^2,(F.5*F.3)^2,(F.2*F.4)^2,(F.4*F.6^-1)^2,(F.6*F.2)^2,(F.1*F.6)^2,(F.6*F.5^-1)^2,(F.5*F.6^-1)^2,(F.6*F.4^-1)^2>>;
+qa<i,j,k> := QuaternionAlgebra<Q|-1,-1>;
+mo := MaximalOrder(qa);
+gens := [GL(2,qa)|[0,-1,1,0],[0,i,i,0],[0,j,j,0],[1,-1,1,0],[-1,i,i,0],[-1,j,j,0]];
+for pr in PrimesUpTo(100) do if pr le 13 then continue; end if;
+  p := MaximalLeftIdeals(mo,pr)[1];  
+  r := reps(mo,p);
+      orbs := preps(r,p);                                       
+  acts := [p_action(Eltseq(i),orbs,p): i in gens];
+  pg := PermutationGroup<pr^3+pr^2+pr+1|acts>;
+  <IsTransitive(pg),IsPrimitive(pg),#pg>;
+  topg := hom<q->pg|acts>;
+  assert IsSatisfied(Relations(q),acts);
+  sq := sub<q|topg>;
+  <pr,AQInvariants(sq)>;
+end for;
+*/

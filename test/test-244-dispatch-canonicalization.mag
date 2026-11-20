@@ -1,0 +1,70 @@
+// test-244-dispatch-canonicalization.mag — regression test for #244 / #245.
+//
+// Issue: dispatch-add.sh --matrix '[[1,0],[0,N]]' parses to a non-canonical
+// alpha. The caller must canonicalize via smith_normal_form_canonical (NOT
+// canonical_snf_of_diagonal) before passing to get_label / get_gamma0_label.
+//
+// canonical_snf_of_diagonal is only orbit-canonical, not class-canonical:
+// snfs_by_det is keyed by smith_normal_form_canonical, so two unit orbits in
+// the same SL2*(O)-class can both pass the orbit-canonical check but only one
+// matches a cached rep. Confirmed empirically on Gaussian: diag(1,2) under
+// canonical_snf_of_diagonal → diag(-1,-2) (NOT in cache), while under
+// smith_normal_form_canonical → diag(-2,-1) (matches snfs_by_det[2][2]).
+//
+// This test asserts get_label succeeds for every pdet in [2..12] when the
+// caller uses smith_normal_form_canonical, and that get_label's precondition
+// rejects orbit-canonical-only inputs.
+//
+// Run from magma/test/:  magma test-244-dispatch-canonicalization.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+SL2O := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O    := clifford_order(SL2O);
+cl   := get_clifford_algebra(O);
+cl_m := get_algebra(cl);
+M2   := MatrixAlgebra(cl_m, 2);
+
+// Part 1: smith_normal_form_canonical produces alpha that get_label accepts.
+for N in [2..12] do
+    s := "[[1,0],[0," cat IntegerToString(N) cat "]]";
+    ok, alpha := try_parse_dispatch_matrix(M2, s);
+    assert ok;
+    alpha_smc, _, _ := smith_normal_form_canonical(alpha, O);
+    lbl := get_label(O, alpha_smc : method := "lmfdb");
+    assert #lbl gt 0;
+end for;
+printf "Part 1: smith_normal_form_canonical → get_label OK for pdet 2..12\n";
+
+// Part 2: get_label's strengthened precondition rejects orbit-canonical-only
+// inputs that aren't class-canonical. (diag(-1,-2) is orbit-canonical but
+// the class-canonical rep is diag(-2,-1); the cache stores the latter.)
+alpha := M2 ! [cl_m!1, cl_m!0, cl_m!0, cl_m!2];
+alpha_can := canonical_snf_of_diagonal(alpha, O);
+alpha_smc, _, _ := smith_normal_form_canonical(alpha, O);
+if alpha_can ne alpha_smc then
+    rejected := false;
+    try
+        _ := get_label(O, alpha_can : method := "lmfdb");
+    catch e
+        rejected := true;
+    end try;
+    assert rejected;
+    printf "Part 2: get_label correctly rejects orbit-canonical diag(-1,-2)\n";
+else
+    printf "Part 2: SKIP (orbit and class canonical agree for diag(1,2))\n";
+end if;
+
+// Part 3: dispatch-gamma0 end-to-end via get_gamma0_label.
+ok, alpha := try_parse_dispatch_matrix(M2, "[[1,0],[0,5]]");
+assert ok;
+alpha, _, _ := smith_normal_form_canonical(alpha, O);
+g0_lbl := get_gamma0_label(SL2O, alpha);
+assert #g0_lbl gt 0;
+printf "Part 3: get_gamma0_label OK after smith_normal_form_canonical\n";
+
+printf "test-244-dispatch-canonicalization.mag: OK\n";
+quit;

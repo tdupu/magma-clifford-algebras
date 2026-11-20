@@ -1,0 +1,91 @@
+Z := Integers();
+
+T3 := Matrix(Z, 5, 5, [
+    10,  0,  0,  0,  0,
+     0,  4,  0,  0,  0,
+     0,  6,  4,  0,  6,
+     0, -6,  6, 10, -6,
+     0, -6,  6,  0,  4
+]);
+
+T5 := Matrix(Z, 5, 5, [
+    30,  0, 12, 24,-12,
+     0,  2,  0,  0,  0,
+   -24,  4,-10,-24, 16,
+     0, -4,  4,  6, -4,
+   -24, -4, -8,-24, 14
+]);
+
+T7 := Matrix(Z, 5, 5, [
+    50,  0,  0,  0,  0,
+     0,  6,  0,  0,  0,
+     0, 12, 22,  0, 28,
+     0,-12, 28, 50,-28,
+     0,-12, 28,  0, 22
+]);
+
+Rx<x> := PolynomialRing(Z);
+
+Q := Rationals();
+T3Q := ChangeRing(T3, Q);
+T5Q := ChangeRing(T5, Q);
+T7Q := ChangeRing(T7, Q);
+
+printf "=== Eigenspaces ===\n\n";
+for pair in [<"T(3)", T3Q>, <"T(5)", T5Q>, <"T(7)", T7Q>] do
+    name := pair[1];
+    M    := pair[2];
+    cp   := CharacteristicPolynomial(M);
+    fac  := Factorization(cp);
+    printf "%o eigenspaces:\n", name;
+    for f in fac do
+        linfac := f[1];
+        if Degree(linfac) eq 1 then
+            ev := -Coefficient(linfac, 0);
+            es := Eigenspace(M, ev);
+            printf "  eigenvalue %o (alg mult %o, geom mult %o):\n", ev, f[2], Dimension(es);
+            for v in Basis(es) do
+                printf "    %o\n", v;
+            end for;
+        end if;
+    end for;
+    printf "\n";
+end for;
+
+printf "=== Simultaneous Eigenspaces (CommonEigenspaces) ===\n\n";
+ces := CommonEigenspaces([T3Q, T5Q, T7Q]);
+printf "Number of common eigenspaces: %o\n\n", #ces;
+for i in [1..#ces] do
+    E := ces[i];
+    printf "Eigenspace %o (dim %o):\n", i, Dimension(E);
+    for v in Basis(E) do
+        printf "  basis: %o\n", v;
+    end for;
+    b := Basis(E)[1];
+    j0 := Min({k : k in [1..5] | b[k] ne 0});
+    for pair in [<"T(3)", T3Q>, <"T(5)", T5Q>, <"T(7)", T7Q>] do
+        printf "  %o eigenvalue: %o\n", pair[1], (b * pair[2])[j0] / b[j0];
+    end for;
+    printf "\n";
+end for;
+
+printf "=== Commutativity ===\n";
+for pair in [<"T(3),T(5)", T3*T5 - T5*T3>, <"T(3),T(7)", T3*T7 - T7*T3>, <"T(5),T(7)", T5*T7 - T7*T5>] do
+    name := pair[1];
+    comm := pair[2];
+    printf "Commutator [%o] = 0: %o\n", name, comm eq ZeroMatrix(Z, 5, 5);
+end for;
+printf "\n";
+
+for pair in [<"T(3)", T3>, <"T(5)", T5>, <"T(7)", T7>] do
+    name := pair[1];
+    M    := pair[2];
+    cp   := CharacteristicPolynomial(M);
+    fac  := Factorization(cp);
+    printf "CharPoly(%o) = %o\n", name, cp;
+    printf "Factored:    ";
+    for f in fac do
+        printf "(%o)^%o ", f[1], f[2];
+    end for;
+    printf "\n\n";
+end for;

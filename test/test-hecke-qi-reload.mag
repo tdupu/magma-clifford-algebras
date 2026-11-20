@@ -1,0 +1,77 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+
+d:=2;
+cl := clifford_algebra(d,Q);
+O:=get_maximal_orders(cl)[1];
+SetLMFDBRootFolder(".");
+PSL2O:=clifford_bianchi_group(get_label(O));
+O := clifford_order(PSL2O);
+cl := clifford_algebra(O);
+
+SetVerbose("Clifford",2);
+PSL2O_quo:=fp_group(PSL2O);
+
+// this is the group into which you can coerce elements of Gamma0_p, etc.
+psl_fp := PSL2O`sl2_fp_group;
+
+Qi := QuadraticField(-1);
+level := [4,7];
+good_list:=PrimesUpTo(41,Qi);
+// why exclude the primes dividing the level?
+good_gens := [x where _,x is IsPrincipal(i): i in good_list]; 
+alpha_list:= [Matrix(2,2,[cl|Eltseq(p),0,0,1]): p in good_gens];
+beta:=Matrix(2,2,[cl|1, 0, 0 , level]);
+Gamma0_p,g0p_map:=Gamma0_fp(PSL2O,beta);
+// rg,rgto := ReduceGenerators(Gamma0_p);
+assert Index(psl_fp,g0p_map(Gamma0_p)) eq 84; // level is p_5 p_13, so 6*14
+
+t := Cputime();
+for alpha in alpha_list do
+  // don't need to print the groups, but the index should be N(alpha)+1
+  // time <Norm(alpha[1,1]),Index(psl_fp,ReduceGenerators(Gamma0_fp(PSL2O,alpha:batch_size:=5000,num_rels:=40000,len:=30)))>;
+  time <Norm(alpha[1,1]),Index(psl_fp,g0(G0))> where G0,g0 is Gamma0_fp(PSL2O,alpha);
+  // gamma0_lmfdb := create_lmfdb_object(PSL2O,alpha);
+  // write_lmfdb_gamma0(gamma0_lmfdb);
+end for;
+Cputime(t);
+
+SL2O_quo:=PSL2O`sl2_fp_group;
+quot_map:=PSL2O`sl2_to_psl2_fp;
+PGamma0_p:=quot_map(g0p_map(Gamma0_p));
+// in case we want to single-step:
+// Gammaquo := PGamma0_p; method:="random_sample"; cycle_sample_size:=1000;    action_percentage:=0.3; num_rels:=10000; len:=20; coset_method:="fp_group"; infty := Infinity(); random_integer := func<|Random(-1000,1000)>;
+MSp:=modular_symbols(PGamma0_p,PSL2O);
+maninp:=manin_symbols(MSp);
+TorsionFreeRank(maninp);
+TFp,tf_map:=FreeAbelianQuotient(maninp);
+
+function hecke_matrix_torsion_free(alpha)
+    Talpha:=hecke_matrix(MSp,alpha);
+    rows:=[];
+    for i in [1..Ngens(TFp)] do
+        v:=TFp.i;
+        prerow:=tf_map(maninp!Eltseq(Vector(Eltseq(v@@tf_map))*Talpha));
+        Append(~rows,Eltseq(prerow));
+    end for;
+    Talpha_tf:=Matrix(rows);
+    return Talpha_tf;
+end function;
+
+Talpha_tf_list:=[];
+for i in alpha_list do
+  time Append(~Talpha_tf_list,hecke_matrix_torsion_free(i));
+end for;
+
+// why do we need these two lines?  What's wrong with Talpha_tf_list?
+Mn:=MatrixAlgebra(Rationals(),Ngens(TFp));
+hecke_mats_tf:=[Mn! M : M in Talpha_tf_list];
+
+assert forall{x: x,y in hecke_mats_tf|x*y eq y*x};
+bmf := BianchiCuspForms(Qi,Qi!level*MaximalOrder(Qi));  
+// I think we see the Eisenstein series 3 times because there are 4 cusps
+// but no Eisenstein series of level 1.
+assert forall{i: i in [1..#good_list]|Qi!level in good_list[i] or CharacteristicPolynomial(hecke_mats_tf[i]) eq (x-Norm(good_list[i])-1)^3*CharacteristicPolynomial(HeckeOperator(bmf,good_list[i]))} where x is PolynomialRing(Q).1;
+// omg it works!
+// at bad primes we get p once, 1 twice, and +-1, looks like.

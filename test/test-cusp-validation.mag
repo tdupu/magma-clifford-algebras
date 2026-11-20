@@ -1,0 +1,127 @@
+// test-cusp-validation.mag
+//
+// Validate the matrix-BFS cusp count against every stored Gamma0 entry
+// for the Gaussian order that has num_cusps set.  Also tabulate the
+// rank-formula columns to expose any δ correction:
+//     manin_rank = homological_rank + (num_cusps - 1)
+//     δ          = ab_rank - homological_rank      (should be >= 0)
+//
+// We do NOT call cusps(SL2O, PSigma) on entries where it would hang.
+// Only the BFS is run; comparison is against the stored num_cusps in the file.
+//
+// Run from magma/test/:  magma test-cusp-validation.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+printf "Loading SL2 group: %o\n", ord_label;
+SL2O   := clifford_bianchi_group(ord_label);
+O      := clifford_order(SL2O);
+cl     := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+
+data_dir := get_lmfdb_gamma0_path(O);
+files    := [f : f in Split(Pipe("ls " * data_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+
+_, _, gens_infty := stabilizer_infty(SL2O);
+gens_infty_list  := [g : g in gens_infty];
+printf "Stab(infty) has %o matrix generators.\n\n", #gens_infty_list;
+
+// Helper: BFS num_cusps from stored right_transversal_matrix.
+function bfs_num_cusps(SL2O, alpha, T_mat, gens_infty_list)
+    mem_test := Gamma0_mat_test(SL2O, alpha);
+    get_rep  := right_transversal_rep_func(SL2O, mem_test, T_mat);
+    n        := #T_mat;
+    visited  := [false : _ in [1..n]];
+    n_orbits := 0;
+    sizes    := [];
+    for start in [1..n] do
+        if visited[start] then continue; end if;
+        n_orbits +:= 1;
+        queue := [start];
+        visited[start] := true;
+        head := 1; sz := 0;
+        while head le #queue do
+            i := queue[head]; head +:= 1;
+            sz +:= 1;
+            r_i := T_mat[i];
+            for s in gens_infty_list do
+                for t in [s, s^-1] do
+                    rep := get_rep(r_i * t);
+                    j   := Index(T_mat, rep);
+                    error if j eq 0, "rep not in T_mat";
+                    if not visited[j] then
+                        visited[j] := true;
+                        Append(~queue, j);
+                    end if;
+                end for;
+            end for;
+        end while;
+        Append(~sizes, sz);
+    end for;
+    return n_orbits, sizes;
+end function;
+
+printf "%-50o %5o %5o %5o %5o %5o %5o %5o %o\n",
+    "label", "idx", "ab", "manin", "hom", "stored", "bfs", "delta", "status";
+
+n_agree    := 0;
+n_disagree := 0;
+n_skipped  := 0;
+disagreements := [];
+
+for fname in files do
+    X := load_lmfdb_gamma0(Split(Read(data_dir * fname), "\n")[1]);
+    if Type(X`num_cusps) eq NoneType then
+        n_skipped +:= 1;
+        continue;   // skip entries with no stored num_cusps
+    end if;
+
+    alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                    : i in [1..2], j in [1..2]];
+    _ := Gamma0_fp(SL2O, alpha);
+    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+    if not ok then n_skipped +:= 1; continue; end if;
+    T_mat := d_entry["right_transversal_matrix"];
+    if #T_mat eq 0 then n_skipped +:= 1; continue; end if;
+
+    bfs_cusps, _ := bfs_num_cusps(SL2O, alpha, T_mat, gens_infty_list);
+
+    // Rank-formula check (δ = ab_rank - homological_rank).
+    ab     := X`rank;
+    manin  := X`manin_rank;
+    hom    := X`homological_rank;
+    stored := X`num_cusps;
+    delta_str := (Type(hom) eq NoneType or Type(ab) eq NoneType)
+                  select "?" else Sprintf("%o", ab - hom);
+    status := (bfs_cusps eq stored) select "AGREE" else "DISAGREE";
+    if bfs_cusps eq stored then
+        n_agree +:= 1;
+    else
+        n_disagree +:= 1;
+        Append(~disagreements, <X`label, X`index, stored, bfs_cusps>);
+    end if;
+
+    printf "%-50o %5o %5o %5o %5o %5o %5o %5o %o\n",
+        X`label, X`index, ab,
+        Type(manin) eq NoneType select 0 else manin,
+        Type(hom) eq NoneType select 0 else hom,
+        stored, bfs_cusps, delta_str, status;
+end for;
+
+printf "\n=== Summary ===\n";
+printf "Agreements:    %o\n", n_agree;
+printf "Disagreements: %o\n", n_disagree;
+printf "Skipped:       %o (num_cusps unset or no transversal)\n", n_skipped;
+
+if #disagreements gt 0 then
+    printf "\n=== Disagreements ===\n";
+    for d in disagreements do
+        printf "  %o  idx=%o  stored=%o  bfs=%o  diff=%o\n",
+            d[1], d[2], d[3], d[4], d[4] - d[3];
+    end for;
+end if;

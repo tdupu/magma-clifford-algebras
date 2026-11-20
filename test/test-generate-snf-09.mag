@@ -1,0 +1,174 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+zero := cl!0;
+
+function snf_coord_key(D, O)
+    c11 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[1][1]))));
+    c22 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[2][2]))));
+    return <c11, c22>;
+end function;
+
+procedure sort_reps(~reps, O)
+    for i in [1..#reps] do
+        for j in [i+1..#reps] do
+            if snf_coord_key(reps[i], O) gt snf_coord_key(reps[j], O) then
+                tmp := reps[i]; reps[i] := reps[j]; reps[j] := tmp;
+            end if;
+        end for;
+    end for;
+end procedure;
+
+function canonicalize_partition_reps(parts, O)
+    reps := [canonical_snf_of_diagonal(part[1], O) : part in parts];
+    sort_reps(~reps, O);
+    return reps;
+end function;
+
+// Ground-truth / correctness reference: per-pdet generate_alphas using only
+// the prime factors of d.  Fast for small omega; the reference for all checks.
+function snf_reps_for_det(O, d)
+    fac := Factorization(d);
+    max_p := Maximum([f[1] : f in fac]);
+    omega  := &+[f[2] : f in fac];
+    alphas := generate_alphas(O, max_p, omega, d);
+    alphas := [a : a in alphas | Z ! Eltseq(pdet(a))[1] eq d];
+    if #alphas eq 0 then return []; end if;
+    parts := smith_normal_form_partitions(alphas, O : method := "canonical");
+    return canonicalize_partition_reps(parts, O);
+end function;
+
+// Multiplicative algorithm.
+//
+// Key improvement over file-06: generate_alphas is called ONLY for prime base
+// cases (n=1).  Prime powers p^n are built recursively from p^(n-1) reps and p
+// reps.  Composites are built from their prime-power factors.  This avoids the
+// cost of generate_alphas with omega=n for large prime powers.
+//
+// prime_cache[p] must be pre-populated with snf_reps_for_det(O, p) for each
+// prime p that appears in Factorization(d).
+
+function multiply_rep_sets(reps_a, reps_b, O)
+    seen := {@ @};
+    for Da in reps_a do
+        for Db in reps_b do
+            Include(~seen, canonical_snf_of_diagonal(Da * Db, O));
+            Include(~seen, canonical_snf_of_diagonal(Db * Da, O));
+        end for;
+    end for;
+    reps := [r : r in seen];
+    sort_reps(~reps, O);
+    return reps;
+end function;
+
+function snf_reps_for_prime_power(O, p, n, prime_cache)
+    if n eq 1 then
+        return prime_cache[p];
+    end if;
+    return multiply_rep_sets(
+        snf_reps_for_prime_power(O, p, n-1, prime_cache),
+        prime_cache[p],
+        O);
+end function;
+
+function snf_reps_mult(O, d, prime_cache)
+    fac := Factorization(d);
+    reps := snf_reps_for_prime_power(O, fac[1][1], fac[1][2], prime_cache);
+    for i in [2..#fac] do
+        pp_reps := snf_reps_for_prime_power(O, fac[i][1], fac[i][2], prime_cache);
+        reps := multiply_rep_sets(reps, pp_reps, O);
+    end for;
+    return reps;
+end function;
+
+// Norm-enumeration algorithm (file 08).
+// Included for completeness; expected to be slower than the multiplicative method.
+function snf_reps_by_norm_enum(O, d)
+    cl := clifford_algebra(O);
+    zero := cl!0;
+    seen_keys := {@ @};
+    reps := [];
+    n_f := 0;
+    d_sq := d^2;
+    ks := [k : k in Divisors(d_sq) | k le d];
+    for k in ks do
+        elts := cg_of_norm(O, k);
+        n_f +:= #elts;
+        for f in elts do
+            g_cl := (d/k) * prime(cl ! f);
+            ok, g_ord := IsCoercible(O, g_cl);
+            if not ok then continue; end if;
+            D := Matrix(2, 2, [cl | cl!f, zero, zero, cl!g_ord]);
+            D_norm, _, _ := smith_normal_form(D, O);
+            can := canonical_snf_of_diagonal(D_norm, O);
+            key := snf_coord_key(can, O);
+            if not (key in seen_keys) then
+                Include(~seen_keys, key);
+                Append(~reps, can);
+            end if;
+        end for;
+    end for;
+    sort_reps(~reps, O);
+    return reps, n_f;
+end function;
+
+// Pre-populate prime cache for all primes up to 50.
+"Building prime cache (generate_alphas for primes only)...";
+prime_cache := AssociativeArray();
+t_cache := Cputime();
+for p in PrimesUpTo(50) do
+    prime_cache[p] := snf_reps_for_det(O, p);
+end for;
+"  done in", Cputime()-t_cache, "s";
+
+// 3-way benchmark: ground truth vs multiplicative-recursive vs norm-enum.
+"";
+"pdet  gt#  mult#  norm#  t_gt  t_mult  t_norm  mult_match  norm_match";
+for d in [2..50] do
+    t0 := Cputime();
+    reps_gt   := snf_reps_for_det(O, d);
+    t1 := Cputime();
+    reps_mult := snf_reps_mult(O, d, prime_cache);
+    t2 := Cputime();
+    reps_norm, _ := snf_reps_by_norm_enum(O, d);
+    t3 := Cputime();
+    keys_gt   := {@ snf_coord_key(D,O) : D in reps_gt   @};
+    keys_mult := {@ snf_coord_key(D,O) : D in reps_mult @};
+    keys_norm := {@ snf_coord_key(D,O) : D in reps_norm @};
+    mm := keys_gt eq keys_mult select "MATCH" else "MISS";
+    nm := keys_gt eq keys_norm  select "MATCH" else "MISS";
+    d, #reps_gt, #reps_mult, #reps_norm, t1-t0, t2-t1, t3-t2, mm, nm;
+end for;
+
+// Correctness report: list any discrepancies.
+"";
+"Missed/extra classes vs ground truth:";
+any_diff := false;
+for d in [2..50] do
+    reps_gt   := snf_reps_for_det(O, d);
+    reps_mult := snf_reps_mult(O, d, prime_cache);
+    reps_norm, _ := snf_reps_by_norm_enum(O, d);
+    keys_gt   := {@ snf_coord_key(D,O) : D in reps_gt   @};
+    keys_mult := {@ snf_coord_key(D,O) : D in reps_mult @};
+    keys_norm := {@ snf_coord_key(D,O) : D in reps_norm @};
+    missed_m := [k : k in keys_gt   | not (k in keys_mult)];
+    extra_m  := [k : k in keys_mult | not (k in keys_gt)];
+    missed_n := [k : k in keys_gt   | not (k in keys_norm)];
+    extra_n  := [k : k in keys_norm | not (k in keys_gt)];
+    if #missed_m gt 0 or #extra_m gt 0 or #missed_n gt 0 or #extra_n gt 0 then
+        any_diff := true;
+        "pdet =", d;
+        if #missed_m gt 0 then "  mult missed:", missed_m; end if;
+        if #extra_m  gt 0 then "  mult extra:",  extra_m;  end if;
+        if #missed_n gt 0 then "  norm missed:", missed_n; end if;
+        if #extra_n  gt 0 then "  norm extra:",  extra_n;  end if;
+    end if;
+end for;
+if not any_diff then
+    "All methods match ground truth for pdet in [2..50].";
+end if;

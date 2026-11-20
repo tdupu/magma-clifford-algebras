@@ -1,0 +1,121 @@
+// test-hecke-op-abelianization-01.mag — issue #129
+// Validates hecke_operator / hecke_matrix_tf on the abelianization of a
+// low-index subgroup of PSL2(Z[i]), and cross-checks against the ModSymCliff
+// (Manin symbols) path.
+//
+// PSigma must have explicit relations for AbelianQuotient to work.
+// LowIndexSubgroups uses Reidemeister-Schreier, so Relations(H) is non-empty.
+// PGamma0_fp(&meet) does NOT give explicit relations — do not use it here.
+//
+// Checks:
+//   A. Commutativity: [T_ab(p), T_ab(q)] = 0 for distinct primes
+//   B. ModSymCliff: [T_ms(p), T_ms(q)] = 0  (SLOW)
+//   C. Dimension: hrank ≤ manin_rank
+//   D. Char-poly: CharPoly(T_ab) | CharPoly(T_ms)
+//      (H_1(X,Q) injects into H_1(X̄,cusps;Q) as a Hecke sub-module via LES)
+//
+// Run from magma/test/:  magma test-hecke-op-abelianization-01.mag
+// Timing: low_index step ~1 min; MS build ~several min.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ok, _ := OpenTest(get_data_folder() * "sl2/2.1", "r");
+if not ok then
+    printf "test-hecke-op-abelianization-01: no SL2 data -- SKIP\n";
+    quit;
+end if;
+
+cl    := clifford_algebra(Q, [-1]);
+O     := load_clifford_orders(cl)[1];
+PSL2O := load_clifford_bianchi_group(O);
+O     := clifford_order(PSL2O);
+cl    := clifford_algebra(O);
+
+// ── Find a rank-≥1 subgroup via LowIndexSubgroups ────────────────────────────
+printf "Computing low-index subgroups of PSL2(Z[i]) (index ≤ 20)...  // SLOW\n";
+t0 := Cputime();
+li := low_index_subgroups_fp(PSL2O, <1, 20>);
+printf "  %o subgroups in %o s\n", #li, Cputime(t0);
+
+rank_pos := [H : H in li | TorsionFreeRank(AbelianQuotient(H)) ge 1];
+if #rank_pos eq 0 then
+    printf "test-hecke-op-abelianization-01: no rank->=1 subgroup at index<=20 -- SKIP\n";
+    quit;
+end if;
+PSigma := rank_pos[1];
+hrank  := TorsionFreeRank(AbelianQuotient(PSigma));
+idx    := Index(fp_group(PSL2O), PSigma);
+printf "PSigma: index=%o  abelian_rank=%o\n", idx, hrank;
+
+// ── A. Abelianization Hecke matrices ─────────────────────────────────────────
+primes_chk := [2, 3, 5];
+alpha_list := [Matrix(2, 2, [cl | p, 0, 0, 1]) : p in primes_chk];
+
+printf "Computing T_ab(p) via hecke_operator for p in %o...\n", primes_chk;
+T_ab := AssociativeArray();
+for k in [1..#primes_chk] do
+    p := primes_chk[k];
+    t0 := Cputime();
+    T_ab[p] := hecke_matrix_tf(PSL2O, PSigma, alpha_list[k]);
+    printf "  T_ab(%o) = %o  (%o s)\n", p, T_ab[p], Cputime(t0);
+end for;
+
+// Commutativity of T_ab
+for i in [1..#primes_chk] do
+    for j in [i+1..#primes_chk] do
+        p := primes_chk[i]; q := primes_chk[j];
+        assert T_ab[p]*T_ab[q] eq T_ab[q]*T_ab[p];
+        printf "  [T_ab(%o), T_ab(%o)] = 0  OK\n", p, q;
+    end for;
+end for;
+printf "test-hecke-op-abelianization-01: commutativity (abelianization) OK\n";
+
+// ── B/C/D. ModSymCliff cross-check  // SLOW ──────────────────────────────────
+printf "Building ModSymCliff for PSigma (farey_cycles_v2)...  // SLOW\n";
+t0 := Cputime();
+MS := modular_symbols(PSigma, PSL2O);
+Mtf, _ := manin_symbols_tf(MS);
+manin_rank := TorsionFreeRank(Mtf);
+printf "  %o s  manin_rank=%o  hrank=%o\n", Cputime(t0), manin_rank, hrank;
+
+// C. Dimension consistency
+assert hrank le manin_rank;
+printf "  hrank(%o) <= manin_rank(%o)  OK\n", hrank, manin_rank;
+
+printf "Computing T_ms(p) via ModSymCliff for p in %o...\n", primes_chk;
+T_ms := AssociativeArray();
+for k in [1..#primes_chk] do
+    p := primes_chk[k];
+    t0 := Cputime();
+    T_ms[p] := hecke_matrix_tf(MS, alpha_list[k]);
+    printf "  T_ms(%o) = %o  (%o s)\n", p, T_ms[p], Cputime(t0);
+end for;
+
+// B. Commutativity of T_ms
+for i in [1..#primes_chk] do
+    for j in [i+1..#primes_chk] do
+        p := primes_chk[i]; q := primes_chk[j];
+        assert T_ms[p]*T_ms[q] eq T_ms[q]*T_ms[p];
+        printf "  [T_ms(%o), T_ms(%o)] = 0  OK\n", p, q;
+    end for;
+end for;
+printf "test-hecke-op-abelianization-01: commutativity (ModSymCliff) OK\n";
+
+// D. Char-poly: CharPoly(T_ab) | CharPoly(T_ms)
+R<x> := PolynomialRing(Rationals());
+for p in primes_chk do
+    f_ab := R ! CharacteristicPolynomial(T_ab[p]);
+    f_ms := R ! CharacteristicPolynomial(T_ms[p]);
+    printf "  p=%o  CharPoly(T_ab)=%o  CharPoly(T_ms)=%o\n", p, f_ab, f_ms;
+    if Degree(f_ab) gt 0 then
+        assert IsDivisibleBy(f_ms, f_ab);
+        printf "  CharPoly(T_ab(%o)) | CharPoly(T_ms(%o))  OK\n", p, p;
+    end if;
+end for;
+printf "test-hecke-op-abelianization-01: char-poly cross-check OK\n";
+
+printf "test-hecke-op-abelianization-01.mag: OK\n";
+quit;

@@ -1,0 +1,69 @@
+// test-286-optrepresentation-Qsqrt5.mag
+//
+// Unblock-condition test for the #286 Option 2+ decision (2026-06-11 07:35):
+// confirm Magma's OptimisedRepresentation on the K = Q[x]/(x²-12x+16) case
+// produces an integral generator (so Eltseq of O_K elements yields integer
+// coefficient lists). Specifically:
+//   - OptimisedRepresentation(K) returns K_opt with DefiningPolynomial in
+//     [-1, 1, 1] or [-1, -1, 1] (= x²+x-1 or x²-x-1, both Q(√5) integral forms;
+//     LMFDB canonical is x²-x-1 but the SQL ingest step canonicalizes either).
+//   - The isomorphism iso : K → K_opt sends φ = (1+√5)/2 to ±K_opt.1, so
+//     Eltseq(iso(φ)) has integer coefficients.
+//
+// This test does NOT involve modular_symbols or Hecke matrices — it's pure
+// number-field arithmetic on the K Pink proved was broken under raw Eltseq.
+//
+// Run from magma/test/:
+//   magma -b test-286-optrepresentation-Qsqrt5.mag
+
+Z := Integers(); Q := Rationals();
+P<x> := PolynomialRing(Q);
+
+printf "=== OptimisedRepresentation on K = Q[x]/(x^2 - 12x + 16) (Q(sqrt 5)) ===\n";
+
+K := NumberField(x^2 - 12*x + 16);
+K_opt, iso := OptimisedRepresentation(K);
+f_opt := DefiningPolynomial(K_opt);
+coeffs := [Z ! Coefficient(f_opt, i) : i in [0..Degree(f_opt)]];
+
+printf "  OR DefiningPolynomial: %o\n", f_opt;
+printf "  Stored hecke_field_poly coeffs: %o\n", coeffs;
+
+// Accept either Magma's natural OR output (x^2 + x - 1, coeffs [-1, 1, 1])
+// or LMFDB canonical (x^2 - x - 1, coeffs [-1, -1, 1]) — both are integral
+// generators of Q(sqrt 5) and either is fine because pink's SQL ingest
+// step (#282) canonicalizes via polredabs anyway.
+acceptable_polys := [
+    [Z | -1,  1, 1],   // x^2 + x - 1 (Magma's OR output as of 2026-06-11)
+    [Z | -1, -1, 1]    // x^2 - x - 1 (LMFDB canonical 2.2.5.1)
+];
+error if coeffs notin acceptable_polys,
+    Sprintf("OR(K) produced %o; expected one of %o (both integral generators of Q(sqrt 5))",
+            coeffs, acceptable_polys);
+printf "  Acceptable Q(sqrt 5) integral generator polynomial: OK\n";
+
+// Verify phi = (1 + sqrt 5) / 2 has integer Eltseq in K_opt.1's basis.
+// In K = Q[x]/(x^2 - 12x + 16), the root is x = 6 + 2*sqrt(5), so
+// sqrt(5) = (x - 6) / 2 and phi = (1 + (x-6)/2) / 2 = (x - 4) / 4.
+sqrt5_in_K := (K.1 - 6) / 2;
+phi_K := (1 + sqrt5_in_K) / 2;
+phi_opt := iso(phi_K);
+phi_seq := Eltseq(phi_opt);
+
+printf "  phi = (1+sqrt5)/2 in K -> iso(phi) = %o; Eltseq = %o\n", phi_opt, phi_seq;
+
+error if not forall{c : c in phi_seq | IsCoercible(Z, c)},
+    Sprintf("phi Eltseq %o contains non-integer (this is the #286 bug — OR did not produce integral generator)",
+            phi_seq);
+printf "  phi Eltseq is integer: OK (= %o)\n", [Z ! c : c in phi_seq];
+
+// Verify sqrt(5) itself has integer Eltseq.
+sqrt5_opt := iso(sqrt5_in_K);
+sqrt5_seq := Eltseq(sqrt5_opt);
+printf "  sqrt(5) in K -> iso(sqrt5) = %o; Eltseq = %o\n", sqrt5_opt, sqrt5_seq;
+error if not forall{c : c in sqrt5_seq | IsCoercible(Z, c)},
+    Sprintf("sqrt(5) Eltseq %o contains non-integer (this is a stronger form of the bug)",
+            sqrt5_seq);
+printf "  sqrt(5) Eltseq is integer: OK (= %o)\n", [Z ! c : c in sqrt5_seq];
+
+printf "\ntest-286-optrepresentation-Qsqrt5.mag: OK (OR(Q(sqrt 5)) integral generator + integer Eltseq for O_K elements)\n";

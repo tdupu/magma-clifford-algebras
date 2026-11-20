@@ -1,0 +1,89 @@
+/*
+test-312-mre-segfault.mag — vendor-grade MRE for Magma internal segfault
+on item 2.2.m8.2.4.1.2.4.1.1.12.6e2-12e2-6e2-1-2e6.a (issue #312).
+
+Observed: Magma 2.28-23, avx2-linux.
+Signature: CPU ~44.5-44.97s, Memory exactly 350.31MB, Segmentation fault.
+6 consecutive occurrences on 2026-06-12 00:22-01:26 HST; resolved on attempt 7.
+
+Run from magma/test/ on aia-s27 (needs DATA/ from main compute repo):
+    magma test-312-mre-segfault.mag
+
+The crash is ASLR-sensitive — it resolved without code changes on the 7th
+attempt. Multiple runs may be needed to trigger it. All 6 failing workers
+crashed at the SAME CPU time and memory, suggesting a deterministic path
+to a fragile memory state followed by probabilistic SIGSEGV.
+
+Item details:
+  order:          2.2.m8.2.4.1.2.4.1.1   (Q(√-2) Bianchi group)
+  gamma0 level:   pdet=12, SNF 6e2-12e2-6e2-1-2e6
+  ordinal:        .a
+  abelian_rank:   1  (triggers the expensive modular_symbols path)
+  index:          12
+  num_cusps:      1
+  manin_rank:     0  (from the successful 7th run)
+  homological_rank: 0
+*/
+
+SetColumns(0);
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+Z := Integers(); Q := Rationals();
+
+printf "[MRE-312] hecke.spec loaded (CPU=%.2o s)\n", Cputime();
+
+order_lbl := "2.2.m8.2.4.1.2.4.1.1";
+item_lbl  := "2.2.m8.2.4.1.2.4.1.1.12.6e2-12e2-6e2-1-2e6.a";
+
+// Load order + SL2O from stored DATA/
+printf "[MRE-312] loading SL2O for %o\n", order_lbl;
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+error if not ok, Sprintf("[MRE-312] SL2O not found for %o", order_lbl);
+printf "[MRE-312] SL2O loaded (CPU=%.2o s)\n", Cputime();
+
+// Load the specific subgroup entry directly (avoids scanning all subs)
+sub_path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, item_lbl);
+printf "[MRE-312] reading sub from: %o\n", sub_path;
+sub := read_lmfdb_psl2_grp_cliff_sub(sub_path);
+printf "[MRE-312] sub loaded: abelian_rank=%o index=%o num_cusps=%o (CPU=%.2o s)\n",
+    sub`abelian_rank, sub`index, sub`num_cusps, Cputime();
+
+// Verify this is the expensive path (abelian_rank > 0)
+assert sub`abelian_rank gt 0;
+
+// ── CHECKPOINT 1 ──────────────────────────────────────────────────────────
+printf "[MRE-312] CHECKPOINT 1: calling psl2_sub_group_data (CPU=%.2o s)\n", Cputime();
+sub_data := psl2_sub_group_data(SL2O, sub);
+PSigma   := sub_data["inclusion"](sub_data["group"]);
+printf "[MRE-312] CHECKPOINT 1 done: PSigma constructed (CPU=%.2o s)\n", Cputime();
+
+// ── CHECKPOINT 2 ──────────────────────────────────────────────────────────
+// This is the most likely crash site: modular_symbols with farey_cycles_v2
+// on a degree-12 coset action. The Magma segfault in all 6 failing runs
+// happened at CPU ~44.5-44.97s, which corresponds to this call.
+printf "[MRE-312] CHECKPOINT 2: calling modular_symbols (farey_cycles_v2) (CPU=%.2o s)\n", Cputime();
+ms := modular_symbols(PSigma, SL2O
+    : method := "farey_cycles_v2",
+      right_transversal := sub_data["right_transversal_matrix"]);
+printf "[MRE-312] CHECKPOINT 2 done: modular_symbols returned (CPU=%.2o s)\n", Cputime();
+
+// ── CHECKPOINT 3 ──────────────────────────────────────────────────────────
+printf "[MRE-312] CHECKPOINT 3: calling manin_symbols_tf (CPU=%.2o s)\n", Cputime();
+ms_tf := manin_symbols_tf(ms);
+printf "[MRE-312] CHECKPOINT 3 done: Ngens(ms_tf)=%o (CPU=%.2o s)\n", Ngens(ms_tf), Cputime();
+
+manin_rank       := Ngens(ms_tf);
+homological_rank := manin_rank - (sub`num_cusps - 1);
+printf "[MRE-312] result: manin_rank=%o homological_rank=%o\n",
+    manin_rank, homological_rank;
+
+// Expected (from successful run): manin_rank=0, homological_rank=0
+assert manin_rank eq 0;
+assert homological_rank eq 0;
+
+printf "[MRE-312] COMPLETED without crash (CPU=%.2o s, Memory=%.2oMB)\n",
+    Cputime(), GetMemoryUsage() / 1024.0 / 1024.0;
+printf "[MRE-312] NOTE: if the segfault did not occur, the ASLR dice rolled\n";
+printf "[MRE-312]       favorably. Retry with a fresh Magma session to probe.\n";
+quit;

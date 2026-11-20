@@ -1,0 +1,87 @@
+// test-200-eigenform-suffix.mag — unit tests for assign_eigenform_suffixes (#200)
+// and hecke_field_poly_primitive (#201)
+// Run from magma/test/:  magma test-200-eigenform-suffix.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+// Magma recformat as a stand-in for LMFDBCBMFGamma0Eigenform (declared in G1).
+// Uses the same backtick attribute-access syntax as declared-attribute types.
+RF := recformat< hecke_eigs, is_cuspidal, label >;
+
+function make_ef(eigs, is_cusp)
+    return rec< RF | hecke_eigs := eigs, is_cuspidal := is_cusp, label := "" >;
+end function;
+
+// Build SL2O from scratch (no DATA needed); only used to satisfy the typed
+// signature of assign_eigenform_suffixes, which does not use SL2O internally.
+cl   := clifford_algebra(2, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+
+sub_lbl := "2.1.m4.1.2.1.1.2.1.1-2.1";
+
+// --- Test 1: cusp + Eisenstein labeling with lex sort ---
+// Cusp eigenvalue flat keys: [4,1] > [2,5] > [2,3] → sorted: ef2, ef3, ef1
+ef1 := make_ef([[4],[1]], true);
+ef2 := make_ef([[2],[3]], true);
+ef3 := make_ef([[2],[5]], true);
+ef4 := make_ef([[0],[1]], false); // Eisenstein: [0,1] < [1,0]
+ef5 := make_ef([[1],[0]], false);
+
+result := assign_eigenform_suffixes(SL2O, sub_lbl, [ef1, ef2, ef3, ef4, ef5]);
+
+assert #result eq 5;
+assert result[1]`label eq sub_lbl cat "-a"; // ef2 (key [2,3])
+assert result[2]`label eq sub_lbl cat "-b"; // ef3 (key [2,5])
+assert result[3]`label eq sub_lbl cat "-c"; // ef1 (key [4,1])
+assert result[4]`label eq sub_lbl cat "-e1"; // ef4 (key [0,1])
+assert result[5]`label eq sub_lbl cat "-e2"; // ef5 (key [1,0])
+
+// --- Test 2: bijective base-26 rollover (z → aa, ..., az → ba) ---
+many := [make_ef([[i]], true) : i in [1..54]];
+r    := assign_eigenform_suffixes(SL2O, "T", many);
+assert r[1]`label  eq "T-a";
+assert r[26]`label eq "T-z";
+assert r[27]`label eq "T-aa";
+assert r[28]`label eq "T-ab";
+assert r[52]`label eq "T-az";
+assert r[53]`label eq "T-ba";
+assert r[54]`label eq "T-bb";
+
+// --- Test 3: all Eisenstein (unsorted input) ---
+only_e := [make_ef([[i]], false) : i in [3, 1, 2]];
+r3     := assign_eigenform_suffixes(SL2O, "T", only_e);
+assert r3[1]`label eq "T-e1";
+assert r3[2]`label eq "T-e2";
+assert r3[3]`label eq "T-e3";
+
+// --- Test 4: 2D coefficient vectors (algebraic eigenvalues) ---
+// Flat keys: ef_b = [0,1,3,0] < ef_a = [1,0,0,2]
+ef_a := make_ef([[1, 0], [0, 2]], true);
+ef_b := make_ef([[0, 1], [3, 0]], true);
+r4   := assign_eigenform_suffixes(SL2O, "T", [ef_a, ef_b]);
+assert r4[1]`label eq "T-a"; // ef_b
+assert r4[2]`label eq "T-b"; // ef_a
+
+// --- Test 5: hecke_field_poly_primitive — rational case ---
+// RModule(Q, n) elements have type ModFldElt
+Mq := RModule(Q, 2);
+vq := Mq ! [1, 0];
+assert hecke_field_poly_primitive(vq) eq [0, 1];
+
+// --- Test 6: hecke_field_poly_primitive — number field cases ---
+Px<x> := PolynomialRing(Q);
+
+// Q(sqrt(2)): minpoly of primitive element = x^2 - 2 = [-2, 0, 1]
+K2<a2> := NumberField(x^2 - 2);
+vk2    := RModule(K2, 1) ! [1];
+assert hecke_field_poly_primitive(vk2) eq [-2, 0, 1];
+
+// Q(cbrt(2)): minpoly = x^3 - 2 = [-2, 0, 0, 1]
+K3<a3> := NumberField(x^3 - 2);
+vk3    := RModule(K3, 1) ! [1];
+assert hecke_field_poly_primitive(vk3) eq [-2, 0, 0, 1];
+
+printf "test-200-eigenform-suffix.mag: OK\n";

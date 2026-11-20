@@ -1,0 +1,111 @@
+// test-gamma0-from-collisions-02.mag
+//
+// Verify index multiplicativity for Formula (***) from notes.tex:
+//   [SL2(O) : Gamma0(D_n)] = [SL2(O) : Gamma0(D_alpha)] * [SL2(O) : Gamma0(D_beta')]
+// where (D_alpha, D_beta') is a coprime collision pair for D_n from snf_collision_data.
+//
+// Strategy: build an SNF-to-stored-index map from the gamma0 DATA files.
+// For each composite non-prime-power collision triple (D_n, D_alpha, D_beta'),
+// check that the stored indices multiply correctly.
+// Entries whose stored defining element is not in M2(O) are skipped
+// (these are non-standard Hecke correspondences).
+//
+// Run from magma/test/:
+//   magma test-gamma0-from-collisions-01.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+// ---- Setup: Hurwitz order ----
+// Use stored label from DATA/orders to avoid Hash instability across machines.
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+ord_label   := stored_ords[1]`label;
+SL2O        := clifford_bianchi_group(ord_label);
+O           := get_clifford_order(SL2O);
+
+// ---- Load stored Gamma0 data and build SNF -> stored index map ----
+// dejsonify_matrix returns GrpMatElt (uses GL(2,...) internally) despite its
+// AlgMatElt signature; coerce via MatrixAlgebra to pass smith_normal_form_canonical.
+"Building SNF-to-index map from stored gamma0 data...";
+cl_obj := get_clifford_algebra(O);
+cl_mag := get_algebra(cl_obj);
+M2 := MatrixAlgebra(cl_mag, 2);
+
+function to_alg_mat(g, M2_arg)
+    return M2_arg ! [g[i][j] : i in [1..2], j in [1..2]];
+end function;
+
+snf_to_idx := AssociativeArray();
+for lmfdb in read_lmfdb_gamma0(SL2O) do
+    beta_grp := dejsonify_matrix(cl_mag, lmfdb`defining_element);
+    beta     := to_alg_mat(beta_grp, M2);
+    // Skip if any matrix entry is not in O (non-order-embedded correspondences).
+    if not &and[beta[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, _, _ := smith_normal_form_canonical(beta, O);
+    sk := Sprint(D);
+    if not IsDefined(snf_to_idx, sk) then
+        snf_to_idx[sk] := lmfdb`index;
+    end if;
+end for;
+Sprintf("  %o SNF classes with in-order defining elements.", #Keys(snf_to_idx));
+
+// ---- Compute collision data ----
+"Computing snf_collision_data...";
+bound_det := 10;
+col_data := snf_collision_data(O, bound_det);
+Sprintf("  %o composite non-prime-power SNF classes.", #Keys(col_data));
+
+// ---- Verify index multiplicativity for each collision triple ----
+all_pass := true;
+n_tested := 0;
+n_skipped := 0;
+
+for key in Keys(col_data) do
+    entry        := col_data[key];
+    D_n          := entry[1];
+    a            := entry[2];
+    b            := entry[3];
+    D_alpha      := entry[5];
+    D_beta_prime := entry[13];
+
+    n := Z ! Eltseq(pdet(D_n))[1];
+
+    key_n  := Sprint(D_n);
+    key_a  := Sprint(D_alpha);
+    key_bp := Sprint(D_beta_prime);
+
+    // Need stored index for all three.
+    miss := [];
+    if not IsDefined(snf_to_idx, key_n)  then Append(~miss, Sprintf("D_n(pdet=%o)", n)); end if;
+    if not IsDefined(snf_to_idx, key_a)  then Append(~miss, Sprintf("D_alpha(pdet=%o)", a)); end if;
+    if not IsDefined(snf_to_idx, key_bp) then Append(~miss, Sprintf("D_beta'(pdet=%o)", b)); end if;
+    if #miss gt 0 then
+        Sprintf("  n=%o: SKIP (missing: %o)", n, Join(miss, ", "));
+        n_skipped +:= 1;
+        continue;
+    end if;
+
+    idx_n    := snf_to_idx[key_n];
+    idx_a    := snf_to_idx[key_a];
+    idx_bp   := snf_to_idx[key_bp];
+    expected := idx_a * idx_bp;
+
+    pass := (idx_n eq expected);
+    if not pass then all_pass := false; end if;
+    n_tested +:= 1;
+    Sprintf("  n=%o (a=%o,b=%o): idx(D_n)=%o  idx_alpha=%o  idx_beta'=%o  product=%o  => %o",
+        n, a, b, idx_n, idx_a, idx_bp, expected,
+        pass select "PASS" else "FAIL");
+end for;
+
+Sprintf("Tested %o, skipped %o.", n_tested, n_skipped);
+if n_tested eq 0 then
+    "WARNING: nothing tested — DATA may lack composite-level Gamma0 entries.";
+elif all_pass then
+    "All tested levels: index multiplicativity PASS.";
+else
+    "FAIL: at least one index mismatch.";
+end if;

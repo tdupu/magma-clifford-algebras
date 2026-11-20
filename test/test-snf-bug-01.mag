@@ -1,0 +1,61 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl := clifford_algebra(Q, [-1,-1]);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+time load_gamma0_data(SL2O);
+
+lvls_by_det := levels_by_det(SL2O);
+integer_levels := Sort([k : k in Keys(lvls_by_det) | k ge 1]);
+
+// D = diagonal SNF, L = left SL2 transform, R = right SL2 transform.
+// smith_normal_form returns (D, L, R) with L*alpha*R = D and D diagonal.
+// Use string keys since AlgMatElt is not hashable in AssociativeArray.
+
+snfs_by_det := AssociativeArray();    // det -> [distinct SNF diagonal matrices]
+alphas_by_snf := AssociativeArray();  // snf_key (string) -> [alphas with that SNF]
+cert_failures := 0;
+diag_failures := 0;
+
+for n in integer_levels do
+    snfs_by_det[n] := [];
+    for alpha in lvls_by_det[n] do
+        D, L, R := smith_normal_form(alpha, O);
+
+        // Verify D is diagonal.
+        if cl!(D[1][2]) ne cl!0 or cl!(D[2][1]) ne cl!0 then
+            print "FAIL: SNF not diagonal at det =", n, "alpha =", alpha;
+            diag_failures +:= 1;
+        end if;
+
+        // Verify certificate L*alpha*R = D.
+        if L * alpha * R ne D then
+            print "FAIL: L*alpha*R != D at det =", n, "alpha =", alpha;
+            cert_failures +:= 1;
+        end if;
+
+        key := Sprintf("%o", D);
+        if key in Keys(alphas_by_snf) then
+            Append(~alphas_by_snf[key], alpha);
+        else
+            Append(~snfs_by_det[n], D);
+            alphas_by_snf[key] := [alpha];
+        end if;
+    end for;
+end for;
+
+print "Diagonal failures:", diag_failures;
+print "Certificate failures:", cert_failures;
+print "";
+for n in integer_levels do
+    print "det =", n, ": #alphas =", #lvls_by_det[n], ", #SNF classes =", #snfs_by_det[n];
+end for;
+print "";
+print "First SNF at det 9 (should be diagonal):";
+print snfs_by_det[9][1];

@@ -1,0 +1,116 @@
+// test-involutions-08.mag
+//
+// For each low-index subgroup PSigma of PSL2(Hurwitz) with index <= 10,
+// determine which of the 8 contravariant involutions leave PSigma invariant.
+//
+// INVARIANCE CRITERION:
+//   phi(PSigma) = PSigma
+//   iff phi(g) in PSigma for all generators g of PSigma   [by involutivity]
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+
+// Setup: Hurwitz order and PSL2(O)
+cl := clifford_algebra(Q, [-1,-1]);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);   // rebind to SL2O's internal order instance
+cl := clifford_algebra(O);   // rebind to SL2O's internal algebra instance
+
+psl2 := fp_group(SL2O);
+
+
+// Contravariant involution names (parallel to contravariant_involutions)
+// Order: [adj, x*adj, y*adj, z*adj, xy*adj, xz*adj, yz*adj, xyz*adj]
+// where x=cartan_involution, y=prime, z=tprime
+con_names := ["adj", "x*adj", "y*adj", "z*adj",
+              "xy*adj", "xz*adj", "yz*adj", "xyz*adj"];
+
+
+// Load stored Hurwitz subgroup records from UPF legacy data.
+// These already have generators computed -- avoids running LowIndexSubgroups.
+upf_dir := "../DATA/data-legacy-01/data-upf/subgroups/3.1_1.m64.42cfVP";
+fnames := Split(Pipe("ls " * upf_dir, ""), "\n");
+stored_recs := [read_lmfdb_psl2_grp_cliff_sub(upf_dir * "/" * f)
+                : f in fnames | #f gt 4 and f[#f-3..#f] eq ".txt"];
+printf "Loaded %o stored subgroup records.\n\n", #stored_recs;
+
+// Helper: GrpMatElt -> AlgMatElt (dejsonify_matrix returns GrpMatElt via GL2)
+cl_mag := get_magma_algebra(clifford_algebra(O));
+function to_alg_mat(M)
+    return Matrix(2, 2, [M[1][1], M[1][2], M[2][1], M[2][2]]);
+end function;
+
+
+// For each stored subgroup, reconstruct PSigma from stored matrix generators
+// and check invariance under all 8 contravariant involutions.
+for s_idx in [1..#stored_recs] do
+    X := stored_recs[s_idx];
+    idx := Get(X, "index");
+
+    gen_mats := [to_alg_mat(m) : m in
+                 dejsonify_matrix_list(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
+    PSigma := sub<psl2 | [matrix_to_fp_element(SL2O, m) : m in gen_mats]>;
+
+    printf "=== Record %o  (index %o, %o generators) ===\n",
+        s_idx, idx, #gen_mats;
+
+    con_inv := [];
+    for i in [1..8] do
+        phi_gens := [contravariant_involutions(g)[i] : g in gen_mats];
+        is_inv := &and[matrix_to_fp_element(SL2O, m) in PSigma : m in phi_gens];
+        if is_inv then Append(~con_inv, con_names[i]); end if;
+    end for;
+
+    if #con_inv eq 0 then
+        printf "  No contravariant involution leaves this subgroup invariant.\n";
+    else
+        printf "  Invariant under: %o\n", con_inv;
+    end if;
+    printf "\n";
+end for;
+
+"Done.";
+
+
+// Compute prelabel and coset_table for each stored subgroup.
+// These three fields are missing from the 19-field legacy format and need to be added.
+for s_idx in [1..#stored_recs] do
+    X := stored_recs[s_idx];
+    idx := Get(X, "index");
+
+    gen_mats := [to_alg_mat(m) : m in
+                 dejsonify_matrix_list(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
+    PSigma := sub<psl2 | [matrix_to_fp_element(SL2O, m) : m in gen_mats]>;
+
+    pl := get_prelabel(SL2O, PSigma);
+    ct := jsonify_coset_table(SL2O, PSigma);
+    printf "Record %o  index=%o\n  prelabel    = %o\n  coset_table = %o\n\n",
+        s_idx, idx, pl, ct;
+end for;
+
+
+// Build updated LMFDB records (fills in coset_table, prelabel, provisional_ordinals)
+// and assign integer ordinals within each (order, index, prelabel) bucket.
+records := [];
+for s_idx in [1..#stored_recs] do
+    X := stored_recs[s_idx];
+    gen_mats := [to_alg_mat(m) : m in
+                 dejsonify_matrix_list(cl_mag, LoadJsonb(Get(X, "generators_matrix")))];
+    PSigma := sub<psl2 | [matrix_to_fp_element(SL2O, m) : m in gen_mats]>;
+    pres, incl, _ := schreier_present_sub(SL2O, PSigma);
+    Y := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl
+             : low_index_number := Get(X, "low_index_number"));
+    Append(~records, Y);
+end for;
+
+assign_provisional_ordinals(~records);
+
+for i in [1..#records] do
+    printf "Record %o: %o\n", i, records[i]`label;
+end for;
+

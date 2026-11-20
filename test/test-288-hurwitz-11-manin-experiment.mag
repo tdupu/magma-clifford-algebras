@@ -1,0 +1,147 @@
+// test-288-hurwitz-11-manin-experiment.mag
+//
+// Experimental compute: Manin symbols for Hurwitz Γ₀([11, 0; 0, 1]).
+//
+// Context: pink's #288 finding shows that ALL precomputed Hurwitz Γ₀ entries
+// (levels 10-18) have stored `homological_rank = 0`. Pink hypothesized this
+// is a structural consequence of definiteness (Hamilton quaternions definite
+// over ℝ → compact quotient → no cuspform). Taylor pushed back: there IS a
+// cusp at infinity for Hurwitz; the geometric argument fails; we should
+// compute Manin symbols directly and verify.
+//
+// This script does NOT trust stored ranks — it builds Γ₀([11, 0; 0, 1]) on
+// the Hurwitz order and computes manin_symbols + homological_rank + #cusps
+// from scratch, printing the actual numbers so we can see what's there.
+//
+// Run from magma/test/:
+//   cd /Users/tdupuy/repos/hecke/magma/test
+//   magma test-288-hurwitz-11-manin-experiment.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+printf "== Hurwitz Γ₀([11, 0; 0, 1]) Manin-symbol experiment ==\n\n";
+
+// Hurwitz: dim 3, label 3.1_1.m... (project conventions)
+cl := clifford_algebra(3, Q);
+printf "Constructed clifford_algebra(3, Q) — Hurwitz quaternions\n";
+
+orders := get_maximal_orders(cl);
+printf "Hurwitz maximal order(s): %o\n", #orders;
+assert #orders ge 1;
+O := orders[1];
+printf "Using O = %o\n", O;
+printf "O label: %o\n", get_label(O);
+
+SL2O := clifford_bianchi_group(O);
+printf "SL2O = clifford_bianchi_group(O) built\n\n";
+
+// Γ₀([11, 0; 0, 1])
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+D      := M2 ! [cl_mag | 11, 0, 0, 1];
+
+// Canonicalize to the SNF form stored in DATA, then load from disk.
+// (Calling Gamma0_fp(SL2O, D::AlgMatElt) would hit the computational overload
+// and redo the full BFS — ~37 min. We have the stored entry; use it.)
+printf "Canonicalizing D = [11, 0; 0, 1] to SNF...\n";
+D_can, _, _ := smith_normal_form_canonical(D, get_clifford_order(SL2O));
+printf "Loading Γ₀_fp from DATA (fp_generators + relations)...\n";
+t0 := Cputime();
+_, _, _ := load_Gamma0_fp(SL2O, D_can);
+printf "  Γ₀_fp loaded in %o s\n", Cputime() - t0;
+
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
+error if not ok, "Γ₀_fp dict miss for D";
+
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+printf "  PSigma index = %o\n", Index(SL2O`psl2_fp_group, PSigma);
+printf "  PSigma Ngens = %o\n\n", Ngens(PSigma);
+
+// Modular symbols — the experiment
+printf "Computing modular_symbols(PSigma, SL2O : method = \"farey_cycles_v2\")...\n";
+t0 := Cputime();
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "  modular_symbols built in %o s\n", Cputime() - t0;
+
+// Free + torsion ranks
+manin_tf := manin_symbols_tf(MS);
+n := TorsionFreeRank(manin_tf);
+printf "  manin_symbols_tf TorsionFreeRank = %o\n", n;
+
+// ab_rank: rank of AbelianQuotient(PSigma) — the key discriminator
+// ab_rank > 0 iff there are non-boundary H_1 classes
+ab_rank := TorsionFreeRank(AbelianQuotient(PSigma));
+printf "  ab_rank (Rank(AbelianQuotient(PSigma))) = %o\n", ab_rank;
+
+// Cusps
+cusp_list := cusps(SL2O, PSigma);
+nc := #cusp_list;
+printf "  #cusps(SL2O, PSigma) = %o\n\n", nc;
+
+// Homological rank from the formula: hrank = n - (#cusps - 1)
+// Equivalently: hrank = ab_rank (since manin_rank = ab_rank + #cusps - 1)
+hrank := n - (nc - 1);
+printf "Live computed:\n";
+printf "  manin_rank = %o\n", n;
+printf "  num_cusps  = %o\n", nc;
+printf "  ab_rank    = %o\n", ab_rank;
+printf "  hrank (manin_rank - (num_cusps - 1)) = %o\n\n", hrank;
+
+if hrank gt 0 then
+    printf "*** NON-TRIVIAL CUSPIDAL H_1 — hrank=%o > 0 ***\n", hrank;
+    printf "    Cuspforms exist at Γ₀([11, 0; 0, 1]); lift-of-a-lift is back on the table.\n";
+elif hrank eq 0 then
+    printf "Live hrank = 0 — consistent with stored data.\n";
+else
+    printf "*** hrank < 0 — math impossibility (should never happen) ***\n";
+end if;
+
+// Live vs stored comparison
+printf "\n-- Live vs Stored comparison --\n";
+D_can, _, _ := smith_normal_form_canonical(D, get_clifford_order(SL2O));
+data_path   := get_lmfdb_gamma0_path(SL2O, D_can);
+data_ok     := OpenTest(data_path, "r");
+if not data_ok then
+    printf "No stored DATA entry at %o — cannot compare.\n", data_path;
+    printf "(Run test-288-hurwitz-11-snf-check.mag to diagnose.)\n";
+else
+    X := read_lmfdb_gamma0(SL2O, D_can);
+    printf "  stored manin_rank = %o,  live = %o,  match = %o\n",
+        X`manin_rank, n, X`manin_rank eq n;
+    printf "  stored num_cusps  = %o,  live = %o,  match = %o\n",
+        X`num_cusps, nc, X`num_cusps eq nc;
+    if X`homological_rank cmpeq None() then
+        printf "  stored hrank      = None (unset), live = %o\n", hrank;
+    else
+        printf "  stored hrank      = %o,  live = %o,  match = %o\n",
+            X`homological_rank, hrank, X`homological_rank eq hrank;
+    end if;
+    all_match := (X`manin_rank eq n) and (X`num_cusps eq nc)
+                 and (not (X`homological_rank cmpeq None()))
+                 and (X`homological_rank eq hrank);
+    if all_match then
+        printf "  => All stored values match live computation.\n";
+    else
+        printf "  => *** MISMATCH between stored and live — pipeline bug suspected ***\n";
+    end if;
+end if;
+
+// Optional: try a Hecke operator if hrank > 0
+if hrank gt 0 then
+    printf "\nQuick Hecke probe (T_2 if available)...\n";
+    alpha := M2 ! [cl_mag | 2, 0, 0, 1];
+    try
+        T2 := hecke_matrix_tf(MS, alpha);
+        printf "  T_2 matrix dim = %o\n", Nrows(T2);
+        printf "  T_2 char poly = %o\n", CharacteristicPolynomial(T2);
+    catch e
+        printf "  T_2 compute failed: %o\n", e`Object;
+    end try;
+end if;
+
+printf "\n== experiment complete ==\n";
+quit;

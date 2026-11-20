@@ -1,0 +1,149 @@
+// test-involutions-03.mag
+// Universal-computation tests for the 8 matrix involutions from Def 3.13.
+//
+//  Part 1: Which are contravariant  f(A*B) = f(B)*f(A)?
+//           (versus covariant       f(A*B) = f(A)*f(B))
+//
+//  Part 2: For which pairs (i,j) does prime_mat(f_i(A)) = f_j(A)?
+//           where prime_mat([a,b;c,d]) = [prime(a),prime(b);prime(c),prime(d)]
+//           is the entry-wise extension of the covariant prime involution.
+//
+// "Universal" means entries of A (and B) are independent indeterminates
+// over Q, so any identity that holds here holds for all specialisations.
+//
+// Run from magma/test/:
+//   magma test-involutions-03.mag
+
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+// ---------------------------------------------------------------------------
+// Universal setup
+// 32 independent indeterminates: first 16 are the 4 entries of A (each with
+// 4 Clifford coordinates), last 16 are the 4 entries of B.
+// ---------------------------------------------------------------------------
+P<a0,a1,a2,a12, b0,b1,b2,b12, c0,c1,c2,c12, d0,d1,d2,d12,
+  e0,e1,e2,e12, f0,f1,f2,f12, g0,g1,g2,g12, h0,h1,h2,h12>
+    := PolynomialRing(Q, 32);
+F := FieldOfFractions(P);
+
+cl := CliffordAlgebra(F, DiagonalMatrix([F!(-1), F!(-1)]));
+
+// Build a Clifford element from four coordinates in P (coerced to F then cl)
+function mk(x0, x1, x2, x12)
+    return cl![F!x0, F!x1, F!x2, F!x12];
+end function;
+
+// Generic matrix A (uses first 16 vars) and B (uses last 16 vars)
+A := Matrix(2,2,[cl|
+    mk(a0,a1,a2,a12), mk(b0,b1,b2,b12),
+    mk(c0,c1,c2,c12), mk(d0,d1,d2,d12)]);
+
+B := Matrix(2,2,[cl|
+    mk(e0,e1,e2,e12), mk(f0,f1,f2,f12),
+    mk(g0,g1,g2,g12), mk(h0,h1,h2,h12)]);
+
+"Universal matrices A, B built over Q(32 vars) for cl(-1,-1).";
+
+// ---------------------------------------------------------------------------
+// The 8 involutions (numbered as in Def 3.13 after deduplication)
+// ---------------------------------------------------------------------------
+
+function inv1(M)  // (1) Clifford-adjugate  A^a
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| star(d),-star(b),-star(cc),star(a)]);
+end function;
+
+function inv2(M)  // (2) transported-parity  A^sigma
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| prime(a),-prime(b),-prime(cc),prime(d)]);
+end function;
+
+function inv3(M)  // (3) transported-reversal / reverse Clifford adjoint  A^tau
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| bar(d),bar(b),bar(cc),bar(a)]);
+end function;
+
+function inv4(M)  // (4) Clifford-conjugate transpose  A^dag
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| bar(a),bar(d),bar(b),bar(cc)]);
+end function;
+
+function inv5(M)  // (5) reversal transpose  A^{*t}
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| star(a),star(cc),star(b),star(d)]);
+end function;
+
+function inv6(M)  // (6) tau-underline
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| bar(d),star(b),star(cc),bar(a)]);
+end function;
+
+function inv7(M)  // (7) sigma-underline
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| a,-prime(b),-prime(cc),d]);
+end function;
+
+function inv8(M)  // (8) Cartan  theta
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| prime(d),-prime(cc),-prime(b),prime(a)]);
+end function;
+
+// Entry-wise prime extension (covariant, as noted in the preamble)
+function prime_mat(M)
+    r := BaseRing(Parent(M));
+    a:=M[1,1]; b:=M[1,2]; cc:=M[2,1]; d:=M[2,2];
+    return Matrix(2,2,[r| prime(a),prime(b),prime(cc),prime(d)]);
+end function;
+
+invs  := [inv1,inv2,inv3,inv4,inv5,inv6,inv7,inv8];
+names := ["(1) clifford_adjugate    ",
+          "(2) transported_parity   ",
+          "(3) transported_reversal ",
+          "(4) clifford_conj_transp ",
+          "(5) reversal_transpose   ",
+          "(6) tau_underline        ",
+          "(7) sigma_underline      ",
+          "(8) cartan               "];
+
+// ---------------------------------------------------------------------------
+// Part 1: Covariance / contravariance
+// ---------------------------------------------------------------------------
+"\n=== Part 1: covariant f(AB)=f(A)f(B) vs contravariant f(AB)=f(B)f(A) ===";
+
+AB := A * B;
+for k in [1..8] do
+    fAB   := invs[k](AB);
+    fAfB  := invs[k](A) * invs[k](B);
+    fBfA  := invs[k](B) * invs[k](A);
+    cov   := fAB eq fAfB;
+    contra := fAB eq fBfA;
+    Sprintf("%o  covariant: %-5o  contravariant: %o",
+        names[k], cov, contra);
+end for;
+
+// ---------------------------------------------------------------------------
+// Part 2: prime_mat intertwining
+// ---------------------------------------------------------------------------
+"\n=== Part 2: prime_mat(f_i(A)) = f_j(A) for which pairs (i,j)? ===";
+
+for i in [1..8] do
+    p_fi_A := prime_mat(invs[i](A));
+    matched := [j : j in [1..8] | p_fi_A eq invs[j](A)];
+    if #matched gt 0 then
+        Sprintf("prime_mat(f_%o(A)) = f_j(A)  for j = %o", i, matched);
+    else
+        Sprintf("prime_mat(f_%o(A)) matches no f_j in the list", i);
+    end if;
+end for;
+
+"\nDone.";

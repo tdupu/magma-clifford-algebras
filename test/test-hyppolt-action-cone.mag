@@ -1,0 +1,232 @@
+/*
+test-hyppolt-action-cone: '*'(g::AlgMatElt, P::HypPolt) -> HypPolt
+====================================================================
+Tests the cone-primary Mobius group action on HypPolt.
+
+Checks:
+- S^2 = -I acts trivially on H (cone of S^2*P = cone of P)
+- Path A (vertices assigned) and Path B (cone-only) give same result
+- Mixed polytope with infinity vertex works correctly
+- Hurwitz H^4 works
+
+Run from: magma/test/
+*/
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+Q      := Rationals();
+cl     := clifford_algebra(Q, [-1]);
+H      := hyperbolic_space(cl);
+cs     := cusps(H);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+S      := M2 ! [cl_mag!0, cl_mag!(-1), cl_mag!1, cl_mag!0];
+
+all_ok := true;
+
+printf "=== test-hyppolt-action-cone: '*'(g::AlgMatElt, P::HypPolt) ===\n\n";
+
+// -----------------------------------------------------------------------
+// Test A: finite triangle via Path A (vertices assigned)
+// S^2 = -I acts trivially => cone of S^2*P equals cone of P
+// -----------------------------------------------------------------------
+printf "--- Test A: finite triangle, Path A, S^2 trivial ---\n";
+
+v1 := elt(H, [Q!0, Q!0, Q!1]);
+v2 := elt(H, [Q!1, Q!0, Q!1]);
+v3 := elt(H, [Q!0, Q!1, Q!1]);
+
+P := convex_hull([v1, v2, v3], H);
+printf "  P: %o rays, vertices assigned: %o\n", #Rays(P`cone), assigned P`vertices;
+
+P1 := S * P;
+P2 := S * P1;
+
+// S^2*P = P
+ok_A := (P2`cone subset P`cone) and (P`cone subset P2`cone);
+printf "  S^2*P cone = P cone: %o\n", ok_A select "OK" else "FAIL";
+all_ok and:= ok_A;
+
+// Output has only cone set (no vertices, no halfspaces)
+ok_A2 := not assigned P1`vertices;
+printf "  Output has no vertices assigned (cone-only): %o\n", ok_A2 select "OK" else "FAIL";
+all_ok and:= ok_A2;
+
+// -----------------------------------------------------------------------
+// Test B: Path A vs Path B consistency
+// Build same polytope with and without vertices, apply S, compare cones
+// -----------------------------------------------------------------------
+printf "\n--- Test B: Path A vs Path B give same cone ---\n";
+
+// Path A: polytope with vertices
+P_with_verts := convex_hull([v1, v2, v3], H);
+P_A := S * P_with_verts;
+
+// Path B: cone-only polytope (strip vertices)
+P_cone_only := New(HypPolt);
+P_cone_only`hyperbolic_space := H;
+P_cone_only`cone := P_with_verts`cone;
+// vertices deliberately NOT set
+P_B := S * P_cone_only;
+
+ok_B := (P_A`cone subset P_B`cone) and (P_B`cone subset P_A`cone);
+printf "  Path A cone = Path B cone: %o\n", ok_B select "OK" else "FAIL";
+all_ok and:= ok_B;
+
+// -----------------------------------------------------------------------
+// Test C: polytope with infinity vertex
+// S sends infinity to cusp(0); S^2 acts trivially
+// -----------------------------------------------------------------------
+printf "\n--- Test C: polytope with infinity, S^2 trivial ---\n";
+
+cusp_inf := infinity(cs);
+P_inf := convex_hull([* v1, elt(H, [Q!1, Q!0, Q!2]), cusp_inf *], H);
+printf "  P_inf rays: %o\n", #Rays(P_inf`cone);
+
+P_inf1 := S * P_inf;
+P_inf2 := S * P_inf1;
+
+ok_C := (P_inf2`cone subset P_inf`cone) and (P_inf`cone subset P_inf2`cone);
+printf "  S^2*P_inf cone = P_inf cone: %o\n", ok_C select "OK" else "FAIL";
+all_ok and:= ok_C;
+
+// -----------------------------------------------------------------------
+// Test D: ray count preserved (S is bijection)
+// -----------------------------------------------------------------------
+printf "\n--- Test D: ray count preserved under S ---\n";
+
+ok_D := #Rays(P`cone) eq #Rays(P1`cone);
+printf "  #Rays(P) = #Rays(S*P): %o (%o vs %o)\n",
+    ok_D select "OK" else "FAIL", #Rays(P`cone), #Rays(P1`cone);
+all_ok and:= ok_D;
+
+// -----------------------------------------------------------------------
+// Test E: guard on missing cone
+// -----------------------------------------------------------------------
+printf "\n--- Test E: guard fires on missing cone ---\n";
+
+P_bare := New(HypPolt);
+P_bare`hyperbolic_space := H;
+try
+    _ := S * P_bare;
+    printf "  FAIL: no error raised\n"; all_ok := false;
+catch e
+    printf "  OK: error raised correctly\n";
+end try;
+
+// -----------------------------------------------------------------------
+// Test F: Hurwitz H^4 finite simplex
+// -----------------------------------------------------------------------
+printf "\n--- Test F: Hurwitz H^4 finite simplex, S^2 trivial ---\n";
+
+cl_h   := clifford_algebra(3, Q);
+H_h    := hyperbolic_space(cl_h);
+cl_h_m := get_algebra(cl_h);
+M2h    := MatrixAlgebra(cl_h_m, 2);
+S_h    := M2h ! [cl_h_m!0, cl_h_m!(-1), cl_h_m!1, cl_h_m!0];
+
+v1h := elt(H_h, [Q!0, Q!0, Q!0, Q!1]);
+v2h := elt(H_h, [Q!1, Q!0, Q!0, Q!1]);
+v3h := elt(H_h, [Q!0, Q!1, Q!0, Q!1]);
+v4h := elt(H_h, [Q!0, Q!0, Q!1, Q!1]);
+
+P_h  := convex_hull([v1h, v2h, v3h, v4h], H_h);
+P_h2 := S_h * (S_h * P_h);
+
+ok_F := (P_h2`cone subset P_h`cone) and (P_h`cone subset P_h2`cone);
+printf "  Hurwitz S^2*P = P: %o (%o rays)\n", ok_F select "OK" else "FAIL", #Rays(P_h`cone);
+all_ok and:= ok_F;
+
+// -----------------------------------------------------------------------
+// Test G: Path B on irrational-height rays (Qbar fallback)
+// Synthetic cl(Q,[-1,-3]) cone with timelike ray [2,1,0,0,0] (nrm=-3,
+// sqrt(3) irrational) plus infinity. Path B used to require rational
+// height; the Qbar fallback now lifts the UHS point over AlgebraicClosure(Q).
+// -----------------------------------------------------------------------
+printf "\n--- Test G: Path B, irrational-height ray, Qbar fallback ---\n";
+
+cl_g<[I_g]> := clifford_algebra(Q, [-1, -3]);
+H_g  := hyperbolic_space(cl_g);
+cs_g := cusps(H_g);
+TL_g := toric_lattice(H_g);
+
+r_irr_g := TL_g ! [2, 1, 0, 0, 0];
+r_inf_g := TL_g ! [1, 0, 0, 0, 1];
+assert lorentz_inner_product(r_irr_g, r_irr_g, cl_g) eq -3;
+assert not is_rational_height(r_irr_g, cl_g);
+assert lorentz_inner_product(r_inf_g, r_inf_g, cl_g) eq 0;
+
+C_g := Cone([r_irr_g, r_inf_g]);
+
+// Cone-only HypPolt — vertices deliberately not set, forcing Path B.
+P_g := New(HypPolt);
+P_g`hyperbolic_space := H_g;
+P_g`cone             := C_g;
+
+// Trusted translation matrix [[1,1],[0,1]] — avoids the side_pairing
+// wrapper issue (#327) that produces improper matrices for this algebra.
+cl_g_mag := get_algebra(cl_g);
+M2_g     := MatrixAlgebra(cl_g_mag, 2);
+T_g      := M2_g ! [cl_g_mag!1, cl_g_mag!1, cl_g_mag!0, cl_g_mag!1];
+
+// Path B must complete without raising the old is_rational_height guard.
+P_g1 := T_g * P_g;
+ok_G := assigned P_g1`cone and #Rays(P_g1`cone) gt 0;
+printf "  Path B handled irrational-height ray (#rays out = %o): %o\n",
+    #Rays(P_g1`cone), ok_G select "OK" else "FAIL";
+all_ok and:= ok_G;
+
+// Translation is a bijection on rays; ray count must be preserved.
+ok_G2 := #Rays(P_g1`cone) eq #Rays(P_g`cone);
+printf "  Ray count preserved under T (%o vs %o): %o\n",
+    #Rays(P_g`cone), #Rays(P_g1`cone), ok_G2 select "OK" else "FAIL";
+all_ok and:= ok_G2;
+
+// Output is a cone-only HypPolt (Path B contract).
+ok_G3 := not assigned P_g1`vertices;
+printf "  Output cone-only (no vertices): %o\n", ok_G3 select "OK" else "FAIL";
+all_ok and:= ok_G3;
+
+// -----------------------------------------------------------------------
+// Test H: Path B on FD cells of cl(Q,[-1,-3]) — the canonical FD-derived case
+// -----------------------------------------------------------------------
+printf "\n--- Test H: Path B on cl(Q,[-1,-3]) FD cells ---\n";
+
+O_h    := maximal_orders(cl_g)[1];
+FD_h   := fundamental_domain_infty(O_h);
+bub_h  := flip(bubble(H_g));
+
+n_irrational_total := 0;
+ok_H := true;
+for i in [1..#FD_h] do
+    pol := polyhedron(H_g, FD_h[i]) meet bub_h;
+    C_h := cone(pol);
+
+    n_irr := #[r : r in Rays(C_h) |
+        lorentz_inner_product(r, r, cl_g) lt 0
+        and not is_rational_height(r, cl_g)];
+    n_irrational_total +:= n_irr;
+
+    // Cone-only HypPolt forces Path B.
+    P_h := New(HypPolt);
+    P_h`hyperbolic_space := H_g;
+    P_h`cone             := C_h;
+
+    // Translation is well-defined on every FD cell regardless of stabilizer.
+    P_h1 := T_g * P_h;
+    if not (assigned P_h1`cone and #Rays(P_h1`cone) eq #Rays(C_h)) then
+        printf "  FAIL on FD cell %o\n", i;
+        ok_H := false;
+    end if;
+end for;
+
+printf "  FD cells: %o; irrational-height rays exercised: %o; all acted: %o\n",
+    #FD_h, n_irrational_total, ok_H select "OK" else "FAIL";
+all_ok and:= ok_H;
+
+// -----------------------------------------------------------------------
+// Summary
+// -----------------------------------------------------------------------
+printf "\n=== Summary: %o ===\n", all_ok select "ALL OK" else "FAIL";

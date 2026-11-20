@@ -1,0 +1,83 @@
+// test-smith-normal-form.mag
+// Tests for snf_reduce_to_diagonal, snf_normalize_diagonal, smith_normal_form.
+// Run with: magma magma/test/test-smith-normal-form.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("magma/hecke.spec");
+
+// ---- helpers ---------------------------------------------------------------
+
+function is_diagonal(M)
+    return M[1][2] eq Parent(M[1][2])!0 and M[2][1] eq Parent(M[2][1])!0;
+end function;
+
+function snf_pdet_test(M)
+    return M[1][1]*star(M[2][2]) - M[1][2]*star(M[2][1]);
+end function;
+
+// ---- d=2: Gaussian integers Z[i] -------------------------------------------
+
+cl2 := clifford_algebra(2, Q);
+O2  := get_maximal_orders(cl2)[1];
+
+print "=== d=2 (Gaussian integers Z[i]) ===";
+
+// Test 1: snf_reduce_to_diagonal on a non-diagonal matrix.
+// A = [[3+i, 2], [1, 1+i]]  (entries are Gaussian integers)
+i := cl2.2;   // the generator i^2 = -1  (cl2.1 is the scalar identity)
+A1 := Matrix(2, 2, [cl2 | 3+i, cl2!2, cl2!1, 1+i]);
+D1, L1, R1 := snf_reduce_to_diagonal(A1, O2);
+assert is_diagonal(D1);
+assert L1 * A1 * R1 eq D1;
+// Check L1, R1 in SL2(O2): pdet = 1 and entries in O2.
+assert snf_pdet_test(L1) eq cl2!1;
+assert snf_pdet_test(R1) eq cl2!1;
+assert is_integral(O2, L1);
+assert is_integral(O2, R1);
+print "Test 1 passed: snf_reduce_to_diagonal on [[3+i,2],[1,1+i]]";
+
+// Test 2: snf_normalize_diagonal on diag(2, 3).
+// gcd(2,3) = 1,  lcm(2,3) = 6.  Expected: diag(1, 6).
+D2 := Matrix(2, 2, [cl2 | cl2!2, cl2!0, cl2!0, cl2!3]);
+D2n, L2, R2 := snf_normalize_diagonal(D2, O2);
+assert D2n[1][1] eq cl2!1;
+assert D2n[2][2] eq cl2!6;
+assert L2 * D2 * R2 eq D2n;
+assert snf_pdet_test(L2) eq cl2!1;
+assert snf_pdet_test(R2) eq cl2!1;
+assert is_integral(O2, L2);
+assert is_integral(O2, R2);
+print "Test 2 passed: snf_normalize_diagonal on diag(2,3) -> diag(1,6)";
+
+// Test 3: full smith_normal_form end-to-end.
+// A = [[1+i, 2], [0, 1-i]]
+A3 := Matrix(2, 2, [cl2 | 1+i, cl2!2, cl2!0, 1-i]);
+D3, L3, R3 := smith_normal_form(A3, O2);
+assert is_diagonal(D3);
+assert L3 * A3 * R3 eq D3;
+assert snf_pdet_test(L3) eq cl2!1;
+assert snf_pdet_test(R3) eq cl2!1;
+assert is_integral(O2, L3);
+assert is_integral(O2, R3);
+print "Test 3 passed: smith_normal_form on [[1+i,2],[0,1-i]]";
+
+// Test 4: scalar matrix diag(p, p) should remain diag(p, p) (or similar scalar form).
+// gcd(2,2) = 2,  lcm(2,2) = 2.  So SNF of diag(2,2) = diag(2,2).
+A4 := Matrix(2, 2, [cl2 | cl2!2, cl2!0, cl2!0, cl2!2]);
+D4, L4, R4 := smith_normal_form(A4, O2);
+assert is_diagonal(D4);
+assert L4 * A4 * R4 eq D4;
+assert D4[1][1] eq cl2!2;
+assert D4[2][2] eq cl2!2;
+print "Test 4 passed: smith_normal_form on diag(2,2) = diag(2,2)";
+
+// Test 5: snf_reduce_to_diagonal on an already-diagonal matrix returns it unchanged.
+A5 := Matrix(2, 2, [cl2 | cl2!3, cl2!0, cl2!0, cl2!7]);
+D5, L5, R5 := snf_reduce_to_diagonal(A5, O2);
+assert is_diagonal(D5);
+assert L5 * A5 * R5 eq D5;
+print "Test 5 passed: snf_reduce_to_diagonal on diagonal matrix";
+
+print "";
+print "All Smith Normal Form tests passed.";

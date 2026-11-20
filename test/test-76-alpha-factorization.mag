@@ -1,0 +1,128 @@
+// test-76-alpha-factorization.mag
+//
+// Reproduces observation (2) from issue #76 (Adam Logan):
+// The alpha-factorization notation (labeling Gamma0 by norm alone) is
+// NOT well-defined in general.
+//
+// In Z[i] the two primes above 5 are (2+i) and (2-i) (complex conjugates).
+// AT PRIME LEVEL (pdet=5): Gamma0(2+i) and Gamma0(2-i) have the same
+// AQ-invariants — they are related by complex conjugation, hence isomorphic.
+//
+// But AT COMPOSITE LEVEL (pdet=65 = 5*13): choosing different primes above
+// 13 yields non-isomorphic subgroups:
+//   Gamma0(IJ = 4+7i):  TorsionFreeRank = 1  (infinite abelianization)
+//   Gamma0(IJ'= 8-i ):  TorsionFreeRank = 0  (finite abelianization)
+//
+// Conclusion: an alpha-factorization label that names only the norm of each
+// prime factor is ambiguous at composite levels.
+//
+// Requires DATA/sl2/ and DATA/gamma0/ for the Gaussian order 2.1.
+//
+// Run from magma/test/:  magma test-76-alpha-factorization.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+one    := cl_mag.1;
+im     := cl_mag.2;  // imaginary unit i in Z[i]
+
+// ── Part A: prime level pdet=5 — primes above 5 give SAME AQ-invariants ──────
+
+"--- Part A: prime level pdet = 5 (two primes above 5 in Z[i]) ---";
+
+dir := get_lmfdb_gamma0_path(O);
+ok, _ := OpenTest(dir, "r");
+if not ok then
+    "No Gamma0 data for 2.1; SKIP";
+    quit;
+end if;
+
+// Load both pdet=5 entries from DATA/.
+function load_pdet5(SL2O, dir, cl_mag, M2)
+    Z      := Integers();
+    sl2quo := sl2_fp(SL2O);
+    if not assigned SL2O`gamma0fp_dict then
+        SL2O`gamma0fp_dict := AssociativeArray();
+    end if;
+    results := [];
+    fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
+    for fname in fnames do
+        parts := Split(fname, ".");
+        if #parts lt 2 then continue; end if;
+        if StringToInteger(parts[#parts - 1]) ne 5 then continue; end if;
+        X        := read_lmfdb_gamma0(dir * fname : single := true)[1];
+        beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+        beta     := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+        F        := FreeGroup(#X`fp_generators);
+        gamma0, _ := quo<F | X`relations>;
+        imgs     := [&*[sl2quo.x : x in y] : y in X`fp_generators];
+        incl     := hom<gamma0 -> sl2quo | imgs>;
+        d := AssociativeArray();
+        d["group"]     := gamma0;
+        d["inclusion"] := incl;
+        d["index"]     := X`index;
+        SL2O`gamma0fp_dict[beta] := d;
+        Append(~results, <gamma0, Z ! X`index, pdet(beta)>);
+    end for;
+    return results;
+end function;
+
+entries5 := load_pdet5(SL2O, dir, cl_mag, M2);
+Sprintf("  Loaded %o entries with pdet = 5", #entries5);
+
+if #entries5 lt 2 then
+    Sprintf("  Only %o entry; need >=2 to compare. SKIP part A.", #entries5);
+else
+    aq5 := [Invariants(AbelianQuotient(e[1])) : e in entries5];
+    for i in [1..#aq5] do
+        Sprintf("  Entry %o: index=%o, AQ=%o", i, entries5[i][2], aq5[i]);
+    end for;
+    if forall{i : i in [2..#aq5] | aq5[i] eq aq5[1]} then
+        Sprintf("  All %o primes above 5 give AQ = %o. PASS (prime level well-defined)", #aq5, aq5[1]);
+    else
+        "  AQ-invariants DIFFER at prime level — unexpected.";
+    end if;
+end if;
+
+// ── Part B: composite level pdet=65 — different primes give DIFFERENT ─────────
+//             abelianization (the counterexample from issue #76)
+
+"";
+"--- Part B: composite level pdet = 65 (IJ = 4+7i vs IJ' = 8-i) ---";
+"  I = (2+i), J = (3+2i), J' = (3-2i) in Z[i].";
+"  IJ = 4+7i,  IJ' = 8-i,  both norm 65.";
+
+alpha1 := M2 ! [4*one + 7*im, 0*one, 0*one, one];   // IJ  = 4+7i
+alpha2 := M2 ! [8*one +(-1)*im, 0*one, 0*one, one];  // IJ' = 8-i
+
+G1, _, _ := Gamma0_fp(SL2O, alpha1);
+G2, _, _ := Gamma0_fp(SL2O, alpha2);
+
+tfr1 := TorsionFreeRank(AbelianQuotient(G1));
+tfr2 := TorsionFreeRank(AbelianQuotient(G2));
+inv1 := Invariants(AbelianQuotient(G1));
+inv2 := Invariants(AbelianQuotient(G2));
+
+Sprintf("  Gamma0(IJ = 4+7i): AQ = %o, TorsionFreeRank = %o", inv1, tfr1);
+Sprintf("  Gamma0(IJ'= 8-i ): AQ = %o, TorsionFreeRank = %o", inv2, tfr2);
+
+if not (tfr1 gt 0) then
+    printf "FAIL: Gamma0(IJ) should have infinite abelianization, got TorsionFreeRank=%o\n", tfr1;
+    assert false;
+end if;
+if not (tfr2 eq 0) then
+    printf "FAIL: Gamma0(IJ') should have finite abelianization, got TorsionFreeRank=%o\n", tfr2;
+    assert false;
+end if;
+"  AQ-invariants DIFFER at composite level. PASS";
+"  Conclusion: alpha-factorization notation is NOT well-defined at composite levels.";
+
+"";
+printf "test-76-alpha-factorization.mag: OK\n";

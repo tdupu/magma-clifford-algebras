@@ -1,0 +1,502 @@
+/*
+test-farey-v2-hecke-commute-3.1_7-8.13.mag
+
+Exploratory Hecke-commutativity probe for the Farey v2 Manin-symbol issue.
+
+Target:
+  order  = 3.1_7.m784.112.56.1.49.7.1.1
+  gamma0 = 3.1_7.m784.112.56.1.49.7.1.1.8.13
+
+Why this target:
+  - It is in the 2026-07-29 manin_rank_identity_violation repair list.
+  - homological_rank = 2, num_cusps = 28, so expected Manin rank is 29.
+  - pdet = 8, so T_3, T_5, T_7, and T_11 are away from the level.
+
+Observed on 2026-07-30 with the stored-transversal Farey-v2 fast route:
+  - Farey-v2 produced Manin torsion-free dimension 30, gap +1.
+  - T_3 and T_5 do not commute on that 30-dimensional space.
+  - The row image of [T_3,T_5] has dimension 1. Quotienting by that row image
+    gives dimension 29 and makes T_3,T_5 commute.
+  - Matrix witness saved in:
+      magma/test/fixtures/farey-v2-hecke-commutator-3.1_7-8.13.magdata
+
+The test is read-only. It loads the stored Gamma0 presentation/transversal by
+exact label for speed, but also embeds the defining matrix and checks that the
+stored row matches it. It compares:
+  1. Hecke operators on the Farey-v2 Manin torsion-free module.
+  2. Optionally, Hecke operators on the group-theoretic abelianization via
+     hecke_operator_gamma0_fast.
+
+The abelianization operator probe is disabled by default because the current
+hecke_operator_gamma0_fast implementation still builds its own per-level BFS
+setup for this index-960 row. Flip run_abelianization_operator below when that
+is the specific path being profiled.
+
+Speed notes:
+  - Farey v2 only uses the Gamma0 cusp list length to set its target Manin rank.
+    The stored Gamma0 row has num_cusps but not cusp representatives, so this
+    probe seeds gamma0fp_dict[D]["cusps"] with repeated infinity placeholders of
+    the stored length. This is intentional: the question here is Hecke behavior
+    on the resulting module, not live cusp enumeration.
+  - The stored Gamma0 row has matrix_coset_representatives but no
+    fp_coset_representatives. This probe therefore supplies a get_rep override
+    that maps an ambient FP word to its stored matrix-transversal representative
+    by Gamma0(D) matrix membership. Farey-v2's matrix-to-free helper caches
+    those matrix lookups, avoiding the Todd-Coxeter / FP-membership route and
+    avoiding precomputation of the full ambient coset table.
+
+Run from magma/test/:
+  magma test-farey-v2-hecke-commute-3.1_7-8.13.mag
+*/
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+clifford_verbose_level := 2;
+SetVerbose("Clifford", clifford_verbose_level);
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+
+procedure tick(msg)
+    printf "[%.1os wall, %.2os cpu] %o\n", Realtime() - T0_wall, Cputime(T0_cpu), msg;
+end procedure;
+
+function nonzero_count(M)
+    return #[1 : i in [1..Nrows(M)], j in [1..Ncols(M)] | M[i,j] ne 0];
+end function;
+
+function first_nonzero(M)
+    for i in [1..Nrows(M)] do
+        for j in [1..Ncols(M)] do
+            if M[i,j] ne 0 then
+                return <i, j, M[i,j]>;
+            end if;
+        end for;
+    end for;
+    return <0, 0, 0>;
+end function;
+
+function matrices_commute(mats)
+    if #mats le 1 then
+        return true;
+    end if;
+    for i in [1..#mats] do
+        for j in [i+1..#mats] do
+            if mats[i] * mats[j] ne mats[j] * mats[i] then
+                return false;
+            end if;
+        end for;
+    end for;
+    return true;
+end function;
+
+function ces_summary(mats)
+    result := AssociativeArray();
+    result["success"] := false;
+    result["num_spaces"] := 0;
+    result["line_decomposition"] := false;
+    result["max_dim"] := 0;
+    result["dims"] := [Z | ];
+    result["base_rings"] := [* *];
+
+    try
+        ces := CommonEigenspaces(mats);
+        dims := [Z | Dimension(E) : E in ces];
+        max_dim := (#dims eq 0) select 0 else Max(dims);
+        result["success"] := true;
+        result["num_spaces"] := #ces;
+        result["line_decomposition"] := (#ces gt 0 and forall{d : d in dims | d eq 1});
+        result["max_dim"] := max_dim;
+        result["dims"] := dims;
+        result["base_rings"] := [* BaseRing(E) : E in ces *];
+    catch e
+        result["error"] := Sprint(e`Object);
+    end try;
+    return result;
+end function;
+
+function matrix_subset(T, primes)
+    return [T[p] : p in primes];
+end function;
+
+function commutator_image_diagnostics(T, primes)
+    result := AssociativeArray();
+    n := Nrows(T[primes[1]]);
+    V := VectorSpace(Q, n);
+    rows := [V | ];
+    pair_ranks := [* *];
+
+    for i in [1..#primes] do
+        for j in [i+1..#primes] do
+            p := primes[i];
+            q := primes[j];
+            C := T[p] * T[q] - T[q] * T[p];
+            rC := Rank(C);
+            Append(~pair_ranks, <p, q, rC>);
+            for a in [1..n] do
+                row := V ! [Q | C[a][b] : b in [1..n]];
+                if row ne V!0 then
+                    Append(~rows, row);
+                end if;
+            end for;
+        end for;
+    end for;
+
+    W := (#rows eq 0) select sub<V | V!0> else sub<V | rows>;
+    invariant := true;
+    bad_prime := 0;
+    bad_basis_index := 0;
+    B_W := Basis(W);
+    for p in primes do
+        if invariant then
+            for i in [1..#B_W] do
+                img := V ! (B_W[i] * T[p]);
+                if img notin W then
+                    invariant := false;
+                    bad_prime := p;
+                    bad_basis_index := i;
+                    break;
+                end if;
+            end for;
+        end if;
+    end for;
+
+    result["space"] := W;
+    result["ambient_dim"] := n;
+    result["dim"] := Dimension(W);
+    result["pair_ranks"] := pair_ranks;
+    result["invariant"] := invariant;
+    result["bad_prime"] := bad_prime;
+    result["bad_basis_index"] := bad_basis_index;
+    return result;
+end function;
+
+procedure print_commutator_image_report(T, primes, expected_manin, label)
+    printf "\n[%o commutators]\n", label;
+    for i in [1..#primes] do
+        for j in [i+1..#primes] do
+            p := primes[i];
+            q := primes[j];
+            C := T[p] * T[q] - T[q] * T[p];
+            nz := nonzero_count(C);
+            printf "  [T_%o,T_%o]: nonzero=%o/%o",
+                p, q, nz, Nrows(C) * Ncols(C);
+            if nz gt 0 then
+                fnz := first_nonzero(C);
+                printf " first=<%o,%o,%o>", fnz[1], fnz[2], fnz[3];
+            end if;
+            printf "\n";
+        end for;
+    end for;
+
+    diag := commutator_image_diagnostics(T, primes);
+    printf "\n[%o commutator image]\n", label;
+    printf "  ambient_dim=%o image_dim=%o quotient_dim=%o expected_manin=%o invariant_under_tested_hecke=%o\n",
+        diag["ambient_dim"], diag["dim"], diag["ambient_dim"] - diag["dim"],
+        expected_manin, diag["invariant"];
+    printf "  pair ranks:";
+    for rec in diag["pair_ranks"] do
+        printf " [T_%o,T_%o]:rank=%o", rec[1], rec[2], rec[3];
+    end for;
+    printf "\n";
+
+    if diag["dim"] gt 0 then
+        printf "  candidate relations from row-image basis:\n";
+        Bdiag := Basis(diag["space"]);
+        for i in [1..#Bdiag] do
+            printf "    rel_%o = %o\n", i, Eltseq(Bdiag[i]);
+        end for;
+        if not diag["invariant"] then
+            printf "  WARNING: row-image subspace not invariant; first failure p=%o basis=%o\n",
+                diag["bad_prime"], diag["bad_basis_index"];
+        end if;
+    end if;
+
+    if diag["dim"] gt 0 and diag["invariant"] then
+        try
+            V := Generic(diag["space"]);
+            QV, proj := quo<V | diag["space"]>;
+            Tq := AssociativeArray();
+            for p in primes do
+                rows := [Eltseq(proj((b @@ proj) * T[p])) : b in Basis(QV)];
+                Tq[p] := Matrix(Q, rows);
+            end for;
+            q_mats := matrix_subset(Tq, primes);
+            q_commute := matrices_commute(q_mats);
+            printf "  quotient check: quotient_dim=%o commute=%o",
+                Dimension(QV), q_commute;
+            if q_commute then
+                info := ces_summary(q_mats);
+                if info["success"] then
+                    printf " ces=%o max_dim=%o line_decomp=%o",
+                        info["num_spaces"], info["max_dim"],
+                        info["line_decomposition"];
+                else
+                    printf " CommonEigenspaces FAILED: %o", info["error"];
+                end if;
+            end if;
+            printf "\n";
+        catch e
+            printf "  quotient check FAILED: %o\n", Sprint(e`Object);
+        end try;
+    end if;
+end procedure;
+
+order_label  := "3.1_7.m784.112.56.1.49.7.1.1";
+gamma0_label := "3.1_7.m784.112.56.1.49.7.1.1.8.13";
+defining_json := "[[[[-1,0,-1,0],1],[[0,0,0,0],1]],[[[0,0,0,0],1],[[-1,0,1,0],1]]]";
+
+expected_h := 2;
+expected_cusps := 28;
+expected_manin := expected_h + expected_cusps - 1;
+hecke_primes := [3, 5];
+run_abelianization_operator := false;
+prime_subsets := [
+    [3], [5], [7], [11],
+    [3, 5], [3, 7], [3, 11], [5, 7], [5, 11], [7, 11],
+    [3, 5, 7], [3, 5, 11], [3, 7, 11], [5, 7, 11],
+    [3, 5, 7, 11]
+];
+
+tick("start");
+printf "order:  %o\n", order_label;
+printf "gamma0: %o\n", gamma0_label;
+printf "expected: h=%o cusps=%o manin=%o\n", expected_h, expected_cusps, expected_manin;
+printf "Clifford verbose level: %o\n", clifford_verbose_level;
+printf "Hecke primes: %o\n\n", hecke_primes;
+
+SL2O  := clifford_bianchi_group(order_label);
+O     := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2    := MatrixAlgebra(cl_mag, 2);
+tick("loaded SL2O");
+
+D_grp := dejsonify_matrix(cl_mag, LoadJsonb(defining_json));
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+D_can, _, _ := smith_normal_form_canonical(D, O);
+printf "[snf] defining matrix is canonical: %o\n", D eq D_can;
+
+fpath := get_lmfdb_gamma0_path(O) * gamma0_label;
+X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+D_stored_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D_stored := M2 ! [D_stored_grp[i][j] : i in [1..2], j in [1..2]];
+printf "[stored] defining matrix matches embedded: %o\n", D_stored eq D;
+error if D_stored ne D, "stored defining_element does not match embedded defining_json";
+
+tick("loading Gamma0_fp from stored row by exact label");
+_, _, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
+error if not ok, "Gamma0_fp dict miss for embedded defining matrix";
+
+error if X_stored`num_cusps ne expected_cusps,
+    Sprintf("stored num_cusps=%o but expected_cusps=%o",
+        X_stored`num_cusps, expected_cusps);
+d_entry["homological_rank"] := expected_h;
+d_entry["num_cusps"] := expected_cusps;
+csp_set_for_cache := cusps(get_clifford_algebra(SL2O));
+dummy_cusps := [infinity(csp_set_for_cache) : i in [1..expected_cusps]];
+dummy_cusp_mats := [D_can^0 : i in [1..expected_cusps]];
+d_entry["cusps"] := dummy_cusps;
+d_entry["cusp_matrices"] := dummy_cusp_mats;
+SL2O`gamma0fp_dict[D_can] := d_entry;
+printf "[cusps] seeded cache with stored num_cusps=%o using placeholder reps\n",
+    expected_cusps;
+
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+T_mat  := [M2 ! Eltseq(M) : M in d_entry["right_transversal_matrix"]];
+d_entry["right_transversal_matrix"] := T_mat;
+SL2O`gamma0fp_dict[D_can] := d_entry;
+error if #T_mat ne X_stored`index,
+    Sprintf("stored index=%o but right_transversal length=%o",
+        X_stored`index, #T_mat);
+printf "[gamma0] stored index=%o right_transversal=%o\n",
+    X_stored`index, #T_mat;
+
+R_stored := [matrix_to_fp_element(SL2O, M) : M in T_mat];
+PSL2Oquo := fp_group(SL2O);
+T_inv := [M^-1 : M in T_mat];
+mem_D := Gamma0_mat_test(SL2O, D_can);
+
+function stored_get_rep(g)
+    gg := PSL2Oquo ! g;
+    g_mat := M2 ! fp_element_to_matrix(SL2O, gg);
+    for i in [1..#T_mat] do
+        if mem_D(g_mat * T_inv[i]) then
+            return R_stored[i];
+        end if;
+    end for;
+
+    error "stored_get_rep: no stored Gamma0(D) coset representative found";
+end function;
+
+tick("built on-demand matrix-membership stored-transversal get_rep");
+
+// Group-theoretic abelianization Hecke operators via Gamma0 fast route.
+if run_abelianization_operator then
+    printf "\n[abelianization fast route]\n";
+    T_ab := AssociativeArray();
+    for p in hecke_primes do
+        alpha_p := M2 ! [cl_mag | p, 0, 0, 1];
+        tick(Sprintf("computing abelianization T_%o via hecke_operator_gamma0_fast", p));
+        T_ab[p] := ChangeRing(hecke_operator_gamma0_fast(SL2O, D_can, alpha_p), Q);
+        printf "[ab T_%o] size=%ox%o trace=%o charpoly=%o matrix=%o\n",
+            p, Nrows(T_ab[p]), Ncols(T_ab[p]),
+            Trace(T_ab[p]), CharacteristicPolynomial(T_ab[p]), T_ab[p];
+    end for;
+
+    printf "\n[abelianization commutators]\n";
+    for i in [1..#hecke_primes] do
+        for j in [i+1..#hecke_primes] do
+            p := hecke_primes[i];
+            q := hecke_primes[j];
+            C := T_ab[p] * T_ab[q] - T_ab[q] * T_ab[p];
+            nz := nonzero_count(C);
+            printf "  [T_%o,T_%o]: nonzero=%o/%o\n",
+                p, q, nz, Nrows(C) * Ncols(C);
+        end for;
+    end for;
+
+    printf "\n[abelianization subset eigenspaces]\n";
+    best_ab := [Z | ];
+    for sub_primes in prime_subsets do
+        mats := matrix_subset(T_ab, sub_primes);
+        commute := matrices_commute(mats);
+        printf "  subset=%o commute=%o", sub_primes, commute;
+        if commute then
+            info := ces_summary(mats);
+            if info["success"] then
+                printf " ces=%o max_dim=%o line_decomp=%o",
+                    info["num_spaces"], info["max_dim"], info["line_decomposition"];
+                if info["line_decomposition"] and #best_ab eq 0 then
+                    best_ab := sub_primes;
+                end if;
+            else
+                printf " CommonEigenspaces FAILED: %o", info["error"];
+            end if;
+        end if;
+        printf "\n";
+    end for;
+
+    if #best_ab gt 0 then
+        printf "[abelianization best] first smallest commuting line-decomposition subset: %o\n", best_ab;
+    else
+        printf "[abelianization best] no tested commuting subset separated into lines\n";
+    end if;
+else
+    printf "\n[abelianization fast route] skipped by default; set run_abelianization_operator := true to profile it\n";
+end if;
+
+ok2, d2 := IsDefined(SL2O`gamma0fp_dict, D_can);
+if ok2 and IsDefined(d2, "modular_symbols") then
+    Remove(~d2, "modular_symbols");
+    SL2O`gamma0fp_dict[D_can] := d2;
+    printf "[cache] evicted pre-existing modular_symbols cache entry\n";
+end if;
+
+tick(Sprintf("computing modular_symbols farey_cycles_v2 via stored get_rep with homological_rank := %o", expected_h));
+MS := modular_symbols(PSigma, SL2O
+    : method := "farey_cycles_v2",
+      gamma0_defining_matrix := D_can,
+      right_transversal := T_mat,
+      get_rep := stored_get_rep,
+      homological_rank := expected_h);
+
+TF, _ := manin_symbols_tf(MS);
+actual_manin := TorsionFreeRank(TF);
+printf "[manin] actual=%o expected=%o gap=%o\n\n",
+    actual_manin, expected_manin, actual_manin - expected_manin;
+
+// Manin-symbol Hecke operators. Since MS has gamma0_alpha0, hecke_matrix_tf(MS, alpha)
+// routes through hecke_double_cosets_gamma0_fast.
+T_manin := AssociativeArray();
+computed_primes := [Z | ];
+for p in hecke_primes do
+    alpha_p := M2 ! [cl_mag | p, 0, 0, 1];
+    tick(Sprintf("computing Manin-module T_%o via hecke_matrix_tf(MS, alpha)", p));
+    T_manin[p] := ChangeRing(hecke_matrix_tf(MS, alpha_p), Q);
+    printf "[manin T_%o] size=%ox%o trace=%o charpoly=%o\n",
+        p, Nrows(T_manin[p]), Ncols(T_manin[p]),
+        Trace(T_manin[p]), CharacteristicPolynomial(T_manin[p]);
+    Append(~computed_primes, p);
+    if #computed_primes ge 2 then
+        print_commutator_image_report(
+            T_manin, computed_primes, expected_manin,
+            Sprintf("manin incremental through T_%o", p));
+    end if;
+end for;
+
+printf "\n[manin commutators]\n";
+for i in [1..#hecke_primes] do
+    for j in [i+1..#hecke_primes] do
+        p := hecke_primes[i];
+        q := hecke_primes[j];
+        C := T_manin[p] * T_manin[q] - T_manin[q] * T_manin[p];
+        nz := nonzero_count(C);
+        printf "  [T_%o,T_%o]: nonzero=%o/%o",
+            p, q, nz, Nrows(C) * Ncols(C);
+        if nz gt 0 then
+            fnz := first_nonzero(C);
+            printf " first=<%o,%o,%o>", fnz[1], fnz[2], fnz[3];
+        end if;
+        printf "\n";
+    end for;
+end for;
+
+diag := commutator_image_diagnostics(T_manin, hecke_primes);
+printf "\n[commutator image]\n";
+printf "  ambient_dim=%o image_dim=%o quotient_dim=%o expected_manin=%o invariant_under_tested_hecke=%o\n",
+    diag["ambient_dim"], diag["dim"], diag["ambient_dim"] - diag["dim"],
+    expected_manin, diag["invariant"];
+printf "  pair ranks:";
+for rec in diag["pair_ranks"] do
+    printf " [T_%o,T_%o]:rank=%o", rec[1], rec[2], rec[3];
+end for;
+printf "\n";
+if diag["dim"] gt 0 then
+    printf "  candidate relations from row-image basis:\n";
+    Bdiag := Basis(diag["space"]);
+    for i in [1..#Bdiag] do
+        printf "    rel_%o = %o\n", i, Eltseq(Bdiag[i]);
+    end for;
+    if not diag["invariant"] then
+        printf "  WARNING: row-image subspace not invariant; first failure p=%o basis=%o\n",
+            diag["bad_prime"], diag["bad_basis_index"];
+    end if;
+end if;
+
+printf "\n[manin subset eigenspaces]\n";
+best := [Z | ];
+for sub_primes in prime_subsets do
+    mats := matrix_subset(T_manin, sub_primes);
+    commute := matrices_commute(mats);
+    printf "  subset=%o commute=%o", sub_primes, commute;
+    if commute then
+        t_ces := Cputime();
+        info := ces_summary(mats);
+        if info["success"] then
+            printf " ces=%o max_dim=%o line_decomp=%o cpu=%.2o",
+                info["num_spaces"], info["max_dim"], info["line_decomposition"],
+                Cputime(t_ces);
+            if info["line_decomposition"] and #best eq 0 then
+                best := sub_primes;
+            end if;
+        else
+            printf " CommonEigenspaces FAILED: %o", info["error"];
+        end if;
+    end if;
+    printf "\n";
+end for;
+
+if #best gt 0 then
+    printf "[manin best] first smallest commuting line-decomposition subset: %o\n", best;
+else
+    printf "[manin best] no tested commuting subset separated into lines\n";
+end if;
+
+tick("done");
+quit;

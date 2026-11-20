@@ -1,0 +1,727 @@
+/*
+package-database.mag
+
+Generic PostgreSQL access layer for Clifford-Bianchi groups data.
+Provides a DB0 handle type and core CRUD intrinsics that call
+magma/python/db_rw.py via Magma's Pipe() mechanism.
+
+Also provides LMFDB bridge intrinsics (SearchLMFDB, LookUpLMFDB, etc.)
+that wrap the core operations with typename-to-table dispatch.
+
+Load order: after package-textfiles.mag.
+
+Dependencies:
+    package-IO.mag       -- LoadJsonb, GetLMFDBRootFolder
+    package-textfiles.mag -- Dictionary, LMFDBObject, write_textfile, get_textfile_path
+    package-LMFDB.mag    -- Get, LMFDB types
+*/
+
+//###############
+//###############
+// TYPE DECLARATION
+//###############
+//###############
+
+declare type DB0;
+declare attributes DB0:
+    dbname,
+    host,
+    port,
+    user,
+    password,
+    script_path;
+
+//###############
+//###############
+// HELPER FUNCTIONS (package-private)
+//###############
+//###############
+
+//----------------------------------------------------------
+// build_cmd -- assemble the python3 invocation string
+//----------------------------------------------------------
+function build_cmd(db, subcmd, extra_args)
+    // db_rw.py reads connection params from environment variables;
+    // only dbname is passed as a positional argument.
+    cmd := "python3 " * db`script_path * " " * subcmd * " " * db`dbname;
+    if #extra_args gt 0 then
+        cmd := cmd * " " * extra_args;
+    end if;
+    return cmd;
+end function;
+
+//----------------------------------------------------------
+// check_error -- raise if output begins with "ERROR:"
+//----------------------------------------------------------
+function check_error(output)
+    stripped := output;
+    // Strip leading whitespace
+    i := 1;
+    while i le #stripped and stripped[i] eq " " do
+        i +:= 1;
+    end while;
+    stripped := stripped[i..#stripped];
+    if #stripped ge 6 and stripped[1..6] eq "ERROR:" then
+        error stripped;
+    end if;
+    return true;
+end function;
+
+//----------------------------------------------------------
+// write_tmp_json -- write data string to a temp JSON file
+//----------------------------------------------------------
+function write_tmp_json(data)
+    fname := Sprintf("/tmp/db_rw_%o.json", Random(10^15));
+    System("touch " * fname);
+    PrintFile(fname, data);
+    return fname;
+end function;
+
+//----------------------------------------------------------
+// value_to_json -- serialize a single value to JSON fragment
+//----------------------------------------------------------
+forward value_to_json;
+forward assoc_to_json;
+forward seq_to_json;
+
+function value_to_json(v)
+    T := Type(v);
+    if T eq MonStgElt then
+        // Escape inner double-quotes using built-in Split/Join (avoids package-utils dependency)
+        s := Join(Split(v, "\""), "\\\"");
+        return "\"" * s * "\"";
+    elif T eq RngIntElt or T eq FldRatElt then
+        return Sprint(v);
+    elif T eq BoolElt then
+        return (v select "1" else "0");
+    elif T eq NoneType then
+        return "null";
+    elif T eq Assoc then
+        return assoc_to_json(v);
+    elif T eq SeqEnum or T eq List then
+        return seq_to_json(v);
+    else
+        // Fallback: stringify
+        s := Sprint(v);
+        ReplaceString(~s, "\"", "\\\"");
+        return "\"" * s * "\"";
+    end if;
+end function;
+
+function assoc_to_json(a)
+    parts := [];
+    for k in Keys(a) do
+        key_str := "\"" * k * "\"";
+        val_str := value_to_json(a[k]);
+        Append(~parts, key_str * ": " * val_str);
+    end for;
+    return "{" * Join(parts, ", ") * "}";
+end function;
+
+function seq_to_json(s)
+    parts := [value_to_json(v) : v in s];
+    return "[" * Join(parts, ", ") * "]";
+end function;
+
+//----------------------------------------------------------
+// write_tmp_jsonl -- write sequence of Assoc to a JSONL temp file
+//----------------------------------------------------------
+function write_tmp_jsonl(records)
+    fname := Sprintf("/tmp/db_rw_%o.jsonl", Random(10^15));
+    System("touch " * fname);
+    for rec in records do
+        PrintFile(fname, assoc_to_json(rec));
+    end for;
+    return fname;
+end function;
+
+//----------------------------------------------------------
+// parse_jsonl -- split output into lines, parse each with LoadJsonb
+//----------------------------------------------------------
+function parse_jsonl(output)
+    lines := [L : L in Split(output, "\n") | #L gt 0];
+    return [LoadJsonb(L) : L in lines];
+end function;
+
+//----------------------------------------------------------
+// typename_to_table -- map LMFDB typename to PostgreSQL table name
+//----------------------------------------------------------
+function typename_to_table(typename)
+    if typename eq "LMFDBCliffOrd" then
+        return "clifford_orders";
+    elif typename eq "LMFDBGrpSL2Cliff" then
+        return "clifford_sl2";
+    elif typename eq "LMFDBGrpSL2CliffGamma0" then
+        return "clifford_gamma0";
+    elif typename eq "LMFDBPSL2GrpCliffSub" then
+        return "clifford_subgroups";
+    else
+        error Sprintf("typename_to_table: unknown typename %o", typename);
+    end if;
+end function;
+
+//----------------------------------------------------------
+// table_to_typename -- reverse map for PrintToTextfile
+//----------------------------------------------------------
+function table_to_typename(table)
+    if table eq "clifford_orders" then
+        return "LMFDBCliffOrd";
+    elif table eq "clifford_sl2" then
+        return "LMFDBGrpSL2Cliff";
+    elif table eq "clifford_gamma0" then
+        return "LMFDBGrpSL2CliffGamma0";
+    elif table eq "clifford_subgroups" then
+        return "LMFDBPSL2GrpCliffSub";
+    else
+        error Sprintf("table_to_typename: unknown table %o", table);
+    end if;
+end function;
+
+//----------------------------------------------------------
+// write_filter_file -- write query Assoc to tmp file, or return "-"
+//----------------------------------------------------------
+function write_filter_file(query)
+    if #Keys(query) eq 0 then
+        return "-";
+    end if;
+    return write_tmp_json(assoc_to_json(query));
+end function;
+
+//----------------------------------------------------------
+// write_cols_file -- write output_attr list to tmp file, or return "-"
+//----------------------------------------------------------
+function write_cols_file(output_attr)
+    if #output_attr eq 0 then
+        return "-";
+    end if;
+    return write_tmp_json(seq_to_json(output_attr));
+end function;
+
+//###############
+//###############
+// CORE INTRINSICS
+//###############
+//###############
+
+//##########################
+intrinsic OpenDB(dbname::MonStgElt : host := "", port := 0, user := "", password := "", script_path := "") -> DB0
+//##########################
+{Open a database handle for the given dbname.
+Connection parameters (host, port, user, password) are read from environment
+variables by db_rw.py; they are stored on the handle for reference only.
+If script_path is empty, defaults to GetLMFDBRootFolder() * "/magma/python/db_rw.py".}
+    db := New(DB0);
+    db`dbname := dbname;
+    db`host := host;
+    db`port := port;
+    db`user := user;
+    db`password := password;
+    if script_path eq "" then
+        root := GetLMFDBRootFolder();
+        if root[#root] ne "/" then root := root * "/"; end if;
+        db`script_path := root * "python/db_rw.py";
+    else
+        db`script_path := script_path;
+    end if;
+    return db;
+end intrinsic;
+
+//##########################
+intrinsic Print(db::DB0)
+//##########################
+{Print connection parameters for this DB0 handle.}
+    printf "DB0(\n";
+    printf "  dbname      = %o\n", db`dbname;
+    printf "  script_path = %o\n", db`script_path;
+    if #db`host gt 0 then
+        printf "  host        = %o\n", db`host;
+    end if;
+    if db`port ne 0 then
+        printf "  port        = %o\n", db`port;
+    end if;
+    if #db`user gt 0 then
+        printf "  user        = %o\n", db`user;
+    end if;
+    printf ")\n";
+end intrinsic;
+
+//##########################
+intrinsic Search(db::DB0, table::MonStgElt, query::Assoc : output_attr := [], limit := 0, offset := 0, sort := "") -> SeqEnum
+//##########################
+{Search the table for rows matching query (an AssociativeArray of col->value pairs).
+Returns a SeqEnum of AssociativeArrays, one per matching row.
+output_attr: list of column names to return (empty = all columns).
+limit: max rows (0 = no limit).
+offset: row offset (0 = no offset).
+sort: column name to sort by (empty = no sort).}
+    filter_file := write_filter_file(query);
+    cols_file := write_cols_file(output_attr);
+
+    extra := table * " " * filter_file * " " * cols_file;
+    if limit gt 0 then
+        extra := extra * " --limit " * IntegerToString(limit);
+    end if;
+    if offset gt 0 then
+        extra := extra * " --offset " * IntegerToString(offset);
+    end if;
+    if #sort gt 0 then
+        extra := extra * " --sort " * sort;
+    end if;
+
+    cmd := build_cmd(db, "search", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+    if cols_file ne "-" then System("rm -f " * cols_file); end if;
+
+    return parse_jsonl(output);
+end intrinsic;
+
+//##########################
+intrinsic Lucky(db::DB0, table::MonStgElt, query::Assoc : output_attr := [], sort := "") -> Assoc
+//##########################
+{Return the first row matching query, or an empty AssociativeArray if none found.}
+    filter_file := write_filter_file(query);
+    cols_file := write_cols_file(output_attr);
+
+    extra := table * " " * filter_file * " " * cols_file;
+    if #sort gt 0 then
+        extra := extra * " --sort " * sort;
+    end if;
+
+    cmd := build_cmd(db, "lucky", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+    if cols_file ne "-" then System("rm -f " * cols_file); end if;
+
+    rows := parse_jsonl(output);
+    if #rows eq 0 then
+        return AssociativeArray();
+    end if;
+    return rows[1];
+end intrinsic;
+
+//##########################
+intrinsic LookUp(db::DB0, table::MonStgElt, label::MonStgElt : output_attr := [], label_col := "label") -> Assoc
+//##########################
+{Look up a single row by its label. Returns AssociativeArray (empty if not found).}
+    cols_file := write_cols_file(output_attr);
+
+    extra := table * " " * label * " " * cols_file * " --label-col " * label_col;
+
+    cmd := build_cmd(db, "lookup", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if cols_file ne "-" then System("rm -f " * cols_file); end if;
+
+    rows := parse_jsonl(output);
+    if #rows eq 0 then
+        return AssociativeArray();
+    end if;
+    return rows[1];
+end intrinsic;
+
+//##########################
+intrinsic Exists(db::DB0, table::MonStgElt, query::Assoc) -> BoolElt
+//##########################
+{Return true if any row in table matches query.}
+    filter_file := write_filter_file(query);
+
+    extra := table * " " * filter_file;
+    cmd := build_cmd(db, "exists", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+
+    // Strip whitespace and check result
+    result := output;
+    
+    ReplaceString(~result, "\n", "");
+    return result eq "true";
+end intrinsic;
+
+//##########################
+intrinsic Count(db::DB0, table::MonStgElt, query::Assoc) -> RngIntElt
+//##########################
+{Count rows in table matching query.}
+    filter_file := write_filter_file(query);
+
+    extra := table * " " * filter_file;
+    cmd := build_cmd(db, "count", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+
+    result := output;
+    
+    ReplaceString(~result, "\n", "");
+    return StringToInteger(result);
+end intrinsic;
+
+//##########################
+intrinsic Random(db::DB0, table::MonStgElt, query::Assoc : output_attr := []) -> Assoc
+//##########################
+{Return a random row matching query, or an empty AssociativeArray if none found.}
+    filter_file := write_filter_file(query);
+    cols_file := write_cols_file(output_attr);
+
+    extra := table * " " * filter_file * " " * cols_file;
+
+    cmd := build_cmd(db, "random", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+    if cols_file ne "-" then System("rm -f " * cols_file); end if;
+
+    rows := parse_jsonl(output);
+    if #rows eq 0 then
+        return AssociativeArray();
+    end if;
+    return rows[1];
+end intrinsic;
+
+//##########################
+intrinsic Max(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> Any
+//##########################
+{Return the maximum value of col in table matching query. Returns None() if result is null.}
+    filter_file := write_filter_file(query);
+
+    extra := table * " " * col * " " * filter_file;
+    cmd := build_cmd(db, "max", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+
+    result := output;
+    ReplaceString(~result, "\n", "");
+    
+    if result eq "null" then
+        return None();
+    end if;
+    return LoadJsonb(result);
+end intrinsic;
+
+//##########################
+intrinsic Min(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> Any
+//##########################
+{Return the minimum value of col in table matching query. Returns None() if result is null.}
+    filter_file := write_filter_file(query);
+
+    extra := table * " " * col * " " * filter_file;
+    cmd := build_cmd(db, "min", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+
+    result := output;
+    ReplaceString(~result, "\n", "");
+    
+    if result eq "null" then
+        return None();
+    end if;
+    return LoadJsonb(result);
+end intrinsic;
+
+//##########################
+intrinsic Sum(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> Any
+//##########################
+{Return the sum of col in table matching query. Returns None() if result is null.}
+    filter_file := write_filter_file(query);
+
+    extra := table * " " * col * " " * filter_file;
+    cmd := build_cmd(db, "sum", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+
+    result := output;
+    ReplaceString(~result, "\n", "");
+    
+    if result eq "null" then
+        return None();
+    end if;
+    return LoadJsonb(result);
+end intrinsic;
+
+//##########################
+intrinsic Distinct(db::DB0, table::MonStgElt, col::MonStgElt : query := AssociativeArray()) -> SeqEnum
+//##########################
+{Return the distinct values of col in table matching query, as a SeqEnum.}
+    filter_file := write_filter_file(query);
+
+    extra := table * " " * col * " " * filter_file;
+    cmd := build_cmd(db, "distinct", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+
+    result := output;
+    ReplaceString(~result, "\n", "");
+    // Output is a JSON array; parse it
+    return LoadJsonb(result);
+end intrinsic;
+
+//##########################
+intrinsic Add(db::DB0, table::MonStgElt, records::SeqEnum : overwrite := false, label_col := "label")
+//##########################
+{Insert records (a SeqEnum of AssociativeArrays) into table.
+If overwrite is true, upsert on label_col conflict. Otherwise error on duplicates.}
+    if #records eq 0 then return; end if;
+
+    tmpfile := write_tmp_jsonl(records);
+
+    extra := table * " " * tmpfile;
+    if overwrite then
+        extra := extra * " --overwrite";
+    end if;
+    extra := extra * " --label-col " * label_col;
+
+    cmd := build_cmd(db, "add", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    System("rm -f " * tmpfile);
+end intrinsic;
+
+//##########################
+intrinsic Update(db::DB0, table::MonStgElt, query::Assoc, changes::Assoc)
+//##########################
+{Update rows in table matching query with the key-value pairs in changes.
+query must be non-empty to prevent accidental full-table updates.}
+    error if #Keys(query) eq 0,
+        "Update requires non-empty query to prevent full-table update";
+    error if #Keys(changes) eq 0,
+        "Update requires non-empty changes";
+
+    filter_file := write_tmp_json(assoc_to_json(query));
+    changes_file := write_tmp_json(assoc_to_json(changes));
+
+    extra := table * " " * filter_file * " " * changes_file;
+    cmd := build_cmd(db, "update", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    System("rm -f " * filter_file);
+    System("rm -f " * changes_file);
+end intrinsic;
+
+//##########################
+intrinsic Delete(db::DB0, table::MonStgElt, query::Assoc)
+//##########################
+{Delete rows in table matching query.
+query must be non-empty to prevent accidental full-table deletion.}
+    error if #Keys(query) eq 0,
+        "Delete requires non-empty query to prevent full-table deletion";
+
+    filter_file := write_tmp_json(assoc_to_json(query));
+
+    extra := table * " " * filter_file;
+    cmd := build_cmd(db, "delete", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    System("rm -f " * filter_file);
+end intrinsic;
+
+//##########################
+intrinsic TableNames(db::DB0) -> SeqEnum
+//##########################
+{Return a SeqEnum of table names in the lmfdb schema.}
+    cmd := build_cmd(db, "tables", "");
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+
+    result := output;
+    ReplaceString(~result, "\n", "");
+    return LoadJsonb(result);
+end intrinsic;
+
+//##########################
+intrinsic ColumnNames(db::DB0, table::MonStgElt) -> SeqEnum
+//##########################
+{Return a SeqEnum of column names for the given table.}
+    cmd := build_cmd(db, "columns", table);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+    return LoadJsonb(Join(Split(output, "\n"), ""));
+end intrinsic;
+
+//##########################
+//##########################
+intrinsic MagmaColToPGType(col::MonStgElt) -> MonStgElt
+//##########################
+{Return the PostgreSQL column type for a Magma attribute name.
+Delegates to magma_col_pg_type from package-IO.mag.}
+    return magma_col_pg_type(col);
+end intrinsic;
+
+//##########################
+intrinsic AddColumn(db::DB0, table::MonStgElt, col::MonStgElt)
+//##########################
+{Add a nullable column to lmfdb.<table> if it does not already exist.
+The PostgreSQL type is inferred from the column name via MagmaColToPGType.}
+    dtype := MagmaColToPGType(col);
+    Execute(db,
+        Sprintf("ALTER TABLE lmfdb.%o ADD COLUMN IF NOT EXISTS \"%o\" %o",
+            table, col, dtype));
+end intrinsic;
+
+//##########################
+intrinsic DropColumn(db::DB0, table::MonStgElt, col::MonStgElt)
+//##########################
+{Drop a column from lmfdb.<table> if it exists.}
+    Execute(db,
+        Sprintf("ALTER TABLE lmfdb.%o DROP COLUMN IF EXISTS \"%o\"", table, col));
+end intrinsic;
+
+//##########################
+intrinsic SyncSchema(db::DB0, typename::MonStgElt)
+//##########################
+{Compare the expected columns for typename (from its *_ATTRS list) against the
+live database table and add any missing columns. Reports what was added.
+typename must be one of: LMFDBCliffOrd, LMFDBGrpSL2Cliff,
+LMFDBGrpSL2CliffGamma0, LMFDBPSL2GrpCliffSub.}
+    table := typename_to_table(typename);
+
+    expected := get_typename_attrs(typename);
+
+    current := {c : c in ColumnNames(db, table)};
+    // Magma uses "order"; DB uses "order_label"
+    current := current join {"order"};
+
+    added := [];
+    for col in expected do
+        if col notin current then
+            AddColumn(db, table, col);
+            Append(~added, col);
+        end if;
+    end for;
+
+    if #added eq 0 then
+        printf "SyncSchema(%o): up to date\n", typename;
+    else
+        printf "SyncSchema(%o): added %o\n", typename, added;
+    end if;
+end intrinsic;
+
+//##########################
+intrinsic SyncSchema(db::DB0)
+//##########################
+{Sync all four LMFDB tables against their current *_ATTRS lists.
+Adds any columns that are in the Magma schema but missing from the live DB.}
+    for typename in ["LMFDBCliffOrd", "LMFDBGrpSL2Cliff",
+                     "LMFDBGrpSL2CliffGamma0", "LMFDBPSL2GrpCliffSub"] do
+        SyncSchema(db, typename);
+    end for;
+end intrinsic;
+
+//##########################
+intrinsic Execute(db::DB0, sql::MonStgElt)
+//##########################
+{Execute a DDL or DML statement against the database and commit.
+Useful for schema migrations: ALTER TABLE, CREATE INDEX, etc.
+The SQL is written to a temp file to avoid shell quoting issues.}
+    tmp := Sprintf("/tmp/db_exec_%o.sql", Random(10^9));
+    System("touch " * tmp);
+    PrintFile(tmp, sql);
+    cmd := build_cmd(db, "execute", tmp);
+    output := Pipe(cmd, "");
+    System("rm -f " * tmp);
+    _ := check_error(output);
+end intrinsic;
+
+//###############
+//###############
+// LMFDB BRIDGE INTRINSICS
+//###############
+//###############
+
+//----------------------------------------------------------
+// db_run_lmfdb -- call lmfdb_pipe subcommand; returns pipe-delimited lines
+// for load_lmfdb_object, bypassing the LoadJsonb boolean-parsing bug.
+//----------------------------------------------------------
+function db_run_lmfdb(db, typename, filter_file, limit)
+    limit_flag := (limit gt 0) select " --limit " * IntegerToString(limit) else "";
+    extra := typename * " " * filter_file * limit_flag;
+    cmd := build_cmd(db, "lmfdb_pipe", extra);
+    output := Pipe(cmd, "");
+    _ := check_error(output);
+    return [L : L in Split(output, "\n") | #L gt 0];
+end function;
+
+//##########################
+intrinsic SearchLMFDB(db::DB0, typename::MonStgElt, query::Assoc : output_attr := [], limit := 0) -> SeqEnum
+//##########################
+{Search the table for typename, returning a SeqEnum of LMFDB wrapper objects.
+Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
+    filter_file := write_filter_file(query);
+    lines := db_run_lmfdb(db, typename, filter_file, limit);
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+    return [load_lmfdb_object(typename, L) : L in lines];
+end intrinsic;
+
+//##########################
+intrinsic LuckyLMFDB(db::DB0, typename::MonStgElt, query::Assoc : output_attr := []) -> .
+//##########################
+{Return the first LMFDB object matching query, or an empty AssociativeArray if none found.
+Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
+    filter_file := write_filter_file(query);
+    lines := db_run_lmfdb(db, typename, filter_file, 1);
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+    if #lines eq 0 then return AssociativeArray(); end if;
+    return load_lmfdb_object(typename, lines[1]);
+end intrinsic;
+
+//##########################
+intrinsic LookUpLMFDB(db::DB0, typename::MonStgElt, label::MonStgElt : output_attr := []) -> .
+//##########################
+{Look up a single LMFDB object by label. Returns empty AssociativeArray if not found.
+Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
+    q := AssociativeArray(); q["label"] := label;
+    filter_file := write_filter_file(q);
+    lines := db_run_lmfdb(db, typename, filter_file, 1);
+    System("rm -f " * filter_file);
+    if #lines eq 0 then return AssociativeArray(); end if;
+    return load_lmfdb_object(typename, lines[1]);
+end intrinsic;
+
+//##########################
+intrinsic AddLMFDB(db::DB0, typename::MonStgElt, objects::SeqEnum : overwrite := false)
+//##########################
+{Insert LMFDB objects into the database table for typename.
+Each object must have a non-None label attribute.}
+    table := typename_to_table(typename);
+    for X in objects do
+        error if Type(Get(X, "label")) eq NoneType,
+            Sprintf("AddLMFDB: object has no label set (typename = %o)", typename);
+    end for;
+    records := [Dictionary(X) : X in objects];
+    Add(db, table, records : overwrite := overwrite);
+end intrinsic;
+
+//##########################
+intrinsic PrintToTextfile(db::DB0, table::MonStgElt : dump_path := "", query := AssociativeArray())
+//##########################
+{Export rows from the database table to DATA/ flat files.
+Uses lmfdb_pipe for type-correct deserialization, then write_textfile.
+If dump_path is non-empty, uses it as the base directory instead of the default.}
+    typename := table_to_typename(table);
+    filter_file := write_filter_file(query);
+    lines := db_run_lmfdb(db, typename, filter_file, 0);
+    if filter_file ne "-" then System("rm -f " * filter_file); end if;
+    for L in lines do
+        X := load_lmfdb_object(typename, L);
+        write_textfile(typename, X : dump_path := dump_path);
+    end for;
+end intrinsic;

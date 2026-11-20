@@ -1,0 +1,233 @@
+// test-335-solver-inject-recover.mag
+//
+// Controlled experiment for the hecke#335 generator-permutation solver.
+//
+// The solver's job: given the generator matrices g[1..n] of a stored Gamma0
+// record (in the UNKNOWN order the buggy writer used) and the index-order
+// relators, recover a permutation perm with perm[i]=j meaning "generator
+// index i is realized by g[j]" such that every relator evaluates to +-I.
+//
+// This is a PURE relabeling — no Gamma0_fp recompute, no coset enumeration.
+//
+// The experiment:
+//   For each of a few real records, and for MANY random known permutations pi:
+//     - scramble the generator matrices by pi
+//     - run the solver
+//     - assert every relator holds under the recovered ordering
+//   This proves the algorithm works far beyond the 2 naturally-corrupt records.
+//
+// Run from magma/test/:  magma test-335-solver-inject-recover.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// =====================================================================
+// THE SOLVER  (candidate for extraction into package-certify.mag)
+//
+// g     : SeqEnum of n generator matrices (unknown order)
+// ginv  : [m^-1 : m in g]
+// rels  : list of relator words (each a signed-index SeqEnum, index order)
+// ng    : n
+//
+// Returns <found::BoolElt, perm::SeqEnum> where perm[i]=j.
+// =====================================================================
+
+// Evaluate a relator word w under partial assignment perm (perm[i]=0 = unset).
+// Returns "pass" / "fail" / "partial".
+eval_word := function(g, ginv, perm, w, one)
+    m := one;
+    for x in w do
+        j := perm[Abs(x)];
+        if j eq 0 then return "partial", one; end if;
+        m := m * ((x gt 0) select g[j] else ginv[j]);
+    end for;
+    if (m eq one) or (m eq -one) then return "pass", m; end if;
+    return "fail", m;
+end function;
+
+// Arc-consistency: for every relator with exactly one unassigned index, prune
+// that index's candidate set to values that make the relator hold.  Repeat to
+// fixpoint.  Pins singletons into perm.
+propagate := procedure(~cand, ~perm, g, ginv, rels, one)
+    changed := true;
+    while changed do
+        changed := false;
+        for w in rels do
+            idxs := {Abs(x) : x in w};
+            free := [i : i in idxs | perm[i] eq 0];
+            if #free ne 1 then continue; end if;
+            fi := free[1];
+            used := {perm[i] : i in [1..#perm] | perm[i] ne 0};
+            newc := {};
+            for j in cand[fi] do
+                if j in used then continue; end if;
+                tp := perm; tp[fi] := j;
+                st, _ := eval_word(g, ginv, tp, w, one);
+                if st eq "pass" then Include(~newc, j); end if;
+            end for;
+            if newc ne cand[fi] then
+                cand[fi] := newc;
+                changed := true;
+                if #newc eq 1 then perm[fi] := Rep(newc); end if;
+            end if;
+        end for;
+    end while;
+end procedure;
+
+// Minimum-remaining-values: unassigned index with fewest candidates (-1 if none).
+mrv := function(perm, cand)
+    bn := 10^9; bi := -1;
+    for i in [1..#perm] do
+        if perm[i] ne 0 then continue; end if;
+        if #cand[i] lt bn then bn := #cand[i]; bi := i; end if;
+    end for;
+    return bi;
+end function;
+
+recover_perm := function(g, ginv, rels, ng : LIMIT := 2000000)
+    one := g[1] * ginv[1];
+
+    // Candidate sets, and single-relator seeding.
+    cand := [{1..ng} : i in [1..ng]];
+    perm := [0 : i in [1..ng]];
+    for w in rels do
+        idxs := {Abs(x) : x in w};
+        if #idxs ne 1 then continue; end if;
+        fi := Rep(idxs);
+        newc := {};
+        for j in cand[fi] do
+            tp := [0 : i in [1..ng]]; tp[fi] := j;
+            st, _ := eval_word(g, ginv, tp, w, one);
+            if st eq "pass" then Include(~newc, j); end if;
+        end for;
+        cand[fi] := cand[fi] meet newc;
+        if #cand[fi] eq 1 then perm[fi] := Rep(cand[fi]); end if;
+    end for;
+
+    propagate(~cand, ~perm, g, ginv, rels, one);
+
+    if #{i : i in [1..ng] | perm[i] eq 0} eq 0 then
+        return true, perm, 0;
+    end if;
+
+    // MRV backtracking with forward propagation (stack-based).
+    s_gen  := [mrv(perm, cand)];
+    s_cidx := [1];
+    s_perm := [perm];
+    s_cand := [cand];
+    iters := 0;
+
+    while #s_gen ge 1 and iters lt LIMIT do
+        iters +:= 1;
+        d := #s_gen; gi := s_gen[d];
+        if gi eq -1 then
+            return true, s_perm[d], iters;
+        end if;
+        p := s_perm[d]; c := s_cand[d];
+        used := {p[i] : i in [1..ng] | p[i] ne 0};
+        avail := [j : j in c[gi] | j notin used];
+        if s_cidx[d] gt #avail then
+            Remove(~s_gen, d); Remove(~s_cidx, d); Remove(~s_perm, d); Remove(~s_cand, d);
+            if #s_gen ge 1 then s_cidx[#s_gen] +:= 1; end if;
+            continue;
+        end if;
+        j := avail[s_cidx[d]];
+        wp := p; wp[gi] := j;
+        wc := c; wc[gi] := {j};
+        propagate(~wc, ~wp, g, ginv, rels, one);
+        ok := &and[#wc[i] ge 1 : i in [1..ng]];
+        if ok then
+            for w in rels do
+                st, _ := eval_word(g, ginv, wp, w, one);
+                if st eq "fail" then ok := false; break; end if;
+            end for;
+        end if;
+        if ok then
+            Append(~s_gen, mrv(wp, wc)); Append(~s_cidx, 1);
+            Append(~s_perm, wp); Append(~s_cand, wc);
+        else
+            s_cidx[d] +:= 1;
+        end if;
+    end while;
+    return false, perm, iters;
+end function;
+
+
+// =====================================================================
+// Harness helpers
+// =====================================================================
+
+// Check all relators hold under an ordering gg (identity assignment).
+all_rels_hold := function(gg, rels)
+    one := gg[1] * gg[1]^-1;
+    for w in rels do
+        m := evaluate_relation(gg, w);
+        if not ((m eq one) or (m eq -one)) then return false; end if;
+    end for;
+    return true;
+end function;
+
+// Run the injection experiment on one loaded record.
+run_record := procedure(SL2O, label, ntrials)
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+
+    fpath := get_lmfdb_gamma0_path(O) * label;
+    g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+
+    // Evict cache so we load current disk state.
+    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    if assigned SL2O`gamma0fp_dict and IsDefined(SL2O`gamma0fp_dict, alpha_can) then
+        Remove(~SL2O`gamma0fp_dict, alpha_can);
+    end if;
+
+    gamma0, incl, mat_gens := load_Gamma0_fp(SL2O, D);
+    rels := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(gamma0)];
+    ng := Ngens(gamma0);
+    printf "=== %o : %o gens, %o relators ===\n", label, ng, #rels;
+
+    // Step A: recover from the NATURAL state (handles corrupt-on-disk records).
+    ginv := [m^-1 : m in mat_gens];
+    found, perm, iters := recover_perm(mat_gens, ginv, rels, ng);
+    assert found;
+    recovered := [mat_gens[perm[i]] : i in [1..ng]];
+    assert all_rels_hold(recovered, rels);
+    printf "  natural-state recovery: OK (perm=%o, %o iters)\n", perm, iters;
+
+    // Step B: many random injected permutations on top of the recovered base.
+    base := recovered;   // known-good index order
+    Sn := SymmetricGroup(ng);
+    maxiter := 0;
+    for t in [1..ntrials] do
+        pi := Random(Sn);
+        scrambled := [base[Image(pi, k)] : k in [1..ng]];   // scrambled[k] = base[pi(k)]
+        sinv := [m^-1 : m in scrambled];
+        f2, p2, it2 := recover_perm(scrambled, sinv, rels, ng);
+        assert f2;
+        rec2 := [scrambled[p2[i]] : i in [1..ng]];
+        assert all_rels_hold(rec2, rels);
+        maxiter := Max(maxiter, it2);
+    end for;
+    printf "  %o random injections: ALL recovered (max %o iters)\n\n", ntrials, maxiter;
+end procedure;
+
+
+// =====================================================================
+// Run
+// =====================================================================
+T0 := Cputime();
+
+SL2O_3 := clifford_bianchi_group("3.1_3.m144.48.24.1.9.3.1.1");
+run_record(SL2O_3, "3.1_3.m144.48.24.1.9.3.1.1.8.6", 200);
+
+SL2O_7 := clifford_bianchi_group("3.1_7.m784.112.56.1.49.7.1.1");
+run_record(SL2O_7, "3.1_7.m784.112.56.1.49.7.1.1.16.3", 30);
+
+printf "=== test-335-solver-inject-recover: ALL PASS (CPU=%.2os) ===\n", Cputime(T0);
+quit;

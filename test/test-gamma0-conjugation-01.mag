@@ -1,0 +1,111 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford",0);
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+cl_mag:=get_algebra(cl);
+M2:=MatrixAlgebra(cl_mag,2);
+
+// gamma0fp_dict keys from load_gamma0_data are GrpMatElt; convert to AlgMatElt.
+function to_alg_mat(g, M2_arg)
+    return M2_arg ! [g[i][j] : i in [1..2], j in [1..2]];
+end function;
+
+"Loading stored Gamma0 data...";
+load_gamma0_data(SL2O);
+n_loaded := #Keys(SL2O`gamma0fp_dict);
+"Loaded", n_loaded, "entries.";
+
+// Group stored alphas by canonical SNF.
+// For each key k in gamma0fp_dict, convert to AlgMatElt and compute (D, L, R).
+// Skip entries whose defining element is not integral over O.
+// snf_dict: Sprint(D_canonical) -> [ <alpha_alg, grp_key, L> ]
+snf_dict := AssociativeArray();
+
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := to_alg_mat(k, M2);
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then
+        continue;
+    end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    key := Sprint(D);
+    if not IsDefined(snf_dict, key) then
+        snf_dict[key] := [];
+    end if;
+    Append(~snf_dict[key], <alpha, k, L>);
+end for;
+
+n_classes := #Keys(snf_dict);
+n_multi   := #[k : k in Keys(snf_dict) | #snf_dict[k] ge 2];
+"SNF classes from integral stored alphas:", n_classes;
+"Classes with >= 2 members:", n_multi;
+"";
+
+// For each multi-member class, compute Gamma0(D) from every member via conjugation
+// and check all results agree.
+//
+// Gamma0(D) = L * Gamma0(alpha) * L^{-1}   (since L*alpha*R = D)
+// In Magma conjugation: H ^ g = g^{-1} H g, so using g = L^{-1} gives L H L^{-1}.
+//
+// We work in psl2_fp_group because matrix_to_fp_element targets psl2.
+
+psl2 := fp_group(SL2O);
+
+pass := 0; fail := 0;
+
+for key in Keys(snf_dict) do
+    members := snf_dict[key];
+    if #members lt 2 then continue; end if;
+
+    subgroups := [];
+    labels := [];
+
+    for entry in members do
+        alpha := entry[1];   // AlgMatElt
+        grp_k := entry[2];   // GrpMatElt key into gamma0fp_dict
+        L     := entry[3];   // AlgMatElt with L*alpha*R = D
+
+        data      := SL2O`gamma0fp_dict[grp_k];
+        gens_mats := data[3];   // AlgMatElt generators of Gamma0(alpha)
+
+        // Conjugate: L * g * L^{-1} gives generators of Gamma0(D).
+        L_inv := L^(-1);
+        conj_gens := [L * g * L_inv : g in gens_mats];
+
+        if #conj_gens eq 0 then
+            sg := sub<psl2 | psl2.0>;
+        else
+            fp_gens := [matrix_to_fp_element(SL2O, g) : g in conj_gens];
+            sg := sub<psl2 | fp_gens>;
+        end if;
+        Append(~subgroups, sg);
+        Append(~labels, Sprint(Eltseq(pdet(alpha))[1]));
+    end for;
+
+    all_equal := &and[subgroups[j] eq subgroups[1] : j in [2..#subgroups]];
+
+    if all_equal then
+        pass +:= 1;
+        "PASS: SNF class", key, " (", #members, "members )";
+    else
+        fail +:= 1;
+        "FAIL: SNF class", key, " (", #members, "members )";
+        for j in [1..#subgroups] do
+            "  member", j, "pdet =", labels[j], "  index =", Index(psl2, subgroups[j]);
+        end for;
+    end if;
+end for;
+
+"";
+"Summary:", pass, "passed,", fail, "failed.";
+if fail eq 0 and pass gt 0 then
+    "ALL CONJUGATION CHECKS PASSED.";
+    "Gamma0(D) is well-defined by conjugation from any stored Gamma0(alpha).";
+end if;

@@ -1,0 +1,93 @@
+// test-fixed-subspace-kernel-01.mag
+//
+// Computational verification of the two propositions in the
+// "Fixed subspaces under finite group actions" subsubsection of
+// latex/notes/notes.tex (labels prop:fixed-subspace-kernel and
+// prop:fixed-subspace-trace), which carried the note "Please verify
+// mathematical accuracy before relying on it" (inserted 2026-09-07).
+//
+// Claims checked, for a finite group M = <g_1,...,g_r> acting on V = Q^n:
+//   (1) V^M = &meet_i Kernel(g_i - 1)          [generators suffice]
+//   (2) dim V^M = n - rank of the stacked matrix [g_1-1; ...; g_r-1]
+//   (3) dim V^M = (1/|M|) * sum_{g in M} tr(g)  [character formula]
+//
+// Method: enumerate the group by closure from the generators (bounded),
+// compute the honest fixed space &meet_{g in M} Kernel(g-1), and compare
+// with (1),(2),(3) on a battery of rational examples, including cusp-link
+// style examples (signed permutations = lattice symmetries).
+//
+// Run: cd magma/test && magma test-fixed-subspace-kernel-01.mag
+
+Z := Integers(); Q := Rationals();
+
+// closure of a generating set, with a safety bound
+function group_closure(gens, bound)
+    elts := {Parent(gens[1]) | Parent(gens[1])!1};
+    frontier := elts;
+    repeat
+        newelts := {x*g : x in frontier, g in gens} diff elts;
+        elts join:= newelts;
+        frontier := newelts;
+        error if #elts gt bound, "closure exceeded bound";
+    until IsEmpty(frontier);
+    return elts;
+end function;
+
+procedure check_example(name, n, gens)
+    MQ := MatrixAlgebra(Q, n);
+    gensQ := [MQ!g : g in gens];
+    M := group_closure(gensQ, 20000);
+    I := MQ!1;
+
+    // honest fixed space: intersection over ALL group elements
+    Vfull := &meet[Kernel(g - I) : g in M];
+
+    // (1) generators suffice
+    Vgens := &meet[Kernel(g - I) : g in gensQ];
+    assert Vgens eq Vfull;
+
+    // (2) stacked-matrix rank formula
+    stacked := VerticalJoin([Matrix(g - I) : g in gensQ]);
+    assert Dimension(Vfull) eq n - Rank(stacked);
+
+    // (3) trace/averaging formula
+    tr_avg := (&+[Trace(g) : g in M]) / #M;
+    assert tr_avg eq Dimension(Vfull);
+
+    printf "  PASS %-34o |M|=%-5o n=%o dim V^M=%o\n",
+        name, #M, n, Dimension(Vfull);
+end procedure;
+
+print "Verifying prop:fixed-subspace-kernel and prop:fixed-subspace-trace ...";
+
+// order-4 rotation on Q^2: fixed space 0
+check_example("C4 rotation on Q^2", 2, [Matrix(Q,2,2,[0,-1,1,0])]);
+
+// S3 permutation action on Q^3: fixed space = diagonal, dim 1
+check_example("S3 permutations on Q^3", 3,
+    [PermutationMatrix(Q, Sym(3)!(1,2)), PermutationMatrix(Q, Sym(3)!(1,2,3))]);
+
+// signed permutations (hyperoctahedral B3) on Q^3: fixed space 0
+check_example("B3 signed permutations on Q^3", 3,
+    [PermutationMatrix(Q, Sym(3)!(1,2,3)), DiagonalMatrix(Q, [-1,1,1])]);
+
+// C2 acting by v -> -v on Q^4 (cusp-link example from the notes): fixed 0
+check_example("C2 negation on Q^4", 4, [-IdentityMatrix(Q,4)]);
+
+// reducible example: S3 acting on Q^3 (+) trivial Q^2: fixed dim 3
+check_example("S3 on Q^3 + trivial Q^2", 5,
+    [DiagonalJoin(PermutationMatrix(Q, Sym(3)!(1,2)), IdentityMatrix(Q,2)),
+     DiagonalJoin(PermutationMatrix(Q, Sym(3)!(1,2,3)), IdentityMatrix(Q,2))]);
+
+// a conjugated copy (non-orthogonal basis), C6 = C2 x C3 on Q^2 (+) Q:
+// rotation of order 6 acting on a conjugated plane plus a flipped line
+P := Matrix(Q,3,3,[1,2,0, 0,1,5, 0,0,1]);
+rot6 := Matrix(Q,3,3,[1,-1,0, 1,0,0, 0,0,-1]);  // order 6 block + sign
+check_example("conjugated C6 on Q^3", 3, [P*rot6*P^-1]);
+
+// dihedral D4 on Q^2 with a trivial line appended: fixed dim 1
+check_example("D4 + trivial line on Q^3", 3,
+    [DiagonalJoin(Matrix(Q,2,2,[0,-1,1,0]), IdentityMatrix(Q,1)),
+     DiagonalJoin(Matrix(Q,2,2,[1,0,0,-1]), IdentityMatrix(Q,1))]);
+
+print "All fixed-subspace checks passed.";

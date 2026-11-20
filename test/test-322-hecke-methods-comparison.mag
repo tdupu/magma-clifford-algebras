@@ -1,0 +1,186 @@
+/*
+test-322-hecke-methods-comparison.mag
+  Direct comparison of two fast Hecke methods on Q(i) Gamma0(pdet=11):
+
+    Method A — Manin symbols: hecke_matrix_tf(MS, alpha)
+    Method B — Fast abelianization: hecke_operator_gamma0_fast(SL2O, D, alpha)
+
+  Group: 2.1.m4.1.2.1.1.2.1.1.11.1
+    index=122, ab_rank=1, hom_rank=1, manin_rank=2, cusps=2
+    rank formula: manin_rank = hom_rank + cusps - 1 = 1 + 2 - 1 = 2
+
+  Cremona predictions (notes.tex tab:cremona-real-eigenforms, level 11 V+):
+    T_3 = -5,  T_7 = -10
+
+  Method B (abelianization) uses matrix BFS + Schreier + rational linear algebra
+  and is not affected by the Farey expansion depth bug (#322).
+  Method A (Manin symbols) may still have rank inflation if farey_cycles_v2
+  misses relations — the check here exposes that.
+
+  Hard assertions:
+    - Method B eigenvalues match Cremona
+    - charpoly(B) divides charpoly(A)  [Cremona factor embeds in Manin space]
+  Informational:
+    - Method A manin_rank (should be 2 if #322 is fully fixed for Q(i))
+
+Run from magma/test/:  magma test-322-hecke-methods-comparison.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+ORDER_LABEL  := "2.1.m4.1.2.1.1.2.1.1";
+GAMMA0_LABEL := ORDER_LABEL * ".11.1";
+
+printf "=== Q(i) Gamma0(pdet=11): Method A vs Method B ===\n\n";
+
+SL2O   := clifford_bianchi_group(ORDER_LABEL);
+O_ord  := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O_ord));
+M2     := MatrixAlgebra(cl_mag, 2);
+sl2quo := sl2_fp(SL2O);
+printf "SL2O loaded. CPU=%.2os\n", Cputime(T0);
+
+// ── Load gamma0 entry ────────────────────────────────────────────────────────
+fpath := get_data_folder() * "gamma0/" * ORDER_LABEL * "/" * GAMMA0_LABEL;
+ok_f, _ := OpenTest(fpath, "r");
+if not ok_f then
+    printf "DATA file missing (%o); skipping.\n", fpath;
+    printf "test-322-hecke-methods-comparison.mag: SKIP\n";
+    quit;
+end if;
+
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+printf "Loaded %o\n", GAMMA0_LABEL;
+printf "  index=%o  ab_rank=%o  hom_rank=%o  manin_rank=%o  cusps=%o\n",
+    X`index, X`rank, X`homological_rank, X`manin_rank, X`num_cusps;
+expected_manin_rank := X`homological_rank + X`num_cusps - 1;
+printf "  rank formula: hom_rank + cusps - 1 = %o\n\n", expected_manin_rank;
+
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+printf "Defining element D = %o\n", D;
+
+// Populate gamma0fp_dict
+if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray(); end if;
+F          := FreeGroup(#X`fp_generators);
+gamma0, _  := quo<F | X`relations>;
+incl       := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
+gm         := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
+rm         := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+d_entry    := AssociativeArray();
+d_entry["group"]                    := gamma0;
+d_entry["inclusion"]                := incl;
+d_entry["matrix_generators"]        := gm;
+d_entry["index"]                    := X`index;
+d_entry["right_transversal_matrix"] := rm;
+SL2O`gamma0fp_dict[D] := d_entry;
+
+PSigma := SL2O`sl2_to_psl2_fp(incl(gamma0));
+printf "PSigma built. CPU=%.2os\n\n", Cputime(T0);
+
+// ── Hecke elements (good primes coprime to conductor = 11*4 = 44) ────────────
+a3 := M2 ! [cl_mag | 3, 0, 0, 1];
+a7 := M2 ! [cl_mag | 7, 0, 0, 1];
+CREMONA_T3 := -5;
+CREMONA_T7 := -10;
+
+// ════════════════════════════════════════════════════════════════════════════
+// METHOD B: Fast abelianization (run first to avoid waiting on slow Method A)
+// ════════════════════════════════════════════════════════════════════════════
+printf "══ Method B: hecke_operator_gamma0_fast ══\n";
+tb := Cputime();
+H3 := hecke_operator_gamma0_fast(SL2O, D, a3);
+printf "  T_3 done (%ox%o). CPU=%.2os\n", Nrows(H3), Ncols(H3), Cputime(tb);
+tb := Cputime();
+H7 := hecke_operator_gamma0_fast(SL2O, D, a7);
+printf "  T_7 done. CPU=%.2os\n\n", Cputime(tb);
+
+cpB3 := ChangeRing(CharacteristicPolynomial(H3), Z);
+cpB7 := ChangeRing(CharacteristicPolynomial(H7), Z);
+ev3  := Z ! H3[1][1];
+ev7  := Z ! H7[1][1];
+printf "  B: T_3 = %o  cp = %o\n", ev3, cpB3;
+printf "  B: T_7 = %o  cp = %o\n\n", ev7, cpB7;
+
+// Hard assertion: Method B matches Cremona
+assert ev3 eq CREMONA_T3;
+assert ev7 eq CREMONA_T7;
+printf "  B: eigenvalues match Cremona (T_3=%o, T_7=%o). OK\n\n",
+    CREMONA_T3, CREMONA_T7;
+
+// ════════════════════════════════════════════════════════════════════════════
+// METHOD A: Manin symbols  (SLOW: ~130s for index-122 group)
+// ════════════════════════════════════════════════════════════════════════════
+printf "══ Method A: Manin symbols (hecke_matrix_tf) ══\n";
+ta := Cputime();
+MS := modular_symbols(PSigma, SL2O
+    : method                 := "farey_cycles_v2",
+      gamma0_defining_matrix := D,
+      right_transversal      := rm);
+manin_rank := TorsionFreeRank(manin_symbols_tf(MS));
+printf "  MS built. manin_rank=%o  (expected %o  %o)\n",
+    manin_rank, expected_manin_rank,
+    (manin_rank eq expected_manin_rank) select "OK" else "*** #322 still open for Q(i)";
+printf "  CPU=%.2os\n", Cputime(ta);
+
+ta := Cputime();
+A3 := ChangeRing(hecke_matrix_tf(MS, a3), Q);
+A7 := ChangeRing(hecke_matrix_tf(MS, a7), Q);
+printf "  T_3, T_7 built (%ox%o each). CPU=%.2os\n\n", Nrows(A3), Ncols(A3), Cputime(ta);
+
+cpA3 := ChangeRing(CharacteristicPolynomial(A3), Z);
+cpA7 := ChangeRing(CharacteristicPolynomial(A7), Z);
+printf "  A: cp(T_3) = %o\n", cpA3;
+printf "  A: cp(T_7) = %o\n\n", cpA7;
+
+// Eigenvalues from Method A
+evsA3 := Sort([Z!(-(Coefficient(f[1],0)/Coefficient(f[1],1))) :
+               f in Factorisation(CharacteristicPolynomial(A3)) | Degree(f[1]) eq 1]);
+evsA7 := Sort([Z!(-(Coefficient(f[1],0)/Coefficient(f[1],1))) :
+               f in Factorisation(CharacteristicPolynomial(A7)) | Degree(f[1]) eq 1]);
+printf "  A: T_3 eigenvalues = %o  (Cremona: %o)\n", evsA3, CREMONA_T3;
+printf "  A: T_7 eigenvalues = %o  (Cremona: %o)\n\n", evsA7, CREMONA_T7;
+
+// Commutativity (informational — may fail if #322 still open for Q(i))
+comm37 := A3*A7 - A7*A3;
+printf "  A: [T_3, T_7] = 0? %o%o\n\n",
+    IsZero(comm37) select "yes" else "no",
+    IsZero(comm37) select "" else " (*** non-commutative: #322 still open for Q(i))";
+
+// ════════════════════════════════════════════════════════════════════════════
+// COMPARISON
+// ════════════════════════════════════════════════════════════════════════════
+printf "══ Comparison ══\n";
+
+// Hard assertion: charpoly(B) divides charpoly(A) regardless of rank inflation
+ok3, quot3 := IsDivisibleBy(cpA3, cpB3);
+ok7, quot7 := IsDivisibleBy(cpA7, cpB7);
+printf "  cp(B_T3) | cp(A_T3): %o\n", ok3;
+printf "  cp(B_T7) | cp(A_T7): %o\n", ok7;
+assert ok3;
+assert ok7;
+
+printf "  A T_3 extra factor = %o\n", quot3;
+printf "  A T_7 extra factor = %o\n\n", quot7;
+
+printf "  Summary:\n";
+printf "    B T_3 = %o  (Cremona %o)  agrees: %o\n",
+    ev3, CREMONA_T3, ev3 eq CREMONA_T3;
+printf "    B T_7 = %o  (Cremona %o)  agrees: %o\n",
+    ev7, CREMONA_T7, ev7 eq CREMONA_T7;
+printf "    A manin_rank = %o  (expected %o  %o)\n",
+    manin_rank, expected_manin_rank,
+    manin_rank eq expected_manin_rank select "OK" else "INFLATED (#322 open for Q(i))";
+printf "    Cremona evalue in A T_3 eigvals: %o\n",
+    CREMONA_T3 in evsA3;
+printf "    Cremona evalue in A T_7 eigvals: %o\n\n",
+    CREMONA_T7 in evsA7;
+
+printf "=== done: CPU=%.2os ===\n", Cputime(T0);
+printf "test-322-hecke-methods-comparison.mag: OK\n";
+quit;

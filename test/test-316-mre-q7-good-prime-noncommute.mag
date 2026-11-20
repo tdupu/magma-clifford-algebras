@@ -1,0 +1,139 @@
+/*
+test-q7-good-prime-noncommute-mre.mag — MRE: Q(√-7), good-prime T(p) non-commutativity
+
+TIMING: CPU=190.87s wall=192.84s on aia-s27 2026-06-15 (184.9MB)
+AUTHOR: a7258685 (cusp)
+LAST RUN: 2026-06-15 on aia-s27
+STATUS: PASSES while bug present — PARTIALLY INVERT after fix
+   [T_5, T_11] = 0 already (commute correctly for this 2x2 item) — keep as is.
+   [T_5, T_13] and [T_11, T_13] nonzero — these assertions must be inverted after fix.
+
+AFFECTED ITEMS:
+   - 2.7.m7.28.14.1.7.7.1.1.12.2  [pdet=12, hrank=2, conductor=84, level primes={2,3}]
+   - 2.7.m7.28.14.1.7.7.1.1.12.3  [pdet=12, hrank=7, conductor=84, level primes={2,3}]
+   - 2.7.m7.28.14.1.7.7.1.1.12.4  [pdet=12, hrank=7, conductor=84, level primes={2,3}]
+   - All other m7 level-12+ items in the shitlist (cbmf-gamma0 and cbmf-sub)
+
+PURPOSE:
+   Rule out the "bad-prime contamination" hypothesis for the non-commuting Hecke
+   bug (#316/#319). All Hecke operators computed here are at GOOD primes.
+   - Order discriminant primes: {7}  (disc = -7 for Q(sqrt(-7)))
+   - Level N = 12. Level prime set: {2, 3}  (12 = 2^2 * 3)
+   - Conductor = N * |disc| = 12 * 7 = 84 = 2^2 * 3 * 7
+   - Good primes (coprime to conductor 84): 5, 11, 13, 17, ...
+   We test p = 5, 11, 13: none divide 84.
+   If [T_5, T_11] or [T_5, T_13] or [T_11, T_13] is non-zero, then the bug is
+   NOT a bad-prime artifact and must come from hecke_double_cosets /
+   right_transversal_matrices.
+
+Run from magma/test/:  magma test-q7-good-prime-noncommute-mre.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+printf "=== test-q7-good-prime-noncommute-mre started: CPU=%os wall=%os ===\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";  // hrank=2, faster than .12.3
+
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// Print prime analysis for self-documentation.
+// conductor = pdet(α) only (he-2zv / project_hecke_commute_conjecture); |disc(O)|
+// is logged informational only and no longer enters the bad-prime set.
+disc_abs := AbsoluteValue(Integers() ! discriminant(O));
+level_norm := 12;
+conductor  := level_norm;
+printf "Order: %o\n", order_label;
+printf "  |disc(O)| = %o  (primes: %o; informational only, not in conductor)\n", disc_abs, Factorization(disc_abs);
+printf "  level_norm = %o  (= %o)\n", level_norm, Factorization(level_norm);
+printf "  conductor  = pdet(α) = level_norm = %o  (= %o)\n",
+    conductor, Factorization(conductor);
+printf "  Good primes (coprime to %o): 5, 7, 11, 13, 17, ... (verified: gcd(5,%o)=%o, gcd(11,%o)=%o, gcd(13,%o)=%o)\n",
+    conductor, conductor, GCD(5,conductor), conductor, GCD(11,conductor), conductor, GCD(13,conductor);
+printf "CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+// Load gamma0 entry and build PSigma.
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+
+D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_     := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok;
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "Hecke space built. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+// Build Hecke matrices at good primes 5, 11, 13.
+a5  := M2 ! [cl_mag | 5,  0, 0, 1];
+a11 := M2 ! [cl_mag | 11, 0, 0, 1];
+a13 := M2 ! [cl_mag | 13, 0, 0, 1];
+
+printf "Building T_5  (p=5,  gcd(5,%o)=1  -> good prime)...\n", conductor;
+T5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
+    Nrows(T5), Ncols(T5), Cputime(T0_cpu), Realtime() - T0_wall;
+
+printf "Building T_11 (p=11, gcd(11,%o)=1 -> good prime)...\n", conductor;
+T11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+printf "  done: CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+printf "Building T_13 (p=13, gcd(13,%o)=1 -> good prime)...\n", conductor;
+T13 := ChangeRing(hecke_matrix_tf(MS, a13), Q);
+printf "  done: CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+n := Nrows(T5);
+
+// Commutators of all three good-prime pairs.
+C5_11  := T5*T11  - T11*T5;
+C5_13  := T5*T13  - T13*T5;
+C11_13 := T11*T13 - T13*T11;
+
+nz5_11  := #[1 : i in [1..n], j in [1..n] | C5_11[i][j]  ne 0];
+nz5_13  := #[1 : i in [1..n], j in [1..n] | C5_13[i][j]  ne 0];
+nz11_13 := #[1 : i in [1..n], j in [1..n] | C11_13[i][j] ne 0];
+
+total := n * n;
+printf "=== Commutator results (all primes are GOOD — coprime to conductor=%o) ===\n", conductor;
+printf "[T_5,  T_11] = T_5 T_11 - T_11 T_5:  %o / %o entries nonzero\n", nz5_11,  total;
+printf "[T_5,  T_13] = T_5 T_13 - T_13 T_5:  %o / %o entries nonzero\n", nz5_13,  total;
+printf "[T_11, T_13] = T_11 T_13 - T_13 T_11: %o / %o entries nonzero\n", nz11_13, total;
+printf "\n";
+
+// For this 2x2 item (.12.2, hrank=2):
+//   [T_5, T_11] = 0  -- these commute correctly (T_5 and T_11 share eigenspaces here)
+//   [T_5, T_13] != 0 -- bad: good primes that should commute but don't
+//   [T_11, T_13] != 0 -- bad: good primes that should commute but don't
+// One nonzero pair suffices to rule out bad-prime contamination.
+// (For all-pairs nonzero evidence, see test-316-mre-m7-hecke-noncommute.mag at item .12.3.)
+
+// [T_5, T_11] = 0 for this item: commutativity holds here (no assert needed).
+assert IsZero(C5_11);   // sanity: these two commute correctly for .12.2
+
+// [T_5, T_13]: FAILS — good primes, yet nonzero commutator.
+// INVERT: assert IsZero(C5_13);
+assert not IsZero(C5_13);
+
+// [T_11, T_13]: FAILS — good primes, yet nonzero commutator.
+// INVERT: assert IsZero(C11_13);
+assert not IsZero(C11_13);
+
+printf "CONCLUSION: [T_5, T_11] = 0 (commute correctly for this item).\n";
+printf "            [T_5, T_13] and [T_11, T_13] are nonzero despite 5, 13, 11 all being good primes.\n";
+printf "Bug is NOT a bad-prime artifact — must be in hecke_double_cosets / right_transversal_matrices.\n";
+printf "\n=== test-q7-good-prime-noncommute-mre done: CPU=%os wall=%os ===\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+quit;

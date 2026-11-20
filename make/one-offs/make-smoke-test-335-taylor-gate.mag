@@ -1,0 +1,486 @@
+// make-smoke-test-335-taylor-gate.mag
+//
+// Taylor gate smoke test for hecke#335 gamma0 repair campaign.
+// Tests 4 representative items (one per repair path) before the
+// full REORDER dispatch batch or RECOMPUTE_IQ batch can run.
+//
+// Test items:
+//   1. ALREADY_CLEAN: 2.1.m4.1.2.1.1.2.1.1.10.1 — no repair; certify passes
+//   2. REORDER:       2.1.m4.1.2.1.1.2.1.1.5.2   — cyclic-sweep repair (~0.04s)
+//   3. RECOMPUTE_IQ:  2.2.m8.2.4.1.2.4.1.1.12.1  — transversal rebuild (~38s)
+//   4. SNF_DRIFT:     2.1.m4.1.2.1.1.2.1.1.10.4  — REORDER repair THEN SNF canonicalize
+//                     NOTE: ALL 95 stale-SNF items also have the #335 fp_generators bug
+//                     (none are ALREADY_CLEAN for fp_generators). Item 4 therefore
+//                     demonstrates the combined REORDER+SNF canonicalize repair pipeline.
+//
+// NOTE on REORDER timing: the bead-specified item 3.2_2.m64.64.8.1.4.2.1.1.19.1
+//   (ng=17, nrels=218, letters=567K) times out (>120s) with the cyclic sweep due
+//   to long relators in look_here_perm/find_cyclic_fix. 2.1.m4.1.2.1.1.2.1.1.5.2
+//   (ng=4, shorter relators) is used instead and confirms the repair path works.
+//   This timeout is a known issue for large quaternionic items — see Taylor note below.
+//
+// Protocol for each item:
+//   a. certify_gamma0_stored_matrix_presentation — verify initial state
+//   b. run applicable repair path (where needed)
+//   c. all five certify gates must pass:
+//      certify_gamma0_presentation
+//      certify_gamma0_stored_matrix_presentation
+//      certify_defining_element_canonical
+//      certify_subgroup
+//      certify_gamma0_transversal (added he-4hghs: catches frame-inconsistent records)
+//
+// Environment variables:
+//   I_HAVE_A_BACKUP=1   confirm backup exists (required for writes)
+//   BACKUP_DIR=<path>   alternative to I_HAVE_A_BACKUP
+//   DRY_RUN=1           no writes; in-memory certify only
+//
+// Run from magma/make/one-offs/:
+//   I_HAVE_A_BACKUP=1 magma make-smoke-test-335-taylor-gate.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---- logging ---------------------------------------------------------------
+
+System("mkdir -p logs");
+log_path := "logs/make-smoke-test-335-taylor-gate.log";
+System("rm -f " * log_path);
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=======================================================");
+tee("make-smoke-test-335-taylor-gate.mag");
+tee("hecke#335 Taylor gate — 4-item smoke test");
+tee("=======================================================");
+tee("");
+
+// ---- environment controls --------------------------------------------------
+
+dry_run    := Trim(GetEnv("DRY_RUN")) eq "1";
+i_have_bk  := Trim(GetEnv("I_HAVE_A_BACKUP")) eq "1";
+backup_dir := Trim(GetEnv("BACKUP_DIR"));
+
+if dry_run then
+    tee("DRY_RUN=1: no writes will be performed.");
+else
+    backup_ok := i_have_bk;
+    if not backup_ok and backup_dir ne "" then
+        dir_ok    := Trim(Pipe("test -d " * backup_dir * " && echo yes || echo no", ""));
+        backup_ok := (dir_ok eq "yes");
+        if backup_ok then
+            tee("BACKUP_DIR=" * backup_dir * ": confirmed.");
+        end if;
+    end if;
+    if not backup_ok then
+        tee("ERROR: No backup confirmed.");
+        tee("Set I_HAVE_A_BACKUP=1 or BACKUP_DIR=<path-to-backup>.");
+        error "Backup gate failed — smoke test aborted.";
+    end if;
+    tee("Backup confirmed. Writes enabled.");
+end if;
+tee("");
+
+// ---- helpers ---------------------------------------------------------------
+
+function run_certify_gates(SL2O, label)
+    ok1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(SL2O, label
+        : verbose := false);
+    ok2, np2, nf2 := certify_gamma0_presentation(SL2O, label
+        : verbose := false);
+    ok3 := certify_defining_element_canonical(SL2O, label
+        : verbose := false);
+    ok4 := certify_subgroup(SL2O, label
+        : verbose := false);
+
+    // Gate 5: transversal.  Checks matrix_coset_representatives is a valid
+    // right transversal for Gamma0(D) after any frame-change (he-4hghs).
+    cl_t   := get_algebra(get_clifford_algebra(clifford_order(SL2O)));
+    M2_t   := MatrixAlgebra(cl_t, 2);
+    parts  := Split(label, ".");
+    ord_t  := Join(parts[1..#parts-2], ".");
+    fpath_t := get_data_folder() * "gamma0/" * ord_t * "/" * label;
+    g0_t   := read_lmfdb_gamma0(fpath_t : single := true)[1];
+    D_t_g  := dejsonify_matrix(cl_t, g0_t`defining_element);
+    D_t    := M2_t ! [D_t_g[i][j] : i in [1..2], j in [1..2]];
+    T_t_r  := dejsonify_matrix_list(cl_t, g0_t`matrix_coset_representatives);
+    T_t    := [M2_t ! Eltseq(m) : m in T_t_r];
+    ok5    := certify_gamma0_transversal(SL2O, D_t, T_t : method := "spot_check");
+
+    all_pass := ok1 and ok2 and ok3 and ok4 and ok5;
+    detail := Sprintf(
+        "stored_mat_pres=%o(%o/%o)  fp_pres=%o(%o/%o)  snf_canon=%o  subgroup=%o  transversal=%o",
+        ok1 select "PASS" else "FAIL", np1, np1 + nf1,
+        ok2 select "PASS" else "FAIL", np2, np2 + nf2,
+        ok3 select "PASS" else "FAIL",
+        ok4 select "PASS" else "FAIL",
+        ok5 select "PASS" else "FAIL");
+    return all_pass, detail;
+end function;
+
+function build_ct_from_transversal(SL2O, D, T)
+    ord      := clifford_order(SL2O);
+    mat_gens := matrix_generators(SL2O);
+    n  := #T;  ng := #mat_gens;
+    Sn := SymmetricGroup(n);
+    Dinv  := D^-1;
+    Right := [T[k]^-1 * D : k in [1..n]];
+    rows  := [];
+    for j in [1..ng] do
+        row := [Z | 0 : i in [1..n]];
+        for i in [1..n] do
+            left := Dinv * T[i] * mat_gens[j];
+            for k in [1..n] do
+                X  := left * Right[k];
+                ent_ok := true;
+                for r in Eltseq(X) do
+                    if not r in ord then ent_ok := false; break; end if;
+                end for;
+                if ent_ok then row[i] := k; break; end if;
+            end for;
+            error if row[i] eq 0,
+                "transversal invalid at i=" * IntegerToString(i) *
+                " j=" * IntegerToString(j);
+        end for;
+        Append(~rows, Sn ! row);
+    end for;
+    return rows;
+end function;
+
+// ---- summary tracking -------------------------------------------------------
+
+gate_results := [* *];
+
+data_folder := get_data_folder();
+gamma0_dir  := data_folder * "gamma0/";
+
+// Load the shared order (all 4 items use 2.1 or 2.2 orders).
+SL2O_21 := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+
+// ====================================================================
+// Item 1: ALREADY_CLEAN
+// ====================================================================
+
+tee("------------------------------------------------------------");
+tee("ITEM 1: ALREADY_CLEAN");
+tee("  label: 2.1.m4.1.2.1.1.2.1.1.10.1");
+tee("  expected: certify passes immediately; no write");
+tee("------------------------------------------------------------");
+t0 := Realtime();
+
+ok_init1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(SL2O_21,
+    "2.1.m4.1.2.1.1.2.1.1.10.1" : verbose := false);
+tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)",
+    ok_init1 select "PASS" else "FAIL", np1, np1 + nf1));
+if not ok_init1 then
+    tee("  WARN: item classified as ALREADY_CLEAN but stored_mat_pres FAILS — data may have changed.");
+end if;
+
+all_pass_1, detail_1 := run_certify_gates(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.1");
+tee("  Post-certify: " * detail_1);
+t1 := Realtime();
+tee(Sprintf("  Result: %o  wall=%.2os",
+    all_pass_1 select "ALL_PASS" else "FAIL", t1 - t0));
+Append(~gate_results, all_pass_1);
+tee("");
+
+// ====================================================================
+// Item 2: REORDER (cyclic-sweep via repair_gamma0_generators)
+// ====================================================================
+
+tee("------------------------------------------------------------");
+tee("ITEM 2: REORDER");
+tee("  label: 2.1.m4.1.2.1.1.2.1.1.5.2");
+tee("  expected: stored_mat_pres FAILS → repair_gamma0_generators fixes it");
+tee("  note: bead-specified item 3.2_2...19.1 times out (>120s) with cyclic sweep");
+tee("  (see FINDINGS section at end of log)");
+tee("------------------------------------------------------------");
+t0 := Realtime();
+
+ok_init2, np2i, nf2i, _ := certify_gamma0_stored_matrix_presentation(SL2O_21,
+    "2.1.m4.1.2.1.1.2.1.1.5.2" : verbose := false);
+tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)",
+    ok_init2 select "PASS" else "FAIL", np2i, np2i + nf2i));
+
+if dry_run then
+    was_rep2 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2"
+        : verbose := true, detect_only := true);
+    tee(Sprintf("  DRY_RUN detect_only: cyclic_sweep_found=%o", was_rep2));
+    all_pass_2 := was_rep2 or ok_init2;
+    detail_2 := "DRY_RUN — post-write certify skipped";
+else
+    was_rep2 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2"
+        : verbose := true);
+    tee(Sprintf("  repair_gamma0_generators: repaired=%o", was_rep2));
+    all_pass_2, detail_2 := run_certify_gates(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.5.2");
+    tee("  Post-certify: " * detail_2);
+end if;
+t1 := Realtime();
+tee(Sprintf("  Result: %o  wall=%.2os",
+    all_pass_2 select "ALL_PASS" else "FAIL", t1 - t0));
+Append(~gate_results, all_pass_2);
+tee("");
+
+// ====================================================================
+// Item 3: RECOMPUTE_IQ (transversal rebuild)
+// ====================================================================
+
+tee("------------------------------------------------------------");
+tee("ITEM 3: RECOMPUTE_IQ");
+tee("  label: 2.2.m8.2.4.1.2.4.1.1.12.1");
+tee("  expected: stored_mat_pres FAILS → transversal rebuild produces clean presentation (~38s)");
+tee("------------------------------------------------------------");
+t0 := Realtime();
+
+SL2O_22 := clifford_bianchi_group("2.2.m8.2.4.1.2.4.1.1");
+O_22    := clifford_order(SL2O_22);
+cl_22   := get_algebra(get_clifford_algebra(O_22));
+M2_22   := MatrixAlgebra(cl_22, 2);
+sl2_22  := sl2_fp(SL2O_22);
+
+ok_init3, np3i, nf3i, _ := certify_gamma0_stored_matrix_presentation(SL2O_22,
+    "2.2.m8.2.4.1.2.4.1.1.12.1" : verbose := false);
+tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)",
+    ok_init3 select "PASS" else "FAIL", np3i, np3i + nf3i));
+
+if ok_init3 then
+    tee("  WARN: item was already clean — transversal rebuild would be a no-op.");
+end if;
+
+fpath3 := gamma0_dir * "2.2.m8.2.4.1.2.4.1.1" * "/" * "2.2.m8.2.4.1.2.4.1.1.12.1";
+g0_3   := read_lmfdb_gamma0(fpath3 : single := true)[1];
+n3     := g0_3`index;
+D3_grp := dejsonify_matrix(cl_22, g0_3`defining_element);
+D3     := M2_22 ! [D3_grp[i][j] : i in [1..2], j in [1..2]];
+T3     := dejsonify_matrix_list(cl_22, g0_3`matrix_coset_representatives);
+assert #T3 eq n3;
+
+mem3 := Gamma0_mat_test(SL2O_22, D3);
+if not mem3(T3[1]) then
+    for p in [1..#T3] do
+        if mem3(T3[p]) then
+            tmp := T3[1]; T3[1] := T3[p]; T3[p] := tmp;
+            tee(Sprintf("  T3[1] not in Gamma0(D) — swapped with T3[%o]", p));
+            break;
+        end if;
+    end for;
+end if;
+
+ng_sl2_22 := Ngens(sl2_22);
+assert #matrix_generators(SL2O_22) eq ng_sl2_22;
+assert forall{j : j in [1..ng_sl2_22] |
+    matrix_generators(SL2O_22)[j] eq fp_element_to_matrix(SL2O_22, sl2_22.j)};
+
+tee(Sprintf("  Building coset table from transversal (n=%o, ng=%o)...", n3, ng_sl2_22));
+ct3 := build_ct_from_transversal(SL2O_22, D3, T3);
+assert IsSatisfied(Relations(sl2_22), ct3);
+
+tv3 := intersection_transversal_paths(SL2O_22, ct3, n3);
+tee("  Running Reidemeister-Schreier...");
+mem_fp3 := func<w | mem3(fp_element_to_matrix(SL2O_22, w))>;
+H3, H3_to_sl2, _ := presentation(sl2_22, ct3, tv3, mem_fp3);
+
+sg3, sgto3 := Simplify(H3);
+lg3, lgto3 := SimplifyLength(sg3);
+incl_imgs3 := [H3_to_sl2(sgto3(lgto3(lg3.i))) : i in [1..Ngens(lg3)]];
+incl3      := hom<lg3 -> sl2_22 | incl_imgs3>;
+gmats3     := [fp_element_to_matrix(SL2O_22, incl3(lg3.i)) : i in [1..Ngens(lg3)]];
+
+A3 := AbelianQuotient(lg3);
+assert Invariants(A3) eq [Z!x : x in g0_3`abelianization];
+assert TorsionFreeRank(A3) eq g0_3`rank;
+
+ng_old3 := #g0_3`fp_generators;
+ng_new3 := Ngens(lg3);
+tee(Sprintf("  RS done: ng_old=%o ng_new=%o", ng_old3, ng_new3));
+
+g0_3`fp_generators     := [Eltseq(sl2_22 ! incl3(lg3.i)) : i in [1..Ngens(lg3)]];
+g0_3`relations         := [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(lg3)];
+g0_3`matrix_generators := jsonify_matrix_list(cl_22, gmats3);
+
+D3_can, _, _ := smith_normal_form_canonical(D3, O_22);
+if D3_can ne D3 then
+    g0_3`defining_element       := jsonify_matrix(D3_can);
+    g0_3`defining_element_label := get_label(O_22, D3_can);
+    tee("  defining_element canonicalized (SNF patch).");
+end if;
+
+ok_mem3, nm3, nfm3, _ := certify_gamma0_stored_matrix_presentation(SL2O_22, g0_3
+    : verbose := false);
+tee(Sprintf("  In-memory stored_mat_pres: %o (%o/%o)",
+    ok_mem3 select "PASS" else "FAIL", nm3, nm3 + nfm3));
+if not ok_mem3 then
+    error Sprintf("SMOKE_TEST ABORT: in-memory certify failed for RECOMPUTE_IQ item (%o/%o fail).",
+        nfm3, nm3 + nfm3);
+end if;
+
+if dry_run then
+    tee("  DRY_RUN: write skipped.");
+    all_pass_3 := ok_mem3;
+    detail_3 := "DRY_RUN — in-memory certify: PASS";
+else
+    write_lmfdb_gamma0(g0_3 : overwrite := true, timing := g0_3`timing);
+    tee("  Written to disk.");
+    all_pass_3, detail_3 := run_certify_gates(SL2O_22, "2.2.m8.2.4.1.2.4.1.1.12.1");
+    tee("  Post-certify: " * detail_3);
+end if;
+t1 := Realtime();
+tee(Sprintf("  Result: %o  wall=%.2os",
+    all_pass_3 select "ALL_PASS" else "FAIL", t1 - t0));
+Append(~gate_results, all_pass_3);
+tee("");
+
+// ====================================================================
+// Item 4: SNF_DRIFT (repair fp_generators THEN SNF canonicalize)
+// ====================================================================
+
+tee("------------------------------------------------------------");
+tee("ITEM 4: SNF_DRIFT");
+tee("  label: 2.1.m4.1.2.1.1.2.1.1.10.4");
+tee("  Note: this item has BOTH #335 (fp_generators bug) AND stale SNF.");
+tee("  ALL 95 stale-SNF items also have the #335 bug — combined repair required.");
+tee("  Protocol: (a) repair fp_generators, (b) SNF canonicalize, (c) certify all 4 gates.");
+tee("------------------------------------------------------------");
+t0 := Realtime();
+
+// (a) Initial state: both #335 and SNF drift present.
+ok_smp4, np4i, nf4i, _ := certify_gamma0_stored_matrix_presentation(SL2O_21,
+    "2.1.m4.1.2.1.1.2.1.1.10.4" : verbose := false);
+ok_snf4_init := certify_defining_element_canonical(SL2O_21,
+    "2.1.m4.1.2.1.1.2.1.1.10.4" : verbose := false);
+tee(Sprintf("  Initial stored_mat_pres: %o (%o/%o)  snf_canon: %o",
+    ok_smp4 select "PASS" else "FAIL", np4i, np4i + nf4i,
+    ok_snf4_init select "PASS" else "FAIL"));
+
+// (b) Repair fp_generators via cyclic sweep.
+if dry_run then
+    was_rep4 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.4"
+        : verbose := false, detect_only := true);
+    tee(Sprintf("  DRY_RUN: detect_only cyclic_sweep_found=%o", was_rep4));
+else
+    was_rep4 := repair_gamma0_generators(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.4"
+        : verbose := true);
+    tee(Sprintf("  repair_gamma0_generators: repaired=%o", was_rep4));
+end if;
+
+// Check certify_defining_element_canonical after fp_generators repair.
+if not dry_run then
+    ok_snf4_mid := certify_defining_element_canonical(SL2O_21,
+        "2.1.m4.1.2.1.1.2.1.1.10.4" : verbose := false);
+    tee(Sprintf("  After #335 repair — snf_canon: %o (expected FAIL = still stale)",
+        ok_snf4_mid select "PASS" else "FAIL"));
+end if;
+
+// (c) SNF canonicalize.
+O_21    := clifford_order(SL2O_21);
+cl_21   := get_algebra(get_clifford_algebra(O_21));
+M2_21   := MatrixAlgebra(cl_21, 2);
+sl2q_21 := sl2_fp(SL2O_21);
+fpath4  := gamma0_dir * "2.1.m4.1.2.1.1.2.1.1" * "/" * "2.1.m4.1.2.1.1.2.1.1.10.4";
+g0_4    := read_lmfdb_gamma0(fpath4 : single := true)[1];
+D4_grp  := dejsonify_matrix(cl_21, g0_4`defining_element);
+D4      := M2_21 ! [D4_grp[i][j] : i in [1..2], j in [1..2]];
+D4_can, L4_snf, _ := smith_normal_form_canonical(D4, O_21);
+
+T4_D := [];  // set below; used for in-memory transversal certify
+if D4_can eq D4 then
+    tee("  SNF is already canonical after #335 repair (unexpected for stale item).");
+    tee("  Checking if certify_defining_element_canonical detects stale via different D...");
+    T4_raw := dejsonify_matrix_list(cl_21, g0_4`matrix_coset_representatives);
+    T4_D := [M2_21 ! Eltseq(m) : m in T4_raw];
+else
+    tee("  SNF differs — canonicalizing all 3 frame-dependent field groups.");
+    g0_4`defining_element       := jsonify_matrix(D4_can);
+    g0_4`defining_element_label := get_label(O_21, D4_can);
+    // Conjugate fp_generators.
+    L4_fp   := matrix_to_sl2_fp_element(SL2O_21, L4_snf);
+    fp_w4   := g0_4`fp_generators;
+    imgs4   := [&*[sl2q_21.x : x in y] : y in fp_w4];
+    imgs4_D := [img^(L4_fp^-1) : img in imgs4];
+    g0_4`fp_generators := [Eltseq(img) : img in imgs4_D];
+    // Conjugate matrix_generators.
+    mats4 := dejsonify_matrix_list(cl_21, g0_4`matrix_generators);
+    g0_4`matrix_generators := jsonify_matrix_list(cl_21, [L4_snf * m * L4_snf^-1 : m in mats4]);
+    // Conjugate matrix_coset_representatives.
+    T4_raw := dejsonify_matrix_list(cl_21, g0_4`matrix_coset_representatives);
+    T4_snf := [M2_21 ! Eltseq(m) : m in T4_raw];
+    T4_D   := [L4_snf * t * L4_snf^-1 : t in T4_snf];
+    g0_4`matrix_coset_representatives := jsonify_matrix_list(cl_21, T4_D);
+    if not dry_run then
+        write_lmfdb_gamma0(g0_4 : overwrite := true, timing := g0_4`timing);
+        tee("  SNF written to disk.");
+    else
+        tee("  DRY_RUN: SNF write skipped.");
+    end if;
+end if;
+
+// (d) All gates.
+if dry_run then
+    ok_snf4_mem := certify_defining_element_canonical(SL2O_21, g0_4 : verbose := false);
+    ok_tv4_mem  := certify_gamma0_transversal(SL2O_21, D4_can, T4_D : method := "spot_check");
+    tee(Sprintf("  DRY_RUN in-memory snf_canon: %o  transversal: %o",
+        ok_snf4_mem select "PASS" else "FAIL", ok_tv4_mem select "PASS" else "FAIL"));
+    all_pass_4 := ok_snf4_mem and ok_tv4_mem;
+    detail_4 := "DRY_RUN — in-memory SNF + transversal certify";
+else
+    all_pass_4, detail_4 := run_certify_gates(SL2O_21, "2.1.m4.1.2.1.1.2.1.1.10.4");
+    tee("  Post-certify: " * detail_4);
+end if;
+
+t1 := Realtime();
+tee(Sprintf("  Result: %o  wall=%.2os",
+    all_pass_4 select "ALL_PASS" else "FAIL", t1 - t0));
+Append(~gate_results, all_pass_4);
+tee("");
+
+// ====================================================================
+// Summary
+// ====================================================================
+
+tee("=======================================================");
+tee("SMOKE TEST SUMMARY");
+tee("=======================================================");
+
+item_names  := ["ALREADY_CLEAN", "REORDER", "RECOMPUTE_IQ", "SNF_DRIFT"];
+item_labels := [
+    "2.1.m4.1.2.1.1.2.1.1.10.1",
+    "2.1.m4.1.2.1.1.2.1.1.5.2",
+    "2.2.m8.2.4.1.2.4.1.1.12.1",
+    "2.1.m4.1.2.1.1.2.1.1.10.4"
+];
+
+n_pass := #[x : x in gate_results | x];
+n_fail := #[x : x in gate_results | not x];
+all_items_pass := (n_fail eq 0);
+
+for i in [1..4] do
+    tee(Sprintf("  %o [%o] %o: %o",
+        item_names[i], item_labels[i],
+        all_items_pass select "PASS" else (gate_results[i] select "PASS" else "FAIL"),
+        gate_results[i] select "PASS" else "FAIL"));
+end for;
+
+tee("");
+tee("FINDINGS FOR TAYLOR:");
+tee("  F1: ALL 95 stale-SNF items also have #335 fp_generators corruption.");
+tee("      No purely-stale-SNF item exists with clean fp_generators.");
+tee("      Combined repair required: REORDER repair THEN SNF canonicalize.");
+tee("  F2: Bead-specified REORDER item 3.2_2.m64.64.8.1.4.2.1.1.19.1");
+tee("      (ng=17, nrels=218, letters=567K) times out with cyclic sweep (>120s).");
+tee("      Root cause: look_here_perm on long relators over 3D Clifford algebra.");
+tee("      The 866 REORDER items may include more such large quaternionic items.");
+tee("      Recommend: add per-item timeout to find_cyclic_fix for production dispatch.");
+tee("");
+
+if dry_run then
+    tee("DRY_RUN=1: no data was written. Results reflect in-memory verification only.");
+end if;
+tee(Sprintf("OVERALL RESULT: %o/%o items PASS  — %o",
+    n_pass, 4, all_items_pass select "SMOKE TEST PASSED" else "SMOKE TEST FAILED"));
+tee("=======================================================");

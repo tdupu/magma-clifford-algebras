@@ -1,0 +1,157 @@
+
+
+
+
+
+// now that we have the presentation, we can use Magma built-ins to simplify
+
+/*
+Taylor (2024): Which of the functions below are actually implemented in the package?
+(I think they all might be. The canonical_cosets isn't.)
+Taylor (Sep, 2025): Gamma0_fp is called.
+Taylor (Sep, 2025): coset_table, presentation, canonical_cosets have been moved to package-magma-fixed.mag
+*/
+
+//////////////////////////
+function gamma0_fp(G,beta,psl,cl,ord)
+//////////////////////////
+/*
+computes the presentation using only FP-group information
+*/
+  test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(G!g)]>;
+  ct,tv := coset_table(G,test:limit := 10^6);
+  assert IsSatisfied(Relations(G),ct);
+  h := hom<G->SymmetricGroup(#tv)|ct>;
+  gamma0 := sub<G|h>;
+  assert forall{x: x in Generators(gamma0)|test(x)};
+  // This presents the finite-index subgroup, such as Gamma_0(p).
+  pres,pres_to := presentation(G,ct,tv,test);
+  assert Image(pres_to) eq gamma0;
+  // make sure that the relations are as expected
+  assert forall{x: x in Relations(pres)|&*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(pres_to(LHS(x)*RHS(x)^-1))] in [ScalarMatrix(2,cl!i): i in [1,-1]]};
+  assert AQInvariants(gamma0) eq AQInvariants(pres);
+  return pres,pres_to;
+end function;
+
+
+//////////////////////////
+function gamma0_mat(G,beta,psl,cl,ord)
+//////////////////////////
+//    computes the presentation using matrices--maybe faster
+
+  test := func<g|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord} where m is &*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(G!g)]>;
+  test_m := func<m|forall{r: r in Eltseq(beta^-1*m*beta)|r in ord}>;
+  ctm,tvm := coset_table_matrices(G,test_m,psl`sl2quo_to_mat,cl);
+  tvm_comb := [<&*[G|G.(i gt Ngens(G) select Ngens(G)-i else i): i in t[2]],t[2]>: t in tvm];
+  h := hom<G->SymmetricGroup(#tvm)|ctm[1..Ngens(G)]>;
+  gamma0 := sub<G|h>;
+  // The Reidemeister-Schreier algorithm wants things to be in an FP-group,
+  // not a group of matrices.  tvm_comb is a combinatorial version of the
+  // transversal calculated in terms of matrices.
+  pres,pres_to := presentation(G,ctm,tvm_comb,test);
+
+  assert Image(pres_to) eq gamma0;
+  // make sure that the relations are as expected
+  assert forall{x: x in Relations(pres)|&*[psl`sl2quo_to_mat[G.i]: i in [0] cat Eltseq(pres_to(LHS(x)*RHS(x)^-1))] in [ScalarMatrix(2,cl!i): i in [1,-1]]};
+  assert AQInvariants(gamma0) eq AQInvariants(pres);
+  return pres,pres_to;
+end function;
+
+/*
+AttachSpec("../hecke.spec");
+load "coset-table.mag";
+cl := clifford_algebra(3,Q);
+ord := get_maximal_orders(cl)[1];
+psl := clifford_bianchi_group(ord);
+G := psl`sl2_fp_group;   
+beta := Matrix(2,2,[cl|1+cl.2+cl.3,0,0,1-cl.2-cl.3]); 
+// don't really need to do both
+pres1,pres1_to := gamma0_fp(G,beta,psl,cl,ord);
+pres2,pres2_to := gamma0_mat(G,beta,psl,cl,ord);
+sg,sgto := Simplify(pres2);
+lg,lgto := SimplifyLength(sg);
+// this is about as short a presentation as you're likely to get from Magma
+*/
+
+/*
+function try_b(beta)
+  time pres1,pres1_to := gamma0_fp(G,beta,psl,cl,ord);
+  time pres2,pres2_to := gamma0_mat(G,beta,psl,cl,ord);
+  time sg,sgto := Simplify(pres2);                     
+  time lg,lgto := SimplifyLength(sg);
+  return Ngens(lg),#Relations(lg),Index(G,Image(pres2_to)),{*i: i in AQInvariants(lg)*};
+end function;
+*/
+
+//////////////////////////
+function test_manin(beta,G,psl,cl,ord)
+//////////////////////////
+  pres,pres_to := gamma0_mat(G,beta,psl,cl,ord);
+  sg,sgto := Simplify(pres);                     
+  lg,lgto := SimplifyLength(sg);
+  sub_g := sub<G|[(lg.i)@@lgto@@sgto@pres_to: i in [1..Ngens(lg)]]>;
+  quot_map:=psl`sl2_to_psl2_fp;
+  psub_g := quot_map(sub_g);
+  ms := modular_symbols(psub_g,psl);
+  mans := manin_symbols(ms);
+  aq := {*x: x in AQInvariants(lg)*};
+  return TorsionFreeRank(mans),Multiplicity(aq,0);
+end function;
+
+//////////////////////////
+//////////////////////////
+//////////////////////////
+// EXAMPLES OF USAGE
+//////////////////////////
+//////////////////////////
+//////////////////////////
+
+/*
+AttachSpec("../hecke.spec");
+load "coset-table.mag";
+cl := clifford_algebra(3,Q);
+ord := get_maximal_orders(cl)[1];
+psl := clifford_bianchi_group(ord);
+G := psl`sl2_fp_group;   
+beta := Matrix(2,2,[cl|1+cl.2+cl.3,0,0,1-cl.2-cl.3]); 
+test_manin(beta,G,psl,cl,ord); // should return 2 and 0
+beta := Matrix(2,2,[cl|2+cl.2+cl.3+cl.4,0,0,2-cl.2-cl.3+cl.4]); 
+test_manin(beta,G,psl,cl,ord); // returns 3 and 0, indicating that something is wrong with the modular or Manin symbols
+*/
+
+/*
+betas := [DiagonalMatrix([i,prime(i)]): i in [1+cl.2,1+cl.2+cl.3,2+cl.2,2+cl.2+cl.3+cl.4,3+cl.2+cl.3]];
+for b in betas do     
+  test_manin(b,G,psl,cl,ord);
+end for;
+
+/* Timings in seconds for beta = diag(p,p') for varying reduced norm of p
+last 4 columns are time to reduce, number of generators, number of relations,
+and abelian quotient invariants
+
+nrd    _fp   _mat t_red #gen  #rel inv
+  2   0.01   0.01  0.00    3     7 2,6   Gamma_0 = G
+  3   0.28   0.23  0.02    4    33 2^^2,6
+  5   3.40   2.22  0.14    6    33 2^^3,12
+  7   23.0   16.4  0.88    6    64 2^^3,6^^2
+ 11    355    254  13.7    8   105 2^^6,30
+ 13   1145    655  38.0    9   132 2^^6,6,12
+ 17   5453   3527   182   14   207 2^^10,48
+  p                                2^^(p+1)/2,3,p-1? (but 17 has an extra 2)
+
+Nonprime levels (first column: product of p's means diag(alpha,alpha'),
+integer means multiply the top left entry by that; second last column: index)
+2     0.05   0.04  0.01    4    85   12  2^^2,6
+p2p3  0.36   0.27  0.01    5    35   40  2^^2,6
+2p2   0.07   0.06  0.03    4    71   12  2^^2,6
+3     0.34   0.26  0.01    4    70   40  2^^2,6
+p3p3'  267    184  5.79    9    73 1080  2^^6,6^^2
+p3^2   270    183  4.72    9    70 1080  2^^6,6^^2 maybe the same as above
+p2p5  5.03   3.61  0.14    6    32  156  2^^3,12
+2p3   45.6   28.8  0.49    9    68  480  2^^6,6,0 first with infinite G/G'
+p2p7  37.4   25.6  0.95    7    85  400  2^^3,6^^2
+p3p5
+6240  2^^17,12 easier to compute as an intersection
+4     2.08   1.46  0.13    6    43   96  2^^4,6
+*/
+

@@ -1,0 +1,43 @@
+// test-03-units.mag
+// Covers README section "Units".
+//
+// Test uses the Hurwitz order (d=3), where get_unit_vectors returns
+// genuine grade-1 unit vectors and pi_repn is a homomorphism on them.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+cl := clifford_algebra(3, Q);     // Hurwitz
+
+t := Cputime();
+O := get_maximal_orders(cl)[1];
+printf "[03] get_maximal_orders(Hurwitz): %o sec\n", Cputime(t);
+
+t := Cputime();
+c_units, all_units, _, _ := units(O);
+printf "[03] units(O): %o sec, #c_units=%o, #all_units=%o\n",
+    Cputime(t), #c_units, #all_units;
+assert #c_units gt 0;
+
+t := Cputime();
+vu := get_unit_vectors(O);
+printf "[03] get_unit_vectors(O): %o sec, #vu=%o\n", Cputime(t), #vu;
+assert #vu eq 6;
+// All Hurwitz unit vectors should be grade-1.
+for u in vu do
+    assert is_vec(cl ! u);
+end for;
+
+// pi_repn(u) is a representation u -> u x star(u) on the vector subspace.
+u1 := vu[2];
+u2 := vu[3];
+assert u1 * u2 ne u2 * u1;                            // generic noncommutativity
+assert pi_repn(u1) * pi_repn(u2) eq pi_repn(u1 * u2);
+assert pi_repn_right(u2) * pi_repn_right(u1) eq pi_repn_right(u1 * u2);
+
+print "[03] pi_repn / pi_repn_right are (anti-)homomorphisms on unit vectors: OK";
+print "test-03-units.mag: OK";
+quit;

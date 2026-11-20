@@ -1,0 +1,27 @@
+// Usage: DIAG_ORDER=<order> DIAG_ITEM=<item> magma diag-item.mag
+SetColumns(0); Q:=Rationals();
+AttachSpec("../../hecke.spec"); SetVerbose("Clifford",0); SetLMFDBRootFolder("../../");
+order_lbl := GetEnv("DIAG_ORDER");
+item_lbl  := GetEnv("DIAG_ITEM");
+SL2O := clifford_bianchi_group(order_lbl);
+O := clifford_order(SL2O); cl_mag := get_algebra(get_clifford_algebra(O));
+M2 := MatrixAlgebra(cl_mag,2);
+g0 := read_lmfdb_gamma0(get_lmfdb_gamma0_path(O)*item_lbl : single:=true)[1];
+D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+D := M2![D_grp[i][j] : i in [1..2], j in [1..2]];
+gamma0, _, mat_gens := load_Gamma0_fp(SL2O, D);
+ng := Ngens(gamma0);
+rels := [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(gamma0)];
+BINLEN := 16;
+unary:=[]; binary:=[]; ternary:=[]; longr:=[];
+for w in rels do
+    gs := Sort(Setseq({Abs(x):x in w}));
+    if   #gs eq 1 then Append(~unary,   <gs[1],w>);
+    elif #gs eq 2 and #w le BINLEN then Append(~binary,  <gs[1],gs[2],w>);
+    elif #gs eq 3 then Append(~ternary, <gs[1],gs[2],gs[3],w>);
+    else                Append(~longr,   w); end if;
+end for;
+printf "ITEM=%o ng=%o nrels=%o unary=%o binary=%o ternary=%o long=%o\n",
+    item_lbl, ng, #rels, #unary, #binary, #ternary, #longr;
+printf "  long_gen_counts=%o\n", Sort([#({Abs(x):x in w}) : w in longr]);
+quit;

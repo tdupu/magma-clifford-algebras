@@ -1,0 +1,68 @@
+// test-191-01.mag — minimal repro for issue #191
+//
+// snfs_up_to(O, n) enumerates SNF classes for pdets up to n by keying on
+// smith_normal_form_canonical(aa*bb). The keying assumes that intrinsic is
+// equivalence-class invariant — i.e., that SNF-equivalent inputs produce the
+// same canonical output. Empirically it isn't, and snfs_by_det[n] ends up
+// containing the same SNF class multiple times under different "canonical"
+// reps.
+//
+// Concrete witness on Gaussian, pdet = 12:
+//   snfs_by_det[12][3]  ==  diag(-4, -3)            (filed as canonical)
+//   smith_normal_form_canonical(diag(-4,-3), O)  ==  diag(-12, -1)  ==  snfs_by_det[12][1]
+//
+// So entry [3] is NOT canonical by its own canonicalization, yet appears in
+// the enumerated "canonical SNFs" list. This test asserts the bug and is
+// expected to FAIL on master at the point #191 was filed.
+//
+// Run from magma/test/:  magma test-191-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+SL2O := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O    := clifford_order(SL2O);
+
+snfs_by_det, _ := snfs_up_to(O, 12);
+
+assert IsDefined(snfs_by_det, 12);
+sbd12 := snfs_by_det[12];
+printf "snfs_by_det[12] has %o entries:\n", #sbd12;
+for i := 1 to #sbd12 do
+    printf "  [%o]: %o\n", i, sbd12[i];
+end for;
+
+// Self-canonicalization check: every entry should be its own canonical SNF.
+printf "\n--- Per-entry self-canonicalization check ---\n";
+n_nonself := 0;
+collisions := [];
+for i := 1 to #sbd12 do
+    beta := sbd12[i];
+    D    := smith_normal_form_canonical(beta, O);
+    is_self := D eq beta;
+    printf "  [%o]: smith_normal_form_canonical(self) eq self? %o\n", i, is_self;
+    if not is_self then
+        n_nonself +:= 1;
+        // Find which other entry it maps to (if any)
+        target := 0;
+        for j := 1 to #sbd12 do
+            if D eq sbd12[j] then target := j; break; end if;
+        end for;
+        Append(~collisions, <i, target, beta, D>);
+    end if;
+end for;
+
+printf "\n--- Collision summary ---\n";
+printf "Non-self-canonical entries: %o / %o\n", n_nonself, #sbd12;
+for c in collisions do
+    printf "  [%o] %o  --canonicalizes-to-->  [%o] %o\n",
+        c[1], c[3], c[2], c[4];
+end for;
+
+// The minimal repro assertion: every entry of snfs_by_det[n] MUST be its own
+// canonical SNF. Currently false on master.
+assert n_nonself eq 0;
+
+printf "\ntest-191-01.mag: OK\n";

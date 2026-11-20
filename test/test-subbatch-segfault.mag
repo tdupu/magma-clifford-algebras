@@ -1,0 +1,47 @@
+// test-subbatch-segfault.mag — regression test for #158/#168 segfault fix.
+//
+// Runs make_subgroups_low_index on order 2.b (which crashed at [14] of index 5
+// before the inner sub-batch fix) with sub_batch_size=5, forcing a rebuild every
+// 5 subgroups. If the sub-batch logic is correct this completes cleanly.
+//
+// Run from magma/test/:  magma test-subbatch-segfault.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+sl2_src := "../DATA/sl2/2.b";
+ord_src := "../DATA/orders/2.b";
+ok1, _ := OpenTest(sl2_src, "r");
+ok2, _ := OpenTest(ord_src, "r");
+if not (ok1 and ok2) then
+    printf "DATA/sl2/2.b or DATA/orders/2.b absent — skipping\n";
+    printf "test-subbatch-segfault.mag: OK\n";
+    quit;
+end if;
+
+tmp := "/tmp/test_subbatch_" * IntegerToString(Random(1, 999999));
+System("mkdir -p " * tmp * "/DATA/orders");
+System("mkdir -p " * tmp * "/DATA/sl2");
+System("mkdir -p " * tmp * "/DATA/subgroups");
+System("cp " * ord_src * " " * tmp * "/DATA/orders/2.b");
+System("cp " * sl2_src * " " * tmp * "/DATA/sl2/2.b");
+SetLMFDBRootFolder(tmp);
+
+lines     := [l : l in Split(Read(tmp * "/DATA/sl2/2.b"), "\n") | #l gt 0];
+ord_label := load_lmfdb_sl2(lines[1])`label;
+SL2O      := clifford_bianchi_group(ord_label);
+
+// Run past the old crash point ([14] of index 5) with sub_batch_size=5.
+// Each batch of 5 rebuilds SL2O, so no instance ever sees more than 5
+// consecutive schreier_present_sub calls.
+printf "Running make_subgroups_low_index on 2.b, max_index=5, sub_batch_size=5\n";
+T0 := Cputime();
+nw, ns := make_subgroups_low_index(SL2O, 5 : sub_batch_size := 5);
+printf "Completed in %o s: %o written, %o skipped\n", Cputime(T0), nw, ns;
+assert nw + ns gt 0;
+
+System("rm -rf " * tmp);
+SetLMFDBRootFolder("../");
+printf "test-subbatch-segfault.mag: OK\n";

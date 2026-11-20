@@ -1,0 +1,53 @@
+// test-210-sub-eigenform-constructor.mag — smoke test for create_lmfdb_cbmf_sub_eigenform
+// Mirror of test-204-eigenform-constructor.mag for the sub-eigenform variant.
+// Run from magma/test/: magma test-210-sub-eigenform-constructor.mag
+// Requires DATA/subgroups/2.1.m4.1.2.1.1.2.1.1/ (skips gracefully if absent).
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+sub_dir := folder * "DATA/subgroups/" * order_label;
+
+ok_dir, _ := OpenTest(sub_dir * "/2.1.m4.1.2.1.1.2.1.1.1.1e6.a", "r");
+if not ok_dir then
+    printf "DATA/subgroups/%o absent — skipping test-210-sub-eigenform-constructor\n", order_label;
+    printf "test-210-sub-eigenform-constructor.mag: SKIP\n";
+    quit;
+end if;
+
+cl   := clifford_algebra(2, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+
+// Test 1: hrank guard — stored entry with null hrank proceeds (does not early-exit with error)
+sub_label_idx1 := "2.1.m4.1.2.1.1.2.1.1.1.1e6.a";
+ok1, _ := OpenTest(sub_dir * "/" * sub_label_idx1, "r");
+if ok1 then
+    efs1 := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label_idx1, [3, 5]);
+    assert Type(efs1) eq SeqEnum;
+    printf "Test 1 (null hrank, index 1): returned %o eigenforms\n", #efs1;
+end if;
+
+// Test 2: index-2 entry — run constructor, verify return type and label format
+sub_label_idx2 := "2.1.m4.1.2.1.1.2.1.1.2.1-2-1e4.a";
+ok2, _ := OpenTest(sub_dir * "/" * sub_label_idx2, "r");
+if ok2 then
+    efs2 := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label_idx2, [3, 5]);
+    assert Type(efs2) eq SeqEnum;
+    printf "Test 2 (index 2, prelabel 1-2-1e4): returned %o eigenforms\n", #efs2;
+    for ef in efs2 do
+        assert Type(ef) eq LMFDBCBMFSubEigenform;
+        lbl := ef`label;
+        assert #lbl gt 0;
+        // Label must contain a dash-separated suffix (-a, -b, -e1, etc.)
+        assert "-" in lbl;
+        printf "  eigenform label: %o  hecke_eigs: %o\n", lbl, ef`hecke_eigs;
+    end for;
+end if;
+
+printf "test-210-sub-eigenform-constructor.mag: OK\n";

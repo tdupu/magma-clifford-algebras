@@ -1,0 +1,305 @@
+// test-335-n5-timelimit.mag
+//
+// Tests for N5 time-limit additions to find_cyclic_fix and look_here_perm
+// (hecke#335, he-0xr5b).  Covers REQ-001, REQ-002, REQ-007.
+//
+// The package functions find_cyclic_fix and look_here_perm are package-private
+// and not exported.  Following the pattern of test-335-look-here-batch-100-06.mag,
+// this test defines LOCAL copies with the same logic as the N5 implementations
+// (he-uovqr, he-7kn22).
+//
+// Test A: find_cyclic_fix normal path (time_limit=0)
+// Test B: find_cyclic_fix timeout/no-fix path (time_limit=1)
+// Test C: look_here_perm normal path (time_limit=0)
+// Test D: look_here_perm time_limit param accepted (fast input, time_limit=1)
+// Test E: repair_gamma0_generators time_limit param signature check (REQ-003)
+// Test F: REPAIR_TIMEB env var resolution (REQ-004)
+//
+// Run from magma/test/:  magma test-335-n5-timelimit.mag
+// Expected: all tests PASS (or SKIP for data-dependent sub-tests).
+// Total runtime: < 10s.
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+
+// ----------------------------------------------------------
+// Local helper: evaluate relators, return true iff all pass
+// ----------------------------------------------------------
+
+function eval_rels_local(mat_gens, rels, one, minus_one)
+    for ri in [1..#rels] do
+        w := [Z ! x : x in rels[ri]];
+        if #w eq 0 then continue; end if;
+        m := evaluate_relation(mat_gens, w);
+        if not (m eq one or m eq minus_one) then return false; end if;
+    end for;
+    return true;
+end function;
+
+// ----------------------------------------------------------
+// Local copy of look_here_perm with time_limit (he-7kn22)
+// Returns: (sigma, found, timed_out)
+// ----------------------------------------------------------
+
+function look_here_perm_local(rels, ng : time_limit := 0)
+    Sym := SymmetricGroup(ng);
+    F   := FreeGroup(ng);
+    t0  := (time_limit gt 0) select Cputime() else 0;
+    fp_words := [];
+    for ri in [1..#rels] do
+        w   := [Z ! x : x in rels[ri]];
+        wfp := Id(F);
+        for x in w do
+            j := AbsoluteValue(x);
+            wfp *:= (x gt 0) select F.j else F.j^(-1);
+        end for;
+        Append(~fp_words, wfp);
+    end for;
+    if time_limit gt 0 and Cputime(t0) ge time_limit then
+        return Sym ! 1, false, true;
+    end if;
+    G := quo< F | fp_words >;
+    if time_limit gt 0 and Cputime(t0) ge time_limit then
+        return Sym ! 1, false, true;
+    end if;
+    sigma := [Z | ];
+    for g in Generators(G) do
+        e := Eltseq(g);
+        if #e ne 1 or e[1] le 0 or e[1] gt ng then
+            return Sym ! 1, false, false;
+        end if;
+        Append(~sigma, Z ! e[1]);
+    end for;
+    if #sigma ne ng or {sigma[k] : k in [1..ng]} ne {1..ng} then
+        return Sym ! 1, false, false;
+    end if;
+    return Sym ! sigma, true, false;
+end function;
+
+// ----------------------------------------------------------
+// Local copy of find_cyclic_fix with time_limit (he-uovqr)
+// ----------------------------------------------------------
+
+function find_cyclic_fix_local(mat_gens, rels, perm, one, minus_one : time_limit := 0)
+    ng    := #mat_gens;
+    Sym   := Parent(perm);
+    ord_p := Order(perm);
+    curr  := Sym ! 1;
+    t0    := (time_limit gt 0) select Cputime() else 0;
+    for k in [0..ord_p-1] do
+        if time_limit gt 0 and Cputime(t0) ge time_limit then
+            return false, -1, Sym ! 1;
+        end if;
+        mat_k := [mat_gens[i^curr] : i in [1..ng]];
+        if eval_rels_local(mat_k, rels, one, minus_one) then
+            return true, k, curr;
+        end if;
+        curr *:= perm;
+    end for;
+    return false, -1, Sym ! 1;
+end function;
+
+// ============================================================
+// TEST A: find_cyclic_fix normal path (time_limit=0)
+//
+// g1 = [[0,-1],[1,0]] (order 4, g1^2 = -I = minus_one_Q)
+// g2 = [[2, 1],[1,1]] (hyperbolic, g2^2 != ±I)
+// rels = [[1,1]]: generator-1^2 = ±I
+//   Under [g1,g2]: g1^2 = -I    -> PASS
+//   Under [g2,g1]: g2^2 != ±I   -> FAIL
+// perm = (1,2) (swap).  find_cyclic_fix finds fix at k=1.
+// ============================================================
+printf "=== Test A: find_cyclic_fix normal path (time_limit=0) ===\n";
+
+M2Q        := MatrixAlgebra(Q, 2);
+one_Q      := Identity(M2Q);
+minus_one_Q := -one_Q;
+g1A := M2Q ! [0,-1, 1, 0];   // g1A^2 = -I
+g2A := M2Q ! [2, 1, 1, 1];   // g2A^2 = [[5,3],[3,2]] != ±I
+
+mat_wrong_A := [g2A, g1A];
+rels_A      := [[1, 1]];
+Sym2        := SymmetricGroup(2);
+swap12      := Sym2 ! [2, 1];
+
+found_A, k_A, sigma_A := find_cyclic_fix_local(mat_wrong_A, rels_A, swap12,
+    one_Q, minus_one_Q : time_limit := 0);
+
+error if not found_A, "Test A: expected fix to be found";
+error if k_A ne 1, "Test A: expected fix at k=1";
+error if sigma_A ne swap12, "Test A: expected sigma = swap(1,2)";
+
+mat_fixed_A := [mat_wrong_A[i^sigma_A] : i in [1..2]];
+relval_A    := mat_fixed_A[1] * mat_fixed_A[1];
+error if not ((relval_A eq one_Q) or (relval_A eq minus_one_Q)),
+    "Test A: repaired ordering must satisfy g1^2 = ±I";
+
+printf "Test A PASS (k=%o, CPU=%.2os)\n", k_A, Cputime(T0);
+
+// ============================================================
+// TEST B: find_cyclic_fix timeout/no-fix path (time_limit=1)
+//
+// g = [[2,1],[1,1]] over Z (hyperbolic: entries grow as phi^k ~ 2.618^k).
+// word [1]*L evaluates g^L; for L=800, entries have ~335 digits and
+// evaluating the word costs O(L^3) bit-operations — typically ~0.5-2s.
+// perm of order 2: sweep has 2 iterations.
+// With time_limit=1:
+//   * If iter-0 cost > 1s: timeout fires at start of iter-1. (BR-2)
+//   * If iter-0 cost < 1s: iter-1 runs; sweep exhausts all powers. (BR-1)
+// Both paths return (false, -1, Sym!1) within 5s on any reasonable machine.
+// ============================================================
+printf "=== Test B: find_cyclic_fix timeout/no-fix path (time_limit=1) ===\n";
+
+M2Z         := MatrixAlgebra(Z, 2);
+one_Z       := Identity(M2Z);
+minus_one_Z := -one_Z;
+g1B := M2Z ! [2, 1, 1, 1];   // eigenvalues ~ 2.618, 0.382
+g2B := M2Z ! [3, 1, 1, 1];   // similar hyperbolic
+
+L_B        := 800;
+heavy_relB := [1 : i in [1..L_B]];   // g1B^800 has ~335-digit entries; != ±I
+mat_B      := [g1B, g2B];
+Sym2B      := SymmetricGroup(2);
+swap_B     := Sym2B ! [2, 1];
+
+T_B := Cputime();
+found_B, k_B, sigma_B := find_cyclic_fix_local(mat_B, [heavy_relB], swap_B,
+    one_Z, minus_one_Z : time_limit := 1);
+elapsed_B := Cputime(T_B);
+
+error if found_B, "Test B: no fix should be found";
+error if k_B ne -1, "Test B: expected k=-1";
+error if sigma_B ne (Sym2B ! 1), "Test B: expected identity sigma";
+error if elapsed_B ge 5.0,
+    Sprintf("Test B: expected completion < 5s, got %.2os", elapsed_B);
+
+printf "Test B PASS (elapsed=%.2os, %o)\n",
+    elapsed_B,
+    (elapsed_B ge 1.0) select "timeout fired after iter-0" else "sweep exhausted before 1s";
+
+// ============================================================
+// TEST C: look_here_perm normal path (time_limit=0)
+//
+// Abelian presentation <a,b | aba^-1b^-1 = 1> gives quotient Z^2.
+// Generators should be atomic: Eltseq(G.1)=[1], Eltseq(G.2)=[2].
+// Returned sigma must be the identity permutation.
+// ============================================================
+printf "=== Test C: look_here_perm normal path (time_limit=0) ===\n";
+
+rels_C := [[1, 2, -1, -2]];   // commutator: a*b*a^-1*b^-1
+
+lh_C, found_C, tout_C := look_here_perm_local(rels_C, 2 : time_limit := 0);
+
+error if not found_C, "Test C: expected perm_found=true for abelian presentation";
+error if tout_C, "Test C: expected timed_out=false";
+error if lh_C ne (SymmetricGroup(2) ! 1),
+    "Test C: abelian presentation should give identity permutation";
+
+printf "Test C PASS (sigma=%o, CPU=%.2os)\n", lh_C, Cputime(T0);
+
+// ============================================================
+// TEST D: look_here_perm time_limit parameter accepted (fast input)
+//
+// Relator [1,1] (a^2=1) gives a quotient of order 2 x Z.
+// With time_limit:=1 the quo construction completes in << 1s.
+// Verifies: (1) parameter accepted, (2) timed_out=false, (3) time < 1s.
+// ============================================================
+printf "=== Test D: look_here_perm time_limit accepted (fast input) ===\n";
+
+rels_D := [[1, 1]];   // a^2 = identity
+
+T_D := Cputime();
+lh_D, found_D, tout_D := look_here_perm_local(rels_D, 2 : time_limit := 1);
+elapsed_D := Cputime(T_D);
+
+error if tout_D, "Test D: fast quo should not timeout";
+error if elapsed_D ge 1.0,
+    Sprintf("Test D: quo(F2|a^2) must finish in < 1s, got %.3os", elapsed_D);
+
+printf "Test D PASS (found=%o, timed_out=%o, elapsed=%.3os)\n",
+    found_D, tout_D, elapsed_D;
+
+// ============================================================
+// TEST E: repair_gamma0_generators time_limit parameter (REQ-003)
+//
+// Verifies the intrinsic accepts time_limit := 0 without a parameter-mismatch
+// error.  No disk data is required — we catch any data-not-found error and
+// check it is NOT a parameter-mismatch error.
+// ============================================================
+printf "=== Test E: repair_gamma0_generators time_limit param (REQ-003) ===\n";
+
+SetLMFDBRootFolder("../");
+
+try
+    SL2O_E := clifford_bianchi_group("2.1.m4.1.2.1.1");
+    _ := repair_gamma0_generators(SL2O_E, "2.1.m4.1.2.1.1.2.1.1"
+        : time_limit := 0, verbose := false);
+    printf "Test E PASS (data present; time_limit param accepted)\n";
+catch e;
+    msg := e`Object;
+    is_param_err := (Position(msg, "Named parameter") gt 0) or
+                    (Position(msg, "time_limit") gt 0 and Position(msg, "unknown") gt 0);
+    error if is_param_err,
+        Sprintf("Test E FAIL: time_limit not accepted: %o", msg);
+    printf "Test E SKIP (no disk data; param accepted — error: %o)\n", msg;
+end try;
+
+// ============================================================
+// TEST F: REPAIR_TIMEB env var resolution (REQ-004)
+//
+// Part F-local: inline test of REPAIR_TIMEB string-parsing logic (mirrors
+// the block in repair_gamma0_generators, drain 2/he-n0gtb).
+// Part F-env: if REPAIR_TIMEB is set externally, call the full function and
+// verify it proceeds past env var validation (data error is OK, param error not).
+//
+// Run with env var:  REPAIR_TIMEB=42 magma test-335-n5-timelimit.mag
+// Run without:       magma test-335-n5-timelimit.mag  (F-env skips)
+// ============================================================
+printf "=== Test F: REPAIR_TIMEB env var sets effective limit (REQ-004) ===\n";
+
+function repair_timeb_parse_local(tb_s)
+    tb_s := Trim(tb_s);
+    if #tb_s eq 0 then return 0; end if;
+    if not forall{ c : c in Eltseq(tb_s) | c in {"0","1","2","3","4","5","6","7","8","9"} }
+    then return 0; end if;
+    v := StringToInteger(tb_s);
+    return (v gt 0) select v else 0;
+end function;
+
+error if repair_timeb_parse_local("42") ne 42, "Test F-local FAIL: '42' -> 42";
+error if repair_timeb_parse_local("0")  ne 0,  "Test F-local FAIL: '0' -> 0";
+error if repair_timeb_parse_local("")   ne 0,  "Test F-local FAIL: '' -> 0";
+error if repair_timeb_parse_local("-1") ne 0,  "Test F-local FAIL: '-1' -> 0";
+printf "Test F-local PASS (REPAIR_TIMEB resolution logic correct)\n";
+
+tb_env_F := Trim(GetEnv("REPAIR_TIMEB"));
+if #tb_env_F gt 0 then
+    eff_F := repair_timeb_parse_local(tb_env_F);
+    error if eff_F le 0,
+        Sprintf("Test F FAIL: REPAIR_TIMEB='%o' did not parse as positive integer", tb_env_F);
+    try
+        SL2O_F := clifford_bianchi_group("2.1.m4.1.2.1.1");
+        _ := repair_gamma0_generators(SL2O_F, "2.1.m4.1.2.1.1.2.1.1" : verbose := false);
+        printf "Test F-env PASS (data present; REPAIR_TIMEB=%o accepted)\n", tb_env_F;
+    catch e;
+        msg := e`Object;
+        is_param_err := (Position(msg, "Named parameter") gt 0) or
+                        (Position(msg, "REPAIR_TIMEB") gt 0 and Position(msg, "unknown") gt 0);
+        error if is_param_err,
+            Sprintf("Test F FAIL: REPAIR_TIMEB caused param error: %o", msg);
+        printf "Test F-env PASS (REPAIR_TIMEB=%o accepted, data error: %o)\n", tb_env_F, msg;
+    end try;
+else
+    printf "Test F-env SKIP (REPAIR_TIMEB not set; F-local covers resolution logic)\n";
+end if;
+
+// ============================================================
+// Summary
+// ============================================================
+printf "\n=== test-335-n5-timelimit: ALL PASS (CPU=%.2os) ===\n", Cputime(T0);
+quit;

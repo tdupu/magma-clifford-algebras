@@ -1,0 +1,154 @@
+// test-42-incremental-hecke-decomposition.mag — README coverage for:
+//   "Incremental Hecke Decomposition" — direct call to
+//   incremental_hecke_decomposition (per #270).
+//
+// Exercises the per-prime BFS algorithm:
+//   1. incremental_hecke_decomposition runs on Γ₀(23) over the Gaussian order
+//   2. Returns the expected three records:
+//      - 1 "Q-line"      (1-dim subspace, rational eigenvalues)
+//      - 2 "K-conjugate" (each 2-dim, sharing the same Galois block)
+//   3. Dimensions sum to n = TorsionFreeRank(manin_symbols_tf(MS)) = 3
+//   4. The two K-conjugate records share the same subspace V
+//
+// Also exercises the dim ≤ 1 stopping condition (he-1hq):
+//   5. Γ₀(3)  (manin rank n = 1): one trivially-finalized Q-line record,
+//      primes_used = [], empty eigenvalues — no primes consumed.
+//   6. Γ₀(2) index-1 entry (n = 0): returns [].
+//
+// Timing estimate: ~600 s (modular symbols at Γ₀(23), index 530).
+// SLOW.
+//
+// Requires:
+//   DATA/sl2/2.1
+//   DATA/gamma0/2.1.m4.1.2.1.1.2.1.1/2.1.m4.1.2.1.1.2.1.1.23.1
+//   DATA/gamma0/2.1.m4.1.2.1.1.2.1.1/2.1.m4.1.2.1.1.2.1.1.3.1   (n=1 case)
+//   DATA/gamma0/2.1.m4.1.2.1.1.2.1.1/2.1.m4.1.2.1.1.2.1.1.2.2   (n=0 case)
+//
+// Run from magma/test/README-tests/:
+//   magma test-42-incremental-hecke-decomposition.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// ── Data guards ───────────────────────────────────────────────────────────────
+sl2_path := get_data_folder() * "sl2/2.1";
+ok, _ := OpenTest(sl2_path, "r");
+if not ok then
+    printf "test-42: no sl2 data — SKIP\n";
+    quit;
+end if;
+
+order_lbl    := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_label := order_lbl * ".23.1";
+gamma0_path  := get_data_folder() * "gamma0/" * order_lbl * "/" * gamma0_label;
+ok2, _ := OpenTest(gamma0_path, "r");
+if not ok2 then
+    printf "test-42: no Γ₀(23) data — SKIP\n";
+    quit;
+end if;
+
+// ── Load SL2O ─────────────────────────────────────────────────────────────────
+SL2O   := clifford_bianchi_group(order_lbl);
+O      := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// Load a stored Γ₀ entry and build its modular symbols; returns <MS, n>.
+function g0_ms(SL2O, cl_mag, M2, path)
+    Xg    := read_lmfdb_gamma0(path : single := true)[1];
+    Dg    := dejsonify_matrix(cl_mag, Xg`defining_element);
+    Dm    := M2 ! [Dg[i][j] : i in [1..2], j in [1..2]];
+    _     := Gamma0_fp(SL2O, Dm);
+    okg, eg := IsDefined(SL2O`gamma0fp_dict, Dm);
+    assert okg;
+    PSg := SL2O`sl2_to_psl2_fp(eg["inclusion"](eg["group"]));
+    MSg := modular_symbols(PSg, SL2O : method := "farey_cycles_v2");
+    return MSg, TorsionFreeRank(manin_symbols_tf(MSg));
+end function;
+
+// ── Stopping condition: n = 1 (he-1hq) ────────────────────────────────────────
+g0_n1_label := order_lbl * ".3.1";
+g0_n1_path  := get_data_folder() * "gamma0/" * order_lbl * "/" * g0_n1_label;
+ok_n1, _ := OpenTest(g0_n1_path, "r");
+if ok_n1 then
+    MS1, n1 := g0_ms(SL2O, cl_mag, M2, g0_n1_path);
+    assert n1 eq 1;
+    recs1 := incremental_hecke_decomposition(MS1, 3 : label := g0_n1_label);
+    assert #recs1 eq 1 and recs1[1][2] eq "Q-line";
+    assert Dimension(recs1[1][1]) eq 1;
+    assert recs1[1][3] eq [Z | ] and #recs1[1][4] eq 0;   // zero primes consumed
+    printf "test-42: n=1 stopping condition OK (%o)\n", g0_n1_label;
+else
+    printf "test-42: no Γ₀(3) data — n=1 case SKIP\n";
+end if;
+
+// ── Stopping condition: n = 0 (preserved behavior) ────────────────────────────
+g0_n0_label := order_lbl * ".2.2";
+g0_n0_path  := get_data_folder() * "gamma0/" * order_lbl * "/" * g0_n0_label;
+ok_n0, _ := OpenTest(g0_n0_path, "r");
+if ok_n0 then
+    MS0, n0 := g0_ms(SL2O, cl_mag, M2, g0_n0_path);
+    assert n0 eq 0;
+    recs0 := incremental_hecke_decomposition(MS0, 2 : label := g0_n0_label);
+    assert #recs0 eq 0;
+    printf "test-42: n=0 stopping condition OK (%o)\n", g0_n0_label;
+else
+    printf "test-42: no Γ₀(2) index-1 data — n=0 case SKIP\n";
+end if;
+
+// ── Reconstruct modular symbols at Γ₀(23) ─────────────────────────────────────
+printf "test-42: building modular symbols at %o (SLOW ~600 s)\n", gamma0_label;
+t0 := Cputime();
+X     := read_lmfdb_gamma0(gamma0_path : single := true)[1];
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_     := Gamma0_fp(SL2O, D);
+ok3, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok3;
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+MS     := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+n      := TorsionFreeRank(manin_symbols_tf(MS));
+printf "test-42: MS built in %o s, n=%o\n", Cputime(t0), n;
+assert n eq 3;
+
+// ── Call incremental_hecke_decomposition directly ─────────────────────────────
+// conductor = level_pdet * |Disc(Z[i])| = 23 * 4 = 92.
+recs := incremental_hecke_decomposition(MS, 92 : label := gamma0_label);
+
+// ── Validate the 3-record structure (#270) ────────────────────────────────────
+n_q_lines := 0;
+n_k_conj  := 0;
+q_line_dims  := [];
+k_conj_dims  := [];
+k_conj_Vs    := [* *];
+
+for r in recs do
+    V    := r[1];
+    kind := r[2];
+    if kind eq "Q-line" then
+        n_q_lines +:= 1;
+        Append(~q_line_dims, Dimension(V));
+    elif kind eq "K-conjugate" then
+        n_k_conj +:= 1;
+        Append(~k_conj_dims, Dimension(V));
+        Append(~k_conj_Vs, V);
+    else
+        error Sprintf("Unexpected kind: %o", kind);
+    end if;
+end for;
+
+assert n_q_lines eq 1;
+assert n_k_conj  eq 2;
+assert q_line_dims eq [1];
+assert k_conj_dims eq [2, 2];
+
+// Both K-conjugate records share the same 2-dim Galois block.
+assert k_conj_Vs[1] eq k_conj_Vs[2];
+
+// Sum of Q-line dim + the (unique) Galois block dim = n.
+assert q_line_dims[1] + k_conj_dims[1] eq n;
+
+printf "test-42-incremental-hecke-decomposition.mag: OK\n";
+quit;

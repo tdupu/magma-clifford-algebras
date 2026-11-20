@@ -1,0 +1,37 @@
+// make-orders-search-dim4.mag — scan [a,b,c,d] with 1<=a<=b<=c<=d<=20
+// for norm-Euclidean star-invariant maximal orders (4-generator algebras,
+// label prefix 5.).
+// Run from magma/make/:  magma make-orders-search-dim4.mag
+//
+// Sweep mode env vars (all optional):
+//   N_LOWER  first N=a+b+c+d to process (default: resume from checkpoint, or 4)
+//   N_UPPER  last  N=a+b+c+d to process (default: 80)
+//
+// Worker mode env vars (set by make-orders-search-coordinator.sh):
+//   MAGMA_A, MAGMA_B, MAGMA_C, MAGMA_D  process the single tuple (a,b,c,d)
+//
+// Progress is checkpointed to DATA/orders/progress-search-dim4 after each N-level.
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+a_s := GetEnv("MAGMA_A");
+b_s := GetEnv("MAGMA_B");
+c_s := GetEnv("MAGMA_C");
+d_s := GetEnv("MAGMA_D");
+
+if #a_s gt 0 then
+    a := StringToInteger(a_s);
+    b := StringToInteger(b_s);
+    c := StringToInteger(c_s);
+    d := StringToInteger(d_s);
+    w, s := make_orders_search_dim4_one(a, b, c, d);
+    printf "SUMMARY written=%o skipped=%o\n", w, s;
+else
+    n_lower_s := GetEnv("N_LOWER");
+    n_upper_s := GetEnv("N_UPPER");
+    N_lower := #n_lower_s gt 0 select StringToInteger(n_lower_s) else 0;
+    N_upper := #n_upper_s gt 0 select StringToInteger(n_upper_s) else 80;
+    make_orders_search_dim4(N_lower, N_upper);
+end if;
+"All done.";

@@ -1,0 +1,44 @@
+// relabel-orders-01.mag
+//
+// For each DATA/orders/ file: load each LMFDBCliffOrd, reconstruct the native
+// order, compute the legacy-01 label, set label_old, and overwrite the file
+// with 10-field lines (the new LMFDB label in `label` and legacy-01 in `label_old`).
+//
+// Run from magma/make/:
+//   magma relabel-orders-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("..");
+SetColumns(0); // disable line-wrapping so pipe-delimited lines stay intact
+
+alg_labels := ["2.1", "3.1_1"];
+
+for alg_label in alg_labels do
+    path := "../DATA/orders/" * alg_label;
+    printf "Processing %o\n", path;
+    raw := Read(path);
+    // Join continuation lines (Magma PrintFile wraps long lines with backslash-newline)
+    raw := &cat(Split(raw, "\\\n"));
+    lines := [H : H in Split(raw, "\n") | #H gt 0];
+    new_lines := [];
+    for line in lines do
+        X := load_lmfdb_clifford_order(line);
+        O := clifford_order(X);
+        // The LMFDB label should already be set; recompute to confirm
+        lmfdb_label := get_label(O);
+        legacy_label := get_label(O : method := "legacy-01");
+        X`label     := lmfdb_label;
+        X`label_old := legacy_label;
+        printf "  %o -> label_old=%o\n", lmfdb_label, legacy_label;
+        Append(~new_lines, SaveLMFDBObject(X));
+    end for;
+    // Overwrite the file
+    System("rm " * path);
+    for l in new_lines do
+        print_file(path, l : overwrite := false);
+    end for;
+    printf "  wrote %o lines to %o\n", #new_lines, path;
+end for;
+
+printf "Done.\n";

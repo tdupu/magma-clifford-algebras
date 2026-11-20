@@ -1,0 +1,92 @@
+// test-hecke-commutativity-01.mag
+// Tests the hecke_commutative intrinsic (package-grpcliff.mag) on:
+//   (a) the full fp_group of Gaussian SL2O — trivially commutative
+//   (b) three index-6, hrank=2 subgroups of 3.2_6 — empirically known commutative
+//
+// Both DATA/sl2/2.1 and DATA/sl2/3.2_6 + DATA/subgroups/... are required.
+// Tests skip gracefully when DATA files are absent.
+//
+// Run from magma/test/:  magma modular-symbols/test-hecke-commutativity-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+// Build a word in psl2 from a signed-integer word sequence.
+// Positive k -> psl2.k; negative k -> psl2.(-k)^-1.
+function build_psl2_word(psl2, word_seq)
+    if IsEmpty(word_seq) then return Identity(psl2); end if;
+    w := Identity(psl2);
+    for k in word_seq do
+        if k gt 0 then
+            w *:= psl2.k;
+        else
+            w *:= psl2.(-k)^-1;
+        end if;
+    end for;
+    return w;
+end function;
+
+// Reconstruct a subgroup of fp_group(SL2O) from a stored LMFDBPSL2GrpCliffSub.
+// Returns sub<fp_group(SL2O) | [gen_words...]>.
+function sub_from_stored_sub(SL2O, sub_obj)
+    psl2 := fp_group(SL2O);
+    imgs := [build_psl2_word(psl2, ws) : ws in sub_obj`generators_fp];
+    return sub<psl2 | imgs>;
+end function;
+
+root := GetLMFDBRootFolder();
+if root[#root] ne "/" then root *:= "/"; end if;
+
+// ── Test (a): full fp_group of Gaussian SL2O ────────────────────────────────
+// Every contravariant involution maps PSL2(O) to itself, so get_involutions
+// returns [1,1,1,1,1,1,1,1].  AND with HECKE_DIAGONAL_INVOLUTIONS gives a
+// non-empty intersection => hecke_commutative returns true.
+
+sl2_path_2 := root * "DATA/sl2/2.1";
+ok2, _ := OpenTest(sl2_path_2, "r");
+if not ok2 then
+    printf "Test (a): DATA/sl2/2.1 absent — SKIP\n";
+else
+    printf "Test (a): hecke_commutative on full fp_group for Gaussian SL2O\n";
+    T0 := Cputime();
+    SL2O2 := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+    G2    := fp_group(SL2O2);
+    res   := hecke_commutative(SL2O2, G2);
+    assert res;
+    printf "  result = %o  (%o s)  OK\n", res, Cputime(T0);
+end if;
+
+// ── Test (b): three index-6, hrank=2 subgroups of 3.2_6 ────────────────────
+// These are low-index subgroups (not Gamma0) that are empirically known to have
+// commutative Hecke algebras — their T(p) operators diagonalize simultaneously.
+// The test confirms that at least one entry in get_involutions AND
+// HECKE_DIAGONAL_INVOLUTIONS is 1 for each.
+
+order_3  := "3.2_6.m576.192.24.1.36.6.1.1";
+sl2_path_3 := root * "DATA/sl2/3.2_6";
+ok3, _ := OpenTest(sl2_path_3, "r");
+if not ok3 then
+    printf "Test (b): DATA/sl2/3.2_6 absent — SKIP\n";
+else
+    printf "Test (b): hecke_commutative on index-6 subgroups of %o\n", order_3;
+    SL2O3 := clifford_bianchi_group(order_3);
+    for suffix in ["a", "c", "e"] do
+        lab  := order_3 * ".6.6-1e4-6-1-2e3." * suffix;
+        path := root * "DATA/subgroups/" * order_3 * "/" * lab;
+        ok_f, _ := OpenTest(path, "r");
+        if not ok_f then
+            printf "  %o: file absent — SKIP\n", lab;
+            continue;
+        end if;
+        T0      := Cputime();
+        sub_obj := read_lmfdb_psl2_grp_cliff_sub(path);
+        PSigma  := sub_from_stored_sub(SL2O3, sub_obj);
+        res     := hecke_commutative(SL2O3, PSigma);
+        assert res;
+        printf "  .%o: result = %o  (%o s)  OK\n", suffix, res, Cputime(T0);
+    end for;
+end if;
+
+printf "test-hecke-commutativity-01.mag: OK\n";

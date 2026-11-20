@@ -1,0 +1,63 @@
+// Quick check: TorsionFreeRank(AbelianQuotient(PSigma)) for .12.2
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
+
+SL2O := clifford_bianchi_group(order_label);
+O    := clifford_order(SL2O);
+cl_mag := get_algebra(clifford_algebra(O));
+M2 := MatrixAlgebra(cl_mag, 2);
+psl2 := fp_group(SL2O);
+
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_ := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok;
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+
+abq, ab_map := AbelianQuotient(PSigma);
+ab_rank := TorsionFreeRank(abq);
+printf "PSigma: Index=%o  ab_rank=%o  AQInvariants=%o\n",
+    Index(psl2, PSigma), ab_rank, AQInvariants(PSigma);
+
+// Also compute delta directly
+I_cl := get_I(clifford_algebra(O)); vs := [clifford_algebra(O)!1] cat I_cl;
+cusp_reps := cusps(SL2O, PSigma);
+printf "num_cusps=%o\n", #cusp_reps;
+
+all_images := [];
+for c in cusp_reps do
+    _, _, mat := stab_fp(SL2O, c);
+    cusp_stab, _ := cusp_stabilizer(SL2O, PSigma, c);
+    trans_lat, mult_part, _, _ := langlands_decomposition(SL2O, cusp_stab, mat);
+    unit_mats := [pi_repn(u) : u in mult_part];
+    e1 := Basis(&meet [Eigenspace(A, 1) : A in unit_mats]);
+    for b in e1 do
+        nb    := rep{i*b : i in [1..1000] | i*b in trans_lat};
+        nb_cl := clifford_algebra(O) ! &+[nb[j] * vs[j] : j in [1..#vs]];
+        tr_mat := mat^-1 * Matrix(2, 2, [clifford_algebra(O) | 1, nb_cl, 0, 1]) * mat;
+        tr_fp  := psl2 ! matrix_to_fp_element(SL2O, tr_mat);
+        tr_psig := PSigma ! tr_fp;
+        img := ab_map(tr_psig);
+        Append(~all_images, img);
+        printf "  img in abq: %o\n", Eltseq(img);
+    end for;
+end for;
+
+if #all_images gt 0 then
+    img_sub := sub<abq | all_images>;
+    delta := TorsionFreeRank(img_sub);
+    printf "delta=%o  hrank_correct=%o  formula: manin=%o cusps=%o hrank=%o check=%o\n",
+        delta, ab_rank - delta,
+        X_stored`manin_rank, #cusp_reps,
+        ab_rank - delta, X_stored`manin_rank eq ab_rank - delta + #cusp_reps - 1;
+end if;
+quit;

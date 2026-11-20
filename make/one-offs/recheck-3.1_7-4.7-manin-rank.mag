@@ -1,0 +1,102 @@
+/*
+recheck-3.1_7-4.7-manin-rank.mag
+  One-off: recompute Manin rank and homological rank for
+  3.1_7.m784.112.56.1.49.7.1.1.4.7 to confirm hom_rank=0.
+
+  Background: stored hom_rank=0, manin_rank=31 (poisoned). Formula predicts
+  manin_rank = 0 + 12 - 1 = 11.
+
+  he-czep: farey_cycles_v2 at default depth-4 over-generates to manin=13 for
+  index-120 items in this order. This script uses farey_depth:=6 and evicts
+  the modular_symbols cache entry between runs (he-czep cache trap: #170 keys
+  on alpha_can, returning stale rank if not evicted).
+
+  Consistency gate: writes only if manin_rank = hom_rank + num_cusps - 1.
+
+Run from magma/make/one-offs/:
+  magma recheck-3.1_7-4.7-manin-rank.mag \
+    > logs/recheck-3.1_7-4.7-manin-rank.log 2>&1
+*/
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+order_label  := "3.1_7.m784.112.56.1.49.7.1.1";
+gamma0_label := "3.1_7.m784.112.56.1.49.7.1.1.4.7";
+FAREY_DEPTH  := 6;
+
+T0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+printf "SL2O loaded. CPU=%.2os\n", Cputime(T0);
+
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+X     := read_lmfdb_gamma0(fpath : single := true)[1];
+printf "Loaded %o:\n  stored hom_rank=%o  manin_rank=%o  num_cusps=%o\n\n",
+    gamma0_label, X`homological_rank, X`manin_rank, X`num_cusps;
+
+// Build PSigma via Gamma0_fp (populates gamma0fp_dict)
+cl_mag := get_algebra(get_clifford_algebra(clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_      := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+error if not ok, "Gamma0_fp dict miss";
+
+PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+T_mat   := d_entry["right_transversal_matrix"];
+printf "PSigma built. CPU=%.2os\n", Cputime(T0);
+
+// Cusps (live)
+cusps_seq, _ := cusps(SL2O, PSigma
+    : gamma0_defining_matrix := D, right_transversal := T_mat);
+nc := #cusps_seq;
+printf "Live num_cusps = %o\n", nc;
+
+// Evict cached modular_symbols entry (he-czep cache trap: keys on alpha_can)
+if IsDefined(SL2O`gamma0fp_dict, D) then
+    ok2, d2 := IsDefined(SL2O`gamma0fp_dict, D);
+    if ok2 and IsDefined(d2, "modular_symbols") then
+        Remove(~d2, "modular_symbols");
+        SL2O`gamma0fp_dict[D] := d2;
+        printf "Cache evict: removed stale modular_symbols entry.\n";
+    end if;
+end if;
+
+// Modular symbols at depth 6
+printf "Computing modular_symbols (farey_cycles_v2, farey_depth:=%o)...\n", FAREY_DEPTH;
+T1 := Cputime();
+MS := modular_symbols(PSigma, SL2O
+    : method := "farey_cycles_v2",
+      farey_depth := FAREY_DEPTH,
+      gamma0_defining_matrix := D,
+      right_transversal := T_mat);
+n  := TorsionFreeRank(manin_symbols_tf(MS));
+printf "Live manin_rank (TFRank manin_symbols_tf) = %o  CPU=%.2os\n", n, Cputime(T1);
+
+// Homological rank via relative_h1 (independent of modular symbols)
+printf "Computing relative_h1...\n";
+T2 := Cputime();
+_, hrank := relative_h1(SL2O, PSigma
+    : gamma0_defining_matrix := D, right_transversal := T_mat);
+printf "Live hom_rank = %o  CPU=%.2os\n", hrank, Cputime(T2);
+
+// Consistency gate — no identity-derived writes
+pred := hrank + nc - 1;
+consistent := n eq pred;
+printf "\nConsistency: manin=%o, hom=%o, cusps=%o, formula=%o  %o\n",
+    n, hrank, nc, pred, consistent select "OK" else "MISMATCH (do not write)";
+
+if consistent then
+    X`homological_rank := hrank;
+    X`manin_rank       := n;
+    X`num_cusps        := nc;
+    write_lmfdb_gamma0(X : overwrite := true);
+    printf "Written to disk.\n";
+else
+    printf "NOT written. Raise farey_depth to 8 or investigate he-czep.\n";
+end if;
+
+printf "\nTotal CPU=%.2os\n", Cputime(T0);

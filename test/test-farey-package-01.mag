@@ -1,0 +1,98 @@
+// test-farey-package-01.mag
+// Tests for packaged farey_cycles_v2 intrinsics, added one phase at a time.
+// Run from magma/test/:
+//   magma test-farey-package-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+
+"==== Phase 1: expand_tree and new_cycles ====";
+
+// Build a path graph 1-2-3 as G_new, starting from empty T_old.
+G1 := Graph<3 | {{1,2},{2,3}}>;
+T0 := Graph<0 | >;
+T1 := expand_tree(T0, G1);
+assert IsTree(T1);
+assert #Vertices(T1) eq 3;
+assert #Edges(T1) eq 2;
+"expand_tree on path graph: OK";
+
+// new_cycles on a triangle vs its spanning tree: 1 cycle.
+G_tri := Graph<3 | {{1,2},{2,3},{1,3}}>;
+T_tri := SpanningTree(G_tri);
+G_empty := Graph<3 | >;
+cycs := new_cycles(G_tri, T_tri, G_empty);
+assert #cycs eq 1;
+"new_cycles on triangle (1 cycle): OK";
+
+// Extend G1 (path 1-2-3) by adding vertices 4 and edges {3,4},{1,4}.
+// T1 is the spanning tree of G1. new_cycles should find 1 cycle.
+G2 := Graph<4 | {{1,2},{2,3},{3,4},{1,4}}>;
+T2 := expand_tree(T1, G2);
+assert IsTree(T2);
+assert #Vertices(T2) eq 4;
+"expand_tree extending T1 to 4-vertex graph: OK";
+
+cycs2 := new_cycles(G2, T2, G1);
+assert #cycs2 eq 1;
+"new_cycles on incremental extension (1 new cycle): OK";
+
+"---- Phase 1 PASSED ----";
+
+"==== Phase 2: matrix_for_cusp, farey_adjacent_to, farey_next_mesh ====";
+
+cl   := clifford_algebra(Q, [-1]);   // Gaussian integers
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+cs   := cusps(cl);
+infty_c := infinity(cs);
+
+// matrix_for_cusp: M(v) should be infinite
+v := cs ! (cl ! 1);   // cusp at 1
+Mv := matrix_for_cusp(SL2O, v);
+assert is_infinite(Mv * v);
+"matrix_for_cusp(SL2O, 1)(1) = infinity: OK";
+
+// farey_adjacent_to from infinity: integral cusps among candidates
+ws := [cs ! (cl ! x) : x in [cl!0, cl!1, cl!(1/2)]];
+nbrs := farey_adjacent_to(SL2O, infty_c, ws);
+assert cs!(cl!0) in nbrs;
+assert cs!(cl!1) in nbrs;
+assert cs!(cl!(1/2)) notin nbrs;   // 1/2 not in O
+"farey_adjacent_to from infinity (0 and 1 integral, 1/2 not): OK";
+
+// farey_next_mesh: starting mesh, expand once
+cl_mag := get_magma_algebra(cl);
+id_mat := Matrix(2, 2, [cl_mag!1, cl_mag!0, cl_mag!0, cl_mag!1]);
+mesh := [[<infty_c, id_mat>]];
+mesh := farey_next_mesh(SL2O, mesh);
+assert #mesh eq 2;
+assert #mesh[2] gt 0;
+"farey_next_mesh: layer 2 has", #mesh[2], "cusps: OK";
+
+// Expand one more level
+mesh := farey_next_mesh(SL2O, mesh);
+assert #mesh eq 3;
+"farey_next_mesh: layer 3 has", #mesh[3], "cusps: OK";
+
+"---- Phase 2 PASSED ----";
+
+"==== Phase 3: farey_cycles_v2 in modular_symbols ====";
+
+// Use PSL2(Z[i]) with a small subgroup (index <= 4) for speed.
+psl2 := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 4);
+"Number of subgroups up to index 4:", #low_subs;
+
+for k in [1..#low_subs] do
+    PSigma := low_subs[k];
+    idx    := Index(psl2, PSigma);
+    MS     := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2", farey_depth := 3);
+    rk     := rank(MS);
+    ab_rk  := Multiplicity(AQInvariants(PSigma), 0);
+    nc     := #cusps(SL2O, PSigma);
+    Sprintf("  idx=%o  manin_rank=%o  ab_rank=%o  cusps=%o", idx, rk, ab_rk, nc);
+end for;
+
+"---- Phase 3 PASSED ----";

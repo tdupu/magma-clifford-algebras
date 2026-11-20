@@ -1,0 +1,128 @@
+// test-cusp-from-transversal-hurwitz.mag
+//
+// TIMING / DIAGNOSTIC EXPERIMENT (issue #175).  NOT a cusp-count validation.
+//
+// Runs the matrix-BFS shortcut on three Hurwitz Gamma0 entries that are
+// blocked by the current cusps(SL2O, PSigma) double-coset Transversal.
+// Confirms the matrix-BFS *terminates* on these entries (which the slow
+// cusps() does not).
+//
+// **The num_cusps values printed below are NOT trustworthy.**  The matrix-
+// BFS is known to overcount cusps (see header of test-cusp-from-transversal-01.mag
+// and the disproof in test-cusp-arbitrate.mag).  This file's only purpose
+// is to demonstrate that the shortcut does not hang; it does not establish
+// correct cusp counts for these Hurwitz entries.  Slow cusps() on these
+// entries has not been run to completion, so we lack ground truth here.
+//
+// Run from magma/test/:  magma test-cusp-from-transversal-hurwitz.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "3.1_1.m64.1.2.1.4.2.1.1";   // Hurwitz quaternion order
+printf "Loading SL2 group: %o\n", ord_label;
+t_load := Cputime();
+SL2O   := clifford_bianchi_group(ord_label);
+printf "Loaded in %o s\n\n", Cputime(t_load);
+
+O      := clifford_order(SL2O);
+cl     := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// --- Pick one previously-blocked entry per index tier ------------------
+// All of these have num_cusps = \N in the stored file because make_gamma0_ranks
+// got stuck calling cusps(SL2O, PSigma).
+targets := [
+    "3.1_1.m64.1.2.1.4.2.1.1.2.1",      // index 12
+    "3.1_1.m64.1.2.1.4.2.1.1.3.1",      // index 40
+    "3.1_1.m64.1.2.1.4.2.1.1.4.1"       // index 96
+];
+
+data_dir := get_lmfdb_gamma0_path(O);
+
+// Matrix gens of Stab(infty) — computed once and reused.
+_, _, gens_infty := stabilizer_infty(SL2O);
+gens_infty_list  := [g : g in gens_infty];
+printf "Stab(infty) has %o matrix generators.\n\n", #gens_infty_list;
+
+for label in targets do
+    fpath := data_dir * label;
+    ex, _ := OpenTest(fpath, "r");
+    if not ex then
+        printf "Skipping %o: file not found\n", label;
+        continue;
+    end if;
+    X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+    printf "=== %o ===\n", label;
+    printf "  stored: index=%o  level_norm=%o  num_cusps=%o (\\N means unset)\n",
+        X`index, X`level_norm, X`num_cusps;
+
+    alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                    : i in [1..2], j in [1..2]];
+
+    t1 := Cputime();
+    _  := Gamma0_fp(SL2O, alpha);
+    printf "  Gamma0_fp:    %o s\n", Cputime(t1);
+
+    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+    if not ok then
+        printf "  SKIP: Gamma0_fp failed\n\n";
+        continue;
+    end if;
+
+    T_mat := d_entry["right_transversal_matrix"];
+    if #T_mat eq 0 then
+        printf "  SKIP: empty right_transversal_matrix\n\n";
+        continue;
+    end if;
+    printf "  T_mat: %o matrices\n", #T_mat;
+
+    // Fast BFS using existing infrastructure.
+    t2       := Cputime();
+    mem_test := Gamma0_mat_test(SL2O, alpha);
+    get_rep  := right_transversal_rep_func(SL2O, mem_test, T_mat);
+
+    n        := #T_mat;
+    visited  := [false : _ in [1..n]];
+    n_orbits := 0;
+    orbit_sizes := [];
+    for start in [1..n] do
+        if visited[start] then continue; end if;
+        n_orbits +:= 1;
+        queue := [start];
+        visited[start] := true;
+        head := 1; size := 0;
+        while head le #queue do
+            i := queue[head]; head +:= 1;
+            size +:= 1;
+            r_i := T_mat[i];
+            for s in gens_infty_list do
+                for t in [s, s^-1] do
+                    rep := get_rep(r_i * t);
+                    j   := Index(T_mat, rep);
+                    error if j eq 0, "rep not in T_mat";
+                    if not visited[j] then
+                        visited[j] := true;
+                        Append(~queue, j);
+                    end if;
+                end for;
+            end for;
+        end while;
+        Append(~orbit_sizes, size);
+    end for;
+    t_bfs := Cputime(t2);
+
+    printf "  BFS:                  %o s\n", t_bfs;
+    printf "  BFS n_orbits (UNTRUSTED, likely overcounts true cusps) = %o\n", n_orbits;
+    printf "  orbit sizes = %o   (sum = %o, expect %o)\n",
+        orbit_sizes, &+orbit_sizes, X`index;
+    assert &+orbit_sizes eq X`index;
+    // Note: orbit-sizes-sum-to-index holds for any partition of T_mat and is
+    // NOT evidence of correct cusp counting.  See test-cusp-arbitrate.mag.
+end for;
+
+printf "All Hurwitz BFS runs terminated (the only claim this test makes).\n";
+printf "Cusp counts above are NOT validated; matrix-BFS is known to overcount.\n";

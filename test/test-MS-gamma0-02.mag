@@ -1,0 +1,80 @@
+// test-MS-gamma0-02.mag
+// Converted from test-MS-gamma0-01.ipynb; style mirrors test-segfault-05.mag.
+//
+// Tests the corrected rank formula on the first 3 Gamma0 subgroups built from
+// the stored level data (load_gamma0_data).  Each subgroup is constructed via
+// Gamma0_fp + quot_map and then passed to modular_symbols.
+//
+// Note: the notebook cell 7 had a bug (alpha0 := Random(low_alpha) inside the
+// loop instead of using alpha).  This file uses alpha directly.
+//
+// Run from magma/test/:
+//   magma test-MS-gamma0-02.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+// ---- Setup ------------------------------------------------------------------
+cl    := clifford_algebra(Q, [-1]);
+O     := load_clifford_orders(cl)[1];
+PSL2O := load_clifford_bianchi_group(O);
+O     := clifford_order(PSL2O);
+cl    := clifford_algebra(O);
+
+psl2O_fp := fp_group(PSL2O);
+sl2O_fp  := sl2_fp(PSL2O);
+quot_map := PSL2O`sl2_to_psl2_fp;
+
+// ---- Load Gamma0 level data (slow) -----------------------------------------
+"Loading gamma0 data...";
+load_gamma0_data(PSL2O);
+"Done loading gamma0 data.";
+
+lvls_by_det     := levels_by_det(PSL2O);
+levels          := [k : k in Keys(lvls_by_det)];
+Sort(~levels);
+levels_positive := [n : n in levels | n ge 1];
+low_alpha       := &cat[ lvls_by_det[k] : k in levels_positive ];
+
+"Number of Gamma0 levels:", #low_alpha;
+
+// ---- Build Gamma0 subgroups via Gamma0_fp -----------------------------------
+"Building Pgamma0 subgroups...";
+low_Pgamma0_subgroups := [];
+for alpha in low_alpha do
+    Sigma_abs, map_abs := Gamma0_fp(PSL2O, alpha);
+    Sigma  := map_abs(Sigma_abs);
+    assert Sigma subset sl2O_fp;
+    PSigma := quot_map(Sigma);
+    assert PSigma subset psl2O_fp;
+    Append(~low_Pgamma0_subgroups, <PSigma, alpha>);
+end for;
+
+"Number of Pgamma0 subgroups:", #low_Pgamma0_subgroups;
+
+// ---- Run rank formula on first 3 subgroups ----------------------------------
+"Testing corrected rank formula on first 3 Gamma0 subgroups of SL2(Z[i])...";
+"idx | expected | manin_rk | hom_rk | ab_rk | cusps | ok?";
+"----|----------|----------|--------|-------|-------|-----";
+
+bad_inds := [];
+n_test := Min(3, #low_Pgamma0_subgroups);
+for k in [1..n_test] do
+    PSigma, alpha := Explode(low_Pgamma0_subgroups[k]);
+    num_cusps           := #cusps(PSL2O, PSigma);
+    H1X, homology_rank  := relative_h1(PSL2O, PSigma);
+    MS                  := modular_symbols(PSigma, PSL2O);
+    MS_tf               := manin_symbols_tf(MS);
+    manin_rank          := TorsionFreeRank(MS_tf);
+    ab_rank             := Multiplicity(AQInvariants(PSigma), 0);
+    expected            := homology_rank + num_cusps - 1;
+    ok                  := manin_rank eq expected;
+
+    Sprintf("%3o%9o%10o%8o%7o%7o%7o",
+        k, expected, manin_rank, homology_rank, ab_rank, num_cusps, ok);
+    if not ok then Append(~bad_inds, k); end if;
+end for;
+
+"Bad indices:", bad_inds;

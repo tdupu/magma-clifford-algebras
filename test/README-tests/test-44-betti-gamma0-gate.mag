@@ -1,0 +1,104 @@
+// test-44-betti-gamma0-gate.mag — README coverage for:
+//   Betti numbers of Γ₀(α) (Option B gate)
+//
+// Gate test for issue #329 (bead he-83h): betti_numbers(O : Gammaquo := PSigma)
+// must return b_1 = homology_rank from relative_h1 for a Γ₀(α) with
+// num_cusps ≥ 2, and the rank formula manin_rank = b_1 + num_cusps - 1 must
+// hold numerically. Guards the Option B path (night-2026-06-21 merge) against
+// regressions from future cone refactors or rank-method changes.
+//
+// Two Γ₀(α) items over Z[i], one shared group build:
+//   1. alpha = 2+i  (norm 5, index 6, 2 cusps):  b_1 = 0; full rank-formula
+//      assertion manin_rank = b_1 + 1 (the issue #329 acceptance criterion).
+//   2. alpha = 4+7i (norm 65, index 84, 4 cusps): b_1 = 1 — positive rank pins
+//      Option B specifically: the level-1 cellular chain-complex estimate
+//      gives 0 here, so a silent fallback to the cellular b_1 trips this gate.
+//      (No modular_symbols call on this item: farey_cycles_v2 at the default
+//      farey_depth=4 leaves the norm-65 presentation incomplete, corank 5 > 4;
+//      deeper expansion does not fit the < 30 s gate budget.)
+//
+// Everything is computed from scratch (no DATA/ dependency) so this gate
+// cannot silently skip.
+//
+// Run from magma/test/README-tests/:  magma test-44-betti-gamma0-gate.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+printf "test-44-betti-gamma0-gate.mag: START\n";
+T0 := Cputime();
+
+// --- Build PSL2(Z[i]) from scratch ---
+cl   := clifford_algebra(2, Q);
+O    := maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+
+// The O`psl2 cache must hold: betti_numbers re-fetches the group internally,
+// and a rebuilt fp_group would orphan PSigma (the pre-#329 crash).
+assert clifford_bianchi_group(O) cmpeq SL2O;
+
+cl_mag := get_algebra(clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// ============================================================================
+// Item 1: Γ₀(2+i) — prime above 5, index 6.  Issue #329 acceptance.
+// ============================================================================
+alpha   := M2 ! [cl_mag | 2 + cl_mag.2, 0, 0, 1];
+_       := Gamma0_fp(SL2O, alpha);
+d_entry := SL2O`gamma0fp_dict[alpha];
+PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+T_mat   := d_entry["right_transversal_matrix"];
+
+// Gate 1a: num_cusps >= 2
+csps, _ := cusps(SL2O, PSigma
+    : gamma0_defining_matrix := alpha, right_transversal := T_mat);
+nc := #csps;
+assert nc ge 2;
+assert nc eq 2;    // prime level: the two cusps are 0 and infty
+
+// Gate 1b: betti_numbers Option B returns b_1 = homology_rank
+b  := betti_numbers(O : Gammaquo := PSigma);
+b1 := b[2];
+_, hrank := relative_h1(SL2O, PSigma
+    : gamma0_defining_matrix := alpha, right_transversal := T_mat);
+assert b1 eq hrank;
+
+// Gate 1c: rank formula manin_rank = b_1 + num_cusps - 1
+MS := modular_symbols(PSigma, SL2O
+    : gamma0_defining_matrix := alpha, right_transversal := T_mat);
+mr := Ngens(manin_symbols_tf(MS));
+assert mr eq b1 + nc - 1;
+assert mr eq b1 + 1;    // num_cusps = 2 instance (issue #329 title)
+
+printf "  Z[i] Gamma0(2+i):  num_cusps=%o  b_1=%o  manin_rank=%o  b=%o\n",
+    nc, b1, mr, b;
+
+// ============================================================================
+// Item 2: Γ₀(4+7i) — norm 65, index 84, b_1 = 1 > 0 (issue #76 subgroup).
+// Pins Option B against a silent revert to the cellular b_1 estimate.
+// ============================================================================
+alpha65   := M2 ! [cl_mag | 4 + 7*cl_mag.2, 0, 0, 1];
+_         := Gamma0_fp(SL2O, alpha65);
+d_65      := SL2O`gamma0fp_dict[alpha65];
+PSigma65  := SL2O`sl2_to_psl2_fp(d_65["inclusion"](d_65["group"]));
+T_65      := d_65["right_transversal_matrix"];
+assert #T_65 eq 84;
+
+csps65, _ := cusps(SL2O, PSigma65
+    : gamma0_defining_matrix := alpha65, right_transversal := T_65);
+nc65 := #csps65;
+assert nc65 eq 4;
+
+b_65 := betti_numbers(O : Gammaquo := PSigma65);
+_, hrank65 := relative_h1(SL2O, PSigma65
+    : gamma0_defining_matrix := alpha65, right_transversal := T_65);
+assert b_65[2] eq hrank65;
+assert b_65[2] eq 1;    // positive b_1: cellular estimate would give 0
+
+printf "  Z[i] Gamma0(4+7i): num_cusps=%o  b_1=%o  b=%o\n",
+    nc65, b_65[2], b_65;
+
+printf "test-44-betti-gamma0-gate.mag: OK  (%.1os)\n", Cputime(T0);
+quit;

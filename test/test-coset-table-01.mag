@@ -1,0 +1,164 @@
+// test-coset-table-01.mag
+//
+// Verify that coset_table computed two ways agrees:
+//   Method 1: jsonify_coset_table(PSL2O, PSigma)  [calls CosetAction + minimize_perms]
+//   Method 2: built manually from right_transversal_matrix
+//              For each ambient generator g_j and transversal element t_i:
+//              find k s.t.  t_k^{-1} * t_i * g_j  in PSigma  -> sigma_j(i) = k
+//              then apply minimize_perms + canonical_tuple_string
+//
+// Run from magma/test/:  magma test-coset-table-01.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_lbl := "2.1.m4.1.2.1.1.2.1.1";
+PSL2O  := clifford_bianchi_group(order_lbl);
+psl2   := fp_group(PSL2O);
+cl_mag := get_algebra(get_clifford_algebra(PSL2O));
+
+// Ambient generator matrices (one per Ngens(psl2))
+amb_gen_mats := [fp_element_to_matrix(PSL2O, psl2.i) : i in [1..Ngens(psl2)]];
+
+// Split on "|" preserving empty fields
+function pipe_split(line)
+    parts := [];
+    i := 1;
+    for j := 1 to #line do
+        if line[j] eq "|" then
+            Append(~parts, i le j-1 select line[i..j-1] else "");
+            i := j + 1;
+        end if;
+    end for;
+    Append(~parts, i le #line select line[i..#line] else "");
+    return parts;
+end function;
+
+sub_dir := "../DATA/subgroups/" cat order_lbl;
+raw_fnames := Split(Pipe("ls " cat sub_dir, ""), "\n");
+fnames := Sort([f : f in raw_fnames | #f gt 3 and f[#f-3..#f] eq ".txt"]);
+
+// Test on the first file from each distinct index (up to 6 indices)
+tested_indices := {};
+test_files := [];
+for f in fnames do
+    parts := Split(f, ".");
+    // label: 2.1.m4.1.2.1.1.2.1.1.<index>.<prelabel>.<ord>.txt
+    // order has 10 dot-parts -> parts[11] (1-indexed) is the index
+    idx := parts[11];
+    if idx notin tested_indices then
+        Include(~tested_indices, idx);
+        Append(~test_files, f);
+        if #test_files ge 6 then break; end if;
+    end if;
+end for;
+
+// Also pick a second file from index 10 to test a non-trivial collision bucket
+for f in fnames do
+    parts := Split(f, ".");
+    if parts[11] eq "10" and f ne test_files[2] then
+        Append(~test_files, f);
+        break;
+    end if;
+end for;
+
+printf "Testing %o files from %o distinct indices.\n\n", #test_files, #tested_indices;
+
+pass := 0;
+fail := 0;
+for fname in test_files do
+    src := sub_dir cat "/" cat fname;
+    line := [H : H in Split(Read(src), "\n") | #H gt 0][1];
+
+    // Current 22-field format (involutions not yet stored):
+    //  1=abelian_rank  2=coset_table(\N)  3=cusp_reps  4=gen_fp  5=gen_mat
+    //  6=hom_rank  7=index  8=known_ci  9=known_gl  10=known_lp
+    //  11=label  12=low_idx_num  13=manin_rank  14=num_cusps  15=order
+    //  16=prelabel  17=provisional_ordinals  18=relations
+    //  19=rt_fp  20=rt_mat  21=timing  22=torsion
+    fields := pipe_split(line);
+    n_fields := #fields;
+    printf "=== %o  (%o fields) ===\n", fname, n_fields;
+
+    // Determine field positions based on field count
+    // 22-field: gen_mat=5, index=7, rt_mat=20
+    // 23-field: gen_mat=5, index=7, rt_mat=21  (involutions inserted at 8)
+    if n_fields eq 22 then
+        f_gen_mat := 5;  f_index := 7;  f_rt_mat := 20;
+    elif n_fields eq 23 then
+        f_gen_mat := 5;  f_index := 7;  f_rt_mat := 21;
+    else
+        printf "  SKIP: unexpected field count %o\n\n", n_fields;
+        continue;
+    end if;
+
+    index_n := StringToInteger(fields[f_index]);
+
+    // --- Reconstruct PSigma from generators_matrix ---
+    mat_inner    := LoadJsonb(fields[f_gen_mat]);
+    gen_mats_raw := LoadJsonb(mat_inner);
+    gen_mats     := [Matrix(m) : m in dejsonify_matrix_list(cl_mag, gen_mats_raw)];
+    psl2_gens    := [matrix_to_fp_element(PSL2O, m : group := "psl2") : m in gen_mats];
+    PSigma       := sub<psl2 | psl2_gens>;
+
+    // --- Method 1: via jsonify_coset_table ---
+    ct1 := jsonify_coset_table(PSL2O, PSigma);
+
+    // --- Method 2: manual from right_transversal_matrix ---
+    rt_inner  := LoadJsonb(fields[f_rt_mat]);
+    rt_raw    := LoadJsonb(rt_inner);
+    rt_mats   := [Matrix(m) : m in dejsonify_matrix_list(cl_mag, rt_raw)];
+
+    require #rt_mats eq index_n :
+        Sprintf("right_transversal_matrix has %o entries but index=%o", #rt_mats, index_n);
+
+    Sn := SymmetricGroup(index_n);
+    perms2 := [];
+    ok := true;
+    for g in amb_gen_mats do
+        sigma_seq := [];
+        for i := 1 to index_n do
+            prod := rt_mats[i] * g;
+            found := false;
+            for k := 1 to index_n do
+                // Check t_i * g * t_k^{-1} in PSigma  (right cosets: H*t_i)
+                candidate := prod * rt_mats[k]^-1;
+                if matrix_to_fp_element(PSL2O, candidate : group := "psl2") in PSigma then
+                    Append(~sigma_seq, k);
+                    found := true;
+                    break;
+                end if;
+            end for;
+            if not found then
+                printf "  ERROR: no coset found for transversal[%o] * gen\n", i;
+                ok := false;
+                break;
+            end if;
+        end for;
+        if not ok then break; end if;
+        Append(~perms2, Sn!sigma_seq);
+    end for;
+
+    if not ok then
+        fail +:= 1;
+        printf "  FAIL (could not build permutation)\n\n";
+        continue;
+    end if;
+
+    p_out := minimize_perm_tuple(perms2);
+    ct2 := canonical_tuple_string(p_out);
+
+    if ct1 eq ct2 then
+        printf "  OK  (index=%o)  coset_table length=%o\n\n", index_n, #ct1;
+        pass +:= 1;
+    else
+        printf "  MISMATCH (index=%o)\n  Method1: %o\n  Method2: %o\n\n",
+            index_n, ct1, ct2;
+        fail +:= 1;
+    end if;
+end for;
+
+printf "Results: %o passed, %o failed\n", pass, fail;

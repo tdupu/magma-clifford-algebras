@@ -1,0 +1,56 @@
+// dispatch-subs.mag
+//
+// Per-item dispatch script for subgroup enumeration at a specific index.
+//
+// Environment variables:
+//   DISPATCH_ORDER  — order label
+//   DISPATCH_ITEM   — "index=N" (single index value)
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+order_lbl := GetEnv("DISPATCH_ORDER");
+item_s    := GetEnv("DISPATCH_ITEM");
+
+if #order_lbl eq 0 or #item_s eq 0 then
+    printf "DISPATCH: ERROR reason=missing_env_vars item=unknown\n";
+    quit;
+end if;
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+if not ok then
+    printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_s;
+    quit;
+end if;
+
+if not (#item_s ge 6 and item_s[1..6] eq "index=") then
+    printf "DISPATCH: ERROR reason=unknown_item_format item=%o\n", item_s;
+    quit;
+end if;
+
+idx := StringToInteger(item_s[7..#item_s]);
+
+T0 := Cputime();
+// NOTE: LowIndexSubgroups(G, <N>) may recompute from scratch even if
+// subgroups up to N-1 are already stored. This is a Magma limitation.
+// For now we pass do_over:=false to skip already-stored subgroups.
+nw, ns := make_subs_single(SL2O, idx : do_over := false);
+elapsed := Cputime(T0);
+
+if nw gt 0 then
+    printf "DISPATCH: DONE reason=written item=%o written=%o elapsed=%.1o\n", item_s, nw, elapsed;
+elif ns gt 0 then
+    printf "DISPATCH: SKIP reason=exists item=%o elapsed=%.1o\n", item_s, elapsed;
+else
+    // nw=0 and ns=0: no subgroups at this index in this group.
+    // Write a .empty sentinel so subs_index_done can distinguish this
+    // from "index not yet attempted" (see dispatch.sh:subs_index_done).
+    sub_dir := get_lmfdb_psl2_grp_cliff_sub_dir(SL2O);
+    System("mkdir -p " * sub_dir);
+    PrintFile(Sprintf("%o/%o.%o.empty", sub_dir, order_lbl, idx), "");
+    printf "DISPATCH: SKIP reason=no_subgroups_at_index item=%o elapsed=%.1o\n", item_s, elapsed;
+end if;
+
+quit;

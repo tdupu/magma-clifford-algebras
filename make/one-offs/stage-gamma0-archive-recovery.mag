@@ -1,0 +1,619 @@
+// stage-gamma0-archive-recovery.mag
+// Stage only certified focused archived Gamma0 recovery candidates.
+
+SetColumns(0);
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+
+live_root := "../../";
+SetLMFDBRootFolder(live_root);
+
+stage_root := Trim(GetEnv("STAGE_ROOT"));
+classification_path := Trim(GetEnv("CLASSIFICATION_TSV"));
+manifest_path := Trim(GetEnv("STAGE_MANIFEST_TSV"));
+max_rows_s := Trim(GetEnv("MAX_ROWS"));
+max_rows := (#max_rows_s gt 0) select StringToInteger(max_rows_s) else -1;
+error if #stage_root eq 0, "STAGE_ROOT is required";
+error if #classification_path eq 0, "CLASSIFICATION_TSV is required";
+error if #manifest_path eq 0, "STAGE_MANIFEST_TSV is required";
+error if stage_root eq live_root or stage_root eq "../..",
+    "STAGE_ROOT must not be the live LMFDB root";
+
+function clean_reason(s)
+    return Join(Split(Join(Split(s, "\t"), " "), "\n"), " ");
+end function;
+
+function bool_str(b)
+    return b select "yes" else "no";
+end function;
+
+function gamma0_legacy_attrs()
+    return Sort([
+        "abelianization", "defining_element", "defining_element_label",
+        "fp_coset_representatives", "fp_generators", "index", "label",
+        "level_norm", "matrix_coset_representatives", "matrix_generators",
+        "order", "rank", "relations", "timing"
+    ]);
+end function;
+
+function gamma0_attrs_for_fields(raw_fields)
+    if #raw_fields eq 14 then
+        return gamma0_legacy_attrs();
+    end if;
+    attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+    error if #raw_fields ne #attrs,
+        Sprintf("unexpected Gamma0 field count %o", #raw_fields);
+    return attrs;
+end function;
+
+function attr_index(attrs, name)
+    idx := Index(attrs, name);
+    error if idx eq 0, Sprintf("Gamma0 attrs do not contain %o", name);
+    return idx;
+end function;
+
+function archive_lex_compare_int_seq(a, b)
+    for i in [1..Min(#a, #b)] do
+        if a[i] lt b[i] then return -1; end if;
+        if a[i] gt b[i] then return 1; end if;
+    end for;
+    if #a lt #b then return -1; end if;
+    if #a gt #b then return 1; end if;
+    return 0;
+end function;
+
+function snf_sort_key(O, D)
+    cl := get_clifford_algebra(O);
+    coords := Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])));
+    return [Integers() ! x : x in coords];
+end function;
+
+function build_snf_label_lookup(SL2O, max_pdet)
+    O := clifford_order(SL2O);
+    order_label := get_label(O);
+    snfs_by_det, _ := snfs_up_to(O, max_pdet);
+    label_lookup := AssociativeArray();
+    suffix_lookup := AssociativeArray();
+    for pd in Sort([k : k in Keys(snfs_by_det) | k le max_pdet]) do
+        reps := snfs_by_det[pd];
+        Sort(~reps, func<A, B |
+            archive_lex_compare_int_seq(snf_sort_key(O, A), snf_sort_key(O, B))
+        >);
+        for idx := 1 to #reps do
+            suffix := IntegerToString(pd) * "." * IntegerToString(idx);
+            full_label := order_label * "." * suffix;
+            label_lookup[reps[idx]] := full_label;
+            suffix_lookup[reps[idx]] := suffix;
+        end for;
+    end for;
+    return label_lookup, suffix_lookup;
+end function;
+
+function snf_lookup_label(label_lookup, D)
+    if IsDefined(label_lookup, D) then
+        return label_lookup[D];
+    end if;
+    return "";
+end function;
+
+function snf_lookup_suffix(suffix_lookup, D)
+    if IsDefined(suffix_lookup, D) then
+        return suffix_lookup[D];
+    end if;
+    return "";
+end function;
+
+function raw_fields_from_path(source_path)
+    raw_lines := [line : line in Split(Read(source_path), "\n") | #Trim(line) gt 0];
+    error if #raw_lines lt 1, "empty Gamma0 archive record";
+    raw_fields := Split(raw_lines[1], "|" : IncludeEmpty := true);
+    attrs := gamma0_attrs_for_fields(raw_fields);
+    return raw_fields, attrs;
+end function;
+
+function raw_defining_matrix(SL2O, raw_fields, attrs)
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+    D_idx := attr_index(attrs, "defining_element");
+    D_grp := dejsonify_matrix(cl_mag, LoadJsonb(raw_fields[D_idx]));
+    return M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+end function;
+
+function rewrite_raw_gamma0_identity(raw_fields, attrs, expected_label, target_order)
+    out_fields := raw_fields;
+    suffix := expected_label[#target_order + 2..#expected_label];
+    out_fields[attr_index(attrs, "label")] := expected_label;
+    out_fields[attr_index(attrs, "order")] := target_order;
+    out_fields[attr_index(attrs, "defining_element_label")] := suffix;
+    return out_fields;
+end function;
+
+function evaluate_raw_relation(mat_gens, inv_gens, one, minus_one, word)
+    m := one;
+    for x_raw in word do
+        x := Integers() ! x_raw;
+        j := Abs(x);
+        if j lt 1 or j gt #mat_gens then
+            return false;
+        end if;
+        if x gt 0 then
+            m *:= mat_gens[j];
+        else
+            m *:= inv_gens[j];
+        end if;
+    end for;
+    return (m eq one) or (m eq minus_one);
+end function;
+
+function certify_relation_words(mat_gens, rels_raw)
+    if #mat_gens eq 0 then
+        return false, 0, 1, 0, "no generator matrices";
+    end if;
+
+    one := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+    inv_gens := [m^-1 : m in mat_gens];
+    npass := 0;
+    nfail := 0;
+    first_fail := 0;
+    digits := {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
+
+    i := 1;
+    k := #rels_raw;
+    while i le k and rels_raw[i] eq " " do
+        i +:= 1;
+    end while;
+    if i gt k or rels_raw[i] ne "[" then
+        return false, 0, 1, 0, "malformed relations JSON";
+    end if;
+    i +:= 1;
+
+    ri := 0;
+    while i le k do
+        while i le k and (rels_raw[i] eq " " or rels_raw[i] eq ",") do
+            i +:= 1;
+        end while;
+        if i gt k then
+            break;
+        end if;
+        if rels_raw[i] eq "]" then
+            break;
+        end if;
+        if rels_raw[i] ne "[" then
+            return false, npass, nfail + 1, ri + 1,
+                Sprintf("malformed relator JSON near byte %o", i);
+        end if;
+
+        ri +:= 1;
+        i +:= 1;
+        m := one;
+        relator_bad := false;
+        relator_done := false;
+        while i le k do
+            while i le k and (rels_raw[i] eq " " or rels_raw[i] eq ",") do
+                i +:= 1;
+            end while;
+            if i gt k then
+                return false, npass, nfail + 1, ri,
+                    Sprintf("unterminated relator JSON near byte %o", i);
+            end if;
+            if rels_raw[i] eq "]" then
+                i +:= 1;
+                relator_done := true;
+                break;
+            end if;
+
+            sign := 1;
+            if rels_raw[i] eq "-" then
+                sign := -1;
+                i +:= 1;
+            end if;
+            if i gt k or not (rels_raw[i] in digits) then
+                return false, npass, nfail + 1, ri,
+                    Sprintf("malformed relator integer near byte %o", i);
+            end if;
+
+            val := 0;
+            while i le k and rels_raw[i] in digits do
+                val := 10 * val + StringToInteger(rels_raw[i]);
+                i +:= 1;
+            end while;
+            x := sign * val;
+            j := Abs(x);
+            if j lt 1 or j gt #mat_gens then
+                relator_bad := true;
+            elif x gt 0 then
+                m *:= mat_gens[j];
+            else
+                m *:= inv_gens[j];
+            end if;
+        end while;
+
+        if not relator_done then
+            return false, npass, nfail + 1, ri,
+                Sprintf("unterminated relator JSON near byte %o", i);
+        end if;
+
+        if (not relator_bad) and ((m eq one) or (m eq minus_one)) then
+            npass +:= 1;
+        else
+            nfail +:= 1;
+            if first_fail eq 0 then
+                first_fail := ri;
+            end if;
+        end if;
+
+        if i le k and not (rels_raw[i] eq "," or rels_raw[i] eq " "
+                           or rels_raw[i] eq "]") then
+            while i le k and rels_raw[i] ne "," and rels_raw[i] ne "]" do
+                if not (rels_raw[i] in {" ", "\n", "\t"}) then
+                    return false, npass, nfail + 1, ri,
+                        Sprintf("malformed relations JSON near byte %o", i);
+                end if;
+                i +:= 1;
+            end while;
+        end if;
+    end while;
+
+    return nfail eq 0, npass, nfail, first_fail,
+        nfail eq 0 select "ok" else Sprintf("first failing relator %o", first_fail);
+end function;
+
+function fp_generator_data(SL2O, raw_fields, attrs)
+    fp_idx := attr_index(attrs, "fp_generators");
+    fp_gens := LoadJsonb(raw_fields[fp_idx]);
+    sl2quo := sl2_fp(SL2O);
+    imgs := [];
+    for y in fp_gens do
+        img := Id(sl2quo);
+        for x_raw in y do
+            x := Integers() ! x_raw;
+            j := Abs(x);
+            if x gt 0 then
+                img *:= sl2quo.j;
+            else
+                img *:= sl2quo.j^-1;
+            end if;
+        end for;
+        Append(~imgs, img);
+    end for;
+    mats := [fp_element_to_matrix(SL2O, img) : img in imgs];
+    return fp_gens, mats;
+end function;
+
+function matrix_generators_from_raw(SL2O, raw_fields, attrs)
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+    mat_idx := attr_index(attrs, "matrix_generators");
+    mats_raw := dejsonify_matrix_list(cl_mag, LoadJsonb(raw_fields[mat_idx]));
+    return [M2 ! Eltseq(m) : m in mats_raw];
+end function;
+
+function certify_raw_gamma0_presentation(SL2O, raw_fields, attrs)
+    _, fp_mats := fp_generator_data(SL2O, raw_fields, attrs);
+    rel_idx := attr_index(attrs, "relations");
+    return certify_relation_words(fp_mats, raw_fields[rel_idx]);
+end function;
+
+function certify_raw_matrix_presentation(SL2O, raw_fields, attrs)
+    mat_gens := matrix_generators_from_raw(SL2O, raw_fields, attrs);
+    rel_idx := attr_index(attrs, "relations");
+    return certify_relation_words(mat_gens, raw_fields[rel_idx]);
+end function;
+
+function certify_raw_subgroup(SL2O, raw_fields, attrs)
+    D := raw_defining_matrix(SL2O, raw_fields, attrs);
+    mem := Gamma0_mat_test(SL2O, D);
+    mats := matrix_generators_from_raw(SL2O, raw_fields, attrs);
+    nfail := 0;
+    for m in mats do
+        if not mem(m) then
+            nfail +:= 1;
+        end if;
+    end for;
+    return nfail eq 0;
+end function;
+
+function certify_raw_transversal_spot(SL2O, raw_fields, attrs)
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+    D := raw_defining_matrix(SL2O, raw_fields, attrs);
+    rep_idx := attr_index(attrs, "matrix_coset_representatives");
+    T_raw := dejsonify_matrix_list(cl_mag, LoadJsonb(raw_fields[rep_idx]));
+    T := [M2 ! Eltseq(t) : t in T_raw];
+    return certify_gamma0_transversal(SL2O, D, T : method := "spot_check");
+end function;
+
+function look_here_perm_from_ng(ng)
+    Z := Integers();
+    Sym := SymmetricGroup(ng);
+    F := FreeGroup(ng);
+    sigma := [Z | ];
+    for g in Generators(F) do
+        e := Eltseq(g);
+        if #e ne 1 or e[1] le 0 or e[1] gt ng then
+            return Sym ! 1, false;
+        end if;
+        Append(~sigma, Z ! e[1]);
+    end for;
+    if #sigma ne ng or {sigma[k] : k in [1..ng]} ne {1..ng} then
+        return Sym ! 1, false;
+    end if;
+    return Sym ! sigma, true;
+end function;
+
+function find_cyclic_fix_raw(mat_gens, rels_raw, perm)
+    ng := #mat_gens;
+    Sym := Parent(perm);
+    curr := Sym ! 1;
+    for k in [0..Order(perm)-1] do
+        mat_k := [mat_gens[i^curr] : i in [1..ng]];
+        ok, _, _, _, _ := certify_relation_words(mat_k, rels_raw);
+        if ok then
+            return true, curr;
+        end if;
+        curr *:= perm;
+    end for;
+    return false, Sym ! 1;
+end function;
+
+procedure repair_raw_gamma0_generators(SL2O, ~raw_fields, attrs, ~repair_ok,
+                                       ~repair_changed, ~repair_relations_ok,
+                                       ~reason)
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    fp_idx := attr_index(attrs, "fp_generators");
+    mat_idx := attr_index(attrs, "matrix_generators");
+    rel_idx := attr_index(attrs, "relations");
+
+    fp_gens, fp_mats := fp_generator_data(SL2O, raw_fields, attrs);
+    rels_raw := raw_fields[rel_idx];
+    ok_fp, _, _, _, fp_reason := certify_relation_words(fp_mats, rels_raw);
+
+    if not ok_fp then
+        lh_perm, perm_found := look_here_perm_from_ng(#fp_mats);
+        if not perm_found then
+            repair_ok := false;
+            repair_changed := false;
+            repair_relations_ok := false;
+            reason := "raw generator repair failed: sigma_bad";
+            return;
+        end if;
+        found, fixing_sigma := find_cyclic_fix_raw(fp_mats, rels_raw, lh_perm);
+        if not found then
+            repair_ok := false;
+            repair_changed := false;
+            repair_relations_ok := false;
+            reason := "raw generator repair failed: " * fp_reason;
+            return;
+        end if;
+        perm := [Integers() ! (i^fixing_sigma) : i in [1..#fp_mats]];
+        repaired_fp := [* fp_gens[perm[i]] : i in [1..#fp_mats] *];
+        repaired_mats := [fp_mats[perm[i]] : i in [1..#fp_mats]];
+        raw_fields[fp_idx] := SaveJsonb(repaired_fp);
+        raw_fields[mat_idx] := SaveJsonb(jsonify_matrix_list(cl_mag, repaired_mats));
+        repair_ok := true;
+        repair_changed := true;
+        repair_relations_ok := true;
+        reason := "raw cyclic fp/matrix generator repair";
+        return;
+    end if;
+
+    normalized_mat_json := SaveJsonb(jsonify_matrix_list(cl_mag, fp_mats));
+    repair_changed := raw_fields[mat_idx] ne normalized_mat_json;
+    raw_fields[mat_idx] := normalized_mat_json;
+    repair_ok := true;
+    repair_relations_ok := true;
+    reason := repair_changed select
+        "raw matrix generators normalized from fp_generators"
+        else "raw generators already indexed";
+end procedure;
+
+procedure put_stage_row(out, expected_label, target_order, source_path, stage_path,
+                        stage_status, post_label_ok, post_presentation_ok,
+                        post_matrix_ok, reason)
+    Puts(out, Join([
+        expected_label,
+        target_order,
+        source_path,
+        stage_path,
+        stage_status,
+        post_label_ok,
+        post_presentation_ok,
+        post_matrix_ok,
+        clean_reason(reason)
+    ], "\t"));
+end procedure;
+
+sl2o_cache := AssociativeArray();
+snf_label_lookup_cache := AssociativeArray();
+snf_suffix_lookup_cache := AssociativeArray();
+target_max_pdets := AssociativeArray();
+
+classification_lines := [line : line in Split(Read(classification_path), "\n") | #Trim(line) gt 0];
+if #classification_lines ge 2 then
+    for i := 2 to #classification_lines do
+        fields_pre := Split(classification_lines[i], "\t" : IncludeEmpty := true);
+        if #fields_pre lt 6 then
+            continue;
+        end if;
+        target_order_pre := fields_pre[2];
+        expected_label_pre := fields_pre[1];
+        if #target_order_pre eq 0 or #expected_label_pre le #target_order_pre + 1 then
+            continue;
+        end if;
+        suffix_pre := expected_label_pre[#target_order_pre + 2..#expected_label_pre];
+        suffix_parts := Split(suffix_pre, ".");
+        if #suffix_parts lt 1 then
+            continue;
+        end if;
+        pd_pre := StringToInteger(suffix_parts[1]);
+        if not IsDefined(target_max_pdets, target_order_pre) or pd_pre gt target_max_pdets[target_order_pre] then
+            target_max_pdets[target_order_pre] := pd_pre;
+        end if;
+    end for;
+end if;
+
+out := Open(manifest_path, "w");
+Puts(out, "expected_label\ttarget_order\tsource_path\tstage_path\tstage_status\tpost_label_ok\tpost_presentation_ok\tpost_matrix_ok\treason");
+
+n_rows := #classification_lines - 1;
+n_seen := 0;
+n_staged_ok := 0;
+
+if #classification_lines ge 2 then
+    for i := 2 to #classification_lines do
+        if max_rows ge 0 and n_seen ge max_rows then
+            printf "MAX_ROWS reached after %o stageable candidate(s)\n", n_seen;
+            break;
+        end if;
+
+        fields := Split(classification_lines[i], "\t" : IncludeEmpty := true);
+        if #fields lt 9 then
+            put_stage_row(out, "", "", "", "", "bad_classification_row",
+                          "no", "no", "no", "bad classification TSV row");
+            continue;
+        end if;
+
+        expected_label := fields[1];
+        target_order := fields[2];
+        source_path := fields[3];
+        classification := fields[4];
+        canonical_label_in := fields[5];
+
+        stageable := classification eq "clean_stage" or classification eq "generator_repair_stage";
+        if not stageable then
+            continue;
+        end if;
+        n_seen +:= 1;
+
+        printf "STAGE candidate=%o/%o target=%o classification=%o source=%o\n",
+            n_seen, n_rows, expected_label, classification, source_path;
+
+        SetLMFDBRootFolder(live_root);
+        stage_path := stage_root * "/DATA/gamma0/" * target_order * "/" * expected_label;
+        stage_status := "";
+        reason := classification;
+        post_label_ok := false;
+        post_presentation_ok := false;
+        post_matrix_ok := false;
+
+        ok_prepare := true;
+        try
+            if not IsDefined(sl2o_cache, target_order) then
+                sl2o_cache[target_order] := clifford_bianchi_group(target_order);
+            end if;
+            SL2O := sl2o_cache[target_order];
+            error if #canonical_label_in eq 0,
+                "stageable classification row has empty canonical_label";
+            error if canonical_label_in ne expected_label,
+                "stageable classification canonical_label does not equal expected_label";
+            raw_fields, attrs := raw_fields_from_path(source_path);
+            canonical_label := canonical_label_in;
+            canonical_suffix := expected_label[#target_order + 2..#expected_label];
+        catch e
+            ok_prepare := false;
+            stage_status := "record_prepare_failed";
+            reason := e`Object;
+        end try;
+
+        if ok_prepare and canonical_label ne expected_label then
+            ok_prepare := false;
+            stage_status := "canonical_mismatch_recompute";
+            reason := "canonical label " * canonical_label * " does not match expected " * expected_label;
+        end if;
+
+        if ok_prepare and #canonical_label_in gt 0 and canonical_label_in ne expected_label then
+            ok_prepare := false;
+            stage_status := "classification_mismatch_recompute";
+            reason := "classification canonical label " * canonical_label_in *
+                      " does not match expected " * expected_label;
+        end if;
+
+        if not ok_prepare then
+            put_stage_row(out, expected_label, target_order, source_path, stage_path,
+                          stage_status, "no", "no", "no", reason);
+            continue;
+        end if;
+
+        raw_fields := rewrite_raw_gamma0_identity(raw_fields, attrs, expected_label, target_order);
+
+        repair_ok := false;
+        repair_changed := false;
+        repair_relations_ok := false;
+        try
+            repair_raw_gamma0_generators(SL2O, ~raw_fields, attrs, ~repair_ok,
+                ~repair_changed, ~repair_relations_ok, ~reason);
+        catch e
+            repair_ok := false;
+            repair_relations_ok := false;
+            reason := e`Object;
+        end try;
+        if not repair_ok then
+            put_stage_row(out, expected_label, target_order, source_path, stage_path,
+                          "repair_failed_recompute", "no", "no", "no", reason);
+            continue;
+        end if;
+
+        ok_post := true;
+        post_reason := reason;
+        try
+            label_idx := attr_index(attrs, "label");
+            order_idx := attr_index(attrs, "order");
+            def_label_idx := attr_index(attrs, "defining_element_label");
+            post_label_ok := raw_fields[label_idx] eq expected_label
+                and raw_fields[order_idx] eq target_order
+                and raw_fields[def_label_idx] eq canonical_suffix;
+            post_presentation_ok := repair_relations_ok;
+            post_matrix_ok := repair_relations_ok;
+            post_subgroup_ok := certify_raw_subgroup(SL2O, raw_fields, attrs);
+            post_transversal_ok := certify_raw_transversal_spot(SL2O, raw_fields, attrs);
+            ok_post := post_label_ok and post_presentation_ok and post_matrix_ok
+                and post_subgroup_ok and post_transversal_ok;
+            if not ok_post then
+                post_reason := "label_ok=" * bool_str(post_label_ok) *
+                    " presentation_ok=" * bool_str(post_presentation_ok) *
+                    " matrix_ok=" * bool_str(post_matrix_ok) *
+                    " subgroup_ok=" * bool_str(post_subgroup_ok) *
+                    " transversal_ok=" * bool_str(post_transversal_ok);
+            end if;
+        catch e
+            ok_post := false;
+            post_label_ok := false;
+            post_presentation_ok := false;
+            post_matrix_ok := false;
+            post_reason := e`Object;
+        end try;
+
+        if ok_post then
+            try
+                System("mkdir -p " * stage_root * "/DATA/gamma0/" * target_order);
+                out_stage := Open(stage_path, "w");
+                Puts(out_stage, Join(raw_fields, "|"));
+                delete out_stage;
+                stage_status := "staged_ok";
+                reason := repair_changed select
+                    "staged after raw generator normalization"
+                    else "staged clean";
+                n_staged_ok +:= 1;
+            catch e
+                stage_status := "stage_write_failed";
+                reason := e`Object;
+            end try;
+        else
+            stage_status := "post_cert_failed_recompute";
+            reason := post_reason;
+        end if;
+
+        put_stage_row(out, expected_label, target_order, source_path, stage_path,
+                      stage_status, bool_str(post_label_ok),
+                      bool_str(post_presentation_ok), bool_str(post_matrix_ok), reason);
+    end for;
+end if;
+
+delete out;
+printf "stageable_processed=%o staged_ok=%o\n", n_seen, n_staged_ok;

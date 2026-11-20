@@ -1,0 +1,65 @@
+// test-algclff-inheritance.mag
+//
+// Tests whether a user-defined type can meaningfully inherit from the
+// built-in AlgClffElt type via:
+//
+//   declare type MyCliffElt: AlgClffElt;
+//
+// The fake package test-inherit-pkg.mag declares this type.
+// If true inheritance worked, CliffAlgElt could subclass AlgClffElt and
+// gain attributes while still dispatching as a native Magma element —
+// which would eliminate the get_algebra_elt() unwrapping and the
+// incompatible-instance coercion bugs.
+//
+// Run from magma/test/test-add-attribute/:  magma test-algclff-inheritance.mag
+
+Q := Rationals();
+AttachSpec("test-algclff-inheritance.spec");
+
+// ── (1) Does the type declaration succeed? ────────────────────────────────
+printf "(1) declare type MyCliffElt: AlgClffElt in package: PASS\n";
+
+// ── (2) Is ISA(MyCliffElt, AlgClffElt) true? ─────────────────────────────
+isa := ISA(MyCliffElt, AlgClffElt);
+printf "(2) ISA(MyCliffElt, AlgClffElt) = %o  (%o)\n",
+    isa, isa select "PASS — real inheritance" else "FAIL — syntax accepted but inheritance is a no-op";
+
+// ── (3) Does Magma dispatch MyCliffElt as AlgClffElt to native intrinsics? ─
+cl_mag := CliffordAlgebra(Matrix(Q, [[-1,0],[0,-1]]));
+raw    := cl_mag.1;   // a genuine AlgClffElt
+
+e := make_my_elt();
+printf "(3) Type(raw) = %o,  Type(e) = %o\n", Type(raw), Type(e);
+
+try
+    r := Norm(e);
+    printf "(3) Norm(MyCliffElt) dispatched  PASS\n";
+catch err
+    printf "(3) Norm(MyCliffElt) FAIL — not dispatched as AlgClffElt\n";
+end try;
+
+// ── (4) Can we coerce AlgClffElt into MyCliffElt? ─────────────────────────
+try
+    e2 := MyCliffElt ! raw;
+    printf "(4) AlgClffElt -> MyCliffElt coercion  PASS\n";
+catch err
+    printf "(4) AlgClffElt -> MyCliffElt coercion  FAIL\n";
+end try;
+
+// ── (5) Do attributes on the subtype work regardless? ─────────────────────
+e`cached_norm := 42;
+printf "(5) Attribute storage on MyCliffElt: %o  (%o)\n",
+    e`cached_norm, (e`cached_norm eq 42) select "PASS" else "FAIL";
+
+"";
+printf "Conclusion:\n";
+if isa then
+    printf "  Real inheritance from AlgClffElt IS supported.\n";
+    printf "  CliffAlgElt could be refactored to subclass AlgClffElt.\n";
+else
+    printf "  Inheritance from AlgClffElt is NOT supported (ISA = false).\n";
+    printf "  The wrapper type CliffAlgElt cannot be made transparent to Magma.\n";
+    printf "  Attributes on the subtype work, but Magma never treats it as AlgClffElt.\n";
+end if;
+
+printf "test-algclff-inheritance.mag: DONE\n";

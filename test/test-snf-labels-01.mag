@@ -1,0 +1,66 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+//SetVerbose("Clifford",2);
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+time load_gamma0_data(SL2O);
+
+lvls_by_det:=levels_by_det(SL2O);
+integer_levels:=Sort([k : k in Keys(lvls_by_det) | k ge 1]);
+alphas:=levels(SL2O);
+
+snfs:=smith_normal_form_partitions(alphas,O);
+
+function integer_to_string(x)
+    stg:="";
+    if x lt 0 then
+        stg:=stg cat "m";
+    end if;
+
+    return stg cat IntegerToString(AbsoluteValue(x));
+end function;
+
+
+function integer_eltseq_to_string(seq)
+    stgs:=[integer_to_string(y) : y in seq];
+    return &cat([stgs[i] cat "_" : i in [1..#stgs-1]]) cat stgs[#stgs];
+end function;
+
+function label_snf(snf,O)
+    n_stg:=integer_to_string(Z!Eltseq(pdet(snf))[1]);
+    a_eltseq:=[Z!k : k in Eltseq(get_order_coordinates(O!snf[1,1]))];
+    a_stg:=integer_eltseq_to_string(a_eltseq);
+    return n_stg cat "." cat a_stg;
+end function;
+
+integer_eltseq_to_string([1,-2,-3]);
+
+for snf in snfs do
+    label_snf(snf[1],O);
+end for;
+
+alphas_by_snf:=AssociativeArray();
+snfs_by_det:=AssociativeArray();
+for x in snfs do
+    D:=smith_normal_form_canonical(x[1],O);
+    alphas_by_snf[D]:=x[2];
+    n:=Eltseq(pdet(D))[1];
+    if n in Keys(snfs_by_det) then
+        Append(~snfs_by_det[n],D);
+    else
+        snfs_by_det[n]:=[D];
+    end if;
+end for;
+
+Keys(snfs_by_det);
+
+for n in integer_levels do
+    n, #snfs_by_det[n], #lvls_by_det[n];
+end for;

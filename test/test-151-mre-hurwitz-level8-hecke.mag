@@ -1,0 +1,120 @@
+/*
+test-151-mre-hurwitz-level8-hecke.mag — reproduce envelope for hecke#151
+(bug bead he-531c).
+
+CLAIM IN ISSUE: "Test commutativity of Hecke operators T3, T5 on
+Hurwitz-order Gamma0 subgroups of level 8 ... The computation
+hecke_matrices_for_p with a8=diag(2,1), b8=diag(1,4) does not terminate."
+
+This MRE probes that claim step-by-step on the Hurwitz quaternion order
+(maximal order in (-1,-1)/Q sitting inside clifford_algebra(3,Q)). It
+times each stage so a hang can be localized.
+
+STAGES (each printed with wall+CPU time, and abort point):
+  S1. Build SL2O = clifford_bianchi_group(Hurwitz).
+  S2. Build Gamma0_fp for D_8 = diag(8, 1).
+  S3. Build PSigma = quot(Gamma0_8).
+  S4. Build modular_symbols(PSigma).
+  S5. Compute T_3 via hecke_matrix_tf at alpha = diag(3, 1).
+  S6. Compute T_5 via hecke_matrix_tf at alpha = diag(5, 1).
+  S7. Test commutator [T_3, T_5].
+
+Outcomes:
+  - PASSES (commutator zero) -> #151 closes as fixed.
+  - FAILS (nonzero commutator) -> reproduces a #308/#316-style bug at level 8.
+  - HANGS -> reproduces the nontermination claim; the stage label tells us
+    where the hang lives (matches the closure-plan's conjugate_intersection /
+    RightTransversal suspicion if S2 hangs; matches hecke_double_cosets
+    suspicion if S5/S6 hangs).
+
+Wall-clock budget: caller should wrap with `timeout 300 magma ...` so the
+hang case actually terminates the process.
+
+Run from magma/test/:
+  cd /Users/tdupuy/repos/hecke/magma/test
+  timeout 300 magma test-151-mre-hurwitz-level8-hecke.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+printf "=== test-151-mre-hurwitz-level8 started ===\n";
+
+// ─── S1: SL2O = clifford_bianchi_group(Hurwitz) ─────────────────────────────
+printf "\n[S1] Build SL2O over Hurwitz order...\n";
+t1w := Realtime(); t1c := Cputime();
+cl     := clifford_algebra(3, Q);
+orders := get_maximal_orders(cl);
+assert #orders ge 1;
+O      := orders[1];
+printf "  Hurwitz order label: %o\n", get_label(O);
+SL2O   := clifford_bianchi_group(O);
+printf "[S1] OK  wall=%os cpu=%os\n", Realtime()-t1w, Cputime()-t1c;
+
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// ─── S2: Gamma0_fp for D_8 = diag(8, 1) ─────────────────────────────────────
+printf "\n[S2] Build Gamma0_fp for D_8 = diag(8, 1)...\n";
+t2w := Realtime(); t2c := Cputime();
+D8 := M2 ! [cl_mag | 8, 0, 0, 1];
+Sigma8, incl8, _ := Gamma0_fp(SL2O, D8);
+printf "[S2] OK  wall=%os cpu=%os  Index=%o\n",
+    Realtime()-t2w, Cputime()-t2c, Index(fp_group(SL2O), incl8(Sigma8));
+
+// ─── S3: PSigma8 = quot(Gamma0_8) ───────────────────────────────────────────
+printf "\n[S3] Push down to PGL2 quotient...\n";
+t3w := Realtime(); t3c := Cputime();
+PSigma8 := SL2O`sl2_to_psl2_fp(incl8(Sigma8));
+printf "[S3] OK  wall=%os cpu=%os\n", Realtime()-t3w, Cputime()-t3c;
+
+// ─── S4: modular_symbols(PSigma8) ───────────────────────────────────────────
+printf "\n[S4] Build modular symbols (farey_cycles_v2)...\n";
+t4w := Realtime(); t4c := Cputime();
+MS := modular_symbols(PSigma8, SL2O : method := "farey_cycles_v2");
+printf "[S4] OK  wall=%os cpu=%os\n", Realtime()-t4w, Cputime()-t4c;
+
+TF, _ := manin_symbols_tf(MS);
+manin_rank := TorsionFreeRank(TF);
+num_cusps  := #cusps(SL2O, PSigma8);
+printf "      manin_rank=%o num_cusps=%o\n", manin_rank, num_cusps;
+
+// ─── S5: T_3 ────────────────────────────────────────────────────────────────
+printf "\n[S5] Compute T_3 via hecke_matrix_tf(alpha=diag(3,1))...\n";
+t5w := Realtime(); t5c := Cputime();
+a3 := M2 ! [cl_mag | 3, 0, 0, 1];
+T3 := ChangeRing(hecke_matrix_tf(MS, a3), Q);
+printf "[S5] OK  wall=%os cpu=%os  T3 dim %o x %o\n",
+    Realtime()-t5w, Cputime()-t5c, Nrows(T3), Ncols(T3);
+
+// ─── S6: T_5 ────────────────────────────────────────────────────────────────
+printf "\n[S6] Compute T_5 via hecke_matrix_tf(alpha=diag(5,1))...\n";
+t6w := Realtime(); t6c := Cputime();
+a5 := M2 ! [cl_mag | 5, 0, 0, 1];
+T5 := ChangeRing(hecke_matrix_tf(MS, a5), Q);
+printf "[S6] OK  wall=%os cpu=%os  T5 dim %o x %o\n",
+    Realtime()-t6w, Cputime()-t6c, Nrows(T5), Ncols(T5);
+
+// ─── S7: Commutator ─────────────────────────────────────────────────────────
+printf "\n[S7] Commutator [T_3, T_5]...\n";
+C := T3*T5 - T5*T3;
+nz := #[<i,j> : i in [1..Nrows(C)], j in [1..Ncols(C)] | C[i,j] ne 0];
+printf "  nonzero entries of [T_3, T_5]: %o / %o\n",
+    nz, Nrows(C) * Ncols(C);
+
+if IsZero(C) then
+    printf "[S7] PASS — T_3 and T_5 commute on PGamma0_8 (Hurwitz).\n";
+    printf "  hecke#151 reproduces as FIXED (no nontermination, commutativity holds).\n";
+else
+    printf "[S7] FAIL — T_3 and T_5 do NOT commute on PGamma0_8 (Hurwitz).\n";
+    printf "  hecke#151 reproduces as a #308/#316-class noncommutativity bug at level 8.\n";
+end if;
+
+printf "\n=== test-151-mre-hurwitz-level8 finished wall=%os cpu=%os ===\n",
+    Realtime()-T0_wall, Cputime()-T0_cpu;
+quit;

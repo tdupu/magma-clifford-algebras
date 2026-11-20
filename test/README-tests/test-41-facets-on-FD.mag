@@ -1,0 +1,84 @@
+// test-41-facets-on-FD.mag — README coverage for: facets(::HypPolt) on production fundamental domains
+// Regression test for Sub-issue C / Gap B. Pre-Reading-D, facets(polytope(fundamental_domain(O)[1]))
+// crashed at cone_ray for both Q(i) and Hurwitz because FD vertex heights are 1/sqrt(N(c))
+// (algebraic). Post Reading D, cone_ray uses the un-normalized Lorentz lift (rational whenever
+// t^2 in Q) and the production-FD path works end-to-end.
+// Run from magma/test/README-tests/:  magma test-41-facets-on-FD.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ── Q(i) (Gaussian) ──────────────────────────────────────────────────────────
+printf "[41] --- Q(i) ---\n";
+cl_qi := clifford_algebra(2, Q);
+O_qi  := get_maximal_orders(cl_qi)[1];
+assert is_norm_euclidean(O_qi);
+
+t := Cputime();
+FD_qi := fundamental_domain(O_qi);
+printf "[41] Q(i) fundamental_domain: %o sec, #FD = %o\n", Cputime(t), #FD_qi;
+assert #FD_qi ge 1;
+
+pol_qi := FD_qi[1];
+t := Cputime();
+polt_qi := polytope(pol_qi);
+printf "[41] Q(i) polytope(FD[1]): %o sec\n", Cputime(t);
+
+t := Cputime();
+F_qi := facets(polt_qi);
+printf "[41] Q(i) facets(polt): %o sec, #facets = %o\n", Cputime(t), #F_qi;
+assert #F_qi ge 1;
+
+t := Cputime();
+C_qi := hyppolt_cone(polt_qi);
+n_cone_facets_qi := #Faces(C_qi, Dimension(C_qi) - 1);
+printf "[41] Q(i) hyppolt_cone: dim = %o, #codim-1 cone-faces = %o\n",
+    Dimension(C_qi), n_cone_facets_qi;
+// Tighter oracle: #facets(polt) matches #codim-1 faces of the cone
+assert #F_qi eq n_cone_facets_qi;
+printf "[41] Q(i) #facets == #Faces(cone, dim-1) oracle: OK\n";
+
+t := Cputime();
+er_qi := extremal_rays(polt_qi);
+printf "[41] Q(i) extremal_rays(polt): %o sec, #rays = %o\n", Cputime(t), #er_qi;
+assert #er_qi ge 1;
+
+// ── Hurwitz (O_3) ────────────────────────────────────────────────────────────
+printf "\n[41] --- Hurwitz O_3 ---\n";
+cl_hw := clifford_algebra(3, Q);
+O_hw  := get_maximal_orders(cl_hw)[1];
+assert is_norm_euclidean(O_hw);
+
+t := Cputime();
+FD_hw := fundamental_domain(O_hw);
+printf "[41] Hurwitz fundamental_domain: %o sec, #FD = %o\n", Cputime(t), #FD_hw;
+assert #FD_hw ge 1;
+
+pol_hw := FD_hw[1];
+t := Cputime();
+polt_hw := polytope(pol_hw);
+printf "[41] Hurwitz polytope(FD[1]): %o sec\n", Cputime(t);
+
+t := Cputime();
+F_hw := facets(polt_hw);
+printf "[41] Hurwitz facets(polt): %o sec, #facets = %o\n", Cputime(t), #F_hw;
+assert #F_hw ge 1;
+
+t := Cputime();
+C_hw := hyppolt_cone(polt_hw);
+n_cone_facets_hw := #Faces(C_hw, Dimension(C_hw) - 1);
+printf "[41] Hurwitz hyppolt_cone: dim = %o, #codim-1 cone-faces = %o\n",
+    Dimension(C_hw), n_cone_facets_hw;
+assert #F_hw eq n_cone_facets_hw;
+printf "[41] Hurwitz #facets == #Faces(cone, dim-1) oracle: OK\n";
+
+t := Cputime();
+er_hw := extremal_rays(polt_hw);
+printf "[41] Hurwitz extremal_rays(polt): %o sec, #rays = %o\n", Cputime(t), #er_hw;
+assert #er_hw ge 1;
+
+print "\ntest-41-facets-on-FD.mag: OK";
+quit;

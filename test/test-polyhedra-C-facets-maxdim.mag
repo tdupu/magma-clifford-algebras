@@ -1,0 +1,136 @@
+// test-polyhedra-C-facets-maxdim.mag
+// Sub-issue C: test facets(polt::HypPolt) for max-dim polytope case (closes #153).
+// The old scheme/IrreducibleComponents implementation crashed when
+// #IrreducibleComponents = 1 (max-dim polytope, single irreducible component).
+// The new cone-based implementation via hyppolt_cone + Faces(C, d-1) handles this.
+//
+// Run from: magma/test/
+//   magma test-polyhedra-C-facets-maxdim.mag
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "=== Sub-issue C: facets(HypPolt) max-dim polytope (closes #153) ===\n\n";
+
+// ---------------------------------------------------------------
+// Setup: Gaussian Clifford algebra + hyperbolic space
+// ---------------------------------------------------------------
+cl := clifford_algebra(Rationals(), [-1]);
+H  := hyperbolic_space(cl);
+
+// ---------------------------------------------------------------
+// Test 1: Verify Faces(C, d-1) works for the ideal tetrahedron cone
+// (validates the cone-based approach before testing via HypPolt)
+// ---------------------------------------------------------------
+printf "--- Test 1: Faces(C, d-1) on ideal tetrahedron cone ---\n";
+L4 := ToricLattice(4);
+r_inf := L4![1, 0, 0,  1];
+r_0   := L4![1, 0, 0, -1];
+r_1   := L4![2, 2, 0,  0];
+r_i   := L4![2, 0, 2,  0];
+C_tet := Cone([r_inf, r_0, r_1, r_i]);
+
+printf "  Cone dimension: %o  (expected 4)\n", Dimension(C_tet);
+assert Dimension(C_tet) eq 4;
+
+fs_tet := Faces(C_tet, 3);   // codim-1 faces of 4-dim cone
+printf "  #Faces(C, 3): %o  (expected 4)\n", #fs_tet;
+assert #fs_tet eq 4;
+
+// Verify each facet has exactly 3 rays
+for F in fs_tet do
+    assert #Rays(F) eq 3;
+end for;
+printf "  Each facet has 3 rays: true\n\n";
+
+// ---------------------------------------------------------------
+// Test 2: Max-dim polytope via explicit HypPolt construction
+// The old code crashed here: #IrreducibleComponents = 1 for a max-dim
+// polytope triggers &join over empty set.
+// We test this by constructing a HypPolt with 4 vertices that span H^3,
+// then calling facets() and asserting it returns 4 non-empty facets.
+// ---------------------------------------------------------------
+printf "--- Test 2: facets(polt::HypPolt) on simplex — cone-based fix (#153) ---\n";
+
+// Construct HypPolt from cusp points (finite-vertex version):
+// Use 4 finite UHS points in H^3 forming a tetrahedron.
+// Simple choice: points (1,0,1), (1,1,0), (-1,0,1), (0,0,2) in UHS coords.
+// Each gives a timelike Lorentz vector.
+
+function make_uhs_point(u0_rat, u1_rat, t_rat, H)
+    // Construct a SpcHypCliffElt at UHS point (u0, u1, t).
+    // elt(H, [u0, u1, t]) takes the affine coordinates directly.
+    return elt(H, [Rationals() | u0_rat, u1_rat, t_rat]);
+end function;
+
+p1 := make_uhs_point(0, 0, 1, H);    // (0,0) at height 1
+p2 := make_uhs_point(1, 0, 1, H);    // (1,0) at height 1
+p3 := make_uhs_point(0, 1, 1, H);    // (0,1) at height 1
+p4 := make_uhs_point(0, 0, 2, H);    // (0,0) at height 2
+
+// Build HypPolt from these 4 points
+polt := New(HypPolt);
+polt`hyperbolic_space := H;
+polt`vertices := [p1, p2, p3, p4];
+
+// Call facets() -- this is what used to crash for #153
+t := Cputime();
+fs := facets(polt);
+t_f := Cputime(t);
+
+printf "  #facets = %o  (expected 4 for a tetrahedron)\n", #fs;
+assert #fs eq 4 ;
+
+// Each facet should have 3 vertices
+for i in [1..#fs] do
+    f := fs[i];
+    printf "  Facet %o: %o vertices  (expected 3)\n", i, #vertices(f);
+    assert #vertices(f) eq 3 ;
+end for;
+
+printf "  Time: %o s\n\n", t_f;
+
+// ---------------------------------------------------------------
+// Test 3: faces(polt, 1) — dim-1 faces (edges of the tetrahedron)
+// Expected: 6 edges (C(4,2) = 6 pairs of vertices). Under the dim
+// convention (he-658v) edges are dim-1 faces.
+// ---------------------------------------------------------------
+printf "--- Test 3: faces(polt, 1) — dim-1 faces (edges) ---\n";
+t := Cputime();
+edges := faces(polt, 1);
+t_e := Cputime(t);
+printf "  #edges = %o  (expected 6)\n", #edges;
+assert #edges eq 6 ;
+
+// Each edge has 2 vertices
+for i in [1..#edges] do
+    assert #vertices(edges[i]) eq 2 ;
+end for;
+printf "  Each edge has 2 vertices: true\n";
+printf "  Time: %o s\n\n", t_e;
+
+// ---------------------------------------------------------------
+// Test 4: BLOCKER fix — dimension(facet) and Print(facet) must not crash.
+// The new cone-based facets() builder doesn't populate the scheme attribute
+// upfront. Without the lazy dimension/scheme accessors, the following calls
+// hard-crash Magma (un-catchable by try/catch). This is the ITEM 1 fix.
+// ---------------------------------------------------------------
+printf "--- Test 4: dimension(facet) + Print(facet) don't crash (ITEM 1 BLOCKER) ---\n";
+f1 := fs[1];
+d1 := dimension(f1);
+printf "  dimension(facets[1]) = %o  (expected 2, since facet is a triangle in H^3)\n", d1;
+assert d1 eq 2;
+
+// Trigger Print indirectly via printf %o — calls dimension internally
+s := Sprintf("%o", f1);
+assert "dimension 2" in s;
+printf "  Print(facets[1]) OK: '%o'\n", s;
+
+// scheme(facet) must not crash (returns EmptySubscheme placeholder for
+// interior-vertex case; Sub-issue D will compute the true geodesic).
+sch := scheme(f1);
+printf "  scheme(facets[1]) returned without crash (placeholder for interior verts)\n\n";
+
+printf "=== Sub-issue C facets-maxdim PASSED ===\n";
+quit;

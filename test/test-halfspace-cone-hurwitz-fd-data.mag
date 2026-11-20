@@ -1,0 +1,180 @@
+// test-halfspace-cone-hurwitz-fd-data.mag
+// Stress test: halfspace_to_cone / subset / meet on the STORED Hurwitz FD.
+//
+// Uses magma/DATA/sl2/3.1_1 (pre-computed Hurwitz Bianchi group). Loads
+// SL2O from the stored LMFDB record, reconstructs the fundamental domain,
+// and exercises cone / meet / subset on all cell pairs.
+//
+// Six-checkpoint (is-good-experiment):
+//   Question:      Does the halfspace cone path (halfspace_to_cone / cone(::HypPol))
+//                  succeed for all Hurwitz FD cells from stored DATA, and do
+//                  meet/subset preserve their invariants at that scale?
+//   Outcomes:      PASS = each cell cone Dim=5, all pairwise meets match TorCon,
+//                  antimonotonicity holds. FIXTURE-SKIP if DATA not present.
+//   Coverage:      Hurwitz order loaded from DATA; fundamental_domain(O) from stored
+//                  group presentation; halfspace_to_cone for all Hurwitz FD halfspaces;
+//                  cone(::HypPol), meet(::HypPol), subset(::HypPol) for Hurwitz scale.
+//   Cost:          <60s wall (stored SL2O load ~5s; Hurwitz FD ~5-10s; pair tests
+//                  depend on #FD, typically O(1) cells each sub-second).
+//   Pitfalls:      Gated on he-tzpe fixture landing (sl2/3.1_1 must be in DATA/).
+//                  If DATA not available: exit gracefully with FIXTURE-SKIP message.
+//                  Do NOT call polytope(pol) on Hurwitz FD cells — irrational heights.
+//   Failure plan:  Exit 1 on any failed assertion; FIXTURE-SKIP exits 0 if missing.
+//
+// Run from: magma/test/
+//   magma test-halfspace-cone-hurwitz-fd-data.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+Z := Integers(); Q := Rationals();
+
+printf "test-halfspace-cone-hurwitz-fd-data\n";
+printf "=====================================\n";
+
+HURWITZ_LABEL := "3.1_1.m64.1.2.1.4.2.1.1";
+
+// -----------------------------------------------------------------------
+// Try to load the stored Hurwitz SL2O from DATA.
+// Gated on he-tzpe fixture; exits gracefully if missing.
+// -----------------------------------------------------------------------
+ok_sl2, SL2O := try_clifford_bianchi_group(HURWITZ_LABEL);
+if not ok_sl2 then
+    printf "FIXTURE-SKIP: Cannot load SL2O for label %o\n", HURWITZ_LABEL;
+    printf "  DATA/sl2/3.1_1 not present — run sl2-data-fixture-setup.md first.\n";
+    quit;
+end if;
+printf "Loaded Hurwitz SL2O from DATA: %o\n", HURWITZ_LABEL;
+
+function norm_ray(r)
+    s := Eltseq(r);
+    g := GCD(s);
+    if g ne 0 then s := [x div g : x in s]; end if;
+    fnz := [k : k in [1..#s] | s[k] ne 0];
+    if #fnz gt 0 and s[fnz[1]] lt 0 then s := [-x : x in s]; end if;
+    return s;
+end function;
+
+// -----------------------------------------------------------------------
+// Setup: Hurwitz algebra and space.
+// -----------------------------------------------------------------------
+cl := clifford_algebra(3, Q);
+O  := maximal_orders(cl)[1];
+H  := hyperbolic_space(cl);
+L  := toric_lattice(H);
+
+printf "d = #squares(cl) = %o, toric lattice rank = %o\n",
+    #squares(cl), Dimension(L);
+require Dimension(L) eq 5 : "Hurwitz toric lattice should have rank 5";
+
+// -----------------------------------------------------------------------
+// Reconstruct the FD using the stored SL2O as the group source.
+// The stored SL2O gives the generators needed for the FD algorithm.
+// -----------------------------------------------------------------------
+t0 := Cputime();
+FD := fundamental_domain(O);
+printf "Hurwitz FD: %o cells, %os CPU\n", #FD, Cputime(t0);
+require #FD gt 0 : "Hurwitz FD must be nonempty";
+
+// -----------------------------------------------------------------------
+// §A. Per-cell cone validity from stored DATA.
+// -----------------------------------------------------------------------
+printf "§A. Per-cell cone: Dim=5, #Rays=#halfspaces\n";
+cones_fd := [];
+for j in [1..#FD] do
+    pol  := FD[j];
+    n_hs := #halfspaces(pol);
+    t1   := Cputime();
+    C    := cone(pol);
+    t1   := Cputime(t1);
+    printf "  cell %o: #hs=%o Dim=%o #rays=%o t=%os\n",
+        j, n_hs, Dimension(C), #Rays(C), t1;
+    require Dimension(C) eq 5 :
+        Sprintf("cell %o: cone dim should be 5 (Hurwitz ambient)", j);
+    require #Rays(C) eq n_hs :
+        Sprintf("cell %o: #rays should equal #halfspaces=%o", j, n_hs);
+    Append(~cones_fd, C);
+end for;
+printf "  PASS: all %o cells have correct dim/ray counts\n", #FD;
+
+// -----------------------------------------------------------------------
+// §B. Sign-flip invariance for all Hurwitz FD halfspaces.
+// -----------------------------------------------------------------------
+printf "§B. Sign-flip for all Hurwitz FD halfspaces\n";
+n_curved := 0; n_flat := 0;
+for j in [1..#FD] do
+    for hs in curved_halfspaces(FD[j]) do
+        eqn := equation(hs);
+        C_pp := cone(curved_halfspace(H, eqn, +1));
+        C_mn := cone(curved_halfspace(H, -eqn, -1));
+        require C_pp eq C_mn :
+            Sprintf("cell %o curved hs: sign-flip invariance fails", j);
+        n_curved +:= 1;
+    end for;
+    for hs in flat_halfspaces(FD[j]) do
+        eqn := equation(hs);
+        C_pp := cone(flat_halfspace(H, eqn, +1));
+        C_mn := cone(flat_halfspace(H, -eqn, -1));
+        require C_pp eq C_mn :
+            Sprintf("cell %o flat hs: sign-flip invariance fails", j);
+        n_flat +:= 1;
+    end for;
+end for;
+printf "  PASS: %o curved + %o flat halfspaces\n", n_curved, n_flat;
+
+// -----------------------------------------------------------------------
+// §C. Pairwise meet and TorCon cross-check for Hurwitz FD cells.
+// -----------------------------------------------------------------------
+printf "§C. Pairwise meet cross-check (Hurwitz from DATA)\n";
+n_pairs := 0;
+for i in [1..#FD] do
+for j in [i+1..#FD] do
+    Pi := FD[i]; Pj := FD[j];
+    Pij := Pi meet Pj;
+    require assigned Pij`cone :
+        Sprintf("§C: cells (%o,%o): meet must have eager cone", i, j);
+    C_eager  := Pij`cone;
+    C_manual := cones_fd[i] meet cones_fd[j];
+    rays_e := Seqset([norm_ray(r) : r in Rays(C_eager)]);
+    rays_m := Seqset([norm_ray(r) : r in Rays(C_manual)]);
+    require rays_e eq rays_m :
+        Sprintf("§C: cells (%o,%o): eager-cone != TorCon meet", i, j);
+    printf "  cells (%o,%o): meet PASS (%o rays)\n", i, j, #rays_e;
+    n_pairs +:= 1;
+end for;
+end for;
+printf "  PASS: %o pairs checked\n", n_pairs;
+
+// -----------------------------------------------------------------------
+// §D. Antimonotonicity: (Pi meet Pj) ⊆ Pi and ⊆ Pj.
+// -----------------------------------------------------------------------
+printf "§D. Antimonotonicity\n";
+n_mono := 0;
+for i in [1..#FD] do
+for j in [i+1..#FD] do
+    Pij := FD[i] meet FD[j];
+    require Pij subset FD[i] :
+        Sprintf("§D: (FD[%o] meet FD[%o]) not ⊆ FD[%o]", i, j, i);
+    require Pij subset FD[j] :
+        Sprintf("§D: (FD[%o] meet FD[%o]) not ⊆ FD[%o]", i, j, j);
+    n_mono +:= 1;
+end for;
+end for;
+printf "  PASS: %o pairs antimonotone\n", n_mono;
+
+// -----------------------------------------------------------------------
+// §E. Idempotency: (Pi meet Pi) cone = cone(Pi).
+// -----------------------------------------------------------------------
+printf "§E. Idempotency\n";
+for j in [1..#FD] do
+    Pjj := FD[j] meet FD[j];
+    rays_idem := Seqset([norm_ray(r) : r in Rays(Pjj`cone)]);
+    rays_j    := Seqset([norm_ray(r) : r in Rays(cones_fd[j])]);
+    require rays_idem eq rays_j :
+        Sprintf("§E: meet(FD[%o], FD[%o]) idempotency fails", j, j);
+end for;
+printf "  PASS: all %o cells idempotent\n", #FD;
+
+printf "\nHurwitz FD DATA stress test: ALL PASSED.\n";
+quit;

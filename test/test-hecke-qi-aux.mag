@@ -1,0 +1,100 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+function setup()
+  d:=2;
+  cl := clifford_algebra(d,Q);
+  O:=get_maximal_orders(cl)[1];
+  SetLMFDBRootFolder(".");
+  PSL2O:=clifford_bianchi_group(get_label(O));
+  O := clifford_order(PSL2O);
+  cl := clifford_algebra(O);
+  
+  PSL2O_quo:=fp_group(PSL2O);
+  // this is the group into which you can coerce elements of Gamma0_p, etc.
+  psl_fp := PSL2O`sl2_fp_group;
+
+  Qi := QuadraticField(-1);
+  return O,cl,PSL2O,PSL2O_quo,psl_fp,Qi;
+end function;
+
+make_alpha_default := func<x,cl|Matrix(2,2,[cl|Eltseq(x),0,0,1])>;
+make_alpha_prime := func<x,cl|Matrix(2,2,[cl|Eltseq(x),0,0,prime(cl!Eltseq(x))])>;
+gen_default := func<id,Qi|x where _,x is IsPrincipal(id)>;
+function gen_1(id,Qi)
+  _,x := IsPrincipal(id);
+  i := Qi.1;
+  // add 1 to get the positive generator if p is 3 mod 4
+  // the "or j eq 0" is so this works for (1+i)
+  gen := rep{x/i^j: j in [3..0 by -1]|IsIntegral((x/i^j+1)/(2+2*i)) or j eq 0};
+  return gen;
+end function;
+
+function gen_i(id,Qi)
+  _,x := IsPrincipal(id);
+  i := Qi.1;
+  gen := rep{x/i^j: j in [3..0 by -1]|IsIntegral((x/i^j+i)/(2+2*i)) or j eq 0};
+  return gen;
+end function;
+
+function setup2(bd,Qi,level,cl,PSL2O,psl_fp: known_ind := 0, make_alpha := make_alpha_default, make_gen := gen_default)
+  good_list := PrimesUpTo(bd,Qi);
+  good_gens := [make_gen(i,Qi): i in good_list]; 
+  alpha_list:= [make_alpha(p,cl): p in good_gens];
+  beta:=Matrix(2,2,[cl|1, 0, 0 , level]);
+  Gamma0_p,g0p_map:=Gamma0_fp(PSL2O,beta);
+  if known_ind ne 0 then assert Index(psl_fp,g0p_map(Gamma0_p)) eq known_ind; end if;
+  return good_list,good_gens,alpha_list,beta,Gamma0_p,g0p_map;
+end function;
+
+procedure run_alphas(~psl_fp,~PSL2O,alpha_list)
+  vtime Clifford, 4: for alpha in alpha_list do
+    vprintf Clifford, 4: ".";
+    _ := <Norm(alpha[1,1]),Index(psl_fp,g0(G0))> where G0,g0 is Gamma0_fp(PSL2O,alpha);
+  end for;
+  vprintf Clifford, 4: "\n";
+end procedure;
+
+function hecke_matrix_torsion_free(MSp,maninp,alpha)
+  TFp,tf_map:=FreeAbelianQuotient(maninp);
+  Talpha:=hecke_matrix(MSp,alpha);
+  rows:=[];
+  for i in [1..Ngens(TFp)] do
+    v:=TFp.i;
+    prerow:=tf_map(maninp!Eltseq(Vector(Eltseq(v@@tf_map))*Talpha));
+    Append(~rows,Eltseq(prerow));
+  end for;
+  Talpha_tf:=Matrix(rows);
+  return Talpha_tf;
+end function;
+
+function reduce_mats(hecke_mats,good_list,TFp)
+  dim := Ngens(TFp);
+  vs := VectorSpace(Q,dim);
+  commutators := [x*y-y*x: x,y in hecke_mats];
+  rs := sub<vs|&+[RowSpace(i): i in commutators]>;
+  // so now we can reduce the matrices by modding out by the commutators.
+  
+  q,toq := quo<vs|rs>;
+  dq := Dimension(q);
+  newmats := [Matrix(dq,dq,[toq((v@@toq)*m): v in Basis(q)]): m in hecke_mats];
+  assert forall{x: x,y in newmats|x*y eq y*x};
+  return newmats;
+end function;
+
+function remove_eisenstein(mats,level,good_list,Qi)
+  Zi := MaximalOrder(Qi);
+  level_id := ideal<Zi|level>;
+  charps := [CharacteristicPolynomial(i): i in mats];
+  x := PolynomialRing(Q).1;
+  for d in Divisors(level_id) do
+    if d ne 1*Zi then
+      // the Eisenstein factors are slightly different in this context
+      // because we are using the T_p rather than the U_p, I guess
+      eis_factors := [x-(IsIntegral(d/i) select 0 else Norm(i))-(IsIntegral(level_id/i) and not IsIntegral(d/i) select 0 else 1): i in good_list];
+      assert forall{x: x in [1..#charps]|IsDivisibleBy(charps[x],eis_factors[x])};
+      charps := [Numerator(charps[x]/eis_factors[x]): x in [1..#charps]];
+    end if;
+  end for;
+  return charps; // this one should just have the plus and minus forms     
+end function;

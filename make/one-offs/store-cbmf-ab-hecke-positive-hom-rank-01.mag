@@ -1,0 +1,749 @@
+SetColumns(0);
+
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+Z := Integers();
+Q := Rationals();
+
+MAX_PRIMES := [2, 3, 5, 7, 11, 13];
+TIMING_LOG := "logs/fast-ab-cbmf-positive-hom-rank-01.tsv";
+ERROR_LOG := "logs/fast-ab-cbmf-positive-hom-rank-01-errors.tsv";
+MATRIX_LOG := "logs/fast-ab-cbmf-positive-hom-rank-01-matrices.tsv";
+
+WORKLIST := [
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.7.1", 350, 7>,
+    <"3.1_2", "3.1_2.m64.32.16.1.4.2.1.1.6.1", 400, 6>,
+    <"3.1_2", "3.1_2.m64.32.16.1.4.2.1.1.6.3", 400, 6>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.7.2", 400, 7>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.7.3", 400, 7>,
+    <"3.1_2", "3.1_2.m64.32.16.1.4.2.1.1.12.2", 400, 12>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.21.2", 400, 21>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.21.4", 400, 21>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.21.5", 400, 21>,
+    <"3.1_2", "3.1_2.m64.32.16.1.4.2.1.1.24.4", 400, 24>,
+    <"3.1_2", "3.1_2.m64.32.16.1.4.2.1.1.24.7", 400, 24>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.6.1", 450, 6>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.6.2", 450, 6>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.18.3", 450, 18>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.18.5", 450, 18>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.24.7", 450, 24>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.6.1", 600, 6>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.6.2", 600, 6>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.6.3", 600, 6>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.6.4", 600, 6>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.6.5", 600, 6>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.6.6", 600, 6>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.8.1", 960, 8>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.8.10", 960, 8>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.8.13", 960, 8>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.8.5", 960, 8>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.8.7", 960, 8>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.8.9", 960, 8>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.11.1", 1464, 11>,
+    <"3.1_3", "3.1_3.m144.48.24.1.9.3.1.1.11.2", 1464, 11>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.11.1", 1464, 11>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.11.2", 1464, 11>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.11.3", 1464, 11>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.11.4", 1464, 11>,
+    <"3.1_7", "3.1_7.m784.112.56.1.49.7.1.1.11.5", 1464, 11>,
+    <"3.1_2", "3.1_2.m64.32.16.1.4.2.1.1.22.3", 1464, 22>
+];
+
+_ := Pipe("mkdir -p logs", "");
+
+if not OpenTest(TIMING_LOG, "r") then
+    PrintFile(TIMING_LOG, "status\tlabel\torder_label\tindex\tpdet\tprimes\ttf_rank\tnum_eigenforms\ttotal_s\tsetup_s\thecke_s\tdecomp_s\twrite_s\ttable_s\tprime_timings");
+end if;
+
+if not OpenTest(ERROR_LOG, "r") then
+    PrintFile(ERROR_LOG, "status\tlabel\torder_label\tindex\tpdet\tprimes\ttotal_s\terror");
+end if;
+
+if not OpenTest(MATRIX_LOG, "r") then
+    PrintFile(MATRIX_LOG, "status\tlabel\torder_label\tindex\tpdet\tprime\tseconds\trelative_degree\tambient_delta_degree\tmatrix\tcharpoly");
+end if;
+
+function env_bool(name)
+    s := GetEnv(name);
+    return #s gt 0 and s ne "0" and s ne "false" and s ne "False";
+end function;
+
+function env_int(name, default_value)
+    s := GetEnv(name);
+    if #s eq 0 then
+        return default_value;
+    end if;
+    return StringToInteger(s);
+end function;
+
+function env_int_list(name)
+    s := GetEnv(name);
+    if #s eq 0 then
+        return [Z|];
+    end if;
+    return [StringToInteger(x) : x in Split(s, ",") | #x gt 0];
+end function;
+
+function good_primes_for_pdet(pdet_value)
+    max_prime := env_int("FAST_AB_MAX_PRIME", MAX_PRIMES[#MAX_PRIMES]);
+    primes := [p : p in MAX_PRIMES | p le max_prime and pdet_value mod p ne 0];
+    only_primes := env_int_list("FAST_AB_PRIMES_ONLY");
+    if #only_primes gt 0 then
+        primes := [p : p in primes | p in only_primes];
+    end if;
+    return primes;
+end function;
+
+function label_is_selected(label)
+    only_s := GetEnv("FAST_AB_ONLY");
+    if #only_s eq 0 then
+        return true;
+    end if;
+    labels := Split(only_s, ",");
+    return label in labels;
+end function;
+
+function order_label_from_gamma0_label(label)
+    parts := Split(label, ".");
+    assert #parts ge 3;
+    return Join(parts[1..#parts - 2], ".");
+end function;
+
+function sprint_no_tabs(x)
+    s := Sprintf("%o", x);
+    return Join(Split(s), " ");
+end function;
+
+function coerce_mats(M2, S)
+    return [M2 ! Eltseq(M) : M in S];
+end function;
+
+function gamma0_record_and_key(SL2O, label)
+    O_loc      := clifford_order(SL2O);
+    cl_mag_loc := get_algebra(get_clifford_algebra(O_loc));
+    M2_loc     := MatrixAlgebra(cl_mag_loc, 2);
+    fpath      := get_lmfdb_gamma0_path(O_loc) * label;
+    ok_f, _    := OpenTest(fpath, "r");
+    error if not ok_f, "missing Gamma0 data file: " * fpath;
+
+    X     := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_raw := dejsonify_matrix(cl_mag_loc, X`defining_element);
+    D     := M2_loc ! [D_raw[i][j] : i in [1..2], j in [1..2]];
+    D_can, _, _ := smith_normal_form_canonical(D, O_loc);
+    return X, D_can;
+end function;
+
+function transversal_with_identity_first(SL2O, alpha, T_in)
+    T := T_in;
+    mem := Gamma0_mat_test(SL2O, alpha);
+    id := T[1]^0;
+    pos := 0;
+    for i in [1..#T] do
+        if mem(T[i]) then
+            pos := i;
+            break;
+        end if;
+    end for;
+    assert pos ne 0;
+    T[pos] := id;
+    if pos ne 1 then
+        tmp := T[1];
+        T[1] := T[pos];
+        T[pos] := tmp;
+    end if;
+    return T;
+end function;
+
+function gamma0_diag_1_p_mat_test(SL2O, p)
+    O_loc := clifford_order(SL2O);
+    return func<m | (m[2][1] / p) in O_loc>;
+end function;
+
+function transversal_with_identity_first_mem(mem, T_in)
+    T := T_in;
+    id := T[1]^0;
+    pos := 0;
+    for i in [1..#T] do
+        if mem(T[i]) then
+            pos := i;
+            break;
+        end if;
+    end for;
+    assert pos ne 0;
+    T[pos] := id;
+    if pos ne 1 then
+        tmp := T[1];
+        T[1] := T[pos];
+        T[pos] := tmp;
+    end if;
+    return T;
+end function;
+
+function psl_transversal_paths_from_ct(SL2O, ct, n)
+    G_loc := fp_group(SL2O);
+    ng := Ngens(G_loc);
+    tv := [<G_loc.0, [Z|]> : i in [1..n]];
+    seen := {1};
+    queue := [1];
+
+    while #queue gt 0 do
+        i := queue[1];
+        Remove(~queue, 1);
+        for j in [1..ng] do
+            ni := i^ct[j];
+            if ni notin seen then
+                Include(~seen, ni);
+                tv[ni] := <tv[i][1] * G_loc.j, Append(tv[i][2], j)>;
+                Append(~queue, ni);
+            end if;
+        end for;
+    end while;
+
+    assert #seen eq n;
+    return tv;
+end function;
+
+function stored_gamma0_presentation_data(SL2O, D, T)
+    t_ct := Cputime();
+    ct := coset_table(SL2O, D, T);
+    printf "  base coset table: %.2os\n", Cputime(t_ct);
+    tv := psl_transversal_paths_from_ct(SL2O, ct, #T);
+    test_fp := PGamma0_fp_test(SL2O, D);
+    pres, _, rewrite := presentation(fp_group(SL2O), ct, tv, test_fp);
+    return pres, rewrite, ct, tv;
+end function;
+
+function ensure_exact_gamma0_entry(SL2O, delta)
+    _, _, _ := load_Gamma0_fp(SL2O, delta);
+    if not IsDefined(SL2O`gamma0fp_dict, delta) then
+        _, _, _ := Gamma0_fp(SL2O, delta);
+    end if;
+    assert IsDefined(SL2O`gamma0fp_dict, delta);
+    return delta;
+end function;
+
+function coset_table_from_stored_transversal(SL2O, mem, T)
+    mat_gens := matrix_generators(SL2O);
+    n := #T;
+    Sn := SymmetricGroup(n);
+    T_inv := [t^(-1) : t in T];
+    rows := [];
+
+    for jj in [1..#mat_gens] do
+        g := mat_gens[jj];
+        tg := Cputime();
+        row := [Z|];
+        for i in [1..n] do
+            M := T[i] * g;
+            found := 0;
+            for k in [1..n] do
+                if mem(M * T_inv[k]) then
+                    found := k;
+                    break;
+                end if;
+            end for;
+            assert found ne 0;
+            Append(~row, found);
+        end for;
+        Append(~rows, Sn ! row);
+        printf "    delta coset table gen %o/%o step=%.2os\n",
+            jj, #mat_gens, Cputime(tg);
+    end for;
+
+    return rows;
+end function;
+
+function relative_transversal_from_stored_delta(SL2O, M2, Sigma_gens, delta, p)
+    t0_rel := Cputime();
+    delta_key := ensure_exact_gamma0_entry(SL2O, delta);
+    d_delta := SL2O`gamma0fp_dict[delta_key];
+    mem_delta := gamma0_diag_1_p_mat_test(SL2O, p);
+    T_delta := coerce_mats(M2, d_delta["right_transversal_matrix"]);
+    T_delta := transversal_with_identity_first_mem(mem_delta, T_delta);
+    assert mem_delta(T_delta[1]);
+    printf "    delta load/coerce index=%o step=%.2os\n", #T_delta, Cputime(t0_rel);
+
+    t_ct := Cputime();
+    ct_delta := coset_table_from_stored_transversal(SL2O, mem_delta, T_delta);
+    printf "    delta coset table total step=%.2os\n", Cputime(t_ct);
+    G_loc := fp_group(SL2O);
+
+    id_mat := Sigma_gens[1]^0;
+
+    t_words := Cputime();
+    all_gens := Sigma_gens cat [g^(-1) : g in Sigma_gens];
+    all_words := [Eltseq(G_loc ! matrix_to_fp_element(SL2O, g)) : g in all_gens];
+    printf "    Sigma words step=%.2os\n", Cputime(t_words);
+
+    function apply_delta_word(i, word)
+        idx := i;
+        for letter in word do
+            if letter gt 0 then
+                idx := idx ^ ct_delta[letter];
+            else
+                idx := idx ^ (ct_delta[-letter]^(-1));
+            end if;
+        end for;
+        return idx;
+    end function;
+
+    t_actions := Cputime();
+    delta_actions := [
+        [Z | apply_delta_word(i, all_words[j]) : i in [1..#T_delta]]
+        : j in [1..#all_gens]
+    ];
+    printf "    Sigma actions step=%.2os\n", Cputime(t_actions);
+
+    t_bfs := Cputime();
+    idx_to_pos := AssociativeArray();
+    idx_to_pos[1] := 1;
+    T_rel := [id_mat];
+    T_rel_delta_idx := [Z | 1];
+    ct_rel := [[Z|] : i in [1..#all_gens]];
+    queue := [1];
+
+    while #queue gt 0 do
+        pos := queue[1];
+        Remove(~queue, 1);
+        for j in [1..#all_gens] do
+            g := all_gens[j];
+            im := T_rel[pos] * g;
+            idx := delta_actions[j][T_rel_delta_idx[pos]];
+            if not IsDefined(idx_to_pos, idx) then
+                Append(~T_rel, im);
+                Append(~T_rel_delta_idx, idx);
+                idx_to_pos[idx] := #T_rel;
+                Append(~queue, #T_rel);
+                for k in [1..#all_gens] do
+                    Append(~ct_rel[k], 0);
+                end for;
+            end if;
+            while #ct_rel[j] lt pos do
+                Append(~ct_rel[j], 0);
+            end while;
+            ct_rel[j][pos] := idx_to_pos[idx];
+        end for;
+    end while;
+    printf "    relative BFS degree=%o step=%.2os\n", #T_rel, Cputime(t_bfs);
+
+    return T_rel, ct_rel, #T_delta;
+end function;
+
+function hecke_operator_gamma0_fast_stored(SL2O, D, T, p)
+    error "use the per-label abelianization rewrite route instead";
+end function;
+
+function eigenvalue_on_line(H, V)
+    K := BaseRing(V);
+    b := Basis(V)[1];
+    HK := ChangeRing(H, K);
+    w := b * HK;
+    coords := Eltseq(b);
+    pos := 0;
+    for i in [1..#coords] do
+        if coords[i] ne K!0 then
+            pos := i;
+            break;
+        end if;
+    end for;
+    assert pos ne 0;
+    lam := w[pos] / b[pos];
+    assert w eq lam * b;
+    return lam;
+end function;
+
+function integer_coeff_sequence(x)
+    Q := Rationals();
+    Z := Integers();
+    okQ, q := IsCoercible(Q, x);
+    assert okQ;
+    okZ, z := IsCoercible(Z, q);
+    assert okZ;
+    return [z];
+end function;
+
+function integer_coeffs_in_optimized_field(lam, K, K_opt, iso)
+    Z := Integers();
+    lam_opt := iso(K!lam);
+    coeffs := Eltseq(lam_opt);
+    out := [];
+    for c in coeffs do
+        ok, z := IsCoercible(Z, c);
+        assert ok;
+        Append(~out, z);
+    end for;
+    return out;
+end function;
+
+function hecke_field_poly_coeffs(K)
+    Z := Integers();
+    if K cmpeq Rationals() then
+        return [0, 1];
+    end if;
+    f := MinimalPolynomial(K.1);
+    return [Z!Coefficient(f, i) : i in [0..Degree(f)]];
+end function;
+
+function eigenform_from_eigs(SL2O, order_label, gamma0_label, primes, eigs, pdet)
+    K := Universe(eigs);
+    if K cmpeq Rationals() then
+        hecke_eigs := [integer_coeff_sequence(x) : x in eigs];
+        hecke_field_poly := [0, 1];
+    else
+        K_opt, iso := OptimisedRepresentation(K);
+        hecke_eigs := [integer_coeffs_in_optimized_field(x, K, K_opt, iso) : x in eigs];
+        hecke_field_poly := hecke_field_poly_coeffs(K_opt);
+    end if;
+
+    ef := New(LMFDBCBMFGamma0Eigenform);
+    ef`label                    := gamma0_label * "-tmp";
+    ef`order                    := order_label;
+    ef`hecke_eigs               := hecke_eigs;
+    ef`hecke_eigs_dict          := [];
+    ef`hecke_field_label        := "";
+    ef`hecke_field_poly         := hecke_field_poly;
+    ef`hecke_galois_group_label := "";
+    ef`hecke_primes             := primes;
+    ef`hecke_ring_index         := 1;
+    ef`lmfdb_associated_objects := [];
+    ef`timing                   := "fast abelianization Hecke batch";
+    ef`is_cuspidal := is_cusp_form_candidate(ef, pdet : order_label := order_label);
+    return ef;
+end function;
+
+function cbmf_exists_for_label(SL2O, gamma0_label)
+    path_a := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, gamma0_label * "-a");
+    path_e1 := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, gamma0_label * "-e1");
+    return OpenTest(path_a, "r") or OpenTest(path_e1, "r");
+end function;
+
+procedure log_timing(status, label, order_label, index, pdet, primes, tf_rank, num_eigenforms,
+                     total_s, setup_s, hecke_s, decomp_s, write_s, table_s, prime_timings)
+    line := Sprintf("%o\t%o\t%o\t%o\t%o\t%o\t%o\t%o\t%.2o\t%.2o\t%.2o\t%.2o\t%.2o\t%.2o\t%o",
+        status, label, order_label, index, pdet, Sprint(primes), tf_rank, num_eigenforms,
+        total_s, setup_s, hecke_s, decomp_s, write_s, table_s, Join(prime_timings, ";"));
+    PrintFile(TIMING_LOG, line);
+end procedure;
+
+procedure log_error(status, label, order_label, index, pdet, primes, total_s, err)
+    line := Sprintf("%o\t%o\t%o\t%o\t%o\t%o\t%.2o\t%o",
+        status, label, order_label, index, pdet, Sprint(primes), total_s, err);
+    PrintFile(ERROR_LOG, line);
+end procedure;
+
+procedure log_matrix(label, order_label, index, pdet, p, seconds, rel_degree, ambient_degree, H)
+    line := Sprintf("prime-done\t%o\t%o\t%o\t%o\t%o\t%.2o\t%o\t%o\t%o\t%o",
+        label, order_label, index, pdet, p, seconds, rel_degree, ambient_degree,
+        sprint_no_tabs(H), sprint_no_tabs(CharacteristicPolynomial(ChangeRing(H, Q))));
+    PrintFile(MATRIX_LOG, line);
+end procedure;
+
+procedure import_hecke_module_data()
+    if env_bool("FAST_AB_NO_WRITE") then
+        return;
+    end if;
+    _ := Pipe("python3 ../../scripts/import-fast-ab-hecke-logs.py --quiet", "");
+end procedure;
+
+function refresh_symbol_tables()
+    if env_bool("FAST_AB_NO_WRITE") then
+        printf "  FAST_AB_NO_WRITE=1: not regenerating symbol tables\n";
+        return 0.0;
+    end if;
+    import_hecke_module_data();
+    table_t := Cputime();
+    table_out := Pipe("python3 ../../scripts/gen-tables.py", "");
+    table_s := Cputime(table_t);
+    printf "  regenerated symbol tables: %.2os\n", table_s;
+    if #table_out gt 0 then
+        printf "%o\n", table_out;
+    end if;
+    return table_s;
+end function;
+
+procedure process_label(order_label, gamma0_label, index, pdet_value)
+    label_t := Cputime();
+    primes := good_primes_for_pdet(pdet_value);
+
+    printf "\n=== %o ===\n", gamma0_label;
+    printf "order=%o index=%o pdet=%o primes=%o\n", order_label, index, pdet_value, primes;
+
+    setup_t := Cputime();
+    SL2O := clifford_bianchi_group(order_label);
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+    G := fp_group(SL2O);
+    X, D := gamma0_record_and_key(SL2O, gamma0_label);
+    level_pdet := Z ! Eltseq(pdet(D))[1];
+    assert level_pdet eq pdet_value;
+
+    if cbmf_exists_for_label(SL2O, gamma0_label) then
+        total_s := Cputime(label_t);
+        printf "skipping %o because CBMF output already exists\n", gamma0_label;
+        log_timing("skip-existing", gamma0_label, order_label, index, pdet_value, primes, 0, 0,
+            total_s, Cputime(setup_t), 0.0, 0.0, 0.0, 0.0, []);
+        return;
+    end if;
+
+    _, _, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+    assert IsDefined(SL2O`gamma0fp_dict, D);
+    d := SL2O`gamma0fp_dict[D];
+    assert d["index"] eq index;
+    assert #d["right_transversal_matrix"] eq index;
+
+    d["matrix_generators"] := coerce_mats(M2, d["matrix_generators"]);
+    d["right_transversal_matrix"] := coerce_mats(M2, d["right_transversal_matrix"]);
+    SL2O`gamma0fp_dict[D] := d;
+
+    printf "loaded index=%o pdet=%o stored_ab_rank=%o hom_rank=%o cusps=%o\n",
+        d["index"], level_pdet, X`rank, X`homological_rank, X`num_cusps;
+
+    printf "building standalone Gamma0 presentation from stored right transversal ...\n";
+    T_base := transversal_with_identity_first(SL2O, D, d["right_transversal_matrix"]);
+    tp := Cputime();
+    pres, rewrite, ct_base, tv_base := stored_gamma0_presentation_data(SL2O, D, T_base);
+    printf "  presentation gens=%o cosets=%o step=%.2os\n",
+        Ngens(pres), #tv_base, Cputime(tp);
+
+    printf "abelianizing standalone presentation ...\n";
+    ta := Cputime();
+    pres_ab, to_pres_ab := AbelianQuotient(pres);
+    r := TorsionFreeRank(pres_ab);
+    Ators := TorsionSubgroup(pres_ab);
+    Btf, pi := pres_ab / Ators;
+    printf "  AQInvariants=%o tf_rank=%o step=%.2os\n",
+        AQInvariants(pres), r, Cputime(ta);
+    if Type(X`rank) ne NoneType then
+        assert r eq X`rank;
+    end if;
+
+    function phi_mat(mat)
+        fp_w := matrix_to_fp_element(SL2O, mat);
+        word, tail := rewrite(G ! fp_w);
+        assert tail[1] eq G.0;
+        if #word eq 0 then
+            return Zero(Btf);
+        end if;
+        pres_elt := &*[pres.(word[i]) : i in [1..#word]];
+        return pi(to_pres_ab(pres_elt));
+    end function;
+
+    Sigma_gens := d["matrix_generators"];
+    ng_sigma := #Sigma_gens;
+    U_cols := [Eltseq(Btf ! phi_mat(g)) : g in Sigma_gens];
+    U := ChangeRing(Transpose(Matrix(Z, ng_sigma, r, &cat U_cols)), Q);
+    assert Rank(U * Transpose(U)) eq r;
+
+    basis_cols := [];
+    basis_vecs := [];
+    for j in [1..#U_cols] do
+        test_vecs := basis_vecs cat [U_cols[j]];
+        U_test := ChangeRing(Transpose(Matrix(Z, #test_vecs, r, &cat test_vecs)), Q);
+        if Rank(U_test) gt #basis_vecs then
+            Append(~basis_cols, j);
+            Append(~basis_vecs, U_cols[j]);
+            if #basis_cols eq r then
+                break;
+            end if;
+        end if;
+    end for;
+    assert #basis_cols eq r;
+    U_basis := ChangeRing(Transpose(Matrix(Z, r, r, &cat basis_vecs)), Q);
+    assert Rank(U_basis) eq r;
+    printf "  abelianization basis uses %o/%o presentation generators: %o\n",
+        r, ng_sigma, basis_cols;
+    setup_s := Cputime(setup_t);
+
+    function hecke_ab_fast_from_stored_transversals(p)
+        alpha := M2 ! [cl_mag | p, 0, 0, 1];
+        delta := M2 ! [cl_mag | 1, 0, 0, p];
+        alpha_inv := alpha^(-1);
+
+        T_rel, ct_rel, ambient_delta_index :=
+            relative_transversal_from_stored_delta(SL2O, M2, Sigma_gens, delta, p);
+        T_rel_inv := [t^(-1) : t in T_rel];
+
+        V_cols := [];
+        mem_D := Gamma0_mat_test(SL2O, D);
+        transfer_t := Cputime();
+        for jj in [1..#basis_cols] do
+            j := basis_cols[jj];
+            v_j := Zero(Btf);
+            g_j := Sigma_gens[j];
+            for k in [1..#T_rel] do
+                prod := T_rel[k] * g_j;
+                kk := ct_rel[j][k];
+                assert kk ne 0;
+                h := prod * T_rel_inv[kk];
+                c_h := alpha * h * alpha_inv;
+                assert mem_D(c_h);
+                v_j +:= phi_mat(c_h);
+            end for;
+            Append(~V_cols, Eltseq(Btf ! v_j));
+            printf "    transfer basis gen %o/%o step=%.2os\n",
+                jj, #basis_cols, Cputime(transfer_t);
+        end for;
+
+        V := ChangeRing(Transpose(Matrix(Z, r, r, &cat V_cols)), Q);
+        H := V * U_basis^(-1);
+        return H, #T_rel, ambient_delta_index;
+    end function;
+
+    hecke_t := Cputime();
+    Hseq := [];
+    prime_timings := [];
+    tf_rank := r;
+    for p in primes do
+        assert GCD(p, pdet_value) eq 1;
+        p_t := Cputime();
+        Hp, rel_degree, ambient_degree := hecke_ab_fast_from_stored_transversals(p);
+        Append(~Hseq, Hp);
+        ps := Cputime(p_t);
+        Append(~prime_timings, Sprintf("p=%o:seconds=%.2o:relative_degree=%o:ambient_delta_degree=%o", p, ps, rel_degree, ambient_degree));
+        printf "  T_%o: %.2os, relative degree %o, ambient delta degree %o\n", p, ps, rel_degree, ambient_degree;
+        printf "  T_%o matrix = %o\n", p, Hp;
+        printf "  charpoly(T_%o) = %o\n", p, CharacteristicPolynomial(ChangeRing(Hp, Q));
+        log_matrix(gamma0_label, order_label, index, pdet_value, p, ps, rel_degree, ambient_degree, Hp);
+        import_hecke_module_data();
+    end for;
+    hecke_s := Cputime(hecke_t);
+
+    if #env_int_list("FAST_AB_PRIMES_ONLY") gt 0 then
+        total_s := Cputime(label_t);
+        log_timing("partial", gamma0_label, order_label, index, pdet_value, primes, tf_rank, 0,
+            total_s, setup_s, hecke_s, 0.0, 0.0, 0.0, prime_timings);
+        _ := refresh_symbol_tables();
+        printf "partial checkpoint %o: %.2os, primes %o\n", gamma0_label, total_s, primes;
+        return;
+    end if;
+
+    printf "checking Hecke commutativity for %o primes ...\n", #primes;
+    for i in [1..#Hseq] do
+        for j in [i+1..#Hseq] do
+            if Hseq[i] * Hseq[j] ne Hseq[j] * Hseq[i] then
+                error Sprintf("noncommuting Hecke matrices T_%o and T_%o on %o",
+                    primes[i], primes[j], gamma0_label);
+            end if;
+        end for;
+    end for;
+
+    decomp_t := Cputime();
+    printf "decomposing common eigenspaces ...\n";
+    TmatsQ := [ChangeRing(H, Rationals()) : H in Hseq];
+    eigenspaces := CommonEigenspaces(TmatsQ);
+    dims := [Dimension(V) : V in eigenspaces];
+    printf "  common eigenspace dimensions: %o\n", dims;
+    if exists{d : d in dims | d ne 1} then
+        decomp_s := Cputime(decomp_t);
+        msg := Sprintf("common eigenspace dimensions %o after primes %o on %o; more primes are needed",
+            dims, Sprint(primes), gamma0_label);
+        total_s := Cputime(label_t);
+        log_timing("unresolved", gamma0_label, order_label, index, pdet_value, primes, tf_rank, 0,
+            total_s, setup_s, hecke_s, decomp_s, 0.0, 0.0, prime_timings);
+        log_error("unresolved", gamma0_label, order_label, index, pdet_value, primes, total_s, msg);
+        _ := refresh_symbol_tables();
+        printf "unresolved %o: %o\n", gamma0_label, msg;
+        if env_bool("FAST_AB_STOP_ON_ERROR") then
+            error msg;
+        end if;
+        return;
+    end if;
+    eigenforms := [];
+    for V_idx in [1..#eigenspaces] do
+        V := eigenspaces[V_idx];
+        eigs := [eigenvalue_on_line(H, V) : H in TmatsQ];
+        ef := eigenform_from_eigs(SL2O, order_label, gamma0_label, primes, eigs, pdet_value);
+        Append(~eigenforms, ef);
+    end for;
+    eigenforms := assign_eigenform_suffixes(SL2O, gamma0_label, eigenforms);
+    decomp_s := Cputime(decomp_t);
+
+    write_t := Cputime();
+    if env_bool("FAST_AB_NO_WRITE") then
+        printf "  FAST_AB_NO_WRITE=1: not writing %o eigenforms\n", #eigenforms;
+    else
+        for ef_idx in [1..#eigenforms] do
+            ef := eigenforms[ef_idx];
+            ef`timing := Sprintf("fast abelianization Hecke batch; setup=%.2os; hecke=%.2os; decomp=%.2os; primes=%o; prime_timings=%o",
+                setup_s, hecke_s, decomp_s, Sprint(primes), Join(prime_timings, ";"));
+            printf "  writing %o with eigs %o at primes %o\n", ef`label, ef`hecke_eigs, ef`hecke_primes;
+            write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := false);
+        end for;
+    end if;
+    write_s := Cputime(write_t);
+
+    table_s := refresh_symbol_tables();
+
+    total_s := Cputime(label_t);
+    status := env_bool("FAST_AB_NO_WRITE") select "done-no-write" else "done";
+    log_timing(status, gamma0_label, order_label, index, pdet_value, primes, tf_rank, #eigenforms,
+        total_s, setup_s, hecke_s, decomp_s, write_s, table_s, prime_timings);
+    _ := refresh_symbol_tables();
+    printf "done %o: %.2os, %o eigenforms\n", gamma0_label, total_s, #eigenforms;
+end procedure;
+
+DRY_RUN := env_bool("FAST_AB_DRY_RUN");
+STOP_ON_ERROR := env_bool("FAST_AB_STOP_ON_ERROR");
+LIMIT := env_int("FAST_AB_LIMIT", 0);
+
+printf "fast abelianization CBMF batch: %o labels, primes <= %o\n", #WORKLIST, MAX_PRIMES[#MAX_PRIMES];
+if DRY_RUN then
+    printf "dry run only\n";
+    dry_start_after := GetEnv("FAST_AB_START_AFTER");
+    dry_past_start_after := #dry_start_after eq 0;
+    for item in WORKLIST do
+        if not dry_past_start_after then
+            if item[2] eq dry_start_after then
+                dry_past_start_after := true;
+            end if;
+            continue;
+        end if;
+        if label_is_selected(item[2]) then
+            order_label := order_label_from_gamma0_label(item[2]);
+            primes := good_primes_for_pdet(item[4]);
+            printf "%o\torder=%o\tindex=%o\tpdet=%o\tprimes=%o\n", item[2], order_label, item[3], item[4], primes;
+        end if;
+    end for;
+    quit;
+end if;
+
+processed := 0;
+start_after := GetEnv("FAST_AB_START_AFTER");
+past_start_after := #start_after eq 0;
+for item in WORKLIST do
+    gamma0_label := item[2];
+    order_label := order_label_from_gamma0_label(gamma0_label);
+    index := item[3];
+    pdet := item[4];
+    if not past_start_after then
+        if gamma0_label eq start_after then
+            past_start_after := true;
+        end if;
+        continue;
+    end if;
+    if not label_is_selected(gamma0_label) then
+        continue;
+    end if;
+    if LIMIT gt 0 and processed ge LIMIT then
+        printf "FAST_AB_LIMIT=%o reached\n", LIMIT;
+        break;
+    end if;
+    primes := good_primes_for_pdet(pdet);
+    t := Cputime();
+    try
+        process_label(order_label, gamma0_label, index, pdet);
+        processed +:= 1;
+    catch e
+        err := sprint_no_tabs(e`Object);
+        printf "ERROR for %o: %o\n", gamma0_label, err;
+        log_error("error", gamma0_label, order_label, index, pdet, primes, Cputime(t), err);
+        if STOP_ON_ERROR then
+            error err;
+        end if;
+    end try;
+end for;
+
+printf "batch complete: processed %o selected labels\n", processed;

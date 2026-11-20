@@ -1,0 +1,47 @@
+// make_gamma0_table.mag
+//
+// Enumerate all Gamma0 subgroups on file for Z[i] and the Hurwitz order.
+// For each record outputs: label, squares of the quadratic form, level_norm
+// (= scalar part of pdet of the defining element), index, and the defining
+// matrix alpha.
+//
+// Usage:
+//   magma magma/make_gamma0_table.mag
+//
+// Output: magma/DATA/gamma0_table.txt
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("magma");
+
+outpath := "magma/DATA/gamma0_table.txt";  // relative to repo root
+outfile := Open(outpath, "w");
+
+for sqs in [[-1], [-1,-1]] do
+    cl     := clifford_algebra(Q, sqs);
+    cl_mag := get_magma_algebra(cl);
+    O      := load_clifford_orders(cl)[1];
+    fname  := get_lmfdb_gamma0_path(O);
+    gamma0s := read_lmfdb_gamma0(fname);
+
+    // Convert indexed set to sequence and sort by index, then level_norm
+    sorted := Sort(Setseq(gamma0s),
+        func<a,b | a`index ne b`index
+                   select a`index - b`index
+                   else   a`level_norm - b`level_norm>);
+
+    fprintf outfile, "Squares: %o\n", squares(cl);
+    fprintf outfile, "%-55o  %-12o  %-8o  %o\n",
+        "label", "level_norm", "index", "alpha";
+    fprintf outfile, "%o\n", "-"^100;
+    for X in sorted do
+        alpha := dejsonify_matrix(cl_mag, X`defining_element);
+        fprintf outfile, "%-55o  %-12o  %-8o  %o\n",
+            X`label, X`level_norm, X`index, alpha;
+    end for;
+    fprintf outfile, "\n";
+end for;
+
+delete outfile;
+printf "Written to %o\n", outpath;

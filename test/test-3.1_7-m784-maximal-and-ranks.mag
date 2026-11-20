@@ -1,0 +1,55 @@
+/*
+test-3.1_7-m784-maximal-and-ranks.mag
+  Quick diagnostic for 3.1_7.m784.112.56.1.49.7.1.1:
+    1. Confirm is_maximal + discriminant via textfile-to-magma
+    2. For each CBMF candidate and the .4.7 item: load stored gamma0 ranks
+       and verify formula consistency:
+         manin_rank ==? homological_rank + num_cusps - 1
+  This catches poisoned stored manin_rank values without re-running
+  modular symbols. Reference: he-3101 (Hecke commutation + eigen census).
+
+Run from magma/test/:  magma test-3.1_7-m784-maximal-and-ranks.mag
+*/
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label := "3.1_7.m784.112.56.1.49.7.1.1";
+
+printf "=== Order: %o ===\n", order_label;
+O := clifford_order(order_label);
+printf "  is_maximal   : %o\n", O`is_maximal;
+printf "  discriminant : %o\n", discriminant(O);
+printf "\n";
+
+// Gamma0 items of interest:
+//   .4.1  -- CBMF candidate, hit stored_vs_live_hrank_mismatch 2026-07-01
+//   .4.7  -- ranks item, stored manin_rank=31 is poisoned (predicted: 11)
+//   .16.3 -- CBMF candidate in priority queue (not yet run)
+items := [
+    "3.1_7.m784.112.56.1.49.7.1.1.4.1",
+    "3.1_7.m784.112.56.1.49.7.1.1.4.7",
+    "3.1_7.m784.112.56.1.49.7.1.1.16.3"
+];
+
+printf "=== Stored rank consistency check ===\n";
+printf "label  hrank  nc  mr_stored  predicted  ok?\n";
+printf "%o\n", &cat["-" : i in [1..80]];
+
+for label in items do
+    fpath := get_data_folder() * "gamma0/" * order_label * "/" * label;
+    X     := read_lmfdb_gamma0(fpath : single := true)[1];
+    hrank := X`homological_rank;
+    nc    := X`num_cusps;
+    mr    := X`manin_rank;
+    printf "%o:\n", label;
+    printf "  stored  hom_rank=%o  num_cusps=%o  manin_rank=%o\n", hrank, nc, mr;
+    pred := hrank + nc - 1;
+    printf "  formula hom_rank + num_cusps - 1 = %o + %o - 1 = %o\n", hrank, nc, pred;
+    printf "  consistent? %o\n\n",
+        mr eq pred select "YES" else "NO -- stored manin_rank is poisoned";
+end for;
+
+printf "\nDone.\n";

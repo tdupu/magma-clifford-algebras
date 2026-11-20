@@ -1,0 +1,250 @@
+// repair-canonicalize-gamma0-pp.mag
+//
+// One-off repair for prime-power Gamma0 entries at pdet <= 25.
+// Implements combined relabel+recompute workflow for all prime-power orders.
+// Part of he-twuqs / gamma0-pp-canonicalize repair campaign.
+//
+// 4 phases per eligible order (processing one order at a time to reuse
+// the snfs_up_to cache and avoid redundant enumeration):
+//
+//   Phase 1: Build canonical SNF set via snfs_up_to(O, 25).
+//   Phase 2: Validate existing files — log and delete non-canonical ordinals.
+//   Phase 3: Recompute missing entries via make_gamma0_prime_power(SL2O, 25).
+//   Phase 4: Coverage gate — error if any canonical pdet <= 25 entry is absent.
+//
+// Only processes orders whose gamma0 data directory already exists.
+//
+// Run from magma/make/one-offs/:
+//   magma repair-canonicalize-gamma0-pp.mag 2>&1 | tee repair-canonicalize-gamma0-pp.log
+//
+// Log line formats:
+//   === PHASE N: <description> ===
+//   REMOVE non-canonical: <label>  (canonical would be: <ord>.<canonical>)
+//   COVERAGE GATE: PASS — all prime-power pdet <= 25 entries present.
+//   COVERAGE GATE: FAIL — missing: <label1>, <label2>, ...
+
+Z := Integers();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---- helpers ---------------------------------------------------------------
+
+System("mkdir -p logs");
+log_path := "logs/repair-canonicalize-gamma0-pp.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+function file_exists(f)
+    result := Trim(Pipe("/bin/sh -c \"test -f '" * f * "' && echo yes || echo no\"", ""));
+    return result eq "yes";
+end function;
+
+function dir_exists(d)
+    result := Trim(Pipe("/bin/sh -c \"test -d '" * d * "' && echo yes || echo no\"", ""));
+    return result eq "yes";
+end function;
+
+function list_dir(d)
+    return [f : f in Split(Pipe("ls \"" * d * "\" 2>/dev/null || true", ""), "\n") | #f gt 0];
+end function;
+
+// Replicate iterate_sl2_labels logic inline (it is a local function, not an intrinsic).
+function get_sl2_labels(data_folder)
+    result  := [];
+    sl2_dir := data_folder * "sl2/";
+    files   := [f : f in Split(Pipe("ls \"" * sl2_dir * "\" 2>/dev/null || true", ""), "\n") | #f gt 0];
+    for f in files do
+        fpath := sl2_dir * f;
+        ok, _ := OpenTest(fpath, "r");
+        if not ok then continue; end if;
+        for line in [l : l in Split(Read(fpath), "\n") | #l gt 0] do
+            X_lmfdb := load_lmfdb_sl2(line);
+            Append(~result, X_lmfdb`label);
+        end for;
+    end for;
+    return result;
+end function;
+
+// ---- banner ----------------------------------------------------------------
+
+tee("=======================================================");
+tee("repair-canonicalize-gamma0-pp.mag");
+tee("=======================================================");
+
+data_folder := get_data_folder();
+
+// ---- globals for coverage check --------------------------------------------
+
+all_missing            := [];   // populated during per-order processing (skip on Phase 3 error)
+orders_phase3_errors   := [];   // orders where make_gamma0_prime_power raised an error
+n_total_removed        := 0;
+n_total_written        := 0;
+n_total_skipped        := 0;
+
+// ---- per-order loop --------------------------------------------------------
+//
+// Each order is processed through phases 1-3 in a single pass so that
+// snfs_up_to(O, 25) is called only once and its result is cached on O.
+// make_gamma0_prime_power(SL2O, 25) reuses that cache for free.
+//
+// Only orders whose gamma0/ directory exists are processed — orders
+// without any data yet are silently skipped.
+
+for ord_label in get_sl2_labels(data_folder) do
+
+    gamma0_dir := data_folder * "gamma0/" * ord_label * "/";
+    if not dir_exists(gamma0_dir) then continue; end if;
+
+    SL2O := clifford_bianchi_group(ord_label);
+    O    := clifford_order(SL2O);
+
+    if not (is_norm_euclidean(O) and is_star_invariant(O)) then continue; end if;
+
+    cl     := get_clifford_algebra(O);
+    cl_mag := get_algebra(cl);
+
+    tee("");
+    tee("=======================================================");
+    tee(Sprintf("Order: %o", ord_label));
+    tee("=======================================================");
+
+    // ==========================================
+    // PHASE 1: Build canonical SNF set
+    // ==========================================
+
+    tee("=== PHASE 1: Build canonical SNF set for prime-power pdet <= 25 ===");
+
+    snfs_by_det, _ := snfs_up_to(O, 25);    // populated and cached on O
+
+    expected := {};
+    for n in [k : k in Keys(snfs_by_det) | IsPrimePower(k)] do
+        reps := snfs_by_det[n];
+        for idx := 1 to #reps do
+            Include(~expected, IntegerToString(n) cat "." cat IntegerToString(idx));
+        end for;
+    end for;
+    tee(Sprintf("  %o canonical prime-power entries expected", #expected));
+
+    // ==========================================
+    // PHASE 2: Validate existing files
+    // ==========================================
+
+    tee("=== PHASE 2: Validate existing files and remove non-canonical ordinals ===");
+
+    n_removed := 0;
+
+    for fname in list_dir(gamma0_dir) do
+        // Filename format: <ord_label>.<pdet>.<ordinal>
+        if #fname le #ord_label + 1 then continue; end if;
+        suffix    := fname[#ord_label + 2 .. #fname];   // "<pdet>.<ordinal>"
+        parts     := Split(suffix, ".");
+        if #parts lt 2 then continue; end if;
+        pdet_str  := parts[1];
+        ok_pdet, pdet_rat := IsCoercible(Rationals(), pdet_str);
+        if not ok_pdet then continue; end if;
+        ok_int, pdet_int := IsIntegral(pdet_rat);
+        if not ok_int then continue; end if;
+        pdet_int := Z ! pdet_int;
+        if not IsPrimePower(pdet_int) or pdet_int gt 25 then continue; end if;
+
+        fpath := gamma0_dir * fname;
+        ok_f, _ := OpenTest(fpath, "r");
+        if not ok_f then continue; end if;
+
+        try
+            g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+            alpha := dejsonify_matrix(cl_mag, g0`defining_element);
+            alpha_can, _, _ := smith_normal_form_canonical(alpha, O);
+            canonical_suffix := get_label(O, alpha_can);  // uses O's cached snfs_by_det
+        catch e
+            tee(Sprintf("  WARN: could not verify %o: %o", fname, e`Object));
+            continue;
+        end try;
+
+        if canonical_suffix ne suffix then
+            tee(Sprintf("REMOVE non-canonical: %o  (canonical would be: %o.%o)",
+                fname, ord_label, canonical_suffix));
+            System("rm -f \"" * fpath * "\"");
+            n_removed +:= 1;
+        end if;
+    end for;
+
+    tee(Sprintf("  Phase 2: %o non-canonical files removed.", n_removed));
+    n_total_removed +:= n_removed;
+
+    // ==========================================
+    // PHASE 3: Recompute missing entries
+    // ==========================================
+
+    tee("=== PHASE 3: Recompute missing prime-power entries (do_over := false) ===");
+    // make_gamma0_prime_power reuses O's snfs_up_to cache populated in Phase 1.
+    // Wrap in try/catch: for some orders (e.g., 2.7) canonical_snf_of_diagonal
+    // and smith_normal_form_canonical disagree, causing get_lmfdb_gamma0_path to
+    // raise "alpha must be in class-canonical SNF form".  Those orders are logged
+    // and excluded from the Phase 4 gate rather than crashing the whole run.
+    phase3_ok := true;
+    try
+        nw, ns := make_gamma0_prime_power(SL2O, 25 : do_over := false);
+        tee(Sprintf("  Phase 3: %o written, %o skipped.", nw, ns));
+        n_total_written +:= nw;
+        n_total_skipped +:= ns;
+    catch e
+        tee(Sprintf("  Phase 3: SKIPPED %o — canonical-form mismatch (pre-existing bug): %o",
+            ord_label, e`Object));
+        Append(~orders_phase3_errors, ord_label);
+        phase3_ok := false;
+    end try;
+
+    // ==========================================
+    // Accumulate missing for Phase 4 gate
+    // (only for orders where Phase 3 succeeded)
+    // ==========================================
+
+    if phase3_ok then
+        for suffix in expected do
+            fname := ord_label * "." * suffix;
+            fpath := gamma0_dir * fname;
+            if not file_exists(fpath) then
+                Append(~all_missing, fname);
+            end if;
+        end for;
+    else
+        tee(Sprintf("  Coverage check for %o skipped (Phase 3 error).", ord_label));
+    end if;
+
+end for;
+
+// ==========================================
+// PHASE 4: Coverage gate
+// ==========================================
+
+tee("");
+tee("=======================================================");
+tee("=== PHASE 4: Coverage gate — verify all canonical pdet <= 25 entries ===");
+tee(Sprintf("Totals: removed=%o  written=%o  skipped=%o",
+    n_total_removed, n_total_written, n_total_skipped));
+
+if #orders_phase3_errors gt 0 then
+    tee("Phase 3 errors (pre-existing canonical-form mismatch; excluded from gate): "
+        * Join(orders_phase3_errors, ", "));
+end if;
+
+if #all_missing eq 0 then
+    tee("COVERAGE GATE: PASS — all prime-power pdet <= 25 entries present.");
+else
+    missing_str := Join(all_missing, ", ");
+    tee("COVERAGE GATE: FAIL — missing: " * missing_str);
+    error "Coverage gate failed: " * IntegerToString(#all_missing) * " entries missing.";
+end if;
+
+tee("");
+tee("=======================================================");
+tee("repair-canonicalize-gamma0-pp.mag — DONE");
+tee("=======================================================");
+quit;

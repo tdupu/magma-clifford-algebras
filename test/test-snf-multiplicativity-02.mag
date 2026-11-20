@@ -1,0 +1,129 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+
+id_mat:=Matrix(2,2,[cl|1,0,0,1]);
+neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
+
+function generate_alphas(O, bound_p, num_factors, bound_det)
+    cl:=clifford_algebra(O);
+    avoid_loc:={Matrix(2,2,[cl|1,0,0,1]), Matrix(2,2,[cl|-1,0,0,-1])};
+    alpha_diag:=[Matrix(2,2,[cl|pi,0,0,prime(pi)]) : pi in primes_up_to(O,bound_p)];
+    alpha_rat1:=[Matrix(2,2,[cl|p,0,0,1]) : p in PrimesUpTo(bound_p)];
+    gens:={@ a : a in alpha_diag cat alpha_rat1 @};
+    words:={@ id_mat @};
+    for step in [1..num_factors] do
+        new_words:={@ g*w : g in gens, w in words @} join {@ w*g : w in words, g in gens @};
+        words:=words join new_words;
+    end for;
+    result:=[];
+    for w in words do
+        if w in avoid_loc then continue; end if;
+        d:=Eltseq(pdet(w))[1];
+        if d ge 1 and d le bound_det and is_integral(O,w) then
+            Append(~result, w);
+        end if;
+    end for;
+    return result;
+end function;
+
+// Build SNF reps indexed by pdet, from generators at each prime level
+"Building SNF representatives per pdet...";
+alphas_p2 := generate_alphas(O, 2, 2, 2);
+alphas_p3 := generate_alphas(O, 3, 2, 3);
+alphas_p3 := [a : a in alphas_p3 | Z!Eltseq(pdet(a))[1] eq 3];
+alphas_p2 := [a : a in alphas_p2 | Z!Eltseq(pdet(a))[1] eq 2];
+
+function snf_reps_for(alphas, O)
+    seen := {@ @};
+    reps := [];
+    for alpha in alphas do
+        D := smith_normal_form_canonical(alpha, O);
+        if not D in seen then
+            Include(~seen, D);
+            Append(~reps, <D, alpha>);  // canonical form + one witness
+        end if;
+    end for;
+    return reps;
+end function;
+
+reps2 := snf_reps_for(alphas_p2, O);
+reps3 := snf_reps_for(alphas_p3, O);
+"SNF classes with pdet=2:", #reps2;
+"SNF classes with pdet=3:", #reps3;
+"Expected pdet=6 classes if multiplicative:", #reps2 * #reps3;
+
+// For each pair (D2, D3): compute SNF(witness2 * witness3) and SNF(witness3 * witness2)
+"";
+"Testing all", #reps2, "*", #reps3, "=", #reps2*#reps3, "pairs for pdet=2 x pdet=3:";
+
+snfs_ab := {@ @};
+snfs_ba := {@ @};
+comm_failures := [];
+
+for r2 in reps2 do
+    for r3 in reps3 do
+        alpha := r2[2];
+        beta  := r3[2];
+        ab := alpha * beta;
+        ba := beta * alpha;
+        Dab := smith_normal_form_canonical(ab, O);
+        Dba := smith_normal_form_canonical(ba, O);
+        Include(~snfs_ab, Dab);
+        Include(~snfs_ba, Dba);
+        if Dab ne Dba then
+            Append(~comm_failures, <r2[1], r3[1], Dab, Dba>);
+        end if;
+    end for;
+end for;
+
+"Distinct SNF classes produced by alpha*beta:", #snfs_ab;
+"Distinct SNF classes produced by beta*alpha:", #snfs_ba;
+"Union of both:", #(snfs_ab join snfs_ba);
+"";
+if #comm_failures eq 0 then
+    "SNF COMMUTES on all pdet=2 x pdet=3 pairs: SNF(alpha*beta) = SNF(beta*alpha).";
+else
+    "SNF DOES NOT COMMUTE on", #comm_failures, "pairs.";
+    "First failure:";
+    t := comm_failures[1];
+    "  D2 =", t[1];
+    "  D3 =", t[2];
+    "  SNF(alpha*beta) =", t[3];
+    "  SNF(beta*alpha) =", t[4];
+end if;
+
+// Repeat for pdet=2 x pdet=5
+"";
+alphas_p5 := generate_alphas(O, 5, 2, 5);
+alphas_p5 := [a : a in alphas_p5 | Z!Eltseq(pdet(a))[1] eq 5];
+reps5 := snf_reps_for(alphas_p5, O);
+"SNF classes with pdet=5:", #reps5;
+"Expected pdet=10 classes if multiplicative:", #reps2 * #reps5;
+
+snfs_ab10 := {@ @};
+comm_failures10 := [];
+for r2 in reps2 do
+    for r5 in reps5 do
+        alpha := r2[2]; beta := r5[2];
+        ab := alpha*beta; ba := beta*alpha;
+        Dab := smith_normal_form_canonical(ab, O);
+        Dba := smith_normal_form_canonical(ba, O);
+        Include(~snfs_ab10, Dab);
+        if Dab ne Dba then Append(~comm_failures10, <r2[1],r5[1],Dab,Dba>); end if;
+    end for;
+end for;
+"Distinct SNF classes pdet=10 from pdet=2 x pdet=5:", #snfs_ab10;
+if #comm_failures10 eq 0 then
+    "SNF COMMUTES on all pdet=2 x pdet=5 pairs.";
+else
+    "SNF DOES NOT COMMUTE on", #comm_failures10, "pdet=2 x pdet=5 pairs.";
+end if;

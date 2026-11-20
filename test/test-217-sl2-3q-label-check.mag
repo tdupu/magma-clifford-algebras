@@ -1,0 +1,136 @@
+// test-217-sl2-3q-label-check.mag
+//
+// Determines which ordinal (.1.1 vs .1.2) is correct for each stored SL2
+// entry in DATA/sl2/3.2_q.
+//
+// Background (issue #217): after regenerating the 3.2_* SL2 data on
+// 2026-06-03, the file DATA/sl2/3.2_q has 3 lines — two entries labeled
+// .1.1 (byte-for-byte identical) and one labeled .1.2.  The duplicate
+// is a write-append artifact.  This test determines whether the surviving
+// .1.1 entry actually contains generators for order O_1 (correct) or
+// order O_2 (still swapped), and does the same for the .1.2 entry.
+//
+// Evidence reported for each stored label L in {.1.1, .1.2}:
+//   (COUNT)  number of lines in DATA/sl2/3.2_q labeled L
+//   (IN-L)   generator entries all lie in the order bearing that label?
+//   (IN-OTH) generator entries all lie in the OTHER order?
+//
+// Run from magma/test/:  magma test-217-sl2-3q-label-check.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ok, _ := OpenTest("../DATA/sl2/3.2_q", "r");
+if not ok then
+    printf "No SL2 data for 3.2_q; SKIP\n";
+    quit;
+end if;
+
+label1 := "3.2_q.m2704.13312.416.1.169.13.1.1";
+label2 := "3.2_q.m2704.13312.416.1.169.13.1.2";
+
+// ── Load both orders from a single get_maximal_orders call ────────────────
+// (Independent clifford_order() calls can produce incompatible algebra
+// instances, causing a Magma segfault in the `in` membership test.)
+O1_stub := clifford_order(label1);
+cl      := get_clifford_algebra(O1_stub);
+cl_mag  := get_magma_algebra(cl);
+orders  := get_maximal_orders(cl);
+O1 := [O : O in orders | get_label(O) eq label1][1];
+O2 := [O : O in orders | get_label(O) eq label2][1];
+M2 := MatrixAlgebra(cl_mag, 2);
+
+// ── Confirm the two orders are genuinely distinct ─────────────────────────
+assert lattice(O1) ne lattice(O2);
+"(D) O1 and O2 are distinct maximal orders.  PASS";
+
+// ── Count lines in the flat file by label ─────────────────────────────────
+sl2_file := "../DATA/sl2/3.2_q";
+f := Open(sl2_file, "r");
+count1 := 0; count2 := 0;
+while true do
+    line := Gets(f);
+    if IsEof(line) then break; end if;
+    fields := Split(line, "|");
+    if #fields ge 7 then
+        lbl := fields[7];
+        if lbl eq label1 then count1 +:= 1;
+        elif lbl eq label2 then count2 +:= 1;
+        end if;
+    end if;
+end while;
+delete f;
+printf "(COUNT) Lines labeled .1.1: %o  (expect 1, got %o — %o)\n",
+    count1, count1, (count1 eq 1) select "OK" else "DUPLICATE";
+printf "(COUNT) Lines labeled .1.2: %o  (expect 1, got %o — %o)\n",
+    count2, count2, (count2 eq 1) select "OK" else "DUPLICATE";
+
+// ── Helper: check if all matrix entries of a generator list are in an order ─
+function all_in_order(gens, O, cl_mag)
+    for g in gens do
+        for i,j in [1,2] do
+            e := g[i,j];
+            if e ne cl_mag!0 and e notin O then
+                return false;
+            end if;
+        end for;
+    end for;
+    return true;
+end function;
+
+// ── Check stored gens for label1 (.1.1) ───────────────────────────────────
+lmfdb1 := sl2_lmfdb(label1);
+gens1  := [M2!g : g in dejsonify_matrix_list(cl_mag, lmfdb1`matrix_generators)];
+n1 := #gens1;
+
+in_O1 := all_in_order(gens1, O1, cl_mag);
+in_O2 := all_in_order(gens1, O2, cl_mag);
+
+printf "\n--- Stored data for %o (%o generators) ---\n", label1, n1;
+printf "(IN-L)   All entries in claimed order O1? %o\n", in_O1;
+printf "(IN-OTH) All entries in the other order O2? %o\n", in_O2;
+if in_O1 and not in_O2 then
+    printf "VERDICT: .1.1 entry is CORRECT (generators belong to O1).\n";
+elif in_O2 and not in_O1 then
+    printf "VERDICT: .1.1 entry is SWAPPED (generators actually belong to O2).\n";
+else
+    printf "VERDICT: AMBIGUOUS — generators may be in both or neither order.\n";
+end if;
+
+// ── Check stored gens for label2 (.1.2) ───────────────────────────────────
+lmfdb2 := sl2_lmfdb(label2);
+gens2  := [M2!g : g in dejsonify_matrix_list(cl_mag, lmfdb2`matrix_generators)];
+n2 := #gens2;
+
+in2_O2 := all_in_order(gens2, O2, cl_mag);
+in2_O1 := all_in_order(gens2, O1, cl_mag);
+
+printf "\n--- Stored data for %o (%o generators) ---\n", label2, n2;
+printf "(IN-L)   All entries in claimed order O2? %o\n", in2_O2;
+printf "(IN-OTH) All entries in the other order O1? %o\n", in2_O1;
+if in2_O2 and not in2_O1 then
+    printf "VERDICT: .1.2 entry is CORRECT (generators belong to O2).\n";
+elif in2_O1 and not in2_O2 then
+    printf "VERDICT: .1.2 entry is SWAPPED (generators actually belong to O1).\n";
+else
+    printf "VERDICT: AMBIGUOUS — generators may be in both or neither order.\n";
+end if;
+
+// ── Summary ───────────────────────────────────────────────────────────────
+"";
+printf "Summary:\n";
+printf "  DATA/sl2/3.2_q has %o line(s) for .1.1, %o line(s) for .1.2.\n",
+    count1, count2;
+if in_O1 and not in_O2 and in2_O2 and not in2_O1 then
+    printf "  Both labels are NOW CORRECT after regeneration.\n";
+    printf "  Action needed: remove the duplicate .1.1 line.\n";
+elif in_O2 and not in_O1 and in2_O1 and not in2_O2 then
+    printf "  Labels are STILL SWAPPED.\n";
+    printf "  Action needed: regenerate DATA/sl2/3.2_q.\n";
+else
+    printf "  Cannot determine swap status automatically — inspect output above.\n";
+end if;
+
+printf "test-217-sl2-3q-label-check.mag: DONE\n";

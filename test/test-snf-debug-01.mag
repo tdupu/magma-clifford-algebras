@@ -1,0 +1,64 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+O:=get_maximal_orders(cl)[1];
+I:=get_I(cl);
+zero:=cl!0;
+
+a := -3/2 + (-5/2)*I[1] + (5/2)*I[2] + (1/2)*I[1]*I[2];
+d := -3/2 + (5/2)*I[1] + (-5/2)*I[2] + (1/2)*I[1]*I[2];
+alpha := Matrix(2,2,[cl| a, zero, zero, d]);
+
+"alpha =", alpha;
+
+a := cl!alpha[1][1];
+b := cl!alpha[1][2];
+c := cl!alpha[2][1];
+d := cl!alpha[2][2];
+
+"-- Vahlen / GL2* checks --";
+"a in_clifford_group:", in_clifford_group(a);
+"b in_clifford_group:", in_clifford_group(b);
+"c in_clifford_group:", in_clifford_group(c);
+"d in_clifford_group:", in_clifford_group(d);
+pd := a*star(d) - b*star(c);
+"pdet = a*star(d) - b*star(c) =", pd;
+"pdet is_vec (scalar = is_vec of degree 0):", is_vec(pd);
+"ab* is_vec:", is_vec(a*star(b));
+"cd* is_vec:", is_vec(c*star(d));
+
+a_ord := O!(cl!a);
+d_ord := O!(cl!d);
+
+"-- Tracing snf_normalize_diagonal step by step --";
+g_ord, S_ord, T_ord := cliff_gcd(a_ord, d_ord : side:="left");
+"g  =", g_ord;
+"S  =", S_ord;
+"T  =", T_ord;
+"Check S*a + T*d = g:", S_ord*a_ord + T_ord*d_ord eq g_ord;
+
+g_alg := cl!g_ord;
+g_inv := g_alg^(-1);
+alpha_alg := (cl!a_ord) * g_inv;   // a = alpha_alg * g
+"alpha_alg = a*g^{-1} =", alpha_alg;
+"alpha_alg in O:", IsCoercible(O, cl!alpha_alg);
+
+"-- Step 4: q = g^{-1} * S * a --";
+a21 := cl!S_ord * cl!a_ord;   // A[2][1] after step 2
+"A[2][1] = S*a =", a21;
+q_left  := g_inv * a21;        // what the code does (left divide)
+q_right := a21 * g_inv;        // right divide
+"q via LEFT  divide (current code): g^{-1}*(S*a) =", q_left;
+"q via RIGHT divide:                (S*a)*g^{-1} =", q_right;
+"q_left  in O:", IsCoercible(O, cl!q_left);
+"q_right in O:", IsCoercible(O, cl!q_right);
+"S*alpha_alg =", cl!S_ord * alpha_alg;
+"S*alpha_alg in O:", IsCoercible(O, cl!S_ord * alpha_alg);
+
+"-- smith_normal_form --";
+D, L, R := smith_normal_form(alpha, O);
+"D =", D;
+"Check L*alpha*R = D:", L*alpha*R eq D;

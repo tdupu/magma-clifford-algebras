@@ -1,0 +1,118 @@
+// test-335-mre-stored-pres-relators-false.mag
+//
+// MRE for issue #335: the stored Gamma0 presentation for
+// 3.1_7.m784.112.56.1.49.7.1.1.16.3 is corrupt — the stored generators do
+// NOT satisfy the stored relations. Evaluating each stored relator as a
+// matrix word on the record's own generator matrices (aligned exactly as
+// load_Gamma0_fp interprets them, via the inclusion map), 75/77 relators
+// fail to be +-identity. Example: the record stores relator g6^4, but the
+// stored g6 evaluates to a matrix M with M^4 = [[1,8j],[0,1]] — a
+// nontrivial translation.
+//
+// The corruption is SNF-invariant (consistent with a generator-index
+// permutation misalignment), so AQInvariants(PSigma) still matches the
+// stored abelianization field — abelianization-level checks cannot see it.
+//
+// CURRENT STATUS: the final `assert nfail eq 0` FAILS on the 2026-07-01
+// record (that is the reproduction). After the data is repaired /
+// regenerated, this file becomes a regression gate and must pass.
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+//order_lbl := "3.1_7.m784.112.56.1.49.7.1.1";
+//item_lbl  := "3.1_7.m784.112.56.1.49.7.1.1.16.3";
+
+//order_lbl := "3.1_7.m784.112.56.1.49.7.1.1";
+//item_lbl:="3.1_7.m784.112.56.1.49.7.1.1.16.3 //try for prime powers"
+
+order_lbl := "3.1_3.m144.48.24.1.9.3.1.1";
+item_lbl:="3.1_3.m144.48.24.1.9.3.1.1.8.6"; //try for another prime power
+
+printf "=== test-335-mre: stored relators vs stored generators, %o ===\n", item_lbl;
+
+SL2O := clifford_bianchi_group(order_lbl);
+O    := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_mag, 2);
+
+fname := get_lmfdb_gamma0_path(O) * item_lbl;
+g0 := read_lmfdb_gamma0(fname : single := true)[1];
+printf "stored record: index=%o hom=%o cusps=%o manin=%o\n",
+    g0`index, g0`homological_rank, g0`num_cusps, g0`manin_rank;
+printf "stored abelianization field = %o\n", g0`abelianization;
+
+D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_, _, _ := load_Gamma0_fp(SL2O, D);
+alpha_can, _, _ := smith_normal_form_canonical(D, O);
+d_entry := SL2O`gamma0fp_dict[alpha_can];
+PSigma := d_entry["group"];        // the STORED presentation quo<F | relations>
+incl   := d_entry["inclusion"];    // PSigma -> sl2quo (words on stored fp_generators)
+
+ng0  := Ngens(PSigma);
+rels := Relations(PSigma);
+printf "stored presentation: %o generators, %o relations\n", ng0, #rels;
+
+// Generator matrices aligned with PSigma.i exactly as load_Gamma0_fp
+// interprets them: evaluate incl(PSigma.i) on the SL2 generator matrices.q
+mats    := [fp_element_to_matrix(SL2O, incl(PSigma.i))    : i in [1..ng0]];
+matsinv := [fp_element_to_matrix(SL2O, incl(PSigma.i)^-1) : i in [1..ng0]];
+one := mats[1] * matsinv[1];
+assert one * mats[1] eq mats[1] and mats[1] * one eq mats[1];
+minus_one := -one;
+
+eval_word := function(w)
+    m := one;
+    for j in Eltseq(w) do
+        m := m * (j gt 0 select mats[j] else matsinv[-j]);
+    end for;
+    return m;
+end function;
+
+// Sanity that the abelianization-level check is blind (documents WHY this
+// corruption survived every existing gate):
+aq := AQInvariants(PSigma);
+printf "AQInvariants(PSigma) = %o  (matches stored ab field: %o)\n",
+    aq, aq eq g0`abelianization;
+
+//trying to identify if there is a permutations for the original 3.1_7.m784.112.56.1.49.7.1.1 example
+
+mat_gens:=SL2O`gamma0fp_dict[D]["matrix_generators"];
+//#Generators(PSigma) eq #mat_gens;
+
+//rel_words:=[LHS(r1) * RHS(r1)^-1 : r1 in rels];
+//[#Set(Eltseq(w)) : w in rel_words];
+
+//m := evaluate_relation(mat_gens,Eltseq(w))
+//[ g^4 : g in [mat_gens[2], mat_gens[10]]]; //the item in the first relation should be mat_gens[2] or mat_gens[10]
+
+npass := 0; nfail := 0;
+for ri in [1..#rels] do
+    w := LHS(rels[ri]) * RHS(rels[ri])^-1;
+    m := evaluate_relation(mat_gens,Eltseq(w));
+    m;
+    if (m eq one) or (m eq minus_one) then
+        npass +:= 1;
+    else
+        nfail +:= 1;
+        if nfail le 5 then
+            printf "  *** RELATOR %o FAILS: word=%o evaluates to\n%o\n",
+                ri, Eltseq(w), m;
+        end if;
+    end if;
+end for;
+if nfail gt 5 then
+    printf "  ... (%o further failing relators suppressed)\n", nfail - 5;
+end if;
+
+printf "\nrelator matrix evaluation: %o/%o pass, %o FAIL\n", npass, #rels, nfail;
+if nfail gt 0 then
+    printf "*** ISSUE #335 REPRODUCED: stored generators do not satisfy stored relations ***\n";
+end if;
+
+// Regression gate: must pass once the record is repaired/regenerated.
+assert nfail eq 0;
+printf "test-335-mre: PASS (record is clean)\n";

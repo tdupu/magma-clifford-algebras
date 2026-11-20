@@ -1,0 +1,358 @@
+Z := Integers();
+Q := FieldOfFractions(Z);
+
+load "orders.mag";
+load "sl2elts.mag";
+load "CliffordEuclidean.mag";
+load "SphereFunctions.mag";
+
+//######################################
+function GetCurvature(x,O,cl,Inds,Zn,Qn,is_vec,nm)
+//######################################
+//alpha/n is in best case scenario unimodular and so its curvature n.
+//The curvature can decrease from n, which makes a larger radius.
+
+/*
+d := 3;
+cl, is_vec, Q2d, star_v, star, gens, gfix, size_cl, size_mat, left_to_vec, right_to_vec, get_d, prods_n := cliff(d,Q);
+prime := hom<cl->cl|[cl.i*(-1)^#([x: x in [0..d-1]|((i-1) div 2^x) mod 2 eq 1]): i in [1..2^d]]>;
+bar := func<x|star(prime(x))>;
+nm := func<x|x*bar(x)>;
+mygens:=[cl.i : i in [1..8]];
+ord := Order(Z,mygens); //Lipschitz Order
+mos := all_max(mygens); //There is a unique maximal order containing the Lipschitz order
+O:=mos[1];
+inds:=[ 2^(n)+1 : n in [0..d-1]];
+I:=[cl.j : j in inds];
+Inds := Sort(inds cat [1]);
+Zn := RSpace(Z,#Eltseq(O.1));
+Qn := RSpace(Q,#Eltseq(O.1));
+N:=4;
+A:=[i-N : i in [0..2*N]];
+mesh:=[ a/(2*N)+ I[1]*b/(2*N)+I[2]*c/(2*N)+I[3]*d/(2*N) : a in A, b in A, c in A, d in A];
+x:=mesh[100];
+GetCurvature(x,O,cl,Inds,Zn,Qn,is_vec,nm)
+64
+*/
+    pair:=GetUnimodularPair(x,O,cl,Inds,Zn,Qn,is_vec);
+    curvature := nm(cl ! pair[1])[1];
+    return curvature;
+    end function;
+
+//######################################
+function KillRepeats(my_list)
+//######################################
+/*
+my_list:= [1,1,1,2,2,2,3,3,3];
+my_other_list:= [* 1,1,1,2,2,2,3,3,3 *];
+KillRepeats(my_list);
+KillRepeats(my_other_list);
+
+*/
+    new_list := [];
+    for item in my_list do
+        if not (item in new_list) then
+            new_list := new_list cat [item];
+        end if;
+    end for;
+    return new_list;
+end function;
+
+//####################################
+function GenerateMesh(N,I,cl)
+//####################################
+/*
+N:=2;
+A:=[i-N : i in [0..2*N]];
+mesh:=[ a/(2*N)+ I[1]*b/(2*N)+I[2]*c/(2*N)+I[3]*d/(2*N) : a in A, b in A, c in A, d in A];
+my_mesh:=GenerateMesh(2,I,cl);
+mesh eq my_mesh;
+//#mesh;
+//mesh:=KillRepeats(mesh);
+//#mesh;
+*/
+    A:=[i-N : i in [0..2*N]];
+    mesh:=[ cl ! (a/(2*N)+ I[1]*b/(2*N)+I[2]*c/(2*N)+I[3]*d/(2*N)) : a in A, b in A, c in A, d in A];
+    return mesh;
+end function;
+
+//#####################################
+function GetDenominator(x)
+//#####################################
+    return LCM([Denominator(i): i in Eltseq(x)]);
+    end function;
+    
+//#####################################
+function IsCoveredCliff(r1,x1,r2,x2,nm)
+//#####################################
+/*
+x1 := cl ! 0;
+r1 := 1;
+x2 := (-1/2)*(1+I[1]+I[2]+I[3]);
+r2 := 1;
+IsCoveredCliff(x1,r1,x2,r2,nm);
+false
+
+zero := cl ! 0;
+mesh := [* zero *];
+IsCoveredCliff(zero,1,zero,1/2);
+true
+*/
+  if (Sqrt(nm(x2 - x1)[1]) + r2) le r1 then
+    return true;
+  else
+    return false;
+  end if;
+  end function;
+    
+//#####################################
+function RemoveCovered(x1,r1,r2,mesh,nm)
+//#####################################
+/*
+big_mesh:=GenerateMesh(5,I,cl);
+#big_mesh;
+new_mesh:=RemoveCovered(cl ! 0,1,1/Sqrt(2),big_mesh);
+#new_mesh;
+14641
+14320
+
+//Well that was disappointing.
+
+*/
+    actually_needed:=[* *];
+    for x in mesh do
+        if not IsCoveredCliff(x1,r1,x,r2,nm) then
+            actually_needed := actually_needed cat [* x *];
+            end if;
+        end for;
+    return actually_needed;
+end function;
+
+//#####################################
+function PositiveMesh(N,I,cl)
+//#####################################
+/*
+pmesh:=PositiveMesh(5,I,cl);
+#pmesh
+*/
+    A := [i/(2*N) : i in [0..N]];
+    B := KillRepeats(A cat [-a : a in A]);
+    return [a+b*I[1]+c*I[2]+d*I[3] : a in B, b in A, c in A, d in A];
+end function;
+
+//###############################
+function FareySequence(N)
+//###############################
+/*
+FareySequence(3);
+[ 0, 1/4, 1/3, 2/5, 1/2, 3/5, 2/3, 3/4, 1 ]
+*/
+    list:=[0,1];
+    for i in [1..N] do
+        new_stuff:=[];
+        len_list:=#list;
+        for i in [1..len_list-1] do
+            p:=Numerator(list[i]);
+            q:=Denominator(list[i]);
+            r:=Numerator(list[i+1]);
+            s:=Denominator(list[i+1]);
+            new_element:=[(p+r)/(q+s)];
+            new_stuff := new_stuff cat new_element;
+        end for;
+        list:= Sort(new_stuff cat list);
+    end for;
+    return list;
+end function;
+
+//###############################
+function OneDimensionalFareyMesh(N)
+//###############################
+/*
+OneDimensionalFareyMesh(3);
+[ -1/2, -2/5, -1/3, -1/4, 0, 0, 1/4, 1/3, 2/5, 1/2 ]
+
+*/
+    F:=FareySequence(N);
+    n:=Ceiling(#F/2);
+    return Sort([F[a] : a in [1..n]] cat [-F[a] : a in [1..n]]);
+end function;
+
+//#####################################
+function PositiveFareyMesh(N,I,cl)
+//#####################################
+/*
+#PositiveFareyMesh(4,I,cl)
+12393
+*/
+    F:=FareySequence(N);
+    n:=Ceiling(#F/2);
+    A:=[F[a] : a in [1..n]];
+    B:=KillRepeats(Sort([F[a] : a in [1..n]] cat [-F[a] : a in [1..n]]));
+    return [a+b*I[1]+c*I[2]+d*I[3] : a in B, b in A, c in A, d in A];
+end function;
+
+//#############################################
+function IsIntersectingCliff(x1,r1,x2,r2,nm)
+//#############################################
+
+/*
+x0:= cl ! 0;
+r0:=1;
+x1:=(1+I[1]+I[2]+I[3]);
+r1:=2;
+IsIntersectingCliff(x0,r0,x1,r1,nm);
+true
+
+x0:= cl ! 0;
+r0:=1;
+x1:=(1+I[1]+I[2]+I[3]);
+r1:=1;
+IsIntersectingCliff(x0,r0,x1,r1,nm);
+false
+*/
+  if nm(x2 - x1)[1] ge (r1 + r2)^2 then
+    return false;
+  else
+    return true;
+  end if;
+end function;
+
+//#############################################
+function GetInterceptCliff(x1,r1sq,x2,r2sq,nm)
+//#############################################
+/*
+x0:= cl ! 0;
+r0:=1;
+x1:=(1+I[1]+I[2]+I[3]);
+r1:=2;
+x:=GetInterceptCliff(x0,r0sq,x1,r1sq,nm);
+(1/8 1/8 1/8   0 1/8   0   0   0)
+*/
+    if IsIntersectingCliff(x1,r1sq,x2,r2sq,nm) then //we maybe don't want to test every time
+      dsq := nm(x2 - x1)[1];
+      x := (1/2)*(x1 + x2) + (1/2)*((r2sq - r1sq)/dsq)*(x1 - x2);
+      return  x;
+    else
+        return false;
+    end if;
+end function;
+
+//#############################################
+function GetPointAndNormal(x0,r0sq,x1,r1sq,nm,Inds)
+//#############################################
+/*
+x0:= cl ! 0;
+r0:=1;
+x1:=(1+I[1]+I[2]+I[3]);
+r1:=2;
+GetPointAndNormal(x0,r0sq,x1,r1sq,nm,Inds);
+*/
+    x:=GetInterceptCliff(x0,r0sq,x1,r1sq,nm);
+    normal:=[Eltseq(x1-x0)[Inds[i]] : i in [1..4]];
+    point:=[Eltseq(x)[Inds[i]] : i in [1..4]];
+    return [* point , normal*];
+end function;
+
+//#############################################
+function CreateLinearForm(point,normal,Z)
+//#############################################
+/*
+A4<z0,z1,z2,z3> := AffineSpace(Q,4);
+Z:=[z0,z1,z2,z3];
+*/
+    linear_form:=0;
+    terms:=[normal[i]*(Z[i]-point[i]) : i in [1..4]];
+    for t in terms do
+        linear_form:= linear_form +t;
+    end for;
+    return linear_form;
+end function;
+
+//##################################################
+function GetMoreNeighbors(t,neighbors,nm)
+//##################################################
+    double_neighbors:=[* *];
+    for s in neighbors[2..#neighbors] do
+        if (IsIntersectingCliff(t[2],Sqrt(t[1]),s[2],Sqrt(s[1]),nm) and (s ne t)) then
+            double_neighbors:=double_neighbors cat [* s *];
+        end if;
+    end for;
+    return double_neighbors;
+end function;
+
+function GetHeightSqCliff(s,x,nm)
+/*
+B0:=[* 1,0*];
+GetHeightSqCliff(B0,1/2);
+*/
+  rsq:=s[1];
+  v:=s[2];
+  dsq := nm(v - x)[1];
+  if dsq gt rsq then
+    return 0;
+  else
+    return rsq - dsq;
+  end if;
+end function;
+
+function GetMaxSphereCliff(x, spheres,nm)
+  max_sphere := [* 1, 0 *];
+  max_htsq:=0;
+  for sphere in spheres do
+    htsq:=GetHeightSqCliff(sphere, x,nm);
+    if max_htsq lt htsq then
+      max_sphere := sphere;
+      max_htsq := htsq;
+    end if;
+  end for;
+  return [* max_htsq,max_sphere *];
+end function;
+
+//#################################
+function CreateMesh(coeffs,basis)
+//#################################
+    my_mesh:=[* 0 *];
+    for b in basis do
+        my_mesh:=[* x+c*b : c in coeffs, x in my_mesh *];
+    end for;
+    return my_mesh;
+end function;
+
+//###############################
+function GetIndex(mo,lambda,mu)
+//###############################
+/*
+N:=3;
+A0:=FareySequence(N);
+A:=Sort(KillRepeats([-x:x in A0] cat A0));
+full_mesh:=CreateMesh(A,[1] cat I);
+x:=full_mesh[10000];
+vector_dim:=#I+1;
+kappa(O,x,vector_dim);
+pair:=GetUnimodularPair(x,O,cl,Inds,Zn,Qn,is_vec);
+curvature:=nm(pair[1])[1];
+curvature;
+*/
+    ri := rideal<mo|lambda,mu>;
+    gens := [Solution(Matrix([Eltseq(i): i in Basis(mo)]),Vector(Eltseq(i))): i in Basis(ri)];
+    ind := Determinant(Matrix(gens));
+    return ind;
+end function;
+
+//#########################################
+function kappa(O,x,vector_dim)
+//#########################################
+     mu:=LCM([Denominator(a) : a in Eltseq(x)]);
+     lambda:=mu*x;
+     exponent:=2^(vector_dim-2);
+     junk,root:=IsPower(GetIndex(O,mu,mu)/GetIndex(O,mu,lambda),exponent);
+     return root;
+end function;
+
+//#########################################
+function NormalizedNorm(O,lambda,mu,vector_dim)
+//#########################################
+    exponent:=2^(vector_dim-2);
+    junk,root:=IsPower(GetIndex(O,mu,lambda),exponent);
+    return root;
+end function;

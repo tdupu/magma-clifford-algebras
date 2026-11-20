@@ -1,0 +1,108 @@
+// A hemisphere is represented by the tuple <centre, radius^2>.
+// Since this is just for practice, we'll do it for Q(sqrt -23) and
+// see if we can reproduce Lingham
+
+// A point is a pair of numbers (a,b) representing a + b sqrt -23.
+Qr<r> := QuadraticField(-23);
+w := (r+1)/2;
+mo := MaximalOrder(Qr);
+A2 := AffineSpace(Q,2);
+small := [[i/2,j/2]: i,j in [-2..2]|IsEven(i+j) and AbsoluteValue(i)+AbsoluteValue(j) le 2];
+C := ComplexField(100);
+R := Parent(Real(C.1));
+SetDefaultRealField(R);
+
+toc := hom<Qr->C|Sqrt(C!-23)>;
+
+nm := func<x|Norm(Qr!x)>;
+
+function is_principal(elts)
+  id := ideal<mo|[Qr!i: i in elts]>;
+  isp,gen := IsPrincipal(id);
+  if not isp then gen := 0; end if;
+  return isp, gen;
+end function;
+
+function radius(pair)
+  d := LCM([Denominator(i): i in pair]);
+  n := (pair[1]+pair[2]*r)*d;
+  isp,gen := is_principal([n,d]);
+  return (isp select Norm(gen)/d^2 else 0);
+end function;
+
+// condition on a point for the sphere s1 to be higher than the sphere s2
+function sphere_ineq(s1,s2)
+  cond := s1[2]-(A2.1-s1[1,1])^2-23*(A2.2-s1[1,2])^2-(s2[2]-(A2.1-s2[1,1])^2-23*(A2.2-s2[1,2])^2);
+  assert Degree(cond) eq 1;
+  return cond;
+end function;
+
+// list potential cusps with denominator of norm d
+function denom_d(d,done_cusps)
+  nums := [[a/2,b/2]: a in [0..2*d-1], b in [0..d-1]|IsEven(a-b) and Z!Norm(Qr![a/2,b/2]) mod d eq 0];
+  prins := [[i/d: i in x]: x in nums|is_principal([x,[d,0]])];
+  new_cusps := [x: x in prins|[i/d: i in x] notin done_cusps];
+  return new_cusps;
+end function;
+
+function sage_lp(sphere,known,fn)
+  if #known eq 0 then return true; end if;
+  given := known join {@<[i-k[1,1],1/2-k[1,2]],k[2]>: i in [1/2,-1/2], k in known@};
+  translates := {@<[x[1,1]+s[1],x[1,2]+s[2]],x[2]>: x in given, s in small@};
+  if sphere in translates then return false; end if;
+  ineqs := [sphere_ineq(sphere,t): t in translates|t[1,2] ge 0];
+  
+  file := Open(fn,"w");
+  /*Write(file,"lp = MixedIntegerLinearProgram(solver=\"InteractiveLP\")\n");
+  Write(file,"v = lp.new_variable()\n");
+  Write(file,"x,y = v['x'],v['y']\n");
+  Write(file,"lp.set_objective(x+y)");*/
+  for i in ineqs do
+    // need to be more careful
+    str := Sprintf("lp.add_constraint(%o*x %o %o*y %o %o >= pow(10,-20))\n",mc(i,A2.1), Sign(mc(i,A2.2)), AbsoluteValue(mc(i,A2.2)), Sign(mc(i,1)), AbsoluteValue(mc(i,1))) where mc is MonomialCoefficient;
+    Write(file,str);
+  end for;
+  delete file;
+  ans := System("sage can_be_pos.sage") div 256;
+  return (ans ne 0);
+end function;
+
+// Does a sphere ever rise up above the known ones?
+function is_needed(sphere,known)
+  // do we need more?  I don't think so
+  if #known eq 0 then return true; end if;
+  given := known join {@<[i-k[1,1],1/2-k[1,2]],k[2]>: i in [1/2,-1/2], k in known@};
+  translates := {@<[x[1,1]+s[1],x[1,2]+s[2]],x[2]>: x in given, s in small@};
+  if sphere in translates then return false; end if;
+  ineqs := [sphere_ineq(sphere,t)-10^-20: t in translates|t[1,2] ge 0];
+  lhs := Matrix([[MonomialCoefficient(i,A2.j): j in [1,2]]: i in ineqs]);
+  rhs := Matrix([[-MonomialCoefficient(i,1)]: i in ineqs]);
+  rels := Matrix(Q,[[1]: i in ineqs]);
+  obj := Matrix(Q,[[1,1]]);
+  
+  lp := LPProcess(Q,2);
+  AddConstraints(lp,lhs,rhs: Rel := "ge");
+  SetObjectiveFunction(lp,obj);
+  for i in [1,2] do SetLowerBound(lp,i,Q!-100); end for;
+  sol,q := Solution(lp);
+  error if q in [1,4], "problem in linear programming";
+  if q eq 2 then return false; end if;
+  error if exists{c: c in ineqs|Evaluate(c,sol[1]) lt 0}, "bug in Magma linear programming";
+  return (q ne 2); // 2 is an infeasible problem
+end function;
+
+done_cusps := {@@};
+spheres := {@@};
+for d in [1..20] do
+  pd := denom_d(d,done_cusps);
+  done_cusps join:= {@x: x in pd@};
+  for p in pd do
+    rad := radius(p);
+    assert rad ne 0;
+    // if sage_lp(<p,rad>,spheres,"lp_problem") then
+    if is_needed(<p,rad>,spheres) then
+      Include(~spheres,<p,rad>);
+    end if;
+  end for;
+  "done", d, "with", #spheres, "spheres found";
+end for;

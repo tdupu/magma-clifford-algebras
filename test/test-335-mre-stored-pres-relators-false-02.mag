@@ -1,0 +1,255 @@
+// test-335-mre-stored-pres-relators-false-02.mag
+//
+// For two stored Gamma0 records (.16.3 and .4.1): demonstrates the
+// generator-ordering bug (0/N relators pass with stored ordering)
+// and finds the correct permutation via arc-consistency + backtracking.
+//
+// Root cause (he-qbrp): Generators(GrpFP) uses set-hash order, not G.i
+// index order. fp_generators and matrix_generators were both written in
+// Generators() order, so they are consistently permuted relative to the
+// FP group's 1-based indices. The relators use 1-based index order.
+//
+// Strategy: find permutation sigma so that stored_mat_gens[sigma(i)]
+// satisfies every relator when used for generator position i.
+// Arc-consistency propagation prunes candidates; MRV backtracking finds
+// the unique valid permutation.
+//
+// Run from magma/test/:  magma test-335-mre-stored-pres-relators-false-02.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.1_7.m784.112.56.1.49.7.1.1";
+items := [
+    "3.1_7.m784.112.56.1.49.7.1.1.16.3",
+    "3.1_7.m784.112.56.1.49.7.1.1.4.1"
+];
+
+T0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+O    := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_mag, 2);
+printf "SL2O loaded. CPU=%.2os\n\n", Cputime(T0);
+
+// Evaluate a word under a partial permutation (perm[i]=j means gen i -> mat_gens[j]).
+// Returns: "pass", "fail", or "partial" (some generators not yet assigned).
+eval_with_perm := function(mat_gens, mat_inv, perm, w)
+    one := mat_gens[1] * mat_inv[1];
+    minus_one := -one;
+    m := one;
+    for x in w do
+        j := perm[Abs(x)];
+        if j eq 0 then return "partial", one; end if;
+        mat := (x gt 0) select mat_gens[j] else mat_inv[j];
+        m := m * mat;
+    end for;
+    if (m eq one) or (m eq minus_one) then return "pass", m; end if;
+    return "fail", m;
+end function;
+
+// Arc-consistency propagation: tighten candidates[i] using relators where
+// all generators except one are already fixed (perm[g] != 0).
+// Repeats until no further tightening occurs.
+propagate := procedure(~cands, ~perm, mat_gens, mat_inv, rels)
+    changed := true;
+    while changed do
+        changed := false;
+        for r in rels do
+            w := Eltseq(LHS(r) * RHS(r)^-1);
+            gen_set := {Abs(x) : x in w};
+            free := [g : g in gen_set | perm[g] eq 0];
+            if #free ne 1 then continue; end if;
+            fg := free[1];
+            new_c := {};
+            for j in cands[fg] do
+                tp := perm; tp[fg] := j;
+                stat, _ := eval_with_perm(mat_gens, mat_inv, tp, w);
+                if stat eq "pass" then Include(~new_c, j); end if;
+            end for;
+            if new_c ne cands[fg] then
+                cands[fg] := new_c;
+                changed := true;
+                if #new_c eq 1 then perm[fg] := Rep(new_c); end if;
+            end if;
+        end for;
+    end while;
+end procedure;
+
+// Pick the unassigned generator with the fewest candidates (MRV heuristic).
+// Returns -1 if all generators are assigned.
+mrv_gen := function(perm, cands)
+    best_n := 99999; best_i := -1;
+    for i in [1..#perm] do
+        if perm[i] ne 0 then continue; end if;
+        n := #cands[i];
+        if n lt best_n then best_n := n; best_i := i; end if;
+    end for;
+    return best_i;
+end function;
+
+for item_label in items do
+    printf "=== %o ===\n", item_label;
+    Ti := Cputime();
+
+    fname := get_lmfdb_gamma0_path(O) * item_label;
+    g0 := read_lmfdb_gamma0(fname : single := true)[1];
+    printf "Stored: index=%o hom=%o cusps=%o manin=%o\n",
+        g0`index, g0`homological_rank, g0`num_cusps, g0`manin_rank;
+
+    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    _, _, _ := load_Gamma0_fp(SL2O, D);
+    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    d_entry := SL2O`gamma0fp_dict[alpha_can];
+    PSigma := d_entry["group"];
+
+    ng := Ngens(PSigma);
+    rels := Relations(PSigma);
+    printf "Presentation: %o generators, %o relations\n", ng, #rels;
+
+    mat_gens := d_entry["matrix_generators"];
+    mat_inv  := [m^(-1) : m in mat_gens];
+    one      := mat_gens[1] * mat_inv[1];
+
+    // (a) Confirm bug: stored ordering fails
+    nfail_stored := 0;
+    for r in rels do
+        w := Eltseq(LHS(r) * RHS(r)^-1);
+        m := evaluate_relation(mat_gens, w);
+        if not ((m eq one) or (m eq -one)) then nfail_stored +:= 1; end if;
+    end for;
+    printf "WRONG (stored ordering): %o/%o FAIL\n", nfail_stored, #rels;
+
+    // (b) Find correct permutation via AC propagation + MRV backtracking
+    cands0 := [{j : j in [1..ng]} : i in [1..ng]];
+    perm0  := [0 : i in [1..ng]];
+
+    // Phase 1: pure-relator filtering
+    for r in rels do
+        w := Eltseq(LHS(r) * RHS(r)^-1);
+        if #{Abs(x) : x in w} ne 1 then continue; end if;
+        fg := Abs(w[1]);
+        new_c := {};
+        for j in cands0[fg] do
+            m := one;
+            for x in w do
+                m := m * (x gt 0 select mat_gens[j] else mat_inv[j]);
+            end for;
+            if (m eq one) or (m eq -one) then Include(~new_c, j); end if;
+        end for;
+        cands0[fg] := new_c;
+        if #new_c eq 1 then perm0[fg] := Rep(new_c); end if;
+    end for;
+
+    // Phase 2: full AC propagation
+    propagate(~cands0, ~perm0, mat_gens, mat_inv, rels);
+
+    printf "Candidates after propagation: [%o]\n",
+        Join([IntegerToString(#cands0[i]) : i in [1..ng]], ",");
+
+    free_count := #{i : i in [1..ng] | perm0[i] eq 0};
+    printf "Free positions remaining: %o/%o\n", free_count, ng;
+
+    // Phase 3: stack-based MRV backtracking with forward propagation
+    //
+    // Each stack entry stores (gen_being_tried, current_perm, current_cands).
+    // s_cidx[d] = index into the available candidates at depth d.
+    // On success we push to depth d+1; on exhaustion we pop and increment cidx.
+
+    found := false; iters := 0; final_perm := [];
+    LIMIT := 5000000;
+
+    if free_count eq 0 then
+        found := true; final_perm := perm0;
+    else
+        // Stack: parallel seqs, one entry per depth
+        s_gen  := [mrv_gen(perm0, cands0)];
+        s_cidx := [1];
+        s_perm := [perm0];
+        s_cands := [cands0];
+
+        while #s_gen ge 1 and iters lt LIMIT do
+            iters +:= 1;
+            d   := #s_gen;
+            gen := s_gen[d];
+
+            if gen eq -1 then
+                // All generators assigned
+                found := true; final_perm := s_perm[d]; break;
+            end if;
+
+            cidx := s_cidx[d];
+            p    := s_perm[d];
+            c    := s_cands[d];
+
+            // Candidates available at this depth (not yet used)
+            used_set := {p[i] : i in [1..ng] | p[i] ne 0};
+            avail := [j : j in c[gen] | j notin used_set];
+
+            if cidx gt #avail then
+                // Exhausted; backtrack
+                Remove(~s_gen, d); Remove(~s_cidx, d);
+                Remove(~s_perm, d); Remove(~s_cands, d);
+                if #s_gen ge 1 then
+                    s_cidx[#s_gen] +:= 1;
+                end if;
+                continue;
+            end if;
+
+            j := avail[cidx];
+
+            // Tentatively assign and propagate
+            wp := p; wp[gen] := j;
+            wc := c; wc[gen] := {j};
+            propagate(~wc, ~wp, mat_gens, mat_inv, rels);
+
+            // Check: no empty candidate set, no relator violation
+            ok := &and[#wc[i] ge 1 : i in [1..ng]];
+            if ok then
+                for r in rels do
+                    w := Eltseq(LHS(r) * RHS(r)^-1);
+                    stat, _ := eval_with_perm(mat_gens, mat_inv, wp, w);
+                    if stat eq "fail" then ok := false; break; end if;
+                end for;
+            end if;
+
+            if ok then
+                next_gen := mrv_gen(wp, wc);
+                Append(~s_gen,   next_gen);
+                Append(~s_cidx,  1);
+                Append(~s_perm,  wp);
+                Append(~s_cands, wc);
+            else
+                s_cidx[d] +:= 1;
+            end if;
+        end while;
+    end if;
+
+    if found then
+        printf "PERMUTATION FOUND (%o iters): %o\n", iters,
+            [final_perm[i] : i in [1..ng]];
+        perm_mats := [mat_gens[final_perm[i]] : i in [1..ng]];
+        nfail_perm := 0;
+        for r in rels do
+            w := Eltseq(LHS(r) * RHS(r)^-1);
+            m := evaluate_relation(perm_mats, w);
+            if not ((m eq one) or (m eq -one)) then nfail_perm +:= 1; end if;
+        end for;
+        printf "CORRECT (permuted ordering): %o/%o FAIL\n", nfail_perm, #rels;
+        assert nfail_perm eq 0;
+        printf "ASSERTION PASSED: all %o relators hold.\n", #rels;
+    elif iters ge LIMIT then
+        printf "SEARCH LIMIT (%o iters). Apply he-7tvo code fix first.\n", LIMIT;
+    else
+        printf "No valid permutation found in %o iters.\n", iters;
+    end if;
+
+    printf "Item CPU=%.2os\n\n", Cputime(Ti);
+end for;
+
+printf "All done. Total CPU=%.2os\n", Cputime(T0);
+quit;

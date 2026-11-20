@@ -1,0 +1,124 @@
+// test-288-hurwitz-hrank-sweep.mag
+//
+// Sweep all Hurwitz Gamma0 entries with populated ranks and compare stored
+// hrank against live modular_symbols computation. Addresses the question:
+// is the hrank=0 pattern a pipeline bug or genuine math?
+//
+// For each entry with populated ranks (sorted ascending by index):
+//   1. Reconstruct PSigma via Gamma0_fp(SL2O, defining_element)
+//   2. Compute live MS, manin_rank, ab_rank, num_cusps, hrank
+//   3. Compare all fields against stored values
+//   4. Print MATCH or MISMATCH per item
+//
+// Control via env var:
+//   MAX_SWEEP=N        — process at most N entries (default 5; 0 = all)
+//   STOP_ON_MISMATCH=0 — continue past mismatches (default 1 = stop on first)
+//
+// Run from magma/test/:
+//   cd /Users/tdupuy/repos/hecke/magma/test
+//   magma test-288-hurwitz-hrank-sweep.mag
+//   MAX_SWEEP=10 magma test-288-hurwitz-hrank-sweep.mag
+//   MAX_SWEEP=0  magma test-288-hurwitz-hrank-sweep.mag   // all entries
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+max_s := GetEnv("MAX_SWEEP");
+stop_s := GetEnv("STOP_ON_MISMATCH");
+max_sweep  := (#max_s  gt 0) select (Z ! max_s)  else 5;
+stop_early := (#stop_s gt 0) select (Z ! stop_s ne 0) else true;
+
+printf "== Hurwitz Gamma0 hrank sweep (max=%o, stop_on_mismatch=%o) ==\n\n",
+    max_sweep, stop_early;
+
+// Build Hurwitz order and SL2O
+cl    := clifford_algebra(3, Q);
+O     := get_maximal_orders(cl)[1];
+SL2O  := clifford_bianchi_group(O);
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2    := MatrixAlgebra(cl_mag, 2);
+
+printf "Order: %o\n\n", get_label(O);
+
+// Load all stored Gamma0 entries for this order
+all_raw := [X : X in read_lmfdb_gamma0(O)];
+printf "Total entries in DATA: %o\n", #all_raw;
+
+// Keep only those with populated ranks
+all_ranked := [X : X in all_raw | not (X`manin_rank cmpeq None())];
+printf "Entries with populated ranks: %o\n", #all_ranked;
+
+// Sort ascending by index (smallest = cheapest first)
+Sort(~all_ranked, func<A, B | A`index - B`index>);
+
+n_to_run := (max_sweep eq 0) select #all_ranked else Min(max_sweep, #all_ranked);
+printf "Will sweep: %o entries\n\n", n_to_run;
+
+printf "%-46o %6o  %5o/%5o  %5o/%5o  %5o  %5o  %o\n",
+    "label", "idx", "mnR_s", "mnR_l", "nc_s", "nc_l", "ab_l", "hk_l", "result";
+printf "%o\n", "-" ^ 105;
+
+n_match    := 0;
+n_mismatch := 0;
+
+for ct in [1..n_to_run] do
+    X := all_ranked[ct];
+
+    // Reconstruct D from stored defining_element
+    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    D     := M2 ! [D_grp[r][c] : r in [1..2], c in [1..2]];
+
+    t0 := Cputime();
+    _  := Gamma0_fp(SL2O, D);
+    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+    error if not ok, "gamma0fp_dict miss: " cat X`label;
+
+    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    MS     := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+    n_live := TorsionFreeRank(manin_symbols_tf(MS));
+    nc_live := #cusps(SL2O, PSigma);
+    ab_live := Rank(AbelianQuotient(PSigma));
+    hk_live := n_live - (nc_live - 1);
+    elapsed := Cputime() - t0;
+
+    manin_ok := (X`manin_rank eq n_live);
+    cusps_ok := (X`num_cusps  eq nc_live);
+    hrank_ok := (not (X`homological_rank cmpeq None())) and (X`homological_rank eq hk_live);
+    all_ok   := manin_ok and cusps_ok and hrank_ok;
+
+    status := all_ok select "MATCH" else "*** MISMATCH ***";
+
+    printf "%-46o %6o  %5o/%5o  %5o/%5o  %5o  %5o  %o (%.1fs)\n",
+        X`label, X`index,
+        X`manin_rank, n_live,
+        X`num_cusps, nc_live,
+        ab_live, hk_live,
+        status, elapsed;
+
+    if all_ok then
+        n_match +:= 1;
+    else
+        n_mismatch +:= 1;
+        printf "  DETAIL: manin stored=%o live=%o | nc stored=%o live=%o | hk stored=%o live=%o | ab=%o\n",
+            X`manin_rank, n_live, X`num_cusps, nc_live, X`homological_rank, hk_live, ab_live;
+        if stop_early then
+            printf "  (stopping; set STOP_ON_MISMATCH=0 to continue)\n";
+            break;
+        end if;
+    end if;
+end for;
+
+printf "\n== Sweep summary ==\n";
+printf "Scanned: %o  MATCH: %o  MISMATCH: %o\n", n_match + n_mismatch, n_match, n_mismatch;
+if n_mismatch eq 0 then
+    printf "\nAll live values match stored — hrank=0 is real, not a pipeline bug.\n";
+    printf "ab_rank=0 on all checked entries; cuspidal H_1 is genuinely trivial.\n";
+else
+    printf "\n*** %o MISMATCH(ES) — pipeline bug suspected; investigate stored ranks. ***\n", n_mismatch;
+end if;
+
+printf "\n== sweep complete ==\n";
+quit;

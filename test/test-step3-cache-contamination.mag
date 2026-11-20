@@ -1,0 +1,81 @@
+// test-step3-cache-contamination.mag — #188 Step 3 probe (a)
+//
+// Tests whether the cusps() cache contaminates results across calls.
+// If calling fast first then slow gives different cusps than slow alone
+// (or vice versa), the cache state is the bug.
+//
+// Per cozy's 07:07 directive — parallel to cusp's per-cusp ind probe.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+label := "2.1.m4.1.2.1.1.2.1.1.12.4";
+SL2O := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := clifford_order(SL2O);
+cl     := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+
+X := load_lmfdb_gamma0(Split(Read(data_dir * label), "\n")[1]);
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+alpha := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_ := Gamma0_fp(SL2O, alpha);
+d_entry := SL2O`gamma0fp_dict[alpha];
+T_mat   := [M2 ! M : M in d_entry["right_transversal_matrix"]];
+PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+
+procedure clear_cusp_cache(SL2O, alpha)
+    if alpha in Keys(SL2O`gamma0fp_dict) then
+        d := SL2O`gamma0fp_dict[alpha];
+        if "cusps"         in Keys(d) then Remove(~d, "cusps"); end if;
+        if "cusp_matrices" in Keys(d) then Remove(~d, "cusp_matrices"); end if;
+        if "num_cusps"     in Keys(d) then Remove(~d, "num_cusps"); end if;
+        SL2O`gamma0fp_dict[alpha] := d;
+    end if;
+end procedure;
+
+// Reference: pure slow, fresh cache.
+clear_cusp_cache(SL2O, alpha);
+csps_ref, _ := cusps(SL2O, PSigma);
+printf "REF (slow only, fresh): %o cusps\n", #csps_ref;
+
+// Order 1: fast first, then slow.
+clear_cusp_cache(SL2O, alpha);
+csps_fast_1, _ := cusps(SL2O, PSigma
+    : gamma0_defining_matrix := alpha, right_transversal := T_mat);
+printf "fast (after clear): %o cusps\n", #csps_fast_1;
+csps_slow_1, _ := cusps(SL2O, PSigma);
+printf "slow (after fast):  %o cusps\n", #csps_slow_1;
+
+// Order 2: slow first, then fast (fresh cache before each).
+clear_cusp_cache(SL2O, alpha);
+csps_slow_2, _ := cusps(SL2O, PSigma);
+printf "slow (after clear): %o cusps\n", #csps_slow_2;
+clear_cusp_cache(SL2O, alpha);
+csps_fast_2, _ := cusps(SL2O, PSigma
+    : gamma0_defining_matrix := alpha, right_transversal := T_mat);
+printf "fast (after slow): %o cusps\n", #csps_fast_2;
+
+// Compare against reference.
+slow_1_matches := SequenceToSet(csps_slow_1) eq SequenceToSet(csps_ref);
+slow_2_matches := SequenceToSet(csps_slow_2) eq SequenceToSet(csps_ref);
+fast_1_matches := SequenceToSet(csps_fast_1) eq SequenceToSet(csps_ref);
+fast_2_matches := SequenceToSet(csps_fast_2) eq SequenceToSet(csps_ref);
+
+printf "\n=== Comparison vs REF (slow alone, fresh) ===\n";
+printf "slow_1 (after fast): %o eq REF? %o\n", #csps_slow_1, slow_1_matches;
+printf "slow_2 (after clear): %o eq REF? %o\n", #csps_slow_2, slow_2_matches;
+printf "fast_1 (after clear): %o eq REF? %o\n", #csps_fast_1, fast_1_matches;
+printf "fast_2 (after slow):  %o eq REF? %o\n", #csps_fast_2, fast_2_matches;
+
+printf "\n=== Verdict ===\n";
+if slow_1_matches and slow_2_matches and fast_1_matches and fast_2_matches then
+    printf "ALL MATCH -- cache contamination ruled out, hypothesis (a) refuted.\n";
+elif fast_1_matches eq fast_2_matches and slow_1_matches eq slow_2_matches then
+    printf "Order doesn't matter, but fast != slow as expected (fast bug confirmed independent of caching).\n";
+else
+    printf "ORDER MATTERS -- cache contamination IS the bug.\n";
+end if;

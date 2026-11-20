@@ -6,9 +6,17 @@ Authors:
 
 */
 
-TextCols := Sort(["label","order","ambient","defining_element_label","timing","gamma0_label"]);
+TextCols := Sort(["label","label_old","order","ambient","defining_element_label","timing","gamma0_label","over_group","status",
+    "coset_table","known_gamma0_level","prelabel","volume",
+    // LMFDBCBMFGamma0Eigenform (#205)
+    "hecke_field_label","hecke_galois_group_label"]);
 
-IntegerCols := Sort(["index","dimension","discriminant", "rank","level_norm","number"]);
+IntegerCols := Sort(["index","dimension","discriminant", "rank","level_norm","number","pdet","ab_rank","hecke_prime_bound",
+    "abelian_rank","homological_rank","low_index_number","manin_rank","num_cusps",
+    // LMFDBCBMFGamma0Eigenform (#205)
+    "hecke_ring_index",
+    // LMFDBOrderSnfs (#301)
+    "pdet_max"]);
 
 SmallintCols := [];
 
@@ -25,9 +33,21 @@ SmallintListCols := [];
 NumericListCols := [];
 
 BoolCols := Sort(["is_norm_euclidean","is_euclidean","is_compatible","is_norm_euclidean","is_not_euclidean",
-    "is_gamma0","is_maximal","is_star_invariant"]);
+    "is_gamma0","is_maximal","is_star_invariant",
+    // transient eigenform flag (#211)
+    "is_cuspidal"]);
 
-JsonbCols := Sort(["clifford_algebra","basis", "clifford_unit_group_generators","clifford_unit_vectors","clifford_vector_basis","conjugates","defining_element","matrix_generators","matrix_to_fpgroup","matrix_coset_representatives","fp_coset_representatives","relations","fp_generators","abelianization","hecke_matrices","clifford_matrices"]);
+JsonbCols := Sort(["clifford_algebra","basis", "clifford_unit_group_generators","clifford_unit_vectors","clifford_vector_basis","conjugates","defining_element","defining_matrix","matrix_generators","matrix_to_fpgroup","matrix_coset_representatives","fp_coset_representatives","relations","fp_generators","abelianization","right_transversal","generators",
+    "betti_numbers","cusp_representatives","fundamental_domain","fundamental_domain_infty",
+    "generators_fp","generators_matrix","known_conjugate_intersection",
+    "involutions","known_level_pdet","modular_symbols_labels","provisional_ordinals","right_transversal_fp","right_transversal_matrix",
+    "side_pair","side_pair_infty","torsion",
+    // LMFDBCBMFGamma0Eigenform (#205)
+    "hecke_eigs","hecke_eigs_dict","hecke_field_poly","hecke_primes","lmfdb_associated_objects",
+    // LMFDBGamma0HeckePacket
+    "operators","charpolys","common_eigenspace_dims","eigenpackets","operator_metadata",
+    // LMFDBOrderSnfs (#301)
+    "snfs_by_det","snf_collisions"]);
 
 SubgroupCols := [];
 SubgroupListCols := [];
@@ -237,6 +257,34 @@ intrinsic LoadJsonb(inp::MonStgElt) -> Any
 end intrinsic;
 
 //##########################
+intrinsic magma_col_pg_type(col::MonStgElt) -> MonStgElt
+//##########################
+{Return the PostgreSQL column type for a Magma attribute name.
+Uses the same dispatch as LoadAttr/SaveAttr (TextCols, IntegerCols, BoolCols, JsonbCols).
+Returns "text" as a conservative default for unknown columns.}
+    if col in TextCols then
+        return "text";
+    elif col in IntegerCols then
+        return "integer";
+    elif col in BoolCols then
+        return "boolean";
+    elif col in JsonbCols then
+        return "jsonb";
+    else
+        return "text";
+    end if;
+end intrinsic;
+
+//##########################
+intrinsic IsJsonbCol(col::MonStgElt) -> BoolElt
+//##########################
+{Return true if the attribute uses jsonb dispatch in LoadAttr/SaveAttr.
+Exposed so callers outside package-IO can key off the same table without
+duplicating it.}
+    return col in JsonbCols;
+end intrinsic;
+
+//##########################
 intrinsic LoadAttr(attr::MonStgElt, inp::MonStgElt, obj::Any) -> Any
 //##########################
     {Load a single attribue}
@@ -325,7 +373,8 @@ intrinsic DefaultAttributes(c::Cat) -> SeqEnum
     for attr in all_attrs do
         if attr in defaults then continue; end if;
         // Blacklist attributes that shouldn't be included
-        blacklist := [];
+        // is_cuspidal: transient flag on eigenform types; NOT persisted to disk
+        blacklist := ["is_cuspidal"];
 
         // Attributes which return none and need to be worked on later
         greylist := [];
@@ -814,4 +863,3 @@ intrinsic LookupSubgroup(G::LMFDBGrp, label::MonStgElt) -> Grp
     error Sprintf("Subgroup with label %o not found", label);
 end intrinsic;
 */
-

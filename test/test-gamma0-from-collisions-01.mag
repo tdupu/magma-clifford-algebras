@@ -1,0 +1,141 @@
+// test-gamma0-from-collisions-01.mag
+//
+// Experiment: compute Gamma0(D_n) for composite non-prime-power SNF classes
+// using Formula (***) from notes.tex subsec:gamma0-composite, without any
+// new Reidemeister-Schreier computation.
+//
+// Formula (***):
+//   Let L_ab * (alpha*beta) * R_ab = D_n   (from smith_normal_form_canonical)
+//       L_alpha * alpha * R_alpha = D_alpha
+//       L_beta' * beta' * R_beta' = D_beta'
+//   Set U = L^{-1} for each, C1 = U_ab^{-1} * U_alpha = L_ab * L_alpha^{-1}
+//                             C2 = U_ab^{-1} * U_beta' = L_ab * L_beta'^{-1}
+//   Then Gamma0(D_n) = Gamma0(D_alpha)^{C1} ∩ Gamma0(D_beta')^{C2}
+//   where H^g = g^{-1}Hg, so H^C = C^{-1} H C.
+//   For a generator m: conjugated = C1^{-1} * m * C1 = L_alpha * L_ab^{-1} * m * L_ab * L_alpha^{-1}.
+//
+// Verification: [SL2(O) : Gamma0(D_n)] should equal
+//   [SL2(O) : Gamma0(D_alpha)] * [SL2(O) : Gamma0(D_beta')]   (coprime levels)
+//
+// Requires: magma/DATA/ populated by make-gamma0 scripts (load_gamma0_data).
+//
+// Run from repo root:
+//   magma magma/test/test-gamma0-from-collisions-01.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+// ---- Setup: Hurwitz order ----
+// Use stored label from DATA/orders to avoid Hash instability across machines.
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+ord_label   := stored_ords[1]`label;
+SL2O        := clifford_bianchi_group(ord_label);
+O           := get_clifford_order(SL2O);
+
+// ---- Load stored prime-power Gamma0 data ----
+"Loading gamma0 data from disk...";
+load_gamma0_data(SL2O);
+"  Done. Keys in gamma0fp_dict:", #Keys(SL2O`gamma0fp_dict);
+
+sl2 := sl2_fp(SL2O);
+
+// ---- Compute collision data ----
+"Computing snf_collision_data...";
+bound_det := 10;
+col_data := snf_collision_data(O, bound_det);
+Sprintf("  Found %o composite non-prime-power SNF classes.", #Keys(col_data));
+
+// ---- Helper: conjugate matrix generator set and return FP subgroup ----
+// Given generators as matrices and a conjugating matrix C,
+// returns sub<sl2 | [matrix_to_fp_element(SL2O, C^{-1} * m * C) : m in gens_mats]>.
+function conjugated_subgroup(SL2O_arg, sl2_arg, gens_mats, C, C_inv)
+    conj_gens := [];
+    for m in gens_mats do
+        conj_m := C_inv * m * C;
+        fp_m   := matrix_to_fp_element(SL2O_arg, conj_m);
+        Append(~conj_gens, sl2_arg ! fp_m);
+    end for;
+    if #conj_gens eq 0 then
+        return sub<sl2_arg | sl2_arg.0>;  // trivial subgroup placeholder
+    end if;
+    return sub<sl2_arg | conj_gens>;
+end function;
+
+// ---- Main loop ----
+all_pass := true;
+
+for key in Keys(col_data) do
+    entry := col_data[key];
+    D_n         := entry[1];
+    a           := entry[2];
+    b           := entry[3];
+    alpha       := entry[4];
+    D_alpha     := entry[5];
+    L_alpha     := entry[6];
+    // R_alpha   := entry[7];  (not needed)
+    beta        := entry[8];
+    // D_beta, L_beta, R_beta := entry[9..11]; (not needed)
+    beta_prime  := entry[12];
+    D_beta_prime := entry[13];
+    L_beta_prime := entry[14];
+    // R_beta_prime := entry[15]; (not needed)
+    // alpha_prime, D_alpha_prime, L_alpha_prime, R_alpha_prime := entry[16..19]; (not needed)
+    L_ab        := entry[20];
+    // R_ab     := entry[21]; (not needed)
+
+    n := Z ! Eltseq(pdet(D_n))[1];
+
+    // Check that D_alpha and D_beta_prime are keys in gamma0fp_dict.
+    dict := SL2O`gamma0fp_dict;
+    if not IsDefined(dict, D_alpha) then
+        Sprintf("  n=%o: SKIP — D_alpha not in gamma0fp_dict (need prime-power data)", n);
+        continue;
+    end if;
+    if not IsDefined(dict, D_beta_prime) then
+        Sprintf("  n=%o: SKIP — D_beta_prime not in gamma0fp_dict (need prime-power data)", n);
+        continue;
+    end if;
+
+    // Retrieve stored Gamma0(D_alpha) and Gamma0(D_beta') generators as matrices.
+    data_alpha  := dict[D_alpha];
+    gens_alpha  := data_alpha[3];   // SeqEnum of AlgMatElt
+    idx_alpha   := Index(sl2, sub<sl2 | [sl2 ! matrix_to_fp_element(SL2O, m) : m in gens_alpha]>);
+
+    data_beta   := dict[D_beta_prime];
+    gens_beta   := data_beta[3];
+    idx_beta    := Index(sl2, sub<sl2 | [sl2 ! matrix_to_fp_element(SL2O, m) : m in gens_beta]>);
+
+    // Conjugating matrices (AlgMatElt, multiply directly):
+    //   C1 = L_ab * L_alpha^{-1},   C1^{-1} = L_alpha * L_ab^{-1}
+    //   C2 = L_ab * L_beta'^{-1},   C2^{-1} = L_beta' * L_ab^{-1}
+    C1     := L_ab * L_alpha^{-1};
+    C1_inv := L_alpha * L_ab^{-1};
+    C2     := L_ab * L_beta_prime^{-1};
+    C2_inv := L_beta_prime * L_ab^{-1};
+
+    // Build conjugated FP subgroups.
+    sub1 := conjugated_subgroup(SL2O, sl2, gens_alpha, C1, C1_inv);
+    sub2 := conjugated_subgroup(SL2O, sl2, gens_beta, C2, C2_inv);
+
+    // Take meet.
+    gamma0_Dn := sub1 meet sub2;
+
+    // Verify index.
+    idx_Dn          := Index(sl2, gamma0_Dn);
+    expected_idx    := idx_alpha * idx_beta;   // multiplicative at coprime levels
+    pass            := (idx_Dn eq expected_idx);
+    if not pass then all_pass := false; end if;
+
+    Sprintf("  n=%o (a=%o,b=%o): idx(alpha)=%o idx(beta')=%o expected=%o got=%o => %o",
+        n, a, b, idx_alpha, idx_beta, expected_idx, idx_Dn,
+        pass select "PASS" else "FAIL");
+end for;
+
+if all_pass then
+    "All tested levels: PASS.";
+else
+    "At least one level: FAIL.";
+end if;

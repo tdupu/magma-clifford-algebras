@@ -1,0 +1,127 @@
+// test-MS-gamma0-hecke-03.mag
+// Hecke operators on modular symbols for Gamma_0(7+4i) <= SL2(Z[i]).
+// Computes T(2), T(3), T(5), then factored charpolys, commutativity, and
+// simultaneous eigenspaces.
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+cl    := clifford_algebra(Q, [-1]);
+O     := load_clifford_orders(cl)[1];
+PSL2O := load_clifford_bianchi_group(O);
+O     := clifford_order(PSL2O);
+cl    := clifford_algebra(O);
+
+// Load gamma0 level data (slow -- reads from DATA/gamma0/)
+load_gamma0_data(PSL2O);
+
+lvls_by_det     := levels_by_det(PSL2O);
+levels          := [k : k in Keys(lvls_by_det)];
+Sort(~levels);
+levels_positive := [n : n in levels | n ge 1];
+low_alpha       := &cat[ lvls_by_det[k] : k in levels_positive ];
+"Number of Gamma0 levels:", #low_alpha;
+
+"----- Gamma_0(7+4i) -----";
+
+level  := [[7,4]];
+PSigma := PGamma0_fp(PSL2O, [Matrix(2, 2, [cl | i, 0, 0, 1]) : i in level]);
+H1X, homology_rank := relative_h1(PSL2O, PSigma);
+
+MS         := modular_symbols(PSigma, PSL2O);
+MS_tf      := manin_symbols_tf(MS);
+manin_rank := TorsionFreeRank(MS_tf);
+num_cusps  := #cusps(PSL2O, PSigma);
+expected   := homology_rank + num_cusps - 1;
+ok         := manin_rank eq expected;
+
+"norm | expected | manin_rk | hom_rk | cusps | ok?";
+Sprintf("%4o%9o%10o%8o%7o%7o",
+    Norm(&*[QuadraticField(-1)!i : i in level]),
+    expected, manin_rank, homology_rank, num_cusps, ok);
+
+// ---- Hecke operators --------------------------------------------------------
+bound      := 7;
+primes     := PrimesUpTo(bound);
+alpha_list := [Matrix(2,2,[cl|p,0,0,1]) : p in primes];
+
+"Computing Hecke matrices for rational primes up to", bound;
+Tmats := [];
+for k in [1..#alpha_list] do
+    alpha  := alpha_list[k];
+    Talpha := hecke_matrix_tf(MS, alpha);
+    Sprintf("T(%o):", primes[k]);
+    Talpha;
+    Append(~Tmats, Talpha);
+end for;
+
+// ---- Characteristic polynomials ---------------------------------------------
+Rx<x> := PolynomialRing(Z);
+n     := manin_rank;
+facs  := [];
+
+printf "\n=== Characteristic Polynomials ===\n\n";
+for k in [1..#Tmats] do
+    M   := Tmats[k];
+    cp  := CharacteristicPolynomial(M);
+    fac := Factorization(cp);
+    Append(~facs, fac);
+    printf "CharPoly(T(%o)) = %o\n", primes[k], cp;
+    printf "Factored:    ";
+    for f in fac do
+        printf "(%o)^%o ", f[1], f[2];
+    end for;
+    printf "\n\n";
+end for;
+
+// ---- Commutativity ----------------------------------------------------------
+printf "=== Commutativity ===\n";
+Z0 := ZeroMatrix(Z, n, n);
+for j in [1..#Tmats] do
+    for k in [j+1..#Tmats] do
+        comm := Tmats[j]*Tmats[k] - Tmats[k]*Tmats[j];
+        printf "Commutator [T(%o),T(%o)] = 0: %o\n", primes[j], primes[k], comm eq Z0;
+    end for;
+end for;
+printf "\n";
+
+// ---- Eigenspaces over Q -----------------------------------------------------
+TmatsQ := [ChangeRing(M, Q) : M in Tmats];
+
+printf "=== Eigenspaces ===\n\n";
+for k in [1..#TmatsQ] do
+    M   := TmatsQ[k];
+    fac := facs[k];
+    printf "T(%o) eigenspaces:\n", primes[k];
+    for f in fac do
+        linfac := f[1];
+        if Degree(linfac) eq 1 then
+            ev := -Coefficient(linfac, 0);
+            es := Eigenspace(M, ev);
+            printf "  eigenvalue %o (alg mult %o, geom mult %o):\n", ev, f[2], Dimension(es);
+            for v in Basis(es) do
+                printf "    %o\n", v;
+            end for;
+        end if;
+    end for;
+    printf "\n";
+end for;
+
+// ---- Simultaneous eigenspaces -----------------------------------------------
+printf "=== Simultaneous Eigenspaces (CommonEigenspaces) ===\n\n";
+ces := CommonEigenspaces(TmatsQ);
+printf "Number of common eigenspaces: %o\n\n", #ces;
+for i in [1..#ces] do
+    E := ces[i];
+    printf "Eigenspace %o (dim %o):\n", i, Dimension(E);
+    for v in Basis(E) do
+        printf "  basis: %o\n", v;
+    end for;
+    b  := Basis(E)[1];
+    j0 := Min({k : k in [1..n] | b[k] ne 0});
+    for k in [1..#TmatsQ] do
+        printf "  T(%o) eigenvalue: %o\n", primes[k], (b * TmatsQ[k])[j0] / b[j0];
+    end for;
+    printf "\n";
+end for;

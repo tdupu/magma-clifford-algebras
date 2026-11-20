@@ -1,0 +1,48 @@
+// Sub-issue B v2 syntax check: package loads + cone(::HypPol) works on simple cases.
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "=== Sub-issue B v2: syntax check ===\n";
+
+// ── Q(i) setup ────────────────────────────────────────────────────────
+cl := clifford_algebra(Q, [-1]);
+O  := maximal_orders(cl)[1];
+H  := hyperbolic_space(cl);
+C  := cusps(cl);
+
+// Build a curved halfspace: the "bubble" (sphere Q(u)+t^2 >= 1 at origin).
+bubble_hs := bubble(H);
+printf "bubble is_curved: %o\n", is_curved(bubble_hs);
+
+// cone(::HypPol) on a single curved halfspace.
+C_bub := cone(bubble_hs);
+printf "cone(bubble): Dim=%o, #Rays=%o\n", Dimension(C_bub), #Rays(C_bub);
+// Halfspace cone has 0 extreme rays (it's a half-space, not pointed).
+// But Dual(Cone([n])) has Dim = d+3 and Rays = {n}.
+require Dimension(C_bub) gt 0 : "bubble cone should be nonzero";
+
+// Build a flat halfspace: Re(u0) >= 0 i.e. u0 >= 0.
+// AN.1 = u0, AN.2 = u1, AN.3 = t. Flat halfspace: u0 >= 0, eqn = u0, sgn = 1.
+AN := affine_space(H);
+eqn_flat := CoordinateRing(AN).1;   // u0
+hs_flat := flat_halfspace(H, eqn_flat, 1);
+printf "flat hs is_flat: %o\n", is_flat(hs_flat);
+C_flat := cone(hs_flat);
+printf "cone(flat hs): Dim=%o, #Rays=%o\n", Dimension(C_flat), #Rays(C_flat);
+require Dimension(C_flat) gt 0 : "flat halfspace cone should be nonzero";
+
+// Meet of two halfspaces: intersection of bubble with flat hs.
+P_meet := bubble_hs meet hs_flat;
+printf "meet is_curved: %o, is_flat: %o\n", is_curved(P_meet), is_flat(P_meet);
+require assigned P_meet`cone : "meet should eagerly set cone";
+C_meet := cone(P_meet);
+printf "cone(bubble meet flat): Dim=%o, #Rays=%o\n", Dimension(C_meet), #Rays(C_meet);
+
+// hyppol_cone alias.
+C_alias := hyppol_cone(bubble_hs);
+require Dimension(C_alias) eq Dimension(C_bub) : "hyppol_cone alias should match cone";
+
+printf "=== PASS ===\n";

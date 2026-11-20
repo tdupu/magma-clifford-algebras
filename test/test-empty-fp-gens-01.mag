@@ -1,0 +1,68 @@
+// test-empty-fp-gens-01.mag
+// Survey gamma0 entries for an order and report fp_generators/coset counts.
+// Reads raw LMFDB records from disk — no Magma group computation.
+// Pre-scan of all 1149 local gamma0 entries found zero items with empty
+// fp_generators; this script verifies and documents that finding.
+//
+// Run from: magma/test/
+//   magma test-empty-fp-gens-01.mag
+//
+// To check a different order, set ORDER_LABEL below.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetVerbose("LMFDB", 0);
+SetLMFDBRootFolder("../");
+
+// Gaussian integers maximal order — complete local data, loads fast.
+ORDER_LABEL := "2.1.m4.1.2.1.1.2.1.1";
+
+dir := GetLMFDBRootFolder() * "DATA/gamma0/" * ORDER_LABEL * "/";
+fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+Sort(~fnames);
+
+printf "=== test-empty-fp-gens-01 ===\n";
+printf "Order:  %o\n", ORDER_LABEL;
+printf "Items:  %o\n\n", #fnames;
+
+n_total        := 0;
+n_empty_fp     := 0;
+n_empty_cosets := 0;
+empty_labels   := [];
+
+for fname in fnames do
+    fpath := dir * fname;
+    X := read_lmfdb_gamma0(fpath : single := true)[1];
+
+    n_fp  := #X`fp_generators;
+    n_cos := #X`fp_coset_representatives;
+    n_mat := #X`matrix_generators;
+    idx   := X`index;
+
+    flag := (n_fp eq 0) select "  *** EMPTY ***" else "";
+    printf "  %-55o  idx=%o  #fp_gens=%o  #fp_cosets=%o  #mat_gens=%o%o\n",
+        X`label, idx, n_fp, n_cos, n_mat, flag;
+
+    if n_fp eq 0 then
+        n_empty_fp +:= 1;
+        Append(~empty_labels, X`label);
+    end if;
+    if n_cos eq 0 then n_empty_cosets +:= 1; end if;
+    n_total +:= 1;
+end for;
+
+printf "\n=== Summary ===\n";
+printf "Total items scanned:              %o\n", n_total;
+printf "Items with empty fp_generators:   %o\n", n_empty_fp;
+printf "Items with empty fp_coset_reps:   %o\n", n_empty_cosets;
+
+if n_empty_fp eq 0 then
+    printf "\nPASS: all %o items have fp_generators stored.\n", n_total;
+else
+    printf "\nFAIL: %o item(s) missing fp_generators:\n", n_empty_fp;
+    for lbl in empty_labels do
+        printf "  %o\n", lbl;
+    end for;
+end if;

@@ -1,0 +1,125 @@
+/*
+test-rh1-diag-m7-12-2.mag — Deep dive into relative_h1 for .12.2
+  Mirrors the guts of relative_h1 (package-modular-symbols.mag:28-86)
+  with verbose per-cusp printing.
+
+Goal: find the exact ker_list overcounting that causes homological_rank=0
+      when stored value is 1 (and manin formula predicts 1).
+
+Run from magma/test/:  magma test-rh1-diag-m7-12-2.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime(); T0_cpu := Cputime();
+printf "=== test-rh1-diag-m7-12-2 started ===\n";
+
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
+
+SL2O := clifford_bianchi_group(order_label);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2   := MatrixAlgebra(cl_mag, 2);
+psl2 := fp_group(SL2O);
+printf "SL2O loaded. CPU=%os\n", Cputime(T0_cpu);
+
+// Load PSigma from stored gamma0 entry.
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_ := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok;
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+
+printf "PSigma loaded. Index=%o. CPU=%os\n", Index(psl2, PSigma), Cputime(T0_cpu);
+printf "  Stored: manin_rank=%o hom_rank=%o cusps=%o\n\n",
+    X_stored`manin_rank, X_stored`homological_rank, X_stored`num_cusps;
+
+// ---- Mirror relative_h1 internals ----
+I_cl := get_I(cl);
+vs   := [cl!1] cat I_cl;
+
+printf "--- Step 1: cusps (slow path, no gamma0_defining_matrix) ---\n";
+cusp_reps := cusps(SL2O, PSigma);
+printf "  #cusp_reps = %o\n\n", #cusp_reps;
+for i in [1..#cusp_reps] do
+    printf "  cusp[%o] = %o\n", i, cusp_reps[i];
+end for;
+printf "\n";
+
+ind_sum  := 0;
+ker_list := [];
+
+printf "--- Step 2: per-cusp kernel elements ---\n";
+for ci in [1..#cusp_reps] do
+    c := cusp_reps[ci];
+    ker_elts := [PSigma|];
+
+    _, _, mat      := stab_fp(SL2O, c);
+    cusp_stab, ind := cusp_stabilizer(SL2O, PSigma, c);
+    ind_sum       +:= ind;
+
+    printf "  [cusp %o] stab_index=%o  mat=%o\n", ci, ind, mat;
+
+    trans_lat, mult_part, _, _ := langlands_decomposition(SL2O, cusp_stab, mat);
+    printf "  [cusp %o] trans_lat=%o\n", ci, trans_lat;
+    printf "  [cusp %o] #mult_part=%o", ci, #mult_part;
+    if #mult_part gt 0 then
+        printf "  mult_part=%o", mult_part;
+    end if;
+    printf "\n";
+
+    unit_mats := [pi_repn(u) : u in mult_part];
+    printf "  [cusp %o] #unit_mats=%o\n", ci, #unit_mats;
+
+    e1 := Basis(&meet [Eigenspace(A, 1) : A in unit_mats]);
+    printf "  [cusp %o] #e1=%o", ci, #e1;
+    if #e1 gt 0 then
+        printf "  e1=%o", e1;
+    end if;
+    printf "\n";
+
+    for b in e1 do
+        nb     := rep{i*b : i in [1..1000] | i*b in trans_lat};
+        nb_cl  := cl ! &+[nb[j] * vs[j] : j in [1..#vs]];
+        tr_mat := mat^-1 * Matrix(2, 2, [cl | 1, nb_cl, 0, 1]) * mat;
+        tr_fp  := psl2!matrix_to_fp_element(SL2O, tr_mat);
+        tr_psig := PSigma!tr_fp;
+        printf "  [cusp %o]   ker_elt: nb=%o  nb_cl=%o  eltseq=%o\n",
+            ci, nb, nb_cl, Eltseq(tr_psig);
+        Append(~ker_elts, tr_psig);
+    end for;
+
+    printf "  [cusp %o] #ker_elts=%o\n\n", ci, #ker_elts;
+    Append(~ker_list, ker_elts);
+end for;
+
+ker_flat := &cat ker_list;
+printf "--- Step 3: summary ---\n";
+printf "  ind_sum=%o  Index=%o  match=%o\n",
+    ind_sum, Index(psl2, PSigma), ind_sum eq Index(psl2, PSigma);
+printf "  #ker_flat=%o\n", #ker_flat;
+printf "  ker_flat eltseqs: %o\n\n", [Eltseq(k) : k in ker_flat];
+
+printf "--- Step 4: H1X ---\n";
+H1X := (#ker_flat eq 0) select PSigma
+                         else  PSigma / sub<PSigma | ker_flat>;
+aq := AQInvariants(H1X);
+rk := Multiplicity(aq, 0);
+printf "  AQInvariants(H1X) = %o\n", aq;
+printf "  homology_rank = %o  (stored: %o)\n", rk, X_stored`homological_rank;
+printf "  Formula: rk + #cusps - 1 = %o + %o - 1 = %o  vs manin=%o\n",
+    rk, #cusp_reps, rk + #cusp_reps - 1, X_stored`manin_rank;
+
+printf "\n=== done: CPU=%os wall=%os ===\n", Cputime(T0_cpu), Realtime()-T0_wall;
+quit;
+
+// Supplementary: ab_rank check for formula comparison

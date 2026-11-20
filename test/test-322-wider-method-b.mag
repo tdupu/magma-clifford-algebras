@@ -1,0 +1,335 @@
+/*
+test-322-wider-method-b.mag — Method B (fast abelianization Hecke) vs Method A (Manin symbols)
+on the Q(i) real Cremona levels with known eigenvalue data.
+
+Fast routes used:
+  Method B: hecke_operator_gamma0_fast(SL2O, D, alpha) + matrix_on_torsion_free
+            — uses stored matrix_generators from gamma0fp_dict, no FP coset table.
+  Loading:  Gamma0_fp(SL2O, D) per level (reads specific file), not load_gamma0_data.
+  Method A: modular_symbols(..., gamma0_defining_matrix := D) which uses
+            hecke_double_cosets_gamma0_fast internally.
+
+Cremona eigenvalue conversion (notes.tex §Cremona-comparison lines 4712-4737):
+  T_3  (3 inert in Z[i]):         T_3  = Cremona T_3 column exactly
+  T_7  (7 inert in Z[i]):         T_7  = Cremona T_7 column exactly
+  T_5  (5 = (2+i)(2-i) split):    T_5  = T_{2+i} * T_{2-i}
+  T_13 (13 = (3+2i)(3-2i) split): T_13 = T_{3+2i} * T_{3-2i}
+
+Run from magma/test/:  magma test-322-wider-method-b.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+printf "=== test-322-wider-method-b ===\n\n";
+
+ORDER_LABEL := "2.1.m4.1.2.1.1.2.1.1";
+printf "Loading SL2O for %o ...\n", ORDER_LABEL;
+SL2O   := clifford_bianchi_group(ORDER_LABEL);
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+psl2   := fp_group(SL2O);
+sl2quo := sl2_fp(SL2O);
+printf "  Done. CPU=%.2os\n\n", Cputime(T0);
+
+// ── Fast single-file gamma0 loader ────────────────────────────────────────
+// Reads one specific gamma0 file by path and populates gamma0fp_dict,
+// identical to what load_gamma0_data v2 does but for a single entry.
+procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, ~sl2quo, n)
+    order_label  := ORDER_LABEL;
+    gamma0_label := order_label * "." * IntegerToString(n) * ".1";
+    fpath        := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+    X            := read_lmfdb_gamma0(fpath : single := true)[1];
+
+    beta_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+    beta      := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+
+    F           := FreeGroup(#X`fp_generators);
+    gamma0, _   := quo<F | X`relations>;
+    imgs        := [&*[sl2quo.x : x in y] : y in X`fp_generators];
+    inclusion   := hom<gamma0->sl2quo | imgs>;
+    raw_gens    := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+    gens_mats   := [M2 ! Eltseq(m) : m in raw_gens];
+    raw_reps    := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+    mat_reps    := [M2 ! Eltseq(m) : m in raw_reps];
+
+    if not assigned SL2O`gamma0fp_dict then
+        SL2O`gamma0fp_dict := AssociativeArray();
+    end if;
+    d := AssociativeArray();
+    d["group"]                    := gamma0;
+    d["inclusion"]                := inclusion;
+    d["matrix_generators"]        := gens_mats;
+    d["index"]                    := X`index;
+    d["right_transversal_matrix"] := mat_reps;
+    SL2O`gamma0fp_dict[beta]      := d;
+end procedure;
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+// Factor charpoly of M (over Z or Q); return sorted rational eigenvalues + charpoly.
+function rat_eigvals(M)
+    Mq  := ChangeRing(M, Q);
+    cp  := CharacteristicPolynomial(Mq);
+    fac := Factorisation(cp);
+    evs := [];
+    for f in fac do
+        if Degree(f[1]) eq 1 then
+            lam := -Coefficient(f[1], 0) / Coefficient(f[1], 1);
+            for _ in [1..f[2]] do Append(~evs, Z!lam); end for;
+        end if;
+    end for;
+    return Sort(evs), ChangeRing(cp, Z);
+end function;
+
+// Restrict n×n Q-matrix M to subspace W; return k×k matrix in W's basis.
+function restrict_to(M, W)
+    basis := Basis(W);
+    k     := Dimension(W);
+    rows  := [Eltseq(Coordinates(W, basis[i] * M)) : i in [1..k]];
+    return Matrix(Q, k, k, &cat rows);
+end function;
+
+// Sequential eigenspace decomposition: refine V = Q^n using commuting matrices.
+// Returns list of <subspace, eigenvalue_list>.
+function joint_decompose(mat_list, n)
+    V  := VectorSpace(Q, n);
+    ws := [<V, [Z|]>];
+    for M in mat_list do
+        new := [];
+        for entry in ws do
+            W, evs := Explode(entry);
+            if Dimension(W) eq 0 then continue; end if;
+            MW  := restrict_to(M, W);
+            cp  := CharacteristicPolynomial(MW);
+            fac := Factorisation(cp);
+            for f in fac do
+                if Degree(f[1]) eq 1 then
+                    lam := Z!(-Coefficient(f[1],0) / Coefficient(f[1],1));
+                    k   := Dimension(W);
+                    ker := Basis(Kernel(MW - lam*IdentityMatrix(Q,k)));
+                    Wlam := sub<V | [&+[v[j]*Basis(W)[j]:j in [1..k]] : v in ker]>;
+                    Append(~new, <Wlam, evs cat [lam]>);
+                else
+                    Append(~new, <W, evs cat [-99999]>);
+                end if;
+            end for;
+        end for;
+        ws := new;
+    end for;
+    return ws;
+end function;
+
+// ── Cremona predictions (notes.tex tab:cremona-real-eigenforms) ────────────
+// <level_n, form_type, T3, T5, T7, T13, bad_prime_to_test>
+BAD := -9999;
+CREMONA := [
+    <10, "V+",   -2,  BAD, -10,  4,   5>,
+    <11, "V+",   -5,    1, -10, 16,  11>,
+    <12, "V-",  BAD,    4, -14,  4,   3>,
+    <15, "V+",  BAD,  BAD, -14,  4,   5>,
+    <17, "V+",   -6,    4,   2,  4,  17>,
+    <18, "V+",  BAD,    0,   2,  4,   3>,
+    <19, "V+",   -2,    9, -13, 16,  19>,
+    <19, "V-A",   1,    4,  -5,  1,  19>,
+    <19, "V-B",   1,    4,  -5, 25,  19>,
+    <20, "V-A",  -6,  BAD,   2, BAD,  5>,
+    <20, "V-B",  -2,  BAD, -10, BAD,  5>,
+    <21, "V+",  BAD,    4, BAD,  4,   7>,
+    <22, "V+",   -5,    9, -10, 16,  11>
+];
+
+// <level_n, rank_ab, hrank, manin, cusps>
+LEVELS := [
+    <10,  1,  1, 12, 12>,
+    <11,  1,  1,  2,  2>,
+    <12,  3,  3, 14, 12>,
+    <15,  1,  1,  8,  8>,
+    <17,  1,  1,  4,  4>,
+    <18, 13,  1, 18, 18>,
+    <19,  3,  3,  4,  2>,
+    <20,  7,  7, 30, 24>,
+    <21,  1,  1,  4,  4>,
+    <22,  4,  4,  9,  6>
+];
+
+TEST_PS := [3, 5, 7, 13];
+
+// ── Main loop ──────────────────────────────────────────────────────────────
+for lev in LEVELS do
+    n, rank_ab, hrank, manin, cusps := Explode(lev);
+    printf "════════════════════════════════════════\n";
+    printf "Level .%o  rank_ab=%o  hrank=%o  manin=%o  cusps=%o\n",
+        n, rank_ab, hrank, manin, cusps;
+    delta := rank_ab - hrank;
+    if delta gt 0 then
+        printf "  delta=%o: Method B has %o Eisenstein + %o cuspidal dims\n",
+            delta, delta, hrank;
+    else
+        printf "  delta=0: Method B is purely cuspidal (dim=%o)\n", hrank;
+    end if;
+
+    crows  := [r : r in CREMONA | r[1] eq n];
+    bad_p  := crows[1][7];
+    printf "  Bad prime: p=%o\n\n", bad_p;
+
+    // ── Load this level's gamma0 entry (fast: reads one file) ────────────
+    D := M2 ! [cl_mag | -n, 0, 0, -1];
+    if not (assigned SL2O`gamma0fp_dict and D in Keys(SL2O`gamma0fp_dict)) then
+        printf "  Loading gamma0 entry for level %o from file ...\n", n;
+        load_one_gamma0(SL2O, ~M2, ~cl_mag, ~sl2quo, n);
+        printf "  Loaded. CPU=%.2os\n", Cputime(T0);
+    else
+        printf "  (gamma0 entry already in dict)\n";
+    end if;
+    // PSigma needed for Method A
+    d_entry := SL2O`gamma0fp_dict[D];
+    PSigma  := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    printf "  PSigma index=%o\n", Index(psl2, PSigma);
+
+    // ── Method B: hecke_operator_gamma0_fast (returns AlgMatElt directly) ───
+    printf "\n  ── Method B (fast: hecke_operator_gamma0_fast, dim=%o) ─\n", rank_ab;
+    B_Tps  := [];
+    for p in TEST_PS do
+        alpha := M2 ! [cl_mag | p, 0, 0, 1];
+        Tp_B  := hecke_operator_gamma0_fast(SL2O, D, alpha);
+        Append(~B_Tps, Tp_B);
+    end for;
+    B_Tbad := hecke_operator_gamma0_fast(SL2O, D, M2![cl_mag|bad_p,0,0,1]);
+    printf "  [Method B matrices computed. CPU=%.2os]\n", Cputime(T0);
+
+    // Print Method B results
+    if rank_ab eq 0 then
+        printf "  (empty module)\n";
+    elif rank_ab eq 1 then
+        printf "\n  Prime  | Method B | Cremona  | Match\n";
+        printf "  -------|----------|----------|------\n";
+        for i in [1..#TEST_PS] do
+            p    := TEST_PS[i];
+            lam  := Z ! B_Tps[i][1][1];
+            crem := [crows[1][3], crows[1][4], crows[1][5], crows[1][6]][i];
+            if crem eq BAD then
+                printf "  T_%-4o | %8o | %8o | (bad prime)\n", p, lam, "---";
+            else
+                printf "  T_%-4o | %8o | %8o | %o\n", p, lam, crem,
+                    (lam eq crem) select "OK" else "*** FAIL";
+            end if;
+        end for;
+        printf "  T_%-4o | %8o | (bad — Atkin-Lehner)\n", bad_p, Z!B_Tbad[1][1];
+    else
+        good_Bps := []; good_mats_B := [];
+        for i in [1..#TEST_PS] do
+            p := TEST_PS[i];
+            if (n mod p) ne 0 then
+                Append(~good_Bps, p); Append(~good_mats_B, B_Tps[i]);
+            end if;
+        end for;
+        printf "  Good primes: %o\n", good_Bps;
+        ws := joint_decompose(good_mats_B, rank_ab);
+        printf "\n  Method B eigenspaces (%o found):\n", #ws;
+        hdr := "  Dim  "; for p in good_Bps do hdr cat:= Sprintf("| T_%-4o", p); end for;
+        hdr cat:= "| Cremona form"; printf "%o\n  %o\n", hdr, "-"^#hdr;
+        for entry in ws do
+            W, evs := Explode(entry);
+            row := Sprintf("  %-5o", Dimension(W));
+            for ev in evs do row cat:= (ev eq -99999) select "|  irrat" else Sprintf("| %6o", ev); end for;
+            match := "";
+            for cr in crows do
+                cr_evs := [];
+                for i in [1..#TEST_PS] do p := TEST_PS[i];
+                    if (n mod p) ne 0 then cr_evs cat:= [[cr[3],cr[4],cr[5],cr[6]][i]]; end if;
+                end for;
+                if evs eq cr_evs then match := "← " cat cr[2]; break; end if;
+            end for;
+            printf "%o  %o\n", row, match;
+        end for;
+        _, cp_bad := rat_eigvals(B_Tbad);
+        printf "  T_%o (BAD) charpoly = %o\n", bad_p, cp_bad;
+    end if;
+
+    // ── Method A: Manin symbols (fast path via gamma0_defining_matrix) ────
+    printf "\n  ── Method A (Manin symbols farey_cycles_v2, target dim=%o) ─\n", manin;
+    MS := modular_symbols(PSigma, SL2O
+        : method := "farey_cycles_v2", gamma0_defining_matrix := D);
+    manin_actual := TorsionFreeRank(manin_symbols_tf(MS));
+    printf "  manin_rank=%o (target %o) CPU=%.2os\n", manin_actual, manin, Cputime(T0);
+    if manin_actual ne manin then
+        printf "  *** RANK MISMATCH: got %o, expected %o (farey_cycles_v2 bug?)\n",
+            manin_actual, manin;
+    end if;
+
+    if manin_actual eq 0 then printf "  (empty Manin module)\n\n"; continue; end if;
+
+    A_Tps := [];
+    for p in TEST_PS do
+        alpha := M2 ! [cl_mag | p, 0, 0, 1];
+        Append(~A_Tps, ChangeRing(hecke_matrix_tf(MS, alpha), Q));
+    end for;
+    A_Tbad := ChangeRing(hecke_matrix_tf(MS, M2![cl_mag|bad_p,0,0,1]), Q);
+
+    if manin_actual eq 1 then
+        printf "\n  Prime  | Method A | Cremona  | Match\n";
+        printf "  -------|----------|----------|------\n";
+        for i in [1..#TEST_PS] do
+            p    := TEST_PS[i];
+            lam  := Z ! A_Tps[i][1][1];
+            crem := [crows[1][3], crows[1][4], crows[1][5], crows[1][6]][i];
+            if crem eq BAD then
+                printf "  T_%-4o | %8o | %8o | (bad prime)\n", p, lam, "---";
+            else
+                printf "  T_%-4o | %8o | %8o | %o\n", p, lam, crem,
+                    (lam eq crem) select "OK" else "*** FAIL";
+            end if;
+        end for;
+        printf "  T_%-4o | %8o | (bad — Atkin-Lehner)\n", bad_p, Z!A_Tbad[1][1];
+    else
+        good_Aps := []; good_mats_A := [];
+        for i in [1..#TEST_PS] do
+            p := TEST_PS[i];
+            if (n mod p) ne 0 then
+                Append(~good_Aps, p); Append(~good_mats_A, A_Tps[i]);
+            end if;
+        end for;
+        ws_A := joint_decompose(good_mats_A, manin_actual);
+        printf "\n  Method A eigenspaces (%o found, dim=%o):\n", #ws_A, manin_actual;
+        hdr_A := "  Dim  "; for p in good_Aps do hdr_A cat:= Sprintf("| T_%-4o", p); end for;
+        hdr_A cat:= "| Cremona form"; printf "%o\n  %o\n", hdr_A, "-"^#hdr_A;
+        for entry in ws_A do
+            W, evs := Explode(entry);
+            row := Sprintf("  %-5o", Dimension(W));
+            for ev in evs do row cat:= (ev eq -99999) select "|  irrat" else Sprintf("| %6o", ev); end for;
+            match := "";
+            for cr in crows do
+                cr_evs := [];
+                for i in [1..#TEST_PS] do p := TEST_PS[i];
+                    if (n mod p) ne 0 then cr_evs cat:= [[cr[3],cr[4],cr[5],cr[6]][i]]; end if;
+                end for;
+                if evs eq cr_evs then match := "← " cat cr[2]; break; end if;
+            end for;
+            printf "%o  %o\n", row, match;
+        end for;
+        _, cp_bad_A := rat_eigvals(A_Tbad);
+        printf "  T_%o (BAD) charpoly = %o\n", bad_p, cp_bad_A;
+    end if;
+
+    // ── Dimension summary ─────────────────────────────────────────────────
+    printf "\n  Dim summary:\n";
+    printf "    Method B: %o  (rank_ab = hrank + delta = %o + %o)\n",
+        rank_ab, hrank, delta;
+    printf "    Method A: %o  (manin = hrank + cusps-1 = %o + %o)\n",
+        manin_actual, hrank, cusps-1;
+    if rank_ab ne manin_actual then
+        printf "    Eisenstein in B: %o dims  |  Eisenstein in A: %o dims\n",
+            delta, cusps-1;
+    end if;
+
+    printf "\n[Level .%o done. CPU=%.2os]\n\n", n, Cputime(T0);
+end for;
+
+printf "=== done: CPU=%.2os ===\n", Cputime(T0);
+quit;

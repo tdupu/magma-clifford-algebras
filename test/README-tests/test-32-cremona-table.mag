@@ -1,0 +1,88 @@
+// test-32-cremona-table.mag — README coverage for: Verifying Cremona Table 5.1.3
+// Computes all 15 Hecke eigenvalues for four levels and prints the first five
+// cuspidal rows, matching Cremona Table 5.1.3 (V^-(a) over Q(i), Na <= 500).
+//
+// Run from magma/test/README-tests/:  magma test-32-cremona-table.mag
+//
+// SLOW — each level takes several minutes; ~15-30 min total.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+ok, _ := OpenTest("../../DATA/sl2/2.1", "r");
+if not ok then
+    printf "No SL2 data for 2.1; SKIP\n";
+    quit;
+end if;
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl_m := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_m, 2);
+
+gauss := func<a, b | cl_m ! [a, b]>;
+
+// Gaussian primes from Table 5.1.3 header.
+primes_lbl := [
+    "1+i", "2+i", "2-i", "3",
+    "3+2i", "3-2i", "1+4i", "1-4i",
+    "5+2i", "5-2i", "1+6i", "1-6i",
+    "5+4i", "5-4i", "7"
+];
+primes_m := [
+    gauss(1,1),  gauss(2,1),  gauss(2,-1), gauss(3,0),
+    gauss(3,2),  gauss(3,-2), gauss(1,4),  gauss(1,-4),
+    gauss(5,2),  gauss(5,-2), gauss(1,6),  gauss(1,-6),
+    gauss(5,4),  gauss(5,-4), gauss(7,0)
+];
+hecke_alphas := [M2 ! [p, cl_m!0, cl_m!0, cl_m!1] : p in primes_m];
+
+// Four levels covering the first five cuspidal rows.
+// (9+8i) contributes two cuspidal rows, so four levels give five cuspidal rows total.
+level_data := [
+    <"(8+2i)",   8, 2>,
+    <"(11+4i)", 11, 4>,
+    <"(12)",    12, 0>,
+    <"(9+8i)",   9, 8>
+];
+
+printf "# level | Na | %o\n", Join(primes_lbl, "  ");
+
+rows_printed := 0;
+for ld in level_data do
+    if rows_printed ge 5 then break; end if;
+    lbl := ld[1]; a0 := ld[2]; a1 := ld[3];
+    Na  := a0^2 + a1^2;
+
+    T0 := Cputime();
+    beta   := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(a0, a1)];
+    _      := Gamma0_fp(SL2O, beta);
+    d      := SL2O`gamma0fp_dict[beta];
+    PSigma := SL2O`sl2_to_psl2_fp(d["inclusion"](d["group"]));
+    MS     := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+    TF, _ := manin_symbols_tf(MS);
+    r      := Ngens(TF);
+
+    TmatsQ := [ChangeRing(hecke_matrix_tf(MS, hecke_alphas[j]), Q) : j in [1..#hecke_alphas]];
+    ces    := CommonEigenspaces(TmatsQ);
+    printf "  %o Na=%o rank=%o t=%os\n", lbl, Na, r, Cputime(T0);
+
+    for E in ces do
+        if rows_printed ge 5 then break; end if;
+        if Dimension(E) ne 1 then continue; end if;
+        b   := Basis(E)[1];
+        j0  := Min({k : k in [1..r] | b[k] ne 0});
+        evs := [Z ! ((b * TmatsQ[k])[j0] / b[j0]) : k in [1..#TmatsQ]];
+        if evs[15] ne 50 then // T(7) = N(7)+1 = 50 for Eisenstein; cuspidal filter
+            ev_str := Join([Sprintf("%4o", e) : e in evs], "  ");
+            printf "%o | %o | %o\n", lbl, Na, ev_str;
+            rows_printed := rows_printed + 1;
+        end if;
+    end for;
+end for;
+
+assert rows_printed eq 5;
+printf "test-32-cremona-table.mag: OK\n";

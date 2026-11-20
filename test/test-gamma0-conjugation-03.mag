@@ -1,0 +1,100 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford",0);
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+cl_mag:=get_algebra(cl);
+M2:=MatrixAlgebra(cl_mag,2);
+
+"Loading stored Gamma0 data...";
+load_gamma0_data(SL2O);
+"Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
+
+// Group by canonical SNF.
+// Each entry: <alpha_alg, grp_key, L, gens_mats>
+//   alpha_alg : AlgMatElt (for SNF computation)
+//   grp_key   : GrpMatElt (key into gamma0fp_dict)
+//   L         : AlgMatElt with L*alpha*R = D_canonical
+//   gens_mats : generator matrices of Gamma0(alpha)
+// Skip non-integral defining elements.
+
+parts := AssociativeArray();   // D (AlgMatElt) -> SeqEnum of entries
+
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    gens_mats := SL2O`gamma0fp_dict[k][3];
+    entry := <alpha, k, L, gens_mats>;
+    if IsDefined(parts, D) then
+        Append(~parts[D], entry);
+    else
+        parts[D] := [entry];
+    end if;
+end for;
+
+"SNF classes:", #Keys(parts);
+"Classes with >= 2 members:", #[D : D in Keys(parts) | #parts[D] ge 2];
+"";
+
+psl2 := fp_group(SL2O);
+
+// ── SL2 version: work with generator matrices ─────────────────────────────
+// Gamma0(D) = L * Gamma0(alpha) * L^{-1}, so conjugated generators satisfy
+// the matrix membership condition alpha^{-1} * m * alpha in M_2(O) iff
+// D^{-1} * (L*g*L^{-1}) * D in M_2(O), which is exactly Gamma0_mat_test(SL2O, D).
+
+"=== SL2 (matrix) version ===";
+sl2_pass := 0;
+
+for D in Keys(parts) do
+    members := parts[D];
+    if #members lt 2 then continue; end if;
+    mat_test := Gamma0_mat_test(SL2O, D);
+    for entry in members do
+        alpha := entry[1]; k := entry[2]; L := entry[3]; gens_mats := entry[4];
+        L_inv     := L^(-1);
+        conj_gens := [L * g * L_inv : g in gens_mats];
+        assert &and[mat_test(g) : g in conj_gens];
+    end for;
+    sl2_pass +:= 1;
+    "OK (SL2): D =", D, "(", #members, "members )";
+end for;
+
+"";
+"SL2 passed:", sl2_pass, "multi-member SNF classes.";
+"";
+
+// ── PSL2 version: work with FP elements in psl2_fp_group ──────────────────
+// Same logic but convert conjugated matrices to psl2 FP elements and use
+// PGamma0_fp_test, the projective analogue of Gamma0_fp_test.
+
+"=== PSL2 (FP) version ===";
+psl2_pass := 0;
+
+for D in Keys(parts) do
+    members := parts[D];
+    if #members lt 2 then continue; end if;
+    psl2_test := PGamma0_fp_test(SL2O, D);
+    for entry in members do
+        alpha := entry[1]; k := entry[2]; L := entry[3]; gens_mats := entry[4];
+        L_inv      := L^(-1);
+        conj_gens  := [L * g * L_inv : g in gens_mats];
+        fp_gens    := [matrix_to_fp_element(SL2O, g) : g in conj_gens];
+        assert &and[psl2_test(g) : g in fp_gens];
+    end for;
+    psl2_pass +:= 1;
+    "OK (PSL2): D =", D, "(", #members, "members )";
+end for;
+
+"";
+"PSL2 passed:", psl2_pass, "multi-member SNF classes.";
+"";
+"ALL CONJUGATION ASSERTIONS PASSED.";

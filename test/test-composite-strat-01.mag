@@ -1,0 +1,56 @@
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+
+// Load Hurwitz order and SL2(O)
+cl   := clifford_algebra(Q, [-1,-1]);
+O    := get_maximal_orders(cl)[1];
+lab  := get_label(O);
+SL2O := clifford_bianchi_group(lab);
+O2   := clifford_order(SL2O);
+SL2O;
+
+
+// Load all stored prime-power Gamma0 entries
+load_gamma0_data(SL2O : method := "v2");
+Sprintf("Loaded %o entries into gamma0fp_dict.", #Keys(SL2O`gamma0fp_dict));
+
+
+// Explore admissible SNFs at norm 15
+n := 15;
+col := snf_collision_data(O2, n);
+Sprintf("Admissible SNFs at norm %o: %o", n, #Keys(col));
+for D in Keys(col) do
+    <D, col[D]>;
+end for;
+
+
+// For each admissible SNF D at norm 15, check if D_a and D_b are in the dict
+// and estimate the expected index via the index formula.
+for D in Keys(col) do
+    pair := col[D];
+    D_a  := pair[1];
+    D_b  := pair[2];
+    lab_D  := get_label(SL2O, D);
+    in_a   := D_a in Keys(SL2O`gamma0fp_dict);
+    in_b   := D_b in Keys(SL2O`gamma0fp_dict);
+    idx_a  := in_a select SL2O`gamma0fp_dict[D_a][4] else -1;
+    idx_b  := in_b select SL2O`gamma0fp_dict[D_b][4] else -1;
+    Sprintf("D=%o  D_a in dict=%o (idx=%o)  D_b in dict=%o (idx=%o)",
+        lab_D, in_a, idx_a, in_b, idx_b);
+end for;
+
+
+// Time the BFS coset table for the first admissible entry at norm 15
+D := Rep(Keys(col));
+lab_D := get_label(SL2O, D);
+Sprintf("Computing Gamma0_fp for %o ...", lab_D);
+T0 := Cputime();
+_  := Gamma0_fp(SL2O, D);
+Sprintf("Elapsed: %.2o s", Cputime(T0));
+if D in Keys(SL2O`gamma0fp_dict) then
+    idx := SL2O`gamma0fp_dict[D][4];
+    Sprintf("Index = %o", idx);
+end if;

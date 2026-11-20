@@ -1,0 +1,107 @@
+// test-cusp-roundtrip.mag
+//
+// Round-trip diagnostic for the Gamma0_fp inclusion bug (#179) on entry 10.6.
+//
+// For each generator g of Gamma0_grp, compute:
+//   a := incl(g)                                 // sl2 FP word from the suspect map
+//   m := fp_element_to_matrix(SL2O, a)           // matrix
+//   b := matrix_to_sl2_fp_element(SL2O, m)       // sl2 FP word recovered from m
+//
+// Print Index(sl2_fp, <a_i>) and Index(sl2_fp, <b_i>), and per-generator
+// detail: i, Eltseq(a), Eltseq(b), a eq b, fp_to_mat(a) eq fp_to_mat(b).
+//
+// Read-only. No commits, no issue comments.
+//
+// Run from magma/test/:  magma test-cusp-roundtrip.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(ord_label);
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2 := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+
+entry_label := "2.1.m4.1.2.1.1.2.1.1.10.6";
+X := load_lmfdb_gamma0(Split(Read(data_dir * entry_label), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                : i in [1..2], j in [1..2]];
+
+_ := Gamma0_fp(SL2O, alpha);
+_, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+Gamma0_grp := d_entry["group"];
+incl := d_entry["inclusion"];
+sl2 := sl2_fp(SL2O);
+
+printf "Entry: %o   X`index = %o   Ngens(Gamma0_grp) = %o\n\n",
+    entry_label, X`index, Ngens(Gamma0_grp);
+
+a_list := [];
+b_list := [];
+
+for i in [1..Ngens(Gamma0_grp)] do
+    g := Gamma0_grp.i;
+    a := incl(g);
+    m := fp_element_to_matrix(SL2O, a);
+    b := matrix_to_sl2_fp_element(SL2O, m);
+    Append(~a_list, a);
+    Append(~b_list, b);
+
+    printf "--- generator %o ---\n", i;
+    printf "  Eltseq(a) (incl)            : %o\n", Eltseq(a);
+    printf "  Eltseq(b) (round-trip)      : %o\n", Eltseq(b);
+    printf "  a eq b                      : %o\n", a eq b;
+    printf "  fp_to_mat(a) eq fp_to_mat(b): %o\n",
+        fp_element_to_matrix(SL2O, a) eq fp_element_to_matrix(SL2O, b);
+end for;
+
+H_a := sub<sl2 | a_list>;
+H_b := sub<sl2 | b_list>;
+
+printf "\n=== Subgroup indices (sl2 level) ===\n";
+printf "  Index(sl2_fp, <a_i>) (from incl):                %o\n",
+    Index(sl2, H_a);
+printf "  Index(sl2_fp, <b_i>) (round-trip via matrices):  %o\n",
+    Index(sl2, H_b);
+printf "  X`index (expected):                              %o\n", X`index;
+
+// --- Recheck the I3 number from earlier scan in this same session -----
+psl2 := fp_group(SL2O);
+mat_gens_stored := d_entry["matrix_generators"];
+printf "\n=== Recheck of earlier I3 (psl2 level) ===\n";
+printf "  #matrix_generators (stored in dict): %o\n", #mat_gens_stored;
+
+// PSL2-level reconstruction: matrix_to_fp_element with group:="psl2"
+gens_psl2_from_mat := [matrix_to_fp_element(SL2O, m : group := "psl2")
+                       : m in mat_gens_stored];
+H_psl2_from_mat := sub<psl2 | gens_psl2_from_mat>;
+printf "  Index(psl2, <matrix_to_psl2(m_i)>):  %o\n",
+    Index(psl2, H_psl2_from_mat);
+
+// Compare: at psl2 level, project the sl2 b_i's
+b_proj := [SL2O`sl2_to_psl2_fp(b) : b in b_list];
+H_psl2_from_b := sub<psl2 | b_proj>;
+printf "  Index(psl2, <sl2_to_psl2(b_i)>):     %o\n",
+    Index(psl2, H_psl2_from_b);
+
+// And: at psl2 level, project the sl2 a_i's (= incl(g_i))
+a_proj := [SL2O`sl2_to_psl2_fp(a) : a in a_list];
+H_psl2_from_a := sub<psl2 | a_proj>;
+printf "  Index(psl2, <sl2_to_psl2(a_i)>):     %o\n",
+    Index(psl2, H_psl2_from_a);
+
+// Per-generator: does matrix_to_psl2(m_i) equal sl2_to_psl2(b_i)?
+printf "\n=== Per-generator: matrix_to_psl2(m_i) vs sl2_to_psl2(b_i) ===\n";
+for i in [1..Ngens(Gamma0_grp)] do
+    m := mat_gens_stored[i];
+    b := b_list[i];
+    b_via_psl2_direct := matrix_to_fp_element(SL2O, m : group := "psl2");
+    b_via_sl2_then_proj := SL2O`sl2_to_psl2_fp(b);
+    printf "  gen %o:  matrix_to_psl2 eq sl2_to_psl2(b) ? %o\n",
+        i, b_via_psl2_direct eq b_via_sl2_then_proj;
+end for;

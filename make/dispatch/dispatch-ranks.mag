@@ -1,0 +1,121 @@
+// dispatch-ranks.mag
+//
+// Per-item dispatch script for ranks computation (gamma0 or sub).
+// Routes to the correct make function based on DISPATCH_STEP.
+//
+// Environment variables:
+//   DISPATCH_STEP   — "ranks-gamma0" or "ranks-subs"
+//   DISPATCH_ORDER  — order label
+//   DISPATCH_ITEM   — gamma0 or sub label
+//   DISPATCH_RANK_DRY_RUN — "true" enables the #338 rank diagnostic dry run:
+//                     ranks-gamma0 dumps the relative_h1 counters and returns
+//                     just before AQInvariants(H1X) WITHOUT writing anything,
+//                     on every path including both zero-abelianization ones.
+//   DISPATCH_RANK_DIAGNOSTICS — "true" turns on the relative_h1 counters for a
+//                     normal (writing) run. Off by default, so an ordinary
+//                     dispatch emits exactly the STAGE lines master emits.
+//                     DISPATCH_RANK_DRY_RUN implies the counters on its own.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+// Disable 80-col line wrap so STAGE: markers stay on one line for grep.
+SetColumns(0);
+
+step      := GetEnv("DISPATCH_STEP");
+order_lbl := GetEnv("DISPATCH_ORDER");
+item_lbl  := GetEnv("DISPATCH_ITEM");
+do_over   := GetEnv("DISPATCH_DO_OVER") eq "true";
+// #338: diagnostic dry run. Off unless explicitly requested, so the normal
+// dispatcher path is unchanged.
+rank_dry_run := GetEnv("DISPATCH_RANK_DRY_RUN") eq "true";
+// #338: relative_h1 counters on a normal run. Off by default -- with it forced
+// on, every rank dispatch emitted one STAGE line per element of
+// ker_ambient_list, which is a lot of worker-log volume on a large level.
+rank_diagnostics := GetEnv("DISPATCH_RANK_DIAGNOSTICS") eq "true";
+
+if #step eq 0 or #order_lbl eq 0 or #item_lbl eq 0 then
+    printf "DISPATCH: ERROR reason=missing_env_vars item=unknown\n";
+    quit;
+end if;
+
+T0 := Cputime();
+
+// STAGE markers (issue: silent-kill diagnostics). dispatch_stage emits
+// "STAGE: <name> (cputime=N)" lines to stdout; the LAST line in
+// worker-<pid>.out brackets a SIGKILL to a specific computational stage.
+// See package-utils.mag's dispatch_stage docstring for the caveat about
+// block-buffered stdout potentially losing the most-recent STAGE on hard kill.
+dispatch_stage(Sprintf("dispatch-ranks started step=%o item=%o", step, item_lbl));
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+if not ok then
+    printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_lbl;
+    quit;
+end if;
+dispatch_stage("sl2_loaded");
+
+if step eq "ranks-gamma0" then
+    // Load the gamma0 entry (single-file read — O(1) per #297).
+    fname := get_lmfdb_gamma0_path(get_clifford_order(SL2O)) * item_lbl;
+    if not OpenTest(fname, "r") then
+        printf "DISPATCH: ERROR reason=gamma0_label_not_found item=%o\n", item_lbl;
+        quit;
+    end if;
+    g0 := read_lmfdb_gamma0(fname : single := true)[1];
+    dispatch_stage("gamma0_loaded");
+
+    if (not do_over) and not (g0`homological_rank cmpeq None()) then
+        printf "DISPATCH: SKIP reason=already_ranked item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("already_ranked_checked");
+
+    dispatch_stage("entered make_gamma0_ranks_single");
+    make_gamma0_ranks_single(SL2O, g0 : do_over := do_over,
+                                        rank_dry_run := rank_dry_run,
+                                        diagnostics := rank_diagnostics);
+    dispatch_stage("returned from make_gamma0_ranks_single");
+    elapsed := Cputime(T0);
+    if rank_dry_run then
+        // Diagnostic run: nothing was written on ANY path, so do not claim
+        // DONE. SKIP keeps the item unranked and out of the error counter.
+        printf "DISPATCH: SKIP reason=rank_dry_run item=%o elapsed=%.1o\n", item_lbl, elapsed;
+    else
+        printf "DISPATCH: DONE reason=written item=%o elapsed=%.1o\n", item_lbl, elapsed;
+    end if;
+    dispatch_stage("exit");
+
+elif step eq "ranks-subs" then
+    sub_entries := read_lmfdb_subgroups(SL2O);
+    dispatch_stage("subgroups_loaded");
+
+    sub := false;
+    for e in sub_entries do
+        if e`label eq item_lbl then sub := e; break; end if;
+    end for;
+    if Type(sub) eq BoolElt then
+        printf "DISPATCH: ERROR reason=sub_label_not_found item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("sub_label_matched");
+
+    if (not do_over) and not (sub`manin_rank cmpeq None()) then
+        printf "DISPATCH: SKIP reason=already_ranked item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("already_ranked_checked");
+
+    dispatch_stage("entered make_sub_ranks_single");
+    make_sub_ranks_single(SL2O, sub : do_over := do_over);
+    dispatch_stage("returned from make_sub_ranks_single");
+    elapsed := Cputime(T0);
+    printf "DISPATCH: DONE reason=written item=%o elapsed=%.1o\n", item_lbl, elapsed;
+    dispatch_stage("exit");
+
+else
+    printf "DISPATCH: ERROR reason=unknown_step_%o item=%o\n", step, item_lbl;
+end if;
+
+quit;

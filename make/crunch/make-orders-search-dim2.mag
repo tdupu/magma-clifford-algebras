@@ -1,0 +1,31 @@
+// make-orders-search-dim2.mag — scan all [a,b] with 1<=a<=b<=30 for maximal orders.
+// Run from magma/make/:  magma make-orders-search-dim2.mag
+//
+// Sweep mode env vars (all optional):
+//   N_LOWER  first N=a+b to process (default: resume from checkpoint, or 2)
+//   N_UPPER  last  N=a+b to process (default: 60)
+//
+// Worker mode env vars (set by make-orders-search-coordinator.sh):
+//   MAGMA_A, MAGMA_B  process the single tuple (a,b)
+//
+// Progress is checkpointed to DATA/orders/progress-search-dim2 after each N-level.
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+
+a_s := GetEnv("MAGMA_A");
+b_s := GetEnv("MAGMA_B");
+
+if #a_s gt 0 then
+    a := StringToInteger(a_s);
+    b := StringToInteger(b_s);
+    w, s := make_orders_search_dim2_one(a, b);
+    printf "SUMMARY written=%o skipped=%o\n", w, s;
+else
+    n_lower_s := GetEnv("N_LOWER");
+    n_upper_s := GetEnv("N_UPPER");
+    N_lower := #n_lower_s gt 0 select StringToInteger(n_lower_s) else 0;
+    N_upper := #n_upper_s gt 0 select StringToInteger(n_upper_s) else 60;
+    make_orders_search_dim2(N_lower, N_upper);
+end if;
+"All done.";

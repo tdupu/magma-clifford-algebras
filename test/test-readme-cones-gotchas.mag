@@ -1,0 +1,58 @@
+// test-readme-cones-gotchas.mag
+// Regression check for the three test-author gotchas documented under
+// "Test-author gotchas" in magma/README-cones.md §4. If any of these
+// assertions fail, update both this test and the README in lockstep.
+//
+// Run from: magma/test/
+//   magma test-readme-cones-gotchas.mag
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "=== README-cones gotchas regression ===\n\n";
+
+cl := clifford_algebra(Rationals(), [-1]);
+H  := hyperbolic_space(cl);
+
+// ---------------------------------------------------------------
+// Gotcha 1: empty_polyhedron(H) returns "all of H", not the empty set.
+// ---------------------------------------------------------------
+printf "--- Gotcha 1: empty_polyhedron is all-of-H ---\n";
+P := empty_polyhedron(H);
+printf "  is_full(P) = %o  (expected true)\n", is_full(P);
+assert is_full(P);
+printf "\n";
+
+// ---------------------------------------------------------------
+// Gotcha 2: lorentz_vector returns ModTupFldElt; cone_ray returns TorLatElt.
+// ---------------------------------------------------------------
+printf "--- Gotcha 2: lorentz_vector vs cone_ray types ---\n";
+pt := elt(H, [Rationals() | 0, 0, 1]);
+v  := lorentz_vector(pt);
+r  := cone_ray(pt);
+printf "  Type(lorentz_vector(pt)) = %o  (expected ModTupFldElt)\n", Type(v);
+printf "  Type(cone_ray(pt))       = %o  (expected TorLatElt)\n",   Type(r);
+assert Type(v) eq ModTupFldElt;
+assert Type(r) eq TorLatElt;
+printf "\n";
+
+// ---------------------------------------------------------------
+// Gotcha 3: Determinant on 2x2 CliffAlg matrix returns AlgClffElt, not rational.
+// Note also: Matrix() doesn't accept the CliffAlg wrapper directly; use
+// get_algebra(cl) to get the underlying AlgClff.
+// ---------------------------------------------------------------
+printf "--- Gotcha 3: Determinant returns AlgClffElt ---\n";
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+M      := M2 ! [cl_mag!1, cl_mag!0, cl_mag!0, cl_mag!1];   // identity
+det_cl := Determinant(M);
+det_q  := Rationals() ! det_cl;
+printf "  Type(Determinant(M)) = %o  (expected AlgClffElt)\n",   Type(det_cl);
+printf "  Rationals() ! det_cl = %o  (expected 1)\n",            det_q;
+assert Type(det_cl) eq AlgClffElt;
+assert det_q eq 1;
+printf "\n";
+
+printf "=== All 3 README-cones gotchas verified ===\n";
+quit;

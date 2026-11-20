@@ -1,0 +1,53 @@
+// test-dispatch-enum-half-integer-crash.mag
+//
+// MRE for the dispatch-enum.mag:27 crash on half-integer Clifford elements.
+//
+// dispatch-enum.mag's cliff_elt_str function contains:
+//
+//   comps := [Z ! r : r in Eltseq(e)];    // line 27
+//
+// This coercion assumes all Eltseq components are integers.  It works for
+// dim-2 orders (Gaussian: integer coords; Hurwitz m8: integer coords) but
+// crashes for dim-3 orders whose elements have half-integer coordinates,
+// e.g. the Hurwitz order 3.1_1.m64.1.2.1.4.2.1.1.
+//
+// The specific element that triggers the crash in production comes from the
+// pdet=3 canonical SNF for the Hurwitz order:
+//
+//   alpha[1,1] = -3/2 - i/2 - j/2 - (ij)/2
+//
+// Eltseq of that element is [-3/2, -1/2, -1/2, -1/2], and Z ! (-3/2) fails.
+//
+// Run from magma/test/:  magma test-dispatch-enum-half-integer-crash.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "=== dispatch-enum.mag:27 half-integer crash MRE ===\n\n";
+
+// Load the Hurwitz quaternion algebra (dim=3, generators i,j squaring to -1).
+// No DATA files needed — the algebra is constructed from scratch.
+cl  := clifford_algebra(3, Q);
+raw := get_algebra(cl);
+
+// Construct the specific half-integer element from the production crash:
+//   e = -3/2 - i/2 - j/2 - (ij)/2
+// This is a Clifford-prime with reduced norm 3 (the pdet=3 Hurwitz SNF entry).
+b := Basis(raw);  // [1, i, j, ij]
+e := (-3/2)*b[1] + (-1/2)*b[2] + (-1/2)*b[3] + (-1/2)*b[4];
+
+printf "Element: e = %o\n", e;
+printf "Eltseq(e) = %o\n", Eltseq(e);
+printf "All components integral? %o\n\n",
+    &and [Denominator(r) eq 1 : r in Eltseq(e)];
+
+// Reproduce dispatch-enum.mag line 27 exactly:
+printf "Triggering crash: comps := [Z ! r : r in Eltseq(e)];\n";
+printf "(Expected: Runtime error in '!': Rational argument is not a whole integer)\n\n";
+comps := [Z ! r : r in Eltseq(e)];
+
+// Should not reach here.
+printf "ERROR: crash did not occur. comps = %o\n", comps;
+quit;

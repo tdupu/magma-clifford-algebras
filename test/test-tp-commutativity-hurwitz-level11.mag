@@ -1,0 +1,157 @@
+/*
+test-tp-commutativity-hurwitz-level11.mag — sweep item 5 of 5 for he-8d8.
+
+Extends he-9x3 to a NON-BIANCHI Clifford order (Hurwitz quaternions, d=3).
+This is the critical diversity test: the other 4 items are d=2 (Bianchi).
+
+Question (he-8d8): does the NEW bad-primes criterion (p | pdet only) hold
+universally across different orders, disc primes, and levels?
+
+Background:
+  OLD bad-primes criterion: p | pdet(alpha) * |Disc(O)|
+  NEW bad-primes criterion: p | pdet(alpha) only
+he-9x3 confirmed NEW for Q(sqrt(-7)), p=7, level=12. All previous sweep items
+are d=2 (Bianchi groups). This script tests a d=3 (Clifford-Bianchi) case:
+
+Setup:
+  Order:        3.1_1.m64.1.2.1.4.2.1.1  (Hurwitz quaternions; |disc(O)| = 64 = 2^6)
+  Item:         3.1_1.m64.1.2.1.4.2.1.1.11.1  (level=11, pdet=11)
+  Level primes:    {11}   (11 is prime)
+  Disc(O) prime:   {2}    (|disc(O)| = 64 = 2^6; prime = 2)
+  Old conductor:  level * |disc(O)| = 11 * 64 = 704   (old "bad primes" = {2, 11})
+  New conductor:  level             = 11               (new "bad primes" = {11})
+
+The interesting case is p = 2:
+  - 2 | |disc(O)| = 64, so OLD criterion says T_2 is bad.
+  - 2 does NOT divide pdet = 11, so NEW criterion says T_2 is good.
+  - This tests the Clifford-Bianchi setting (d=3) for the first time.
+
+Experimental protocol:
+  Compute T_2, T_3, T_5 via hecke_matrix_tf.
+  T_3 and T_5 are good under both criteria (3,5 do not divide 704 = 2^6 * 11).
+  Form commutators [T_3, T_5], [T_2, T_3], [T_2, T_5] over Q.
+  [T_3, T_5] = 0 is the sanity check.
+
+Interpretation:
+  [T_2, T_3] = 0 AND [T_2, T_5] = 0
+      -> T_2 lies in the commutative Hecke algebra alongside T_3, T_5.
+      -> NEW criterion vindicated in the Clifford-Bianchi (d=3) setting.
+
+  [T_2, T_3] != 0 OR [T_2, T_5] != 0
+      -> T_2 does NOT commute; the Clifford-Bianchi setting may behave differently.
+      -> Flag this as a counter-example; do NOT close he-2zv / he-b31 along NEW path.
+
+DATA REQUIREMENT:
+  magma/DATA/orders/3.1_1.m64.1.2.1.4.2.1.1/
+  magma/DATA/gamma0/3.1_1.m64.1.2.1.4.2.1.1/3.1_1.m64.1.2.1.4.2.1.1.11.1
+Pull from UPF via the pull-data-from-upf skill if not present.
+
+Run from magma/test/:  magma test-tp-commutativity-hurwitz-level11.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+printf "=== test-tp-commutativity-hurwitz-level11 started: CPU=%os wall=%os ===\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+
+order_label  := "3.1_1.m64.1.2.1.4.2.1.1";
+gamma0_label := "3.1_1.m64.1.2.1.4.2.1.1.11.1";
+
+// ─── DATA guard ──────────────────────────────────────────────────────────────
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+if not OpenTest(fpath, "r") then
+    printf "SKIP: DATA file not found: %o\n", fpath;
+    printf "      Pull from UPF: use pull-data-from-upf skill.\n";
+    quit;
+end if;
+
+// ─── Setup ───────────────────────────────────────────────────────────────────
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+disc_abs   := AbsoluteValue(Integers() ! discriminant(O));
+level_norm := 11;
+cond_old   := level_norm * disc_abs;
+cond_new   := level_norm;
+printf "Order: %o\n", order_label;
+printf "  |disc(O)|         = %o   (primes: %o)\n", disc_abs,  Factorization(disc_abs);
+printf "  level_norm        = %o   (primes: %o)\n", level_norm, Factorization(level_norm);
+printf "  cond_old (level*|disc|) = %o   (primes: %o)\n", cond_old, Factorization(cond_old);
+printf "  cond_new (level only)   = %o   (primes: %o)\n", cond_new, Factorization(cond_new);
+printf "  -> p=2: divides |disc(O)|=%o but NOT cond_new=%o.\n", disc_abs, cond_new;
+printf "  -> Under NEW criterion, p=2 is a good prime here (Clifford-Bianchi d=3).\n";
+printf "CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Load gamma0 from disk (fast path) ────────────────────────────────────────
+printf "Loading Gamma0 from disk (fast path)...\n";
+Sigma, incl, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+PSigma := SL2O`sl2_to_psl2_fp(incl(Sigma));
+printf "Gamma0 loaded. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "Hecke space built. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Hecke matrices ───────────────────────────────────────────────────────────
+a2 := M2 ! [cl_mag | 2, 0, 0, 1];
+a3 := M2 ! [cl_mag | 3, 0, 0, 1];
+a5 := M2 ! [cl_mag | 5, 0, 0, 1];
+
+printf "Building T_2  (p=2, BAD by OLD criterion / GOOD by NEW criterion; Clifford-Bianchi d=3)...\n";
+T2  := ChangeRing(hecke_matrix_tf(MS, a2), Q);
+printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
+    Nrows(T2), Ncols(T2), Cputime(T0_cpu), Realtime() - T0_wall;
+
+printf "Building T_3  (p=3, good by both criteria)...\n";
+T3  := ChangeRing(hecke_matrix_tf(MS, a3), Q);
+printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
+    Nrows(T3), Ncols(T3), Cputime(T0_cpu), Realtime() - T0_wall;
+
+printf "Building T_5  (p=5, good by both criteria)...\n";
+T5  := ChangeRing(hecke_matrix_tf(MS, a5), Q);
+printf "  done: dim=%o x %o, CPU=%os wall=%os\n\n",
+    Nrows(T5), Ncols(T5), Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Commutators ─────────────────────────────────────────────────────────────
+n := Nrows(T2);
+total := n * n;
+
+C2_3  := T2*T3  - T3*T2;
+C2_5  := T2*T5  - T5*T2;
+C3_5  := T3*T5  - T5*T3;
+
+nz2_3  := #[1 : i in [1..n], j in [1..n] | C2_3[i][j]  ne 0];
+nz2_5  := #[1 : i in [1..n], j in [1..n] | C2_5[i][j]  ne 0];
+nz3_5  := #[1 : i in [1..n], j in [1..n] | C3_5[i][j]  ne 0];
+
+printf "=== Commutator results ===\n";
+printf "[T_2,  T_3]  = T_2 T_3  - T_3 T_2:   %o / %o entries nonzero\n", nz2_3,  total;
+printf "[T_2,  T_5]  = T_2 T_5  - T_5 T_2:   %o / %o entries nonzero\n", nz2_5,  total;
+printf "[T_3,  T_5]  = T_3 T_5  - T_5 T_3:   %o / %o entries nonzero  (sanity check: must be 0)\n",
+    nz3_5, total;
+printf "\n";
+
+assert IsZero(C3_5);
+
+if IsZero(C2_3) and IsZero(C2_5) then
+    printf "RESULT: T_2 commutes with both T_3 and T_5.\n";
+    printf "  -> T_2 belongs to the commutative Hecke algebra for %o.\n", gamma0_label;
+    printf "  -> NEW criterion confirmed in the Clifford-Bianchi (d=3) setting.\n";
+    printf "  -> Hurwitz order, level=11, disc-prime=2: NEW vindicated.\n";
+else
+    printf "RESULT: T_2 does NOT commute with at least one of T_3, T_5.\n";
+    printf "  Nonzero entries: [T_2,T_3]=%o, [T_2,T_5]=%o.\n", nz2_3, nz2_5;
+    printf "  -> Clifford-Bianchi (d=3) counter-example to NEW criterion.\n";
+    printf "  -> Do NOT close he-2zv / he-b31 along NEW path until this is resolved.\n";
+end if;
+
+printf "\n=== test-tp-commutativity-hurwitz-level11 done: CPU=%os wall=%os ===\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+quit;

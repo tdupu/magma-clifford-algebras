@@ -1,0 +1,110 @@
+// test-certify-statistical-power.mag -- regression test for issue #183.
+//
+// Verifies the statistical guarantees of certify_right_transversal in
+// "spot_check" mode:
+//
+//   1. A genuinely correct synthetic transversal passes 100/100 random seeds
+//      (no false alarms).
+//   2. A manually-corrupted synthetic transversal (with K >> K_min violation
+//      pairs) is detected by at least 99/100 random seeds.
+//
+// The corruption is built so the theoretical per-seed detection probability
+// is essentially 1 (K/K_min ~ 5, so P(detect) per seed ~ 1 - exp(-23) ~ 1).
+// The 99/100 acceptance leaves margin for the worst-case bound, not the
+// expectation.
+//
+// Run from magma/test/:  magma test-certify-statistical-power.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "[issue#183] certify spot_check statistical-power test\n";
+
+// Synthetic setup -- a matrix algebra over Q is sufficient because
+// certify_right_transversal in spot_check mode does not touch SL2O.
+M := MatrixAlgebra(Q, 2);
+mk := func<j | M ! [1, 0, j, 1]>;        // distinct lower-shears
+mem_id := func<m | m eq M ! 1>;          // membership: equal to identity
+
+n := 400;                                 // |T| = 400 -> N = 79800
+T_good := [mk(j) : j in [1..n]];
+
+// Sanity: sample size matches the issue table (M ~ 46000 for default K_min).
+M_size, N_total, K_default := spot_check_sample_size(n);
+printf "  spot_check_sample_size(%o) -> M=%o, N=%o, K_min=%o\n",
+    n, M_size, N_total, K_default;
+assert M_size ge 100 and M_size le N_total;
+
+// Load a tiny SL2O just to satisfy the GrpPSL2Cliff type slot.
+// spot_check does not actually use it.
+T_load := Cputime();
+SL2O := clifford_bianchi_group(read_lmfdb_clifford_orders(
+    clifford_algebra(2, Q))[1]`label);
+printf "  loaded synthetic SL2O in %o s\n", Cputime(T_load);
+
+// -------- Case A: correct transversal, 100 seeds, expect 100/100 PASS --------
+printf "--- Case A: correct transversal (n=%o) ---\n", n;
+T0 := Cputime();
+n_pass_good := 0;
+for seed := 1 to 100 do
+    ok := certify_right_transversal(SL2O, mem_id, T_good
+        : method := "spot_check", seed := seed);
+    if ok then n_pass_good +:= 1; end if;
+end for;
+printf "  correct: %o/100 PASS (expected 100/100) in %o s\n",
+    n_pass_good, Cputime(T0);
+assert n_pass_good eq 100;
+
+// -------- Case B: corrupted transversal, 100 seeds, expect >= 99/100 DETECT --------
+// Build a corrupted T by overwriting 10 entries with T_good[1].
+// K = 10*11/2 - 10 + 9 ... actually: 11 indices share the value T_good[1],
+// so the number of violation pairs is C(11,2) = 55.
+// With M ~ 45885, K=55, N=79800: per-seed P(detect) = 1 - (1 - 55/79800)^45885
+//                              ~ 1 - exp(-31.6) ~ 1.
+n_dups   := 10;
+T_bad := T_good;
+for k := 2 to n_dups + 1 do
+    T_bad[k] := T_good[1];
+end for;
+K := (n_dups + 1) * n_dups div 2;
+printf "--- Case B: corrupted transversal (n=%o, dups=%o, K=%o violations) ---\n",
+    n, n_dups + 1, K;
+T0 := Cputime();
+n_detect_bad := 0;
+for seed := 1 to 100 do
+    ok := certify_right_transversal(SL2O, mem_id, T_bad
+        : method := "spot_check", seed := seed);
+    if not ok then n_detect_bad +:= 1; end if;
+end for;
+printf "  corrupted: %o/100 DETECT (expected >= 99/100) in %o s\n",
+    n_detect_bad, Cputime(T0);
+assert n_detect_bad ge 99;
+
+// -------- Case C: deterministic check that "distinct_cosets" mode catches it --------
+printf "--- Case C: distinct_cosets mode catches the corruption ---\n";
+T0 := Cputime();
+ok := certify_right_transversal(SL2O, mem_id, T_bad
+    : method := "distinct_cosets");
+printf "  corrupted under distinct_cosets: %o (expected false) in %o s\n",
+    ok, Cputime(T0);
+assert not ok;
+
+T0 := Cputime();
+ok := certify_right_transversal(SL2O, mem_id, T_good
+    : method := "distinct_cosets");
+printf "  correct   under distinct_cosets: %o (expected true) in %o s\n",
+    ok, Cputime(T0);
+assert ok;
+
+// -------- Case D: reproducibility via seed --------
+printf "--- Case D: same seed gives same outcome ---\n";
+out1 := certify_right_transversal(SL2O, mem_id, T_good
+    : method := "spot_check", seed := 12345);
+out2 := certify_right_transversal(SL2O, mem_id, T_good
+    : method := "spot_check", seed := 12345);
+assert out1 eq out2;
+printf "  reproducible across two runs with seed=12345: OK\n";
+
+printf "test-certify-statistical-power.mag: OK\n";

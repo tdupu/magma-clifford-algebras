@@ -1,0 +1,120 @@
+// diag-he-ns3l-01.mag — Idempotency + label-drift scan for all gamma0 records
+// Investigates bead he-ns3l: why does smith_normal_form_canonical produce
+// label drift on records like 2.2.m8...9.6?
+//
+// For each record in DATA/gamma0/<order>/:
+//   1. Reads defining_element -> D
+//   2. Computes alpha_can = smith_normal_form_canonical(D, O)
+//   3. Computes alpha_can2 = smith_normal_form_canonical(alpha_can, O)
+//   4. Computes label1 = get_gamma0_label(SL2O, alpha_can)
+//   5. Reports non-idempotent and label-drift cases
+//
+// Run from magma/make/one-offs/:
+//   magma diag-he-ns3l-01.mag
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// Only scan locally-available 2-dim orders (fast; expand later for full sweep)
+order_labels := [
+    "2.2.m8.2.4.1.2.4.1.1"
+];
+
+n_drift       := 0;
+n_nonidem     := 0;
+n_clean       := 0;
+n_total       := 0;
+drift_records := [];
+nonidem_records := [];
+
+for ord_lbl in order_labels do
+    printf "\n=== Order: %o ===\n", ord_lbl;
+    SL2O := clifford_bianchi_group(ord_lbl);
+    O    := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2   := MatrixAlgebra(cl_mag, 2);
+
+    gamma0_dir := get_data_folder() * "gamma0/" * ord_lbl * "/";
+    files := [f : f in Split(Pipe("ls " * gamma0_dir, ""), "\n") | #f gt 0];
+    printf "  Found %o records\n", #files;
+
+    for file_label in files do
+        fpath := gamma0_dir * file_label;
+        g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+
+        // Decode defining matrix
+        D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+        D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+
+        // Canonical form and idempotency check
+        // Clear snfs cache on O to avoid cross-contamination between loop iters
+        if assigned O`snfs then delete O`snfs; end if;
+
+        alpha_can, _, _ := smith_normal_form_canonical(D, O);
+
+        // Second pass: must start fresh (new input key)
+        if assigned O`snfs then delete O`snfs; end if;
+        alpha_can2, _, _ := smith_normal_form_canonical(alpha_can, O);
+
+        idem  := alpha_can eq alpha_can2;
+        label1 := get_gamma0_label(SL2O, alpha_can);
+        match := label1 eq file_label;
+
+        n_total +:= 1;
+        if not idem then
+            n_nonidem +:= 1;
+            Append(~nonidem_records, <file_label, label1, alpha_can, alpha_can2>);
+            printf "  NON-IDEM: file=%-50o canonical_label=%o\n",
+                file_label, label1;
+        end if;
+        if not match then
+            n_drift +:= 1;
+            Append(~drift_records, <file_label, label1, alpha_can>);
+            printf "  DRIFT:    file=%-50o canonical_label=%o\n",
+                file_label, label1;
+        end if;
+        if idem and match then
+            n_clean +:= 1;
+        end if;
+    end for;
+end for;
+
+printf "\n=== SUMMARY ===\n";
+printf "Total records:   %o\n", n_total;
+printf "Clean:           %o\n", n_clean;
+printf "Label drift:     %o\n", n_drift;
+printf "Non-idempotent:  %o\n", n_nonidem;
+
+if #drift_records gt 0 then
+    printf "\nDRIFT DETAILS:\n";
+    for t in drift_records do
+        file_lbl := t[1];
+        can_lbl  := t[2];
+        alpha_can:= t[3];
+        // Check if canonical-label file exists on disk
+        parts := Split(file_lbl, ".");
+        // Rebuild the order prefix (everything except last two segments: pdet.idx)
+        pdet_idx := parts[#parts-1] * "." * parts[#parts];
+        ord_part := &*[parts[i] * "." : i in [1..#parts-2]];
+        ord_part := ord_part[1..#ord_part-1]; // strip trailing dot
+        can_fpath := get_data_folder() * "gamma0/" * ord_part * "/" * can_lbl;
+        can_exists := OpenTest(can_fpath, "r");
+        printf "  file=%o -> canonical=%o  canonical_exists=%o\n",
+            file_lbl, can_lbl, can_exists;
+    end for;
+end if;
+
+if #nonidem_records gt 0 then
+    printf "\nNON-IDEMPOTENT DETAILS:\n";
+    for t in nonidem_records do
+        printf "  file=%o\n    alpha_can =%o\n    alpha_can2=%o\n",
+            t[1], Eltseq(t[3]), Eltseq(t[4]);
+    end for;
+end if;
+
+printf "\nDone.\n";
+quit;

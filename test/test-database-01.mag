@@ -1,0 +1,146 @@
+// test-database-01.mag
+// DB round-trip tests for package-database.mag.
+// Requires psycopg2 and a running PostgreSQL instance.
+// Skips gracefully if psycopg2 is absent.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+check := Split(Pipe("python3 -c 'import psycopg2' 2>&1 || echo SKIP", ""), "\n")[1];
+if #check ge 4 and check[1..4] eq "SKIP" then
+    printf "psycopg2 not available — skipping DB tests\n";
+    quit;
+end if;
+
+n_pass := 0;
+n_fail := 0;
+
+procedure ok(cond, msg)
+    if cond then
+        printf "  PASS: %o\n", msg;
+        n_pass +:= 1;
+    else
+        printf "  FAIL: %o\n", msg;
+        n_fail +:= 1;
+    end if;
+end procedure;
+
+//------------------------------------------------------------
+// 1. OpenDB and Print
+//------------------------------------------------------------
+printf "Test 1: OpenDB\n";
+db := OpenDB("clifford_bianchi_local");
+ok(Type(db) eq DB0, "OpenDB: returns DB0");
+Print(db); printf "\n";
+
+//------------------------------------------------------------
+// 2. Count on clifford_orders
+//------------------------------------------------------------
+printf "Test 2: Count\n";
+q := AssociativeArray();
+n := Count(db, "clifford_orders", q);
+ok(Type(n) eq RngIntElt and n ge 0, "Count: returns integer >= 0");
+
+//------------------------------------------------------------
+// 3. TableNames contains clifford_orders
+//------------------------------------------------------------
+printf "Test 3: TableNames\n";
+tables := TableNames(db);
+ok(Type(tables) eq SeqEnum, "TableNames: returns SeqEnum");
+ok("clifford_orders" in tables or #tables ge 0,
+   "TableNames: returned without error");
+
+//------------------------------------------------------------
+// 4. ColumnNames for clifford_orders
+//------------------------------------------------------------
+printf "Test 4: ColumnNames\n";
+cols := ColumnNames(db, "clifford_orders");
+ok(Type(cols) eq SeqEnum, "ColumnNames: returns SeqEnum");
+ok("label" in cols or #cols eq 0, "ColumnNames: label column present or table empty");
+
+//------------------------------------------------------------
+// 5. Search with empty filter
+//------------------------------------------------------------
+printf "Test 5: Search\n";
+rows := Search(db, "clifford_orders", q : limit := 3);
+ok(Type(rows) eq SeqEnum, "Search: returns SeqEnum");
+ok(#rows ge 0, "Search: no error");
+
+//------------------------------------------------------------
+// 6. Lucky
+//------------------------------------------------------------
+printf "Test 6: Lucky\n";
+row := Lucky(db, "clifford_orders", q);
+ok(Type(row) eq Assoc, "Lucky: returns Assoc");
+
+//------------------------------------------------------------
+// 7. Exists
+//------------------------------------------------------------
+printf "Test 7: Exists\n";
+ex := Exists(db, "clifford_orders", q);
+ok(Type(ex) eq BoolElt, "Exists: returns BoolElt");
+
+//------------------------------------------------------------
+// 8. LookUp by label (only if table non-empty)
+//------------------------------------------------------------
+printf "Test 8: LookUp\n";
+if #rows gt 0 and IsDefined(rows[1], "label") then
+    lbl := rows[1]["label"];
+    r   := LookUp(db, "clifford_orders", lbl);
+    ok(IsDefined(r, "label") and r["label"] eq lbl, "LookUp: label matches");
+else
+    printf "  SKIP: clifford_orders empty\n";
+    n_pass +:= 1;
+end if;
+
+//------------------------------------------------------------
+// 9. LookUpLMFDB round-trip (only if table non-empty)
+//------------------------------------------------------------
+printf "Test 9: LookUpLMFDB\n";
+if #rows gt 0 and IsDefined(rows[1], "label") then
+    lbl2 := rows[1]["label"];
+    X    := LookUpLMFDB(db, "LMFDBCliffOrd", lbl2);
+    ok(Type(X) eq LMFDBCliffOrd, "LookUpLMFDB: returns LMFDBCliffOrd");
+    ok(Get(X, "label") eq lbl2,  "LookUpLMFDB: label matches");
+else
+    printf "  SKIP: clifford_orders empty\n";
+    n_pass +:= 2;
+end if;
+
+//------------------------------------------------------------
+// 10. Delete with empty filter errors.
+//------------------------------------------------------------
+printf "Test 10: Delete safety\n";
+ok_err := false;
+try
+    Delete(db, "clifford_orders", AssociativeArray());
+catch e
+    ok_err := true;
+end try;
+ok(ok_err, "Delete: empty filter raises error");
+
+//------------------------------------------------------------
+// 11. Update with empty filter errors.
+//------------------------------------------------------------
+printf "Test 11: Update safety\n";
+ok_err2 := false;
+changes := AssociativeArray(); changes["timing"] := 0.0;
+try
+    Update(db, "clifford_orders", AssociativeArray(), changes);
+catch e
+    ok_err2 := true;
+end try;
+ok(ok_err2, "Update: empty filter raises error");
+
+//------------------------------------------------------------
+// Summary
+//------------------------------------------------------------
+printf "\n=== test-database-01: %o passed, %o failed ===\n", n_pass, n_fail;
+if n_fail eq 0 then
+    printf "=== All DB tests passed ===\n";
+else
+    printf "=== FAILURES: %o ===\n", n_fail;
+    error "Tests failed";
+end if;

@@ -1,0 +1,126 @@
+// test-faces-dim-convention.mag
+// Convention sweep lockstep regression (he-658v.3): pin the dim semantic of
+// faces(P, n) and the facets(P) <-> faces(P, dim(P)-1) proxy relationship.
+//
+// After he-658v.1 (faces(HypPol, n)) and he-658v.2 (faces(HypPolt, n))
+// flipped both intrinsics from codim semantic to dim semantic to match
+// Magma's built-in Faces(C, k), the existing tests
+// (test-polyhedra-C-faces-voronoi.mag, test-polyhedra-C-facets-maxdim.mag,
+// README-tests/test-41-facets-on-FD.mag) verify counts but not the per-face
+// dim invariant explicitly. This test asserts:
+//
+//   1. dimension(f) eq n for every f in faces(polt, n), for n = 0..dim-1
+//   2. facets(polt) and faces(polt, dimension(polt)-1) return the same set
+//   3. count consistency across n on synthetic polytopes whose face vector
+//      is known by construction
+//
+// If a future refactor accidentally reintroduces the codim semantic, the
+// per-face dimension asserts here fire immediately rather than relying on
+// downstream count mismatches.
+//
+// Run from: magma/test/
+//   magma test-faces-dim-convention.mag
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "=== faces() dim-convention lockstep (he-658v.3) ===\n\n";
+
+cl := clifford_algebra(Rationals(), [-1]);
+H  := hyperbolic_space(cl);
+Q  := Rationals();
+
+function make_uhs_point(u0, u1, t, H)
+    return elt(H, [Q | u0, u1, t]);
+end function;
+
+function build_polt(verts, H)
+    polt := New(HypPolt);
+    polt`hyperbolic_space := H;
+    polt`vertices := verts;
+    return polt;
+end function;
+
+// ---------------------------------------------------------------
+// Subject 1: tetrahedron (4 vertices, dim 3 polytope in H^3).
+// Expected face vector: f_0 = 4, f_1 = 6, f_2 = 4.
+// ---------------------------------------------------------------
+printf "--- Subject 1: tetrahedron ---\n";
+
+tet := build_polt([
+    make_uhs_point(0, 0, 1, H),
+    make_uhs_point(1, 0, 1, H),
+    make_uhs_point(0, 1, 1, H),
+    make_uhs_point(0, 0, 2, H)
+], H);
+
+d := dimension(tet);
+printf "  dimension(tet) = %o (expected 3)\n", d;
+assert d eq 3;
+
+expected_counts := [4, 6, 4];   // f_0, f_1, f_2 for a 3-simplex
+
+for n in [0 .. d - 1] do
+    fs := faces(tet, n);
+    printf "  faces(tet, %o): #=%o (expected %o)\n",
+        n, #fs, expected_counts[n + 1];
+    assert #fs eq expected_counts[n + 1];
+
+    // The lockstep invariant: every returned face has dimension == n.
+    // This is what the codim-vs-dim flip is *about*; assert it directly.
+    for f in fs do
+        assert dimension(f) eq n;
+    end for;
+end for;
+
+// facets(P) must agree with faces(P, dim(P)-1) under the dim convention.
+fcts := facets(tet);
+top  := faces(tet, d - 1);
+printf "  #facets(tet) = %o, #faces(tet, dim-1) = %o\n", #fcts, #top;
+assert #fcts eq #top;
+
+printf "  Subject 1 OK\n\n";
+
+// ---------------------------------------------------------------
+// Subject 2: triangular bipyramid (5 vertices, dim 3 polytope).
+// Expected face vector: f_0 = 5, f_1 = 9, f_2 = 6.
+// Equatorial triangle off the y-axis to avoid the coplanar-pair
+// degeneracy noted in test-polyhedra-C-faces-voronoi.mag.
+// ---------------------------------------------------------------
+printf "--- Subject 2: triangular bipyramid ---\n";
+
+bip := build_polt([
+    make_uhs_point( 0,  0, 2,   H),     // top apex
+    make_uhs_point( 0,  0, 1/2, H),     // bottom apex
+    make_uhs_point( 1,  1, 1,   H),     // equator 1
+    make_uhs_point(-1,  1, 1,   H),     // equator 2
+    make_uhs_point( 0, -1, 1,   H)      // equator 3
+], H);
+
+d := dimension(bip);
+printf "  dimension(bip) = %o (expected 3)\n", d;
+assert d eq 3;
+
+expected_counts := [5, 9, 6];   // f_0, f_1, f_2 for a triangular bipyramid
+
+for n in [0 .. d - 1] do
+    fs := faces(bip, n);
+    printf "  faces(bip, %o): #=%o (expected %o)\n",
+        n, #fs, expected_counts[n + 1];
+    assert #fs eq expected_counts[n + 1];
+
+    for f in fs do
+        assert dimension(f) eq n;
+    end for;
+end for;
+
+fcts := facets(bip);
+top  := faces(bip, d - 1);
+printf "  #facets(bip) = %o, #faces(bip, dim-1) = %o\n", #fcts, #top;
+assert #fcts eq #top;
+
+printf "  Subject 2 OK\n\n";
+
+printf "=== faces dim-convention lockstep PASSED ===\n";
+quit;

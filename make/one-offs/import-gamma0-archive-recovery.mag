@@ -1,0 +1,162 @@
+// import-gamma0-archive-recovery.mag
+// Live import of staged focused Gamma0 archive recovery records.
+
+SetColumns(0);
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+if GetEnv("I_HAVE_A_BACKUP") ne "1" then
+    error "I_HAVE_A_BACKUP=1 is required";
+end if;
+
+stage_manifest := Trim(GetEnv("STAGE_MANIFEST_TSV"));
+report_path := Trim(GetEnv("IMPORT_REPORT_MD"));
+max_rows_s := Trim(GetEnv("MAX_ROWS"));
+max_rows := (#max_rows_s gt 0) select StringToInteger(max_rows_s) else -1;
+error if #stage_manifest eq 0, "STAGE_MANIFEST_TSV is required";
+error if #report_path eq 0, "IMPORT_REPORT_MD is required";
+
+function clean_reason(s)
+    return Join(Split(Join(Split(s, "\t"), " "), "\n"), " ");
+end function;
+
+function bool_str(b)
+    return b select "yes" else "no";
+end function;
+
+procedure put_report_row(out, expected_label, target_order, import_status,
+                         post_label_ok, post_presentation_ok, post_matrix_ok,
+                         reason)
+    Puts(out, "| `" * expected_label * "` | `" * target_order * "` | " *
+              import_status * " | " * post_label_ok * " | " *
+              post_presentation_ok * " | " * post_matrix_ok * " | " *
+              clean_reason(reason) * " |");
+end procedure;
+
+sl2o_cache := AssociativeArray();
+
+out := Open(report_path, "w");
+Puts(out, "# Focused Gamma0 Archive Recovery Import Report");
+Puts(out, "");
+Puts(out, "| Label | Order | Status | Label OK | Presentation OK | Matrix OK | Reason |");
+Puts(out, "|---|---|---|---:|---:|---:|---|");
+
+lines := [line : line in Split(Read(stage_manifest), "\n") | #Trim(line) gt 0];
+n_seen := 0;
+n_imported := 0;
+n_skip_exists := 0;
+n_failed := 0;
+n_ignored := 0;
+
+if #lines ge 2 then
+    for i := 2 to #lines do
+        if max_rows ge 0 and n_seen ge max_rows then
+            printf "MAX_ROWS reached after %o staged_ok row(s)\n", n_seen;
+            break;
+        end if;
+
+        fields := Split(lines[i], "\t" : IncludeEmpty := true);
+        if #fields lt 9 then
+            n_failed +:= 1;
+            put_report_row(out, "", "", "bad_stage_manifest_row",
+                           "no", "no", "no", "bad stage manifest TSV row");
+            continue;
+        end if;
+
+        expected_label := fields[1];
+        target_order := fields[2];
+        stage_path := fields[4];
+        stage_status := fields[5];
+
+        if stage_status ne "staged_ok" then
+            n_ignored +:= 1;
+            continue;
+        end if;
+        n_seen +:= 1;
+
+        printf "IMPORT staged_ok=%o label=%o stage_path=%o\n",
+            n_seen, expected_label, stage_path;
+
+        import_status := "";
+        reason := "";
+        post_label_ok := false;
+        post_presentation_ok := false;
+        post_matrix_ok := false;
+
+        ok_import := true;
+        try
+            if not IsDefined(sl2o_cache, target_order) then
+                sl2o_cache[target_order] := clifford_bianchi_group(target_order);
+            end if;
+            SL2O := sl2o_cache[target_order];
+            O := clifford_order(SL2O);
+            live_path := get_lmfdb_gamma0_path(O) * expected_label;
+            ok_live, fh_live := OpenTest(live_path, "r");
+            if ok_live then
+                delete fh_live;
+                import_status := "skip_exists";
+                n_skip_exists +:= 1;
+                reason := "live target already exists";
+            else
+                g0_stage := read_lmfdb_gamma0(stage_path : single := true)[1];
+                write_lmfdb_gamma0(g0_stage : overwrite := false);
+                import_status := "imported";
+                n_imported +:= 1;
+                reason := "imported staged record";
+            end if;
+        catch e
+            ok_import := false;
+            import_status := "import_failed";
+            reason := e`Object;
+        end try;
+
+        if ok_import then
+            ok_post := true;
+            try
+                ok_label, label_reason, expected2 :=
+                    certify_gamma0_label_consistency(SL2O, expected_label : verbose := false);
+                ok_pres, npass, nfail :=
+                    certify_gamma0_presentation(SL2O, expected_label : verbose := false, quick_only := false);
+                ok_matrix, mpass, mfail, first_fail :=
+                    certify_gamma0_stored_matrix_presentation(SL2O, expected_label : verbose := false, fail_fast := false);
+            catch e
+                ok_post := false;
+                reason := e`Object;
+            end try;
+
+            if ok_post then
+                post_label_ok := ok_label;
+                post_presentation_ok := ok_pres;
+                post_matrix_ok := ok_matrix;
+                if not (ok_label and ok_pres and ok_matrix) then
+                    n_failed +:= 1;
+                    reason := "post-import certification failed: label_ok=" *
+                              bool_str(ok_label) * " presentation_ok=" *
+                              bool_str(ok_pres) * " matrix_ok=" *
+                              bool_str(ok_matrix);
+                end if;
+            else
+                n_failed +:= 1;
+            end if;
+        else
+            n_failed +:= 1;
+        end if;
+
+        put_report_row(out, expected_label, target_order, import_status,
+                       bool_str(post_label_ok), bool_str(post_presentation_ok),
+                       bool_str(post_matrix_ok), reason);
+    end for;
+end if;
+
+Puts(out, "");
+Puts(out, Sprintf("- staged_ok rows processed: %o", n_seen));
+Puts(out, Sprintf("- imported: %o", n_imported));
+Puts(out, Sprintf("- skip_exists: %o", n_skip_exists));
+Puts(out, Sprintf("- ignored non-staged rows: %o", n_ignored));
+Puts(out, Sprintf("- failures: %o", n_failed));
+delete out;
+
+printf "import_processed=%o imported=%o skip_exists=%o ignored=%o failures=%o\n",
+    n_seen, n_imported, n_skip_exists, n_ignored, n_failed;
+assert n_failed eq 0;

@@ -1,0 +1,104 @@
+// diag-corpus-100-batch.mag
+//
+// Pre-repair diagnostic batch run against the 100-entry gamma0 corpus sample.
+// Classifies each entry as CLEAN or CORRUPT using certify_gamma0_stored_matrix_presentation.
+// Asserts the expected 73 CLEAN / 27 CORRUPT pre-repair split when ASSERT_COUNTS=1.
+//
+// READ-ONLY: no DATA writes, no repair, no UPF. Safe to re-run with no side effects.
+// Run from magma/make/one-offs/:
+//   magma diag-corpus-100-batch.mag
+//
+// Optional environment controls:
+//   LOG_FILE=<path>   corpus file (default: logs/gamma0-repair-sample-100.txt)
+//   ASSERT_COUNTS=1   fail if result != 73 CLEAN / 27 CORRUPT
+
+SetColumns(0);
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+log_file := Trim(GetEnv("LOG_FILE"));
+if log_file eq "" then
+    log_file := "logs/gamma0-repair-sample-100.txt";
+end if;
+
+assert_counts := Trim(GetEnv("ASSERT_COUNTS")) eq "1";
+
+// Parse corpus: strip comments and blank lines via awk, then split fields
+raw := Pipe("awk 'NF && $0 !~ /^#/ {print $1, $2}' " * log_file, "");
+entries := [];
+for line in Split(raw, "\n") do
+    s := Trim(line);
+    if #s eq 0 then continue; end if;
+    parts := Split(s, " ");
+    if #parts lt 2 then continue; end if;
+    Append(~entries, <Trim(parts[1]), Trim(parts[2])>);
+end for;
+
+printf "diag-corpus-100-batch.mag\n";
+printf "Corpus: %o  (%o entries)\n", log_file, #entries;
+printf "ASSERT_COUNTS=%o\n", assert_counts select "1" else "0";
+printf "\n";
+
+n_clean   := 0;
+n_corrupt := 0;
+n_error   := 0;
+
+prev_order := "";
+load_ok    := false;
+
+for e in entries do
+    order_label := e[1];
+    item_label  := e[2];
+
+    // Reload group only when the order changes (corpus is sorted by order)
+    if order_label ne prev_order then
+        load_ok := false;
+        try
+            SL2O := clifford_bianchi_group(order_label);
+            load_ok := true;
+        catch err
+            printf "[ERROR] %o reason=order_load_failed error=%o\n", item_label, err`Object;
+            n_error +:= 1;
+            prev_order := order_label;
+            continue;
+        end try;
+        prev_order := order_label;
+    end if;
+
+    if not load_ok then
+        printf "[ERROR] %o reason=order_load_failed\n", item_label;
+        n_error +:= 1;
+        continue;
+    end if;
+
+    try
+        ok, np, nf, first_fail := certify_gamma0_stored_matrix_presentation(SL2O, item_label
+            : verbose := false);
+        if ok then
+            printf "[OK]   %o npass=%o nfail=0\n", item_label, np;
+            n_clean +:= 1;
+        else
+            printf "[FAIL] %o npass=%o nfail=%o\n", item_label, np, nf;
+            n_corrupt +:= 1;
+        end if;
+    catch err
+        printf "[ERROR] %o reason=certify_error error=%o\n", item_label, err`Object;
+        n_error +:= 1;
+    end try;
+end for;
+
+printf "\n";
+printf "BATCH TOTAL: %o CLEAN / %o CORRUPT\n", n_clean, n_corrupt;
+if n_error gt 0 then
+    printf "  (errors: %o)\n", n_error;
+end if;
+
+if assert_counts then
+    if (n_clean ne 73) or (n_corrupt ne 27) then
+        printf "ASSERTION FAILED: expected 73 CLEAN / 27 CORRUPT, got %o CLEAN / %o CORRUPT\n",
+            n_clean, n_corrupt;
+        error "Batch count assertion failed";
+    end if;
+    printf "ASSERTION PASSED: 73 CLEAN / 27 CORRUPT\n";
+end if;

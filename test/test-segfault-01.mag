@@ -1,0 +1,50 @@
+// test-segfault-01.mag
+// Converted from test-many_cfs-11.ipynb.
+// Runs the corrected rank formula (relative_h1 + modular_symbols) on all
+// low-index subgroups of SL2(Z[i]).  Goal: reproduce the segfault.
+//
+// Run from magma/test/:
+//   magma test-segfault-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+// ---- Setup ------------------------------------------------------------------
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+"Number of subgroups up to index 15:", #low_subs;
+
+// ---- Full loop: corrected rank formula on all low-index subgroups -----------
+// Columns: idx | expected | manin_rank | homology_rank | ab_rank | #cusps | ok?
+
+"Testing corrected rank formula on all low-index subgroups of SL2(Z[i])...";
+"idx | expected | manin_rk | hom_rk | ab_rk | cusps | ok?";
+"----|----------|----------|--------|-------|-------|-----";
+
+bad_inds := [];
+for k in [1..#low_subs] do
+    PSigma    := low_subs[k];
+    H1X, homology_rank := relative_h1(SL2O, PSigma);
+
+    MS         := modular_symbols(PSigma, SL2O);
+    MS_tf      := manin_symbols_tf(MS);
+    manin_rank          := TorsionFreeRank(MS_tf);
+    abelianization_rank := Multiplicity(AQInvariants(PSigma), 0);
+    num_cusps           := #cusps(SL2O, PSigma);
+    expected            := homology_rank + num_cusps - 1;
+    ok                  := manin_rank eq expected;
+
+    Sprintf("%3o%9o%10o%8o%7o%7o%7o",
+        k, expected, manin_rank, homology_rank, abelianization_rank, num_cusps, ok);
+    if not ok then Append(~bad_inds, k); end if;
+end for;
+
+"Bad indices:", bad_inds;

@@ -1,0 +1,105 @@
+// sweep-stale-local-v2.mag — fast staleness sweep
+//
+// For each order: precompute snfs_by_det[pdet] for all needed pdets ONCE
+// via snfs_up_to. Then for each entry, check whether its defining_element
+// is in snfs_by_det[pdet]. Stale iff NOT.
+//
+// Filter to composite-pdet only (per Taylor: leave prime powers alone).
+//
+// Run from magma/test/: magma sweep-stale-local-v2.mag > /tmp/stale-sweep.log 2>&1
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+gamma0_root := "../DATA/gamma0/";
+orders := Split(Pipe("ls " * gamma0_root, ""), "\n");
+orders := [o : o in orders | #o gt 0];
+Sort(~orders);
+
+printf "=== Stale-defining_element sweep (composite-only) across %o orders ===\n\n", #orders;
+
+stale_files := [];
+order_stats := AssociativeArray();
+
+for ord_label in orders do
+    printf "--- Order %o ---\n", ord_label;
+    sub_dir := gamma0_root * ord_label * "/";
+    fnames  := [f : f in Split(Pipe("ls " * sub_dir, ""), "\n") | #f gt 0];
+
+    if #fnames eq 0 then continue; end if;
+
+    try
+        SL2O   := clifford_bianchi_group(ord_label);
+        O      := clifford_order(SL2O);
+        cl_mag := get_algebra(clifford_algebra(O));
+        M2     := MatrixAlgebra(cl_mag, 2);
+    catch e
+        printf "  SKIP\n";
+        continue;
+    end try;
+
+    // Collect distinct composite pdets from filenames.
+    pdets := {};
+    file_info := [];
+    for f in fnames do
+        parts := Split(f, ".");
+        pdet := StringToInteger(parts[#parts - 1]);
+        if pdet ge 2 and not IsPrimePower(pdet) then
+            Include(~pdets, pdet);
+            Append(~file_info, <f, pdet>);
+        end if;
+    end for;
+
+    if #pdets eq 0 then
+        printf "  no composite entries\n";
+        order_stats[ord_label] := [0, 0, 0];
+        continue;
+    end if;
+
+    // Precompute SNFs up to the max composite pdet.
+    max_pdet := Max([p : p in pdets]);
+    snfs_by_det, _ := snfs_up_to(O, max_pdet);
+
+    n_stale := 0; n_ok := 0; n_err := 0;
+    for fi in file_info do
+        f      := fi[1];
+        pdet   := fi[2];
+        path   := sub_dir * f;
+        try
+            X        := load_lmfdb_gamma0(Split(Read(path), "\n")[1]);
+            beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+            beta     := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+            if beta in snfs_by_det[pdet] then
+                n_ok +:= 1;
+            else
+                n_stale +:= 1;
+                Append(~stale_files, path);
+            end if;
+        catch e
+            n_err +:= 1;
+        end try;
+    end for;
+
+    order_stats[ord_label] := [n_ok, n_stale, n_err];
+    printf "  composite entries: ok=%o stale=%o err=%o\n", n_ok, n_stale, n_err;
+end for;
+
+printf "\n=== Per-order summary (composite-only) ===\n";
+total_ok := 0; total_stale := 0; total_err := 0;
+keys_sorted := Sort([k : k in Keys(order_stats)]);
+for k in keys_sorted do
+    s := order_stats[k];
+    total_ok    +:= s[1];
+    total_stale +:= s[2];
+    total_err   +:= s[3];
+    printf "  %o  ok=%o stale=%o err=%o\n", k, s[1], s[2], s[3];
+end for;
+printf "\nTOTAL composite: ok=%o stale=%o err=%o\n",
+    total_ok, total_stale, total_err;
+
+printf "\n=== STALE FILE LIST ===\n";
+for f in stale_files do
+    printf "%o\n", f;
+end for;

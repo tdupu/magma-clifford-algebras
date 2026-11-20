@@ -1,0 +1,438 @@
+// make-relabel-gamma0.mag
+//
+// One-time sweep: re-sort gamma0 records within each (order, pdet) cohort
+// by their canonical SNF lex key and re-assign ordinals k=1,2,3,...
+// (hecke#335, he-ce5sw — item-6 of the gamma0 repair campaign).
+//
+// Algorithm (per order, per pdet cohort):
+//   1. certify_gamma0_stored_matrix_presentation on every record.
+//   2. certify_defining_element_canonical on every record.
+//   3. Skip cohort if any record failed either certify (or failed to load).
+//   4. For each clean record compute:
+//        correct_label := order_label * "." * get_label(O, D_can)
+//      where D_can = smith_normal_form_canonical(defining_element, O).
+//   5. Detect duplicate correct_labels: if two records map to the same target,
+//      log and skip cohort (do NOT auto-resolve — alert Taylor).
+//   6. If correct_label != current filename: rename (or log in DRY_RUN).
+//   7. Post-rename (live only): verify get_label agrees with filename.
+//
+// Env controls:
+//   DRY_RUN=1            classify + log without renaming (safe to explore)
+//   I_HAVE_A_BACKUP=1    confirm backup (required for live run without DRY_RUN)
+//   BACKUP_DIR=<path>    alternate backup confirmation
+//   ORDER_FILTER=<lbl>   process only this order label
+//   VERBOSE=1            print per-record certify lines
+//
+// Summary line:
+//   SUMMARY orders=N cohorts_ok=C relabeled=R already_correct=A
+//           cohorts_skip_certify=SC cohorts_skip_dup=SD total_records=T
+//
+// Run from magma/make/one-offs/:
+//   DRY_RUN=1 magma make-relabel-gamma0.mag               (read-only)
+//   I_HAVE_A_BACKUP=1 magma make-relabel-gamma0.mag       (live)
+//
+// Pre-requisites for live run (he-ce5sw dep spec):
+//   - he-6mi84 smoke test approved by Taylor
+//   - he-besry contradiction records repaired
+//   - he-9n0ki deleted items recomputed
+//   - All records in target cohort pass both certify checks
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+System("mkdir -p logs");
+
+// ---- env controls ---------------------------------------------------------
+
+dry_run      := GetEnv("DRY_RUN") eq "1";
+i_have_bak   := GetEnv("I_HAVE_A_BACKUP") eq "1";
+backup_dir   := Trim(GetEnv("BACKUP_DIR"));
+order_filter := Trim(GetEnv("ORDER_FILTER"));
+verbose      := GetEnv("VERBOSE") eq "1";
+
+ts := Trim(Pipe("date '+%Y%m%d-%H%M%S'", ""));
+rollback_log := "logs/relabel-rollback-" * ts * ".txt";
+
+log_path := (order_filter ne "")
+    select "logs/make-relabel-gamma0-" * order_filter * ".log"
+    else "logs/make-relabel-gamma0.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=======================================================");
+tee("make-relabel-gamma0.mag  " * ts);
+tee("=======================================================");
+tee("");
+if dry_run then
+    tee("DRY_RUN=1: classify only — no files will be renamed.");
+end if;
+
+// ---- backup gate (live run only) ------------------------------------------
+
+if not dry_run then
+    backup_ok := false;
+    if i_have_bak then
+        backup_ok := true;
+        tee("I_HAVE_A_BACKUP=1: backup confirmation received.");
+    elif backup_dir ne "" then
+        dir_chk := Trim(Pipe("test -d '" * backup_dir * "' && echo yes || echo no", ""));
+        if dir_chk eq "yes" then
+            backup_ok := true;
+            tee("BACKUP_DIR=" * backup_dir * ": confirmed.");
+        else
+            tee("BACKUP_DIR=" * backup_dir * ": directory does NOT exist.");
+        end if;
+    end if;
+    if not backup_ok then
+        tee("ERROR: live run requires I_HAVE_A_BACKUP=1 or a valid BACKUP_DIR.");
+        tee("Use DRY_RUN=1 to classify without renaming.");
+        error "Backup gate failed: relabel sweep aborted.";
+    end if;
+    tee("Rollback log: " * rollback_log);
+end if;
+tee("");
+
+// ---- helper: extract pdet from item filename ------------------------------
+//
+// item_label = order_label * "." * pdet_str * "." * idx_str
+// Strip the order_label prefix + "." to get "pdet_str.idx_str", then take
+// everything before the first ".".
+
+function extract_pdet(order_label, item_label)
+    n := #order_label;
+    if #item_label le n + 1 then return -1; end if;
+    if item_label[1..n] ne order_label then return -1; end if;
+    suffix := item_label[n+2..#item_label];  // e.g., "10.1"
+    dot := Index(suffix, ".");
+    if dot le 1 then return -1; end if;
+    pdet_str := suffix[1..dot-1];
+    pd := StringToInteger(pdet_str);
+    return pd;
+end function;
+
+// ---- enumerate orders -----------------------------------------------------
+
+data_folder := get_data_folder();
+gamma0_dir  := data_folder * "gamma0/";
+
+order_dirs := [f : f in Split(Pipe("ls " * gamma0_dir * " 2>/dev/null || true", ""), "\n")
+               | #f gt 0];
+tee(Sprintf("Found %o order directories in %o", #order_dirs, gamma0_dir));
+
+// ---- counters -------------------------------------------------------------
+
+n_orders            := 0;
+n_cohorts_ok        := 0;
+n_relabeled         := 0;
+n_already_correct   := 0;
+n_cohorts_skip_cert := 0;
+n_cohorts_skip_dup  := 0;
+n_total_records     := 0;
+
+// ---- main sweep -----------------------------------------------------------
+
+for order_label in order_dirs do
+    if order_filter ne "" and order_label ne order_filter then continue; end if;
+
+    tee("");
+    tee("--- Order: " * order_label * " ---");
+
+    try
+        SL2O := clifford_bianchi_group(order_label);
+    catch e
+        tee("  ERROR loading " * order_label * ": " * e`Object);
+        error "SWEEP ABORT: could not load " * order_label;
+    end try;
+
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+
+    item_dir := gamma0_dir * order_label * "/";
+    item_files := [f : f in Split(Pipe("ls " * item_dir * " 2>/dev/null || true", ""), "\n")
+                   | #f gt 0];
+    tee(Sprintf("  %o item files", #item_files));
+    n_orders        +:= 1;
+    n_total_records +:= #item_files;
+
+    // Count total records per pdet from filenames alone (no load required).
+    pdet_total := AssociativeArray();
+    for item_label in item_files do
+        pd := extract_pdet(order_label, item_label);
+        if not IsDefined(pdet_total, pd) then pdet_total[pd] := 0; end if;
+        pdet_total[pd] +:= 1;
+    end for;
+
+    // ---- pass 1: certify + compute correct label per record --------------
+
+    // pdet -> [<item_label, correct_label>]  (clean records only)
+    clean_pairs := AssociativeArray();
+
+    // pdet -> true  (any certify/load failure in cohort)
+    failed_pdets := AssociativeArray();
+
+    for item_label in item_files do
+        pd := extract_pdet(order_label, item_label);
+        if pd lt 0 then
+            tee(Sprintf("  PARSE ERROR (pdet): %o", item_label));
+            // Unknown cohort — log but can't track per pdet.
+            continue;
+        end if;
+
+        fpath := item_dir * item_label;
+
+        // Load record. Declared before try so it is in scope after.
+        g0 := New(LMFDBGrpSL2CliffGamma0);
+        ok_load := false;
+        try
+            g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+            ok_load := true;
+        catch e
+            tee(Sprintf("  LOAD ERROR %o: %o", item_label, e`Object));
+        end try;
+        if not ok_load then
+            failed_pdets[pd] := true;
+            continue;
+        end if;
+
+        // certify_gamma0_stored_matrix_presentation.
+        ok_pres := false;
+        try
+            ok_pres, _, _, _ := certify_gamma0_stored_matrix_presentation(
+                SL2O, item_label : verbose := verbose, fail_fast := true);
+        catch e
+            tee(Sprintf("  CERTIFY EXCEPTION (presentation) %o: %o", item_label, e`Object));
+        end try;
+        if not ok_pres then
+            if verbose or true then
+                tee(Sprintf("  FAIL (presentation) %o", item_label));
+            end if;
+            failed_pdets[pd] := true;
+            continue;
+        end if;
+
+        // certify_defining_element_canonical.
+        ok_snf := false;
+        try
+            ok_snf := certify_defining_element_canonical(SL2O, item_label : verbose := verbose);
+        catch e
+            tee(Sprintf("  CERTIFY EXCEPTION (SNF) %o: %o", item_label, e`Object));
+        end try;
+        if not ok_snf then
+            if verbose or true then
+                tee(Sprintf("  FAIL (SNF drift) %o", item_label));
+            end if;
+            failed_pdets[pd] := true;
+            continue;
+        end if;
+
+        // Compute canonical defining_element and correct label.
+        correct_label := "";
+        ok_label := false;
+        try
+            D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+            D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+            D_can, _, _ := smith_normal_form_canonical(D, O);
+            correct_label := order_label * "." * get_label(O, D_can);
+            ok_label := true;
+        catch e
+            tee(Sprintf("  LABEL ERROR %o: %o", item_label, e`Object));
+        end try;
+        if not ok_label then
+            failed_pdets[pd] := true;
+            continue;
+        end if;
+
+        if not IsDefined(clean_pairs, pd) then
+            clean_pairs[pd] := [];
+        end if;
+        Append(~clean_pairs[pd], <item_label, correct_label>);
+    end for;
+
+    // ---- pass 2: per-cohort relabeling -----------------------------------
+
+    // Track new labels for records actually renamed (used in pass 3 deep certify).
+    relabeled_new_lbls := AssociativeArray();
+
+    pdets := Sort(SetToSequence(Keys(pdet_total)));
+    for pd in pdets do
+        if pd lt 0 then continue; end if;  // parse-error sentinel
+
+        n_total := pdet_total[pd];
+        n_clean := IsDefined(clean_pairs, pd) select #clean_pairs[pd] else 0;
+
+        // Skip if any failure in cohort.
+        if IsDefined(failed_pdets, pd) or n_clean lt n_total then
+            tee(Sprintf("  SKIP cohort pdet=%o: %o/%o clean — certify failures must be fixed first",
+                        pd, n_clean, n_total));
+            n_cohorts_skip_cert +:= 1;
+            continue;
+        end if;
+        if n_clean eq 0 then continue; end if;
+
+        pairs := clean_pairs[pd];  // [<item_label, correct_label>]
+
+        // Detect duplicate target labels (two records → same correct_label).
+        target_to_source := AssociativeArray();
+        dup_found := false;
+        for p in pairs do
+            tgt := p[2];
+            if IsDefined(target_to_source, tgt) then
+                tee(Sprintf("  DUPLICATE pdet=%o: %o and %o both map to %o — SKIP, alert Taylor",
+                            pd, target_to_source[tgt], p[1], tgt));
+                dup_found := true;
+                break;
+            end if;
+            target_to_source[tgt] := p[1];
+        end for;
+        if dup_found then
+            n_cohorts_skip_dup +:= 1;
+            continue;
+        end if;
+
+        // Apply renames.
+        any_rename := false;
+        for p in pairs do
+            old_label := p[1];
+            new_label := p[2];
+            if old_label eq new_label then
+                if verbose then tee(Sprintf("  OK %o", old_label)); end if;
+                n_already_correct +:= 1;
+            elif dry_run then
+                tee(Sprintf("  [DRY_RUN] RENAME %o -> %o", old_label, new_label));
+                any_rename := true;
+            else
+                old_path := item_dir * old_label;
+                new_path := item_dir * new_label;
+                // Safety: abort if target already exists — would clobber.
+                exists_chk := Trim(Pipe("test -f '" * new_path * "' && echo yes || echo no", ""));
+                error if exists_chk eq "yes",
+                    "RELABEL ABORT: rename target " * new_label * " already exists (would clobber)";
+
+                g0 := read_lmfdb_gamma0(old_path : single := true)[1];
+                new_suffix := new_label[#order_label + 2..#new_label];
+                g0`label := new_label;
+                g0`defining_element_label := new_suffix;
+                write_lmfdb_gamma0(g0 : overwrite := true);
+
+                g0_verify := read_lmfdb_gamma0(new_path : single := true)[1];
+                if g0_verify`label ne new_label then
+                    tee(Sprintf("  VERIFY FAIL (serialized label): path=%o stored=%o expected=%o",
+                        new_path, g0_verify`label, new_label));
+                    error "RELABEL ABORT: serialized label verification failed";
+                end if;
+                if g0_verify`defining_element_label ne new_suffix then
+                    tee(Sprintf("  VERIFY FAIL (serialized defining_element_label): path=%o stored=%o expected=%o",
+                        new_path, g0_verify`defining_element_label, new_suffix));
+                    error "RELABEL ABORT: serialized defining_element_label verification failed";
+                end if;
+                _ := Pipe("rm -f '" * old_path * "'", "");
+
+                tee(Sprintf("  RENAMED+REWROTE %o -> %o", old_label, new_label));
+                rb := Open(rollback_log, "a");
+                Puts(rb, old_label * "|" * new_label);
+                delete rb;
+                n_relabeled +:= 1;
+                relabeled_new_lbls[new_label] := true;
+                any_rename := true;
+            end if;
+        end for;
+        if not any_rename then
+            tee(Sprintf("  cohort pdet=%o: all %o labels correct", pd, n_clean));
+        end if;
+        n_cohorts_ok +:= 1;
+    end for;
+
+    // ---- pass 3: post-rename verification (live run only) ----------------
+    //
+    // For every record: verify get_label(O, D_can) matches filename.
+    // For renamed records: additionally run all 4 certify gates
+    //   (1) certify_gamma0_stored_matrix_presentation
+    //   (2) certify_gamma0_presentation
+    //   (3) certify_defining_element_canonical
+    //   (4) certify_subgroup
+    // per Taylor's test requirement (he-ce5sw notes 2026-07-12).
+
+    if not dry_run then
+        tee("");
+        tee("  Post-rename verification for " * order_label * " ...");
+        v_pass := 0; v_fail := 0; v_deep_pass := 0; v_deep_fail := 0;
+        new_files := [f : f in Split(Pipe("ls " * item_dir * " 2>/dev/null || true", ""), "\n")
+                      | #f gt 0];
+        for lbl in new_files do
+            is_relabeled := IsDefined(relabeled_new_lbls, lbl);
+            try
+                // Label-consistency check (all records).
+                g0v    := read_lmfdb_gamma0(item_dir * lbl : single := true)[1];
+                D_grpv := dejsonify_matrix(cl_mag, g0v`defining_element);
+                Dv     := M2 ! [D_grpv[i][j] : i in [1..2], j in [1..2]];
+                D_canv, _, _ := smith_normal_form_canonical(Dv, O);
+                expected := order_label * "." * get_label(O, D_canv);
+                if lbl eq expected then
+                    v_pass +:= 1;
+                else
+                    tee(Sprintf("  VERIFY FAIL (label): disk=%o  expected=%o", lbl, expected));
+                    v_fail +:= 1;
+                end if;
+
+                // 4-gate certify roundtrip for renamed records (Taylor requirement).
+                if is_relabeled then
+                    ok_smp, _, _, _ := certify_gamma0_stored_matrix_presentation(
+                        SL2O, lbl : verbose := false);
+                    ok_pres, _, _ := certify_gamma0_presentation(
+                        SL2O, lbl : verbose := false);
+                    ok_snf := certify_defining_element_canonical(
+                        SL2O, lbl : verbose := false);
+                    ok_sub := certify_subgroup(SL2O, lbl : verbose := false);
+                    all4_ok := ok_smp and ok_pres and ok_snf and ok_sub;
+                    if all4_ok then
+                        v_deep_pass +:= 1;
+                        if verbose then
+                            tee(Sprintf("  CERTIFY-4 OK %o", lbl));
+                        end if;
+                    else
+                        v_deep_fail +:= 1;
+                        tee(Sprintf("  CERTIFY-4 FAIL %o: smp=%o pres=%o snf=%o sub=%o",
+                            lbl, ok_smp, ok_pres, ok_snf, ok_sub));
+                    end if;
+                end if;
+
+            catch e
+                tee(Sprintf("  VERIFY ERROR %o: %o", lbl, e`Object));
+                v_fail +:= 1;
+                if is_relabeled then v_deep_fail +:= 1; end if;
+            end try;
+        end for;
+        tee(Sprintf("  Verification (label-consistency): %o PASS, %o FAIL  (%o records)",
+            v_pass, v_fail, #new_files));
+        if #Keys(relabeled_new_lbls) gt 0 then
+            tee(Sprintf("  Verification (4-gate certify, renamed records only): %o PASS, %o FAIL",
+                v_deep_pass, v_deep_fail));
+        end if;
+    end if;
+
+end for;
+
+// ---- summary --------------------------------------------------------------
+
+tee("");
+tee("=======================================================");
+tee(Sprintf("SUMMARY  orders=%o  cohorts_ok=%o  relabeled=%o  already_correct=%o",
+            n_orders, n_cohorts_ok, n_relabeled, n_already_correct));
+tee(Sprintf("         cohorts_skip_certify=%o  cohorts_skip_dup=%o  total_records=%o",
+            n_cohorts_skip_cert, n_cohorts_skip_dup, n_total_records));
+if dry_run then
+    tee("DRY_RUN=1: no files renamed. Re-run with I_HAVE_A_BACKUP=1 (without DRY_RUN=1) to apply.");
+elif n_relabeled gt 0 then
+    tee("Rollback: " * rollback_log);
+end if;
+tee("=======================================================");
+tee("Done.");

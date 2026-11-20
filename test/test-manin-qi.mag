@@ -1,0 +1,194 @@
+// rewrite this code in parallel with test-manin-sqrt-m2.mag, nothing really new
+AttachSpec("../hecke.spec");
+load "../scripts/find_torsion.mag";
+O := get_maximal_orders(clifford_algebra(Q,[-1]))[1];
+PSL2O := clifford_bianchi_group(O);
+psl2 := fp_group(PSL2O);
+gens := PSL2O`matrix_generators;
+// should probably omit the identity
+reps, pairs, gr, O := torsion(O);
+
+A := O`clifford_algebra;
+sl2o:=clifford_bianchi_group(O);
+
+Qr<r> := QuadraticField(-1);
+mo := MaximalOrder(Qr);
+ord := func<x|rep{i: i in [1..1000]|IsScalar(x^i)}>;
+
+torsion_reps := [GL(2,Qr)|[Qr!Eltseq(i): i in Eltseq(t)]: t in reps[2..6]];
+// we conjugate so that torsion_reps 2, 3, 5 take 0 to infinity.
+iinf := Matrix(2,2,[Qr|1,0,r,1]); // 0 -> 0, i -> inf
+oneinf := Matrix(2,2,[Qr|1,0,-1,1]); // 0 -> 0, 1 -> inf
+torsion_reps[2] := iinf*torsion_reps[2]*iinf^-1;
+for i in [3,5] do
+  torsion_reps[i] := oneinf*torsion_reps[i]*oneinf^-1;
+end for;
+
+// the other two torsion elements fail to take any cusp to an adjacent cusp,
+// so we need a path of length 2.
+// torsion_reps[1] takes -1 to 1, and torsion_reps[4] takes 0 to 1+i.
+tr1 := Matrix(2,2,[Qr|1,1,0,1]);
+torsion_reps[1] := tr1*torsion_reps[1]*tr1^-1;
+// takes 0 to 2
+
+torsion_path_mats := [[IdentityMatrix(Qr,2)]: i in [1..5]];
+// take (0,inf) to (inf,2)
+Append(~torsion_path_mats[1],Matrix(2,2,[Qr|2,-1,1,0]));
+// take (0,inf) to (inf,1+i)
+Append(~torsion_path_mats[4],Matrix(2,2,[Qr|1+Qr.1,-1,1,0]));
+
+// does it help if we also use the path from -i to i?
+tri := Matrix(2,2,[1,r,0,1]);
+Append(~torsion_reps,tr1^-1*tri*torsion_reps[1]*tr1*tri^-1);
+Append(~torsion_path_mats,[Matrix(Qr,2,2,i): i in [[1,0,0,1],[2*r,-1,1,0]]]); 
+
+rds := func<x|{@Qr![fc1(Eltseq(x)[1]), fc2(Eltseq(x)[2])]: fc1,fc2 in [Floor,Ceiling]@}>;
+
+// this might be less useful for Q(sqrt -2) than for Q(i)
+function many_cf(r)
+  cfs := [[[r]]];
+  repeat
+    next_cfs := [Append(c,1/(r-c[#c])): r in rds(c[#c]), c in cfs[#cfs]|not IsIntegral(c[#c]) and Norm(c[#c]-r) lt 1];
+    Append(~cfs,next_cfs);
+  until #next_cfs eq 0;
+  final_cfs := [x: x in &cat cfs|IsIntegral(x[#x])]; // infinity is understood
+  return final_cfs;
+end function;
+
+// given a sequence of convergents c0, c1, ..., cn (, infinity),
+// write down the matrices for the corresponding continued fraction,
+// i.e., those taking 0, infty to the corresponding terms
+
+// this function and the next don't really depend on the algebra
+function cf_to_mats(cf)
+  mats := [Matrix(2,2,[1,cf[#cf],0,1])*Matrix(2,2,[Universe(cf)|0,1,-1,0])];
+  for i in [#cf..2 by -1] do
+    factor := 1/cf[i]+cf[i-1];
+    assert IsIntegral(factor);
+    // these are det -1 of course
+    next_mat := Matrix(2,2,[factor,-1,1,0]);
+    Append(~mats,next_mat);
+  end for;
+  prods := [&*Reverse(mats)[1..i]: i in [1..#mats]];
+  assert forall{i: i in [1..#prods-1]|(prods[i,2,1] eq 0 and prods[i+1,2,2] eq 0) or (prods[i,1,1]/prods[i,2,1] eq prods[i+1,1,2]/prods[i+1,2,2])};
+  // thus we have found a path from the cusp to infinity or 0
+  // multiply these matrices by infinity, 0
+  assert prods[#prods,1,1]/prods[#prods,2,1] eq cf[1];
+  return prods;
+end function;
+
+function cfs_to_rel(cfs,mton)
+  prodss := [cf_to_mats(i): i in cfs];
+  znims := [&+[mton(i): i in p]: p in prodss];
+  rels := [z-znims[1]: z in znims];
+  return rels;
+end function;
+
+// make coset representatives in the squarefree case
+// this is the only place where we use the assumption that the norm is
+// squarefree; we already have code for coset representatives of Gamma_0(I)
+// so we shouldn't need this function in the general setting
+function ps_to_cr(ps)
+  id := &*ps; // fails if ps is empty
+  // should rewrite some of this to use rational points on P^1 of this ring
+  qr,toqr := quo<mo|id>; 
+  gens := [x where _,x is IsPrincipal(p): p in ps];
+  cr0 := [Matrix(2,2,[mo|1,0,i,1]): i in [0..Norm(id)-1]];
+  cris := [[Matrix(2,2,[0,1,-1,&*[gens[i]: i in s]])*cr0[j]: j in [1..Norm(&*[PowerIdeal(mo)|ps[i]: i in {1..#ps} diff s])]]: s in Subsets({1..#ps})|#s gt 0];
+  cri := [GL(2,Qr)!i: i in cr0 cat &cat cris];
+  assert not exists{x: x,y in cri|x ne y and (x*y^-1)[2,1] in id};
+  Znr := AbelianGroup([0^^#cri]);
+  mtonr := func<x|Znr.rep{r: r in [1..#cri]|(cri[r]*x^-1)[2,1] in id}>; 
+  return cri, Znr, mtonr;
+end function;
+
+tor_rels := func<cri,mtonr|[[&+[mtonr(r*torsion_reps[i]^j*k): j in [0..ord(torsion_reps[i])-1], k in torsion_path_mats[i]]: r in cri]: i in [1..#torsion_reps]]>;
+
+small_elts := [(a+s*b*r)/c: a,b in [1..c div 2], s in [-1,1], c in [1..10]|GCD([a,b,c]) eq 1];
+autr := hom<Qr->Qr|-r>;
+many_cfs := [many_cf(x): x in small_elts];
+
+function quotients(ps,many_cfs)
+  cri,Znr,mtonr := ps_to_cr(ps);
+  tr := tor_rels(cri,mtonr);
+  path_rels := [cfs_to_rel(i,mtonr): i in many_cfs];
+  q,toq := quo<Znr|&cat tr,&cat path_rels>;
+  return q,toq,cri,mtonr,tr,path_rels;
+end function;
+
+ps := [x: x in PrimesUpTo(300,Qr)|IsPrime(Norm(x))];
+ps := ps[1..#ps by 2];
+// for this one, unlike Q(sqrt -2) and Q(sqrt -3), we need the CF relations.
+// Why is this one different?  Would more torsion elements help?
+for p in ps do
+  q := quotients([p],many_cfs);
+  tfr := TorsionFreeRank(q);
+  if tfr ge 1 then
+    <tfr,Norm(p)>;
+  else printf ".";
+  end if;
+end for;
+
+function one_cf(r)
+  cf := [r];
+  while not IsIntegral(cf[#cf]) do
+    rd := rds(cf[#cf]);
+    Append(~cf,1/(rd[x]-cf[#cf]) where _,x is Min([Norm(cf[#cf]-r): r in rd]));
+  end while;
+  return cf;
+end function;
+
+path_to_inf := func<c|cf_to_mats(one_cf(c))>;
+// make one path from a to b
+// first move a to infinity by M, then make a path to Mb
+// then multiply to make it a path from a to b
+function path_ab(a,b)
+  if a eq b then return []; end if;
+  mat0 := c[#c] where c is path_to_inf(a);
+  mat1 := Matrix(2,2,[-mat0[2,2],mat0[1,2],mat0[2,1],-mat0[1,1]]);
+  assert (mat1*Matrix(2,1,[a,1]))[2] eq 0;
+  newb := m[1,1]/m[2,1] where m is mat1*Matrix(2,1,[b,1]);
+  nbpath := path_to_inf(newb);
+  abpath := [mat1^-1*i: i in nbpath];
+  l := #abpath;
+  assert abpath[1,1,2]/abpath[1,2,2] eq a and abpath[l,1,1]/abpath[l,2,1] eq b;
+  assert forall{i: i in [1..l-1]|(abpath[i,2,1] eq 0 and abpath[i+1,2,2] eq 0) or (abpath[i,1,1]/abpath[i,2,1] eq abpath[i+1,1,2]/abpath[i+1,2,2])};
+  return abpath;
+end function;
+
+small_cusps := {@(a+b*r)/c: a,b in [-3..3], c in [1..3]@};
+many_paths := [];
+for i in [1..#torsion_reps] do
+  paths_i := [];
+  for j in small_cusps do
+    ij := torsion_reps[i]*Matrix(2,1,[j,1]);
+    if ij[2,1] ne 0 then
+      path := path_ab(j,ij[1,1]/ij[2,1]);
+      Append(~paths_i,path);
+    end if;
+  end for;
+  Append(~many_paths,paths_i);
+end for;
+
+many_tor_rels := func<cri,mtonr,Znr|[[&+[Znr|mtonr(r*torsion_reps[i]^j*k): j in [0..ord(torsion_reps[i])-1], k in tp]: tp in many_paths[i], r in cri]: i in [1..#torsion_reps]]>;
+
+function many_quotients(ps,many_cfs)
+  cri,Znr,mtonr := ps_to_cr(ps);
+  tr := many_tor_rels(cri,mtonr,Znr);
+  path_rels := [cfs_to_rel(i,mtonr): i in many_cfs];
+  q,toq := quo<Znr|&cat tr,&cat path_rels>;
+  return q,toq,cri,mtonr,tr,path_rels;
+end function;
+
+// use the quotients from the extra relations
+for p in ps do
+  q := many_quotients([p],[]);
+  tfr := TorsionFreeRank(q);
+  if tfr ge 1 then
+    <tfr,Norm(p)>;
+  else printf ".";
+  end if;
+end for;
+// I checked that this gives the correct rank for p of norm <100 or 137
+// of course, this is a massive arbitrary choice, probably much bigger
+// than necessary

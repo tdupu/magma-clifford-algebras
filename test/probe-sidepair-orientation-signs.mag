@@ -1,0 +1,189 @@
+// probe-sidepair-orientation-signs.mag
+//
+// For each (F, g, F') in side_pairing(O) on Q(i) level 1:
+// compute deg(g|F') = the degree (orientation sign) of g as a map F' -> F.
+//
+// Background:
+//   side_pair has two kinds of entries:
+//   (A) Bottom/floor faces: F = chunk meet bottom, F' = chunk_partner meet bottom, g = S=[[-1,0],[0,1]]
+//       These are CORRECTLY paired (g*F' = F).
+//   (B) Wall faces: F = fE = polyhedron(H,f) meet bub, F' = same (creek's bug: should be fg)
+//       These are INCORRECTLY paired (self-paired). Identified by g != S.
+//
+// Method for correctly-paired bottom faces (g = S):
+//   S = [[-1,0],[0,1]] acts by (z,t) -> (-z, t), i.e., (u0,u1,t) -> (-u0,-u1,t).
+//
+//   Analytical prediction:
+//   - The 2D Jacobian of S on the sphere at any point p = (u0,u1,t):
+//     Restrict to tangent vectors d = (du0, du1, dt) with u0*du0+u1*du1+t*dt = 0.
+//     S maps d -> (-du0, -du1, dt). The Jacobian in coordinates (du0, du1) is [[-1,0],[0,-1]].
+//     det = +1 => S is ORIENTATION-PRESERVING on the sphere.
+//
+//   We verify this numerically using explicit rational points on the sphere.
+//
+// Key conclusion expected:
+//   ALL deg(g) = +1 for Q(i) level 1 side-pairings.
+//   => Phase A's implicit deg=+1 is correct.
+//   => The b_3=1 failure comes from epsilon boundary coefficients in the unquotiented complex,
+//      not from orbit identification signs.
+//   => Option B (relative-h1) is the appropriate fix.
+//
+// Run from: magma/test/
+//   magma probe-sidepair-orientation-signs.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+Z := Integers();
+Q := Rationals();
+RR := RealField(20);
+
+printf "probe-sidepair-orientation-signs\n";
+printf "=================================\n\n";
+
+cl := clifford_algebra(2, Q);
+O  := maximal_orders(cl)[1];
+printf "Building Q(i) FD and side_pairing (may take ~10s)...\n";
+SL2O := clifford_bianchi_group(O);
+printf "Done.\n\n";
+
+H := hyperbolic_space(cl);
+AN := affine_space(H);
+R := CoordinateRing(AN);
+
+sp := O`side_pair;
+printf "#side_pair entries: %o\n\n", #sp;
+
+// The S matrix (bottom-face pairing): [[-1,0],[0,1]]
+S_mat := Matrix(2, 2, [cl | cl!(-1), cl!0, cl!0, cl!1]);
+
+// 3x3 determinant of three row-vectors (length-3 sequences over Q)
+function det3(v1, v2, v3)
+    return v1[1]*(v2[2]*v3[3] - v2[3]*v3[2])
+         - v1[2]*(v2[1]*v3[3] - v2[3]*v3[1])
+         + v1[3]*(v2[1]*v3[2] - v2[2]*v3[1]);
+end function;
+
+function vsub(a, b)
+    return [a[i] - b[i] : i in [1..#a]];
+end function;
+
+function safeQ(x)
+    // Try to coerce to Q; return 0 if not rational
+    try
+        return Q!x, true;
+    catch e
+        return Q!0, false;
+    end try;
+end function;
+
+// Rational point on unit sphere |u0|^2+|u1|^2+t^2=1 with |u0|,|u1| <= 1/2, t>0.
+// Using Pythagorean: u0=3/13, u1=4/13, t=12/13.
+// Check: (3/13)^2+(4/13)^2+(12/13)^2 = (9+16+144)/169 = 169/169 = 1. Correct.
+// Also |3/13|=0.23 < 1/2, |4/13|=0.31 < 1/2. Correct.
+sphere_pt := [Q!(3/13), Q!(4/13), Q!(12/13)];
+
+n_S_entries := 0;
+n_wall_entries := 0;
+degs := [];
+
+entry_idx := 0;
+for k in Keys(sp) do
+    entry_idx +:= 1;
+    g, Fp := Explode(sp[k]);
+    F := k;
+
+    // Detect type: S-pairing (correctly paired) vs wall pairing (creek bug)
+    is_S_pairing := (g eq S_mat) or (g eq -S_mat);
+
+    if not is_S_pairing then
+        n_wall_entries +:= 1;
+        printf "Entry %o: g = %o  [wall entry — creek bug, partner is self-paired, skipping]\n\n", entry_idx, g;
+        continue;
+    end if;
+
+    n_S_entries +:= 1;
+    printf "Entry %o: g = S = [[-1,0],[0,1]]  [correctly-paired bottom face]\n", entry_idx;
+
+    // Use the sphere point p1 = (3/13, 4/13, 12/13) as basepoint.
+    // Normal at p1 on unit sphere: n = p1 (radially outward).
+    p1 := sphere_pt;
+    n_sphere := p1;
+
+    // Tangent vectors at p1 perpendicular to n (in 3D):
+    //   t1 = n x (1,0,0) = (0*0-12/13*0, 12/13*1-3/13*0, 3/13*0-4/13*1) = (0, 12/13, -4/13)
+    //   t2 = n x (0,1,0) = (4/13*0-12/13*1, 12/13*0-3/13*0, 3/13*1-4/13*0) = (-12/13, 0, 3/13)
+    t1 := [Q!0, Q!(12/13), Q!(-4/13)];
+    t2 := [Q!(-12/13), Q!0, Q!(3/13)];
+
+    // Check tangent vectors are perpendicular to normal:
+    dot1 := &+[n_sphere[i]*t1[i] : i in [1..3]];
+    dot2 := &+[n_sphere[i]*t2[i] : i in [1..3]];
+    assert dot1 eq 0;
+    assert dot2 eq 0;
+
+    // Source triangle: p1, p1+eps*t1, p1+eps*t2 (these are NEAR the sphere, not on it)
+    eps := Q!(1/100);
+    p2 := [p1[i] + eps*t1[i] : i in [1..3]];
+    p3 := [p1[i] + eps*t2[i] : i in [1..3]];
+
+    // Construct as SpcHypCliffElt and apply g
+    v1 := elt(H, p1);
+    v2 := elt(H, p2);
+    v3 := elt(H, p3);
+
+    q1 := g * v1;
+    q2 := g * v2;
+    q3 := g * v3;
+
+    // Image UHS coords (should be rational for S acting on rational points)
+    c1 := [Q ! x : x in Eltseq(q1)];
+    c2 := [Q ! x : x in Eltseq(q2)];
+    c3 := [Q ! x : x in Eltseq(q3)];
+
+    // Normal at image q1 on the sphere: the sphere normal at q1 = (-3/13, -4/13, 12/13)
+    // is just q1 itself (unit sphere centered at origin).
+    n_F := c1;
+
+    // Signed orientation determinants
+    src_det := det3(vsub(p2,p1), vsub(p3,p1), n_sphere);
+    img_det := det3(vsub(c2,c1), vsub(c3,c1), n_F);
+
+    printf "  p1 = %o, q1 = g(p1) = %o\n", p1, c1;
+    printf "  src_det = %o, img_det = %o\n", src_det, img_det;
+
+    // Degree sign
+    if src_det * img_det gt 0 then
+        deg := 1;
+        printf "  deg(g|F') = +1  (ORIENTATION-PRESERVING)\n\n";
+    elif src_det * img_det lt 0 then
+        deg := -1;
+        printf "  deg(g|F') = -1  (ORIENTATION-REVERSING)\n\n";
+    else
+        printf "  deg(g|F') = UNDEFINED (one determinant is zero)\n\n";
+        continue;
+    end if;
+
+    Append(~degs, deg);
+end for;
+
+printf "=================================\n";
+printf "Summary:\n";
+printf "  Bottom/sphere entries (S-pairing, correctly paired): %o\n", n_S_entries;
+printf "  Wall entries (creek bug, skipped): %o\n", n_wall_entries;
+
+if #degs gt 0 then
+    n_pos := #[d : d in degs | d eq 1];
+    n_neg := #[d : d in degs | d eq -1];
+    printf "  deg(g|F') = +1: %o  deg(g|F') = -1: %o\n", n_pos, n_neg;
+    printf "\n";
+    if n_neg eq 0 then
+        printf "All deg(g|F') = +1: S is ORIENTATION-PRESERVING on bottom faces.\n";
+        printf "=> Phase A's implicit deg=+1 assumption is CORRECT for these elements.\n";
+        printf "=> b_3=1 failure comes from epsilon (boundary coefficient) signs,\n";
+        printf "   NOT from orbit identification signs.\n";
+        printf "=> Option A (fix deg signs) will NOT help.\n";
+        printf "=> Option B (relative-h1) is the correct path forward.\n";
+    else
+        printf "Some deg(g|F') = -1: sign correction needed (supports Option A).\n";
+    end if;
+end if;

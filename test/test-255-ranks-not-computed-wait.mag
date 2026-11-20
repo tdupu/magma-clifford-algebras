@@ -1,0 +1,60 @@
+// test-255-ranks-not-computed-wait.mag — MRE for issue #255
+//
+// Demonstrates that cbmf-gamma0 dispatch enters an infinite WAIT loop for
+// gamma0 entries with rank > 0 but homological_rank = null.
+//
+// Concrete example: 673 such entries exist in DATA/gamma0/ on aia-s27.
+//   order: 2.3.m3.12.6.1.3.3.1.1
+//   label: 2.3.m3.12.6.1.3.3.1.1.12.1
+//   rank: 4  (non-zero, so the "rank_zero" skip guard does not fire)
+//   homological_rank: \N (null, written by Phase-3 pipeline when manin
+//     computation was deferred)
+//
+// The dispatch script (magma/make/dispatch/dispatch-cbmf.mag lines 68-72):
+//
+//   hrank := g0`homological_rank;
+//   if hrank cmpeq None() then
+//       printf "DISPATCH: WAIT reason=ranks_not_computed item=%o\n", item_lbl;
+//       quit;
+//   end if;
+//
+// This WAIT emits no request to actually compute the missing ranks, so the
+// item retries forever.
+//
+// Run from magma/test/: magma test-255-ranks-not-computed-wait.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_lbl := "2.3.m3.12.6.1.3.3.1.1";
+item_lbl  := "2.3.m3.12.6.1.3.3.1.1.12.1";
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+assert ok;
+
+g0_entries := read_lmfdb_gamma0(SL2O);
+g0 := false;
+for e in g0_entries do
+    if e`label eq item_lbl then g0 := e; break; end if;
+end for;
+assert Type(g0) ne BoolElt;
+
+// Confirm the entry has rank > 0 (would not be skipped by rank_zero guard)
+assert g0`rank ne 0;
+printf "rank = %o\n", g0`rank;
+
+// Confirm homological_rank is null — dispatch will WAIT indefinitely
+assert g0`homological_rank cmpeq None();
+printf "homological_rank = null (confirmed)\n";
+
+// Reproduce the dispatch decision: nothing triggers rank computation.
+hrank := g0`homological_rank;
+if hrank cmpeq None() then
+    // Current behaviour: emit WAIT, quit. No rank job queued.
+    printf "DISPATCH: WAIT reason=ranks_not_computed item=%o\n", item_lbl;
+    printf "BUG: no dispatch_request issued for ranks — item will retry forever.\n";
+end if;
+
+printf "test-255-ranks-not-computed-wait.mag: OK (bug reproduced)\n";

@@ -1,0 +1,106 @@
+// test-37-hecke-field-non-trivial.mag — README coverage for:
+//   "Non-trivial Hecke field: eigenforms with hecke_field_poly ≠ [0,1]"
+//
+// Exercises the K-rational eigenform path (Phase 6.5 step 2, #280 + #286):
+// at Γ₀(23) for the Gaussian order, the cuspidal Hecke algebra has eigenvalues
+// in K = Q(√5). Verifies:
+//   1. create_lmfdb_cbmf_gamma0_eigenform returns ≥ 1 eigenform at .23.1
+//   2. At least one eigenform has hecke_field_poly in {[-1,1,1], [-1,-1,1]}
+//      (= x²+x-1 or x²-x-1, both integral generators of Q(√5))
+//   3. All K-rational eigenvalue Eltseq coordinate lists have integer entries
+//      (the bug #286 was fixing: natural Eltseq has fractional coords for φ ∈ O_K)
+//   4. Q-rational eigenforms (if any) still have hecke_field_poly = [0,1]
+//
+// Timing estimate: ~600 s (modular symbols at Γ₀(23), index 530).
+// Requires: DATA/sl2/2.1, DATA/cbmf_gamma0_eigenforms at .23.1
+//
+// Run from magma/test/README-tests/:
+//   magma test-37-hecke-field-non-trivial.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ── Data guard ────────────────────────────────────────────────────────────────
+sl2_path := get_data_folder() * "sl2/2.1";
+ok, _ := OpenTest(sl2_path, "r");
+if not ok then
+    printf "test-37: no sl2 data — SKIP\n";
+    quit;
+end if;
+
+// ── Load Gaussian group ───────────────────────────────────────────────────────
+SL2O         := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+gamma0_label := "2.1.m4.1.2.1.1.2.1.1.23.1";
+
+// Check that the Γ₀(23) entry has been computed
+gamma0_path := get_data_folder() * "cbmf_gamma0_eigenforms/2.1.m4.1.2.1.1.2.1.1/";
+ok2, _ := OpenTest(gamma0_path, "r");
+if not ok2 then
+    printf "test-37: no cbmf_gamma0_eigenforms data — SKIP\n";
+    quit;
+end if;
+
+printf "test-37: computing eigenforms at %o (slow ~600 s)...\n", gamma0_label;
+
+// Primes 3, 5, 7, 11 separate the Q(√5) Galois orbit.
+efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label, [3, 5, 7, 11]);
+
+printf "test-37: got %o eigenform(s)\n", #efs;
+
+// ── Assert 1: at least one eigenform returned ─────────────────────────────────
+error if #efs eq 0,
+    "Expected ≥ 1 eigenform at .23.1 (homological rank should be ≥ 2 here)";
+
+// ── Classify and assert ───────────────────────────────────────────────────────
+acceptable_q5_polys := [[Z | -1, 1, 1], [Z | -1, -1, 1]];   // x²+x-1 or x²-x-1
+k_rational_found := false;
+
+for ef in efs do
+    poly := ef`hecke_field_poly;
+    if poly eq [0, 1] then
+        // Q-rational: inner eigenvalue lists have exactly 1 integer each
+        printf "  Q-rational %o : T(3)=%o T(5)=%o T(7)=%o\n",
+            ef`label, ef`hecke_eigs[1][1], ef`hecke_eigs[2][1], ef`hecke_eigs[3][1];
+        for k in [1..#ef`hecke_eigs] do
+            error if #ef`hecke_eigs[k] ne 1,
+                Sprintf("Q-rational eigenform %o: hecke_eigs[%o] has length %o ≠ 1",
+                        ef`label, k, #ef`hecke_eigs[k]);
+        end for;
+    else
+        // K-rational: poly must be an acceptable Q(√5) integral generator
+        error if poly notin acceptable_q5_polys,
+            Sprintf("test-37: unexpected hecke_field_poly %o on eigenform %o (expected Q(√5) poly)",
+                    poly, ef`label);
+        k_rational_found := true;
+
+        // Assert 3: all Eltseq coordinates are integers after OptimisedRepresentation
+        for k in [1..#ef`hecke_eigs] do
+            ev := ef`hecke_eigs[k];
+            error if #ev ne 2,
+                Sprintf("K-rational eigenform %o: hecke_eigs[%o] has length %o ≠ 2 (degree of Q(√5))",
+                        ef`label, k, #ev);
+            for c in ev do
+                error if not IsCoercible(Z, c),
+                    Sprintf("#286 BUG REGRESSION: eigenvalue coefficient %o not integer in eigenform %o",
+                            c, ef`label);
+            end for;
+        end for;
+
+        printf "  K-rational %o (poly=%o) : T(3)=%o T(5)=%o T(7)=%o\n",
+            ef`label, poly, ef`hecke_eigs[1], ef`hecke_eigs[2], ef`hecke_eigs[3];
+    end if;
+end for;
+
+// ── Assert 2: at least one K-rational eigenform found ────────────────────────
+error if not k_rational_found,
+    "Expected ≥ 1 K-rational eigenform with Q(√5) poly at .23.1, got none";
+
+// ── Assert: K-rational Galois conjugates come in pairs ───────────────────────
+k_forms := [ef : ef in efs | ef`hecke_field_poly in acceptable_q5_polys];
+error if #k_forms lt 2,
+    Sprintf("Expected 2 Galois-conjugate K-rational eigenforms at .23.1, got %o", #k_forms);
+printf "test-37: found %o K-rational eigenform(s) for Q(√5) ✓\n", #k_forms;
+
+printf "test-37-hecke-field-non-trivial.mag: OK\n";

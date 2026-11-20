@@ -1,0 +1,76 @@
+// test-40-hecke-commute-sentinel.mag
+//
+// Structural test: confirm the hecke_operators_not_commuting sentinel and
+// require statements are present in the two files changed by #316.
+//
+// Behavioral validation (that the sentinel actually fires for m7 items and is
+// counted by the retry guard) requires a live UPF run against
+// 2.7.m7.28.14.1.7.7.1.1 cbmf-gamma0 items — see README-tests/README.md
+// notes for #316.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+
+// T1: sentinel string present in package-modular-symbols.mag
+src_ms := Open("../package-modular-symbols.mag", "r");
+found_sentinel_ms := false;
+found_require_ms  := false;
+while true do
+    line := Gets(src_ms);
+    if IsEof(line) then break; end if;
+    if "hecke_operators_not_commuting" in line then found_sentinel_ms := true; end if;
+    if "require ok" in line and "T_p-stable" in line then found_require_ms := true; end if;
+end while;
+delete src_ms;
+assert found_sentinel_ms;
+assert found_require_ms;
+printf "T1 PASS: hecke_operators_not_commuting sentinel + require in package-modular-symbols.mag\n";
+
+// T2: label optional parameter added to intrinsic signature
+src2 := Open("../package-modular-symbols.mag", "r");
+found_label_param := false;
+while true do
+    line := Gets(src2);
+    if IsEof(line) then break; end if;
+    if "label :=" in line and "incremental_hecke_decomposition" in line or
+       ("label :=" in line and "seed_prime" in line) then
+        found_label_param := true;
+    end if;
+end while;
+delete src2;
+assert found_label_param;
+printf "T2 PASS: label optional parameter present in incremental_hecke_decomposition signature\n";
+
+// T3: call sites in package-LMFDB.mag pass label := sub_label / label := gamma0_label
+src3 := Open("../package-LMFDB.mag", "r");
+found_sub_label   := false;
+found_gamma0_label := false;
+while true do
+    line := Gets(src3);
+    if IsEof(line) then break; end if;
+    if "label := sub_label" in line then found_sub_label := true; end if;
+    if "label := gamma0_label" in line then found_gamma0_label := true; end if;
+end while;
+delete src3;
+assert found_sub_label;
+assert found_gamma0_label;
+printf "T3 PASS: label threaded to both call sites in package-LMFDB.mag\n";
+
+// T4: no bare `assert ok` remains in the incremental_hecke_decomposition function
+// (only `require ok` should appear now in that region)
+src4 := Open("../package-modular-symbols.mag", "r");
+in_incremental := false;
+bare_assert_count := 0;
+while true do
+    line := Gets(src4);
+    if IsEof(line) then break; end if;
+    if "intrinsic incremental_hecke_decomposition" in line then in_incremental := true; end if;
+    if in_incremental and "end intrinsic" in line then in_incremental := false; end if;
+    if in_incremental and "assert ok" in line then bare_assert_count +:= 1; end if;
+end while;
+delete src4;
+assert bare_assert_count eq 0;
+printf "T4 PASS: no bare `assert ok` remains in incremental_hecke_decomposition\n";
+
+printf "test-40: all checks pass (#316 sentinel + require conversion)\n";
+quit;

@@ -1,0 +1,114 @@
+// test-segfault-04.mag
+// Reproduces exact memory state of k=1..59, then inlines relative_h1
+// step-by-step for k=60 to find the exact crash point.
+//
+// Run from magma/test/:
+//   magma test-segfault-04.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+"Total subgroups:", #low_subs;
+
+I_cl := get_I(cl);
+vs   := [cl!1] cat I_cl;
+
+// Replicate memory state of the original test exactly (k=1..59)
+"Replicating memory state k=1..59 ...";
+for k in [1..59] do
+    PSigma := low_subs[k];
+    H1X, homology_rank := relative_h1(SL2O, PSigma);
+    MS         := modular_symbols(PSigma, SL2O);
+    MS_tf      := manin_symbols_tf(MS);
+    manin_rank := TorsionFreeRank(MS_tf);
+    _ := Multiplicity(AQInvariants(PSigma), 0);
+    _ := #cusps(SL2O, PSigma);
+end for;
+"Done k=1..59. Memory state replicated.";
+
+// Now inline relative_h1 step-by-step for k=60
+"=== k=60: inlining relative_h1 ===";
+PSigma := low_subs[60];
+Sprintf("Index(psl2, PSigma) = %o  Ngens(PSigma) = %o", Index(psl2, PSigma), Ngens(PSigma));
+
+"[A] cusps(SL2O, PSigma)";
+cusp_reps := cusps(SL2O, PSigma);
+Sprintf("[A] done: %o cusps", #cusp_reps);
+
+ind_sum  := 0;
+ker_list := [];
+
+for ci in [1..#cusp_reps] do
+    c := cusp_reps[ci];
+    Sprintf("[B%o] stab_fp", ci);
+    _, _, mat := stab_fp(SL2O, c);
+    Sprintf("[B%o] done", ci);
+
+    Sprintf("[C%o] cusp_stabilizer", ci);
+    cusp_stab, ind := cusp_stabilizer(SL2O, PSigma, c);
+    Sprintf("[C%o] done ind=%o", ci, ind);
+    ind_sum +:= ind;
+
+    Sprintf("[D%o] langlands_decomposition", ci);
+    trans_lat, mult_part, _, _ := langlands_decomposition(SL2O, cusp_stab, mat);
+    Sprintf("[D%o] done |mult_part|=%o", ci, #mult_part);
+
+    Sprintf("[E%o] pi_repn", ci);
+    unit_mats := [pi_repn(u) : u in mult_part];
+    Sprintf("[E%o] done", ci);
+
+    Sprintf("[F%o] Eigenspace intersection", ci);
+    e1 := Basis(&meet [Eigenspace(A, 1) : A in unit_mats]);
+    Sprintf("[F%o] done dim=%o", ci, #e1);
+
+    ker_elts := [PSigma|];
+    for bi in [1..#e1] do
+        b := e1[bi];
+        Sprintf("[G%o.%o] rep in trans_lat", ci, bi);
+        nb := rep{i*b : i in [1..1000] | i*b in trans_lat};
+        Sprintf("[G%o.%o] done", ci, bi);
+
+        Sprintf("[H%o.%o] building tr_mat", ci, bi);
+        nb_cl  := cl ! &+[nb[j] * vs[j] : j in [1..#vs]];
+        tr_mat := mat^-1 * Matrix(2, 2, [cl | 1, nb_cl, 0, 1]) * mat;
+        Sprintf("[H%o.%o] done", ci, bi);
+
+        Sprintf("[I%o.%o] matrix_to_fp_element", ci, bi);
+        tr_fp := psl2!matrix_to_fp_element(SL2O, tr_mat);
+        Sprintf("[I%o.%o] done", ci, bi);
+
+        Sprintf("[J%o.%o] tr_fp in PSigma?", ci, bi);
+        assert tr_fp in PSigma;
+        Sprintf("[J%o.%o] yes", ci, bi);
+
+        Append(~ker_elts, PSigma!tr_fp);
+    end for;
+    Append(~ker_list, ker_elts);
+end for;
+
+"[K] assert ind_sum";
+assert ind_sum eq Index(psl2, PSigma);
+"[K] done";
+
+Sprintf("[L] ker_list total elts: %o", #&cat ker_list);
+"[M] forming H1X = PSigma / sub<...>";
+H1X := (#&cat ker_list eq 0 select PSigma
+                          else PSigma/sub<PSigma|&cat ker_list>);
+"[M] done";
+
+"[N] AQInvariants(H1X)";
+homology_rank := Multiplicity(AQInvariants(H1X), 0);
+Sprintf("[N] done: homology_rank=%o", homology_rank);
+
+"relative_h1 inlined successfully for k=60.";
+"All done.";

@@ -1,0 +1,89 @@
+// test-make-orders.mag
+// Tests for make_lmfdb_orders and candidate_squares from package-make.mag.
+// Uses /tmp/ to avoid touching the real DATA/ directory.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+n_pass := 0;
+n_fail := 0;
+
+procedure ok(cond, msg)
+    if cond then
+        printf "  PASS: %o\n", msg;
+        n_pass +:= 1;
+    else
+        printf "  FAIL: %o\n", msg;
+        n_fail +:= 1;
+    end if;
+end procedure;
+
+//------------------------------------------------------------
+// Test 1: candidate_squares basics
+//------------------------------------------------------------
+printf "Test 1: candidate_squares\n";
+cs1 := candidate_squares(1, 15);
+ok(#cs1 ge 5, "candidate_squares k=1 max=15: at least 5 results");
+ok([-1] in cs1, "candidate_squares: contains [-1]");
+ok([-11] in cs1, "candidate_squares: contains [-11]");
+ok(not ([-4] in cs1), "candidate_squares: no [-4] (not squarefree)");
+
+cs2 := candidate_squares(2, 4);
+ok([-1,-1] in cs2, "candidate_squares k=2: contains [-1,-1] (repeats allowed)");
+ok([-1,-2] in cs2, "candidate_squares k=2: contains [-1,-2]");
+ok([-2,-2] in cs2, "candidate_squares k=2: contains [-2,-2]");
+ok(not ([-1,-5] in cs2), "candidate_squares k=2 max=4: no [-1,-5] (product 5 > 4)");
+
+//------------------------------------------------------------
+// Test 2: make_lmfdb_orders writes to a temp dir
+//------------------------------------------------------------
+printf "Test 2: make_lmfdb_orders\n";
+tmp := "/tmp/test_make_orders_" * IntegerToString(Round(Random()*100000));
+System("mkdir -p " * tmp * "/DATA/orders");
+SetLMFDBRootFolder(tmp);
+
+// Only test with Gaussian integers to keep the test fast.
+make_lmfdb_orders([[-1]]);
+
+// Check that an orders file was written.
+folder := tmp * "/DATA/orders/";
+fnames := [f : f in Split(Pipe("ls " * folder * " 2>/dev/null", ""), "\n") | #f gt 0];
+ok(#fnames ge 1, "make_lmfdb_orders: at least one file written");
+
+// Check skip-if-written works (second call should not recompute).
+make_lmfdb_orders([[-1]]);
+fnames2 := [f : f in Split(Pipe("ls " * folder * " 2>/dev/null", ""), "\n") | #f gt 0];
+ok(#fnames2 eq #fnames, "make_lmfdb_orders: second call does not add files (skip-if-written)");
+
+System("rm -rf " * tmp);
+SetLMFDBRootFolder("../");
+
+//------------------------------------------------------------
+// Test 3: make_lmfdb_orders_all (hardcoded, dim 1 only via proxy)
+//------------------------------------------------------------
+printf "Test 3: make_lmfdb_orders_all\n";
+tmp2 := "/tmp/test_make_orders2_" * IntegerToString(Round(Random()*100000));
+System("mkdir -p " * tmp2 * "/DATA/orders");
+SetLMFDBRootFolder(tmp2);
+
+// Restrict to a small set for speed.
+make_lmfdb_orders(SQUARES_DIM1);
+folder2 := tmp2 * "/DATA/orders/";
+fnames3 := [f : f in Split(Pipe("ls " * folder2 * " 2>/dev/null", ""), "\n") | #f gt 0];
+ok(#fnames3 ge 1, "make_lmfdb_orders_all (dim1): wrote at least one file");
+
+System("rm -rf " * tmp2);
+SetLMFDBRootFolder("../");
+
+//------------------------------------------------------------
+// Summary
+//------------------------------------------------------------
+printf "\n=== test-make-orders: %o passed, %o failed ===\n", n_pass, n_fail;
+if n_fail eq 0 then
+    printf "=== All tests passed ===\n";
+else
+    printf "=== FAILURES: %o ===\n", n_fail;
+    error "Tests failed";
+end if;

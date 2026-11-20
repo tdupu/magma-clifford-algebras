@@ -1,0 +1,79 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+
+I:=get_I(cl);
+
+function pretty_quat(x)
+    cs := Eltseq(cl!x);
+    return Sprintf("%o + %o*i + %o*j + %o*k", cs[1], cs[2], cs[3], cs[4]);
+end function;
+
+function pretty_mat(M)
+    return Sprintf("[[%o, %o], [%o, %o]]",
+        pretty_quat(M[1][1]), pretty_quat(M[1][2]),
+        pretty_quat(M[2][1]), pretty_quat(M[2][2]));
+end function;
+
+function generate_alphas(O, bound_p, num_factors, bound_det)
+    cl:=clifford_algebra(O);
+    id_mat:=Matrix(2,2,[cl|1,0,0,1]);
+    avoid_loc:={id_mat, Matrix(2,2,[cl|-1,0,0,-1])};
+    alpha_diag:=[Matrix(2,2,[cl|pi,0,0,prime(pi)]) : pi in primes_up_to(O,bound_p)];
+    alpha_rat1:=[Matrix(2,2,[cl|p,0,0,1]) : p in PrimesUpTo(bound_p)];
+    gens:={@ a : a in alpha_diag cat alpha_rat1 @};
+    words:={@ id_mat @};
+    for step in [1..num_factors] do
+        new_words:={@ g*w : g in gens, w in words @} join {@ w*g : w in words, g in gens @};
+        words:=words join new_words;
+    end for;
+    result:=[];
+    for w in words do
+        if w in avoid_loc then continue; end if;
+        d:=Eltseq(pdet(w))[1];
+        if d ge 1 and d le bound_det and is_integral(O,w) then
+            Append(~result, w);
+        end if;
+    end for;
+    return result;
+end function;
+
+alphas := generate_alphas(O, 7, 3, 10);
+"Total alphas up to pdet 10:", #alphas;
+
+snf_by_det := AssociativeArray();
+for alpha in alphas do
+    d := Z ! Eltseq(pdet(alpha))[1];
+    D := smith_normal_form_canonical(alpha, O);
+    // Check diagonal
+    c21 := Eltseq(cl!(D[2][1]));
+    c12 := Eltseq(cl!(D[1][2]));
+    if c21 ne [0,0,0,0] or c12 ne [0,0,0,0] then
+        "WARNING: canonical form is NOT diagonal for pdet=", d;
+        "  alpha =", pretty_mat(alpha);
+        "  D     =", pretty_mat(D);
+    end if;
+    if not IsDefined(snf_by_det, d) then
+        snf_by_det[d] := {@ D @};
+    else
+        Include(~snf_by_det[d], D);
+    end if;
+end for;
+
+"";
+"SNF classes up to pdet 10:";
+for d in Sort([d : d in Keys(snf_by_det)]) do
+    printf "pdet = %o: f(%o) = %o\n", d, d, #snf_by_det[d];
+    for D in snf_by_det[d] do
+        printf "  diag(%o,  %o)\n",
+            pretty_quat(D[1][1]), pretty_quat(D[2][2]);
+    end for;
+end for;

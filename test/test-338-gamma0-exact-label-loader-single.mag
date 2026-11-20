@@ -1,0 +1,70 @@
+/*
+test-338-gamma0-exact-label-loader-single.mag
+
+Read-only probe: compare matrix-based Gamma0 loading with exact file-label
+loading for Gamma0 records whose stored defining element currently labels to a
+sibling file.
+
+Run from magma/test/:
+  magma test-338-gamma0-exact-label-loader-single.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.1_7.m784.112.56.1.49.7.1.1";
+labels := [
+    "3.1_7.m784.112.56.1.49.7.1.1.16.3",
+    "3.1_7.m784.112.56.1.49.7.1.1.18.5"
+];
+
+function defining_element_from_record(SL2O, label)
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    fpath  := get_lmfdb_gamma0_path(O) * label;
+    X      := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+    D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    D_can, _, _ := smith_normal_form_canonical(D, O);
+    return X, D_can;
+end function;
+
+printf "=== test-338 exact-label loader probe ===\n";
+printf "order=%o\n", order_label;
+
+for label in labels do
+    printf "\nlabel=%o\n", label;
+
+    SL2O_matrix := clifford_bianchi_group(order_label);
+    X_matrix, D_matrix := defining_element_from_record(SL2O_matrix, label);
+    matrix_expected := get_label(SL2O_matrix, D_matrix);
+    printf "matrix_expected_label=%o\n", matrix_expected;
+    try
+        _ := load_Gamma0_fp(SL2O_matrix, D_matrix);
+        d_matrix := SL2O_matrix`gamma0fp_dict[D_matrix];
+        printf "matrix_loader_status=OK cached_index=%o source_label=%o\n",
+            d_matrix["index"], matrix_expected;
+    catch e
+        printf "matrix_loader_status=ERROR %o\n", e`Object;
+    end try;
+
+    SL2O_label := clifford_bianchi_group(order_label);
+    X_label, D_label := defining_element_from_record(SL2O_label, label);
+    try
+        _ := load_Gamma0_fp_from_label(SL2O_label, label);
+        d_label := SL2O_label`gamma0fp_dict[D_label];
+        printf "exact_label_loader_status=OK cached_index=%o source_label=%o\n",
+            d_label["index"], label;
+        printf "exact_label_loader_matches_record_index=%o\n",
+            d_label["index"] eq X_label`index;
+    catch e
+        printf "exact_label_loader_status=ERROR %o\n", e`Object;
+    end try;
+end for;
+
+print "test-338-gamma0-exact-label-loader-single.mag: DONE";
+quit;

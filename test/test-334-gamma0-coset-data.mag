@@ -1,0 +1,83 @@
+// test-334-gamma0-coset-data.mag
+//
+// Regression for #334 fast-path plumbing: build and cache a standalone
+// Gamma0 coset table/presentation setup from the matrix oracle, without
+// reusing Magma's ambient Todd-Coxeter machinery.
+//
+// Run from magma/test/:  magma test-334-gamma0-coset-data.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+data_root := Trim(GetEnv("HECKE_TEST_LMFDB_ROOT"));
+SetLMFDBRootFolder(data_root eq "" select "../" else data_root);
+SetVerbose("Clifford", 0);
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// Small Gaussian level, pdet=2, fast enough to compute from scratch.
+alpha := M2 ! [cl_mag | 1 + cl_mag.2, 0, 0, 1 - cl_mag.2];
+alpha_can, _, _ := smith_normal_form_canonical(alpha, O);
+alpha := alpha_can;
+_ := Gamma0_fp(SL2O, alpha);
+
+d_entry := SL2O`gamma0fp_dict[alpha_can];
+
+ct, tv := gamma0_coset_data(SL2O, alpha);
+
+assert #tv eq d_entry["index"];
+assert #ct eq 2 * Ngens(fp_group(SL2O));
+assert "coset_perms" in Keys(SL2O`gamma0fp_dict[alpha_can]);
+assert "coset_tv" in Keys(SL2O`gamma0fp_dict[alpha_can]);
+
+// The setup must support package-magma-fixes` presentation() without any
+// subgroup membership call against a formal ambient subgroup.
+test_fp := PGamma0_fp_test(SL2O, alpha_can);
+pres, _, _ := presentation(fp_group(SL2O), ct, tv, test_fp);
+assert TorsionFreeRank(AbelianQuotient(pres)) eq
+       TorsionFreeRank(AbelianQuotient(d_entry["group"]));
+
+pres_cached, rewrite_cached := gamma0_presentation_data(SL2O, alpha);
+assert "coset_presentation" in Keys(SL2O`gamma0fp_dict[alpha_can]);
+assert "coset_rewrite" in Keys(SL2O`gamma0fp_dict[alpha_can]);
+word_id, tail_id := rewrite_cached(fp_group(SL2O).0);
+assert #word_id eq 0;
+assert tail_id[1] eq fp_group(SL2O).0;
+
+ct2, tv2 := gamma0_coset_data(SL2O, alpha);
+assert ct2 cmpeq ct;
+assert tv2 cmpeq tv;
+
+Gamma0_grp := d_entry["group"];
+incl       := d_entry["inclusion"];
+PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+T_mat  := d_entry["right_transversal_matrix"];
+
+csps, _ := cusps(SL2O, PSigma
+    : gamma0_defining_matrix := alpha_can,
+      right_transversal := T_mat,
+      coset_perms := ct,
+      coset_tv := tv);
+assert #csps gt 0;
+
+_, cusp_index := cusp_stabilizer(SL2O, PSigma, csps[1]
+    : gamma0_defining_matrix := alpha_can,
+      right_transversal := T_mat,
+      coset_perms := ct);
+assert cusp_index gt 0;
+
+_, hrank := relative_h1(SL2O, PSigma
+    : gamma0_defining_matrix := alpha_can,
+      right_transversal := T_mat);
+assert "homological_rank" in Keys(SL2O`gamma0fp_dict[alpha_can]);
+assert SL2O`gamma0fp_dict[alpha_can]["homological_rank"] eq hrank;
+MS := modular_symbols(PSigma, SL2O
+    : gamma0_defining_matrix := alpha_can,
+      right_transversal := T_mat,
+      homological_rank := hrank);
+assert Ngens(manin_symbols_tf(MS)) eq hrank + #csps - 1;
+
+printf "test-334-gamma0-coset-data.mag: OK\n";

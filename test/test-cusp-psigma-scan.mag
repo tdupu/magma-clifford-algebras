@@ -1,0 +1,117 @@
+// test-cusp-psigma-scan.mag
+//
+// Read-only scan of all Gaussian Gamma0 entries with stored num_cusps,
+// to classify the PSigma-construction failure mode per entry.
+//
+// For each entry, compute:
+//   X`index
+//   #T_mat
+//   I1 := Index(sl2_fp(SL2O), Image(incl))
+//   I2 := Index(fp_group(SL2O), sl2_to_psl2_fp(Image(incl)))
+//   I3 := Index(fp_group(SL2O), <matrix gens via psl2 mat_to_fp>)
+//
+// Classify (against X`index exactly):
+//   OK:                    I2 == X`index AND I3 == X`index
+//   inconsistent_T:        #T_mat != X`index
+//   matrix_gens_ok_incl_bad: I3 == X`index AND I2 != X`index AND I1 != X`index
+//   incl_bad:              I1 != X`index   (and I3 may or may not be ok)
+//   quot_bad:              I1 == X`index AND I2 != X`index
+//   matrix_gens_bad:       I3 != X`index   (and I1 == X`index)
+//
+// No writes. No cusps recompute. No modular_symbols.
+//
+// Run from magma/test/:  magma test-cusp-psigma-scan.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(ord_label);
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2 := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+
+sl2 := SL2O`sl2_fp_group;
+psl2 := fp_group(SL2O);
+
+files := [f : f in Split(Pipe("ls " * data_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+printf "Scanning %o files in %o\n\n", #files, data_dir;
+printf "%-50o %5o %5o %5o %5o %5o  %o\n",
+    "label", "idx", "T", "I1", "I2", "I3", "class";
+
+class_counts := AssociativeArray();
+class_counts["OK"] := 0;
+class_counts["inconsistent_T"] := 0;
+class_counts["matrix_gens_ok_incl_bad"] := 0;
+class_counts["incl_bad"] := 0;
+class_counts["quot_bad"] := 0;
+class_counts["matrix_gens_bad"] := 0;
+class_counts["other"] := 0;
+class_counts["skipped_no_num_cusps"] := 0;
+class_counts["skipped_no_Gamma0_fp"] := 0;
+class_counts["skipped_empty_T"] := 0;
+
+for fname in files do
+    X := load_lmfdb_gamma0(Split(Read(data_dir * fname), "\n")[1]);
+    if Type(X`num_cusps) eq NoneType then
+        class_counts["skipped_no_num_cusps"] +:= 1; continue;
+    end if;
+
+    alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                    : i in [1..2], j in [1..2]];
+    _ := Gamma0_fp(SL2O, alpha);
+    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+    if not ok then
+        class_counts["skipped_no_Gamma0_fp"] +:= 1; continue;
+    end if;
+    T_mat := d_entry["right_transversal_matrix"];
+    if #T_mat eq 0 then
+        class_counts["skipped_empty_T"] +:= 1; continue;
+    end if;
+
+    incl := d_entry["inclusion"];
+    mat_gens_stored := d_entry["matrix_generators"];
+
+    I1 := Index(sl2, Image(incl));
+    H_psl2 := SL2O`sl2_to_psl2_fp(Image(incl));
+    I2 := Index(psl2, H_psl2);
+    H_psl2_mats := sub<psl2 |
+        [matrix_to_fp_element(SL2O, m : group := "psl2")
+         : m in mat_gens_stored]>;
+    I3 := Index(psl2, H_psl2_mats);
+
+    n_t := #T_mat;
+    idx := X`index;
+
+    class := "other";
+    if n_t ne idx then
+        class := "inconsistent_T";
+    elif I2 eq idx and I3 eq idx then
+        class := "OK";
+    elif I1 eq idx and I3 eq idx and I2 ne idx then
+        class := "quot_bad";
+    elif I1 ne idx and I3 eq idx then
+        class := "matrix_gens_ok_incl_bad";
+    elif I1 ne idx then
+        class := "incl_bad";
+    elif I3 ne idx then
+        class := "matrix_gens_bad";
+    end if;
+    class_counts[class] +:= 1;
+
+    printf "%-50o %5o %5o %5o %5o %5o  %o\n",
+        X`label, idx, n_t, I1, I2, I3, class;
+end for;
+
+printf "\n=== Summary ===\n";
+for k in ["OK", "matrix_gens_ok_incl_bad", "incl_bad", "quot_bad",
+          "matrix_gens_bad", "inconsistent_T", "other",
+          "skipped_no_num_cusps", "skipped_no_Gamma0_fp", "skipped_empty_T"] do
+    if class_counts[k] gt 0 then
+        printf "  %-30o %o\n", k, class_counts[k];
+    end if;
+end for;

@@ -1,0 +1,121 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl := clifford_algebra(3, Q);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);
+load_gamma0_data(SL2O);
+lvls_by_det := levels_by_det(SL2O);
+print "Order:", get_label(O);
+
+// Collect alphas from pdet 2..15.
+alphas := [];
+for n in [2..15] do
+    if IsDefined(lvls_by_det, n) then
+        for alpha in Eltseq(lvls_by_det[n]) do
+            Append(~alphas, alpha);
+        end for;
+    end if;
+end for;
+print "Collection size:", #alphas;
+
+// -----------------------------------------------------------------------
+// equivalent_snfs: correctness across all three methods.
+// -----------------------------------------------------------------------
+print "";
+print "== equivalent_snfs correctness ==";
+
+// Pick two pairs: one expected-equivalent, one expected-inequivalent.
+alpha1 := alphas[1];
+alpha2 := alphas[2];  // same pdet level as alpha1 -- likely equivalent
+alpha3 := Eltseq(lvls_by_det[3])[1];  // different pdet
+
+r_ref_12 := equivalent_snfs(alpha1, alpha2, O : method := "canonical");
+r_ref_13 := equivalent_snfs(alpha1, alpha3, O : method := "canonical");
+
+ok := true;
+for meth in ["canonical", "full", "lazy"] do
+    r12 := equivalent_snfs(alpha1, alpha2, O : method := meth);
+    r13 := equivalent_snfs(alpha1, alpha3, O : method := meth);
+    agree := (r12 eq r_ref_12) and (r13 eq r_ref_13);
+    print "  method =", meth, ": alpha1~alpha2 =", r12, " alpha1~alpha3 =", r13,
+          "  agrees with canonical:", agree;
+    if not agree then ok := false; end if;
+end for;
+print "  All methods agree:", ok;
+
+// Self-equivalence: every alpha is equivalent to itself.
+print "";
+print "  Self-equivalence (lazy): ";
+all_self := true;
+for alpha in alphas do
+    if not equivalent_snfs(alpha, alpha, O) then
+        print "  FAIL: alpha not equivalent to itself";
+        all_self := false;
+    end if;
+end for;
+if all_self then print "  PASS: all", #alphas, "elements self-equivalent."; end if;
+
+// -----------------------------------------------------------------------
+// smith_normal_form_partitions: correctness across all three methods.
+// -----------------------------------------------------------------------
+print "";
+print "== smith_normal_form_partitions correctness ==";
+
+parts := ["canonical", "batch", "lazy"];
+counts := [];
+totals := [];
+for meth in parts do
+    P := smith_normal_form_partitions(alphas, O : method := meth);
+    n_classes := #P;
+    n_total := &+[#t[2] : t in P];
+    Append(~counts, n_classes);
+    Append(~totals, n_total);
+    print "  method =", meth, ": #classes =", n_classes, " total covered =", n_total;
+end for;
+
+all_agree := (counts[1] eq counts[2]) and (counts[2] eq counts[3])
+          and (totals[1] eq #alphas) and (totals[2] eq #alphas) and (totals[3] eq #alphas);
+print "  All agree on class count and cover all alphas:", all_agree;
+
+// Cross-check: every element in a class is equivalent to the class representative.
+print "";
+P_batch := smith_normal_form_partitions(alphas, O : method := "batch");
+print "  Cross-checking batch partition (representative <-> members via lazy)...";
+cross_ok := true;
+for tup in P_batch do
+    D_rep := tup[1];
+    for alpha in tup[2] do
+        D, _, _ := smith_normal_form(alpha, O);
+        if not equivalent_snfs(D_rep, D, O : method := "lazy") then
+            print "  FAIL: member not equivalent to class rep";
+            cross_ok := false;
+        end if;
+    end for;
+end for;
+if cross_ok then print "  PASS: all members equivalent to their class representative."; end if;
+
+// -----------------------------------------------------------------------
+// Timing.
+// -----------------------------------------------------------------------
+print "";
+print "== smith_normal_form_partitions timing (", #alphas, "alphas) ==";
+
+t := Cputime();
+_ := smith_normal_form_partitions(alphas, O : method := "canonical");
+print "  canonical:", Cputime(t), "sec";
+
+t := Cputime();
+_ := smith_normal_form_partitions(alphas, O : method := "batch");
+print "  batch:    ", Cputime(t), "sec";
+
+t := Cputime();
+_ := smith_normal_form_partitions(alphas, O : method := "lazy");
+print "  lazy:     ", Cputime(t), "sec";
+
+print "";
+print "Done.";

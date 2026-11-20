@@ -1,0 +1,110 @@
+// test-gamma0-intersection-formula-02.mag
+//
+// Improved version of test-gamma0-intersection-formula-01.mag.
+// No recomputation of Gamma0 matrices: all subgroups come from stored DATA/.
+//
+// Tests: Gamma0(D_alpha)^C1 meet Gamma0(D_beta')^C2 == Gamma0(D_n)
+// where equality is verified by:
+//   (a) index check: idx(meet) == idx_alpha * idx_beta
+//   (b) if D_n is also directly stored, index cross-check against stored entry
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+cl_obj      := get_clifford_algebra(O);
+cl_mag      := get_algebra(cl_obj);
+M2          := MatrixAlgebra(cl_mag, 2);
+
+"Loading stored Gamma0 data (Phase 1)...";
+load_gamma0_data(SL2O);
+"  Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
+
+sl2 := sl2_fp(SL2O);
+
+// Phase 1: populate canonical SNF keys.
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+    gens_mats := SL2O`gamma0fp_dict[k][3];
+    L_inv     := L^(-1);
+    conj_gens := [L * g * L_inv : g in gens_mats];
+    if #conj_gens eq 0 then
+        sg, sgto := sub<sl2 | [sl2.0]>;
+    else
+        sg, sgto := sub<sl2 | [sl2 ! matrix_to_fp_element(SL2O, m) : m in conj_gens]>;
+    end if;
+    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
+end for;
+"  After Phase 1:", #Keys(SL2O`gamma0fp_dict), "entries.";
+"";
+
+"Intersection formula check via collision data...";
+bound_det := 50;
+col_data  := snf_collision_data(O, bound_det);
+Sprintf("  %o composite SNF classes.", #Keys(col_data));
+"";
+
+pass_idx := 0; fail_idx := 0; skipped := 0;
+pass_cross := 0; fail_cross := 0;
+
+for key in Keys(col_data) do
+    t            := col_data[key];
+    D_n          := t[1];
+    D_alpha      := t[2];   L_alpha      := t[3];
+    D_beta_prime := t[4];   L_beta_prime := t[5];
+    L_ab         := t[6];
+
+    n := Z ! Eltseq(pdet(D_n))[1];
+
+    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) or
+       not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then
+        skipped +:= 1; continue;
+    end if;
+
+    sg_alpha := SL2O`gamma0fp_dict[D_alpha][1];
+    sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][1];
+    idx_a    := Index(sl2, sg_alpha);
+    idx_b    := Index(sl2, sg_beta);
+
+    C1_sl2 := sl2 ! matrix_to_fp_element(SL2O, L_ab * L_alpha^(-1));
+    C2_sl2 := sl2 ! matrix_to_fp_element(SL2O, L_ab * L_beta_prime^(-1));
+
+    meet_Dn  := (sg_alpha ^ C1_sl2) meet (sg_beta ^ C2_sl2);
+    idx_meet := Index(sl2, meet_Dn);
+
+    // (a) Index check: meet should have index idx_a * idx_b.
+    if idx_meet eq idx_a * idx_b then
+        pass_idx +:= 1;
+        Sprintf("  PASS(idx) pdet=%o: meet index %o = %o * %o", n, idx_meet, idx_a, idx_b);
+    else
+        fail_idx +:= 1;
+        Sprintf("  FAIL(idx) pdet=%o: meet index %o != %o * %o = %o",
+            n, idx_meet, idx_a, idx_b, idx_a*idx_b);
+    end if;
+
+    // (b) Cross-check against stored entry for D_n if available.
+    if IsDefined(SL2O`gamma0fp_dict, D_n) then
+        idx_stored := Index(sl2, SL2O`gamma0fp_dict[D_n][1]);
+        if idx_meet eq idx_stored then
+            pass_cross +:= 1;
+            Sprintf("    cross-check PASS: stored index %o matches.", idx_stored);
+        else
+            fail_cross +:= 1;
+            Sprintf("    cross-check FAIL: stored index %o != meet index %o.", idx_stored, idx_meet);
+        end if;
+    end if;
+end for;
+
+"";
+Sprintf("Index checks: %o passed, %o failed, %o skipped.", pass_idx, fail_idx, skipped);
+Sprintf("Cross-checks (vs stored D_n): %o passed, %o failed.", pass_cross, fail_cross);
+if fail_idx eq 0 and pass_idx gt 0 then "ALL INTERSECTION FORMULA CHECKS PASSED."; end if;

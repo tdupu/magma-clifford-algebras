@@ -1,0 +1,511 @@
+// I should try to bring in the functions from ~/magma/misc/coset-table.mag,
+// in case they reduce crashes.  They didn't really, but maybe there's
+// something about the transversal and we can use our own instead ....
+
+// we leave the initialization information for each algebra in its own file
+load "../cusp_stab.mag";
+// ---- mat_to_free ------------------------------------------------------------
+// Maps a matrix in SL2(O) to a generator of a free abelian group S.
+// Parameters SL2O_arg, R_arg, get_rep_arg are passed explicitly so this
+// function works correctly in a loop over different subgroups.
+
+function mat_to_free(S, g_mat, aa, SL2O_arg, R_arg, get_rep_arg, PSigma)
+    vprintf Clifford, 6: "converting a matrix to a generator of a free group";
+    if g_mat in Keys(aa) then
+        i := aa[g_mat];
+    else
+        g_fp := matrix_to_fp_element(SL2O_arg, g_mat);
+        psl2 := SL2O_arg`fp_group;
+        // Magma is being annoying here
+        // r_g  := get_rep_arg(g_fp);
+        r_g := rep{r: r in R_arg|psl2!r*psl2!g_fp^-1 in PSigma};
+        i    := Index(R_arg, r_g);
+        aa[g_mat] := i;
+    end if;
+    return S.i, aa;
+end function;
+
+// When we used the built-in CosetAction in the past, this depended on a
+// compatibility in Magma where if you take a RightTransversal it comes in
+// an order such that the CosetAction for the same subgroup on the kth
+// element of the transversal takes coset 1 to coset k.
+function matseq_to_free(S, g_matseq, aa_ugly, SL2O_arg, R_arg, get_rep_arg, PSigma, cato, ca)
+  vprintf Clifford, 6: "converting a matrix to a generator of a free group";
+  g_mat := &*g_matseq;
+  psl2 := SL2O_arg`fp_group;
+  // cato, ca := CosetAction(psl2,PSigma);
+    
+  e := &*[cato(aa_ugly[Eltseq(i)]): i in g_matseq];
+  i := 1^e;
+  return S.i;
+end function;
+
+// ---- update_data ------------------------------------------------------------
+// Add the directed edge p->q (witnessed by A) to the Farey graph.
+
+procedure update_data(~cusp_set, ~matrix_dict, ~G, p, q, A)
+    vprint Clifford, 6: "updating list of cusps and edges between them";
+    if not p in cusp_set then
+        Include(~cusp_set, p);
+        AddVertex(~G);
+    end if;
+    if not q in cusp_set then
+        Include(~cusp_set, q);
+        AddVertex(~G);
+    end if;
+    i := Index(cusp_set, p);
+    j := Index(cusp_set, q);
+    AddEdge(~G, i, j);
+    if not ([i,j] in Keys(matrix_dict)) and not ([j,i] in Keys(matrix_dict)) then
+      matrix_dict[[i,j]] := A;
+      matrix_dict[[j,i]] := A*Parent(A)![0,1,-1,0];
+    end if;
+end procedure;
+
+// ---- get_matrix -------------------------------------------------------------
+// Look up the witnessing matrix for the directed edge i->j.
+
+function get_matrix(matrix_dict, i, j)
+    vprint Clifford, 6: "retrieving a stored matrix";
+    if [i,j] in Keys(matrix_dict) then
+        return matrix_dict[[i,j]];
+    elif [j,i] in Keys(matrix_dict) then
+        // this used to be matrix_dict[[j,i]]^-1, but that can't be right.
+        return matrix_dict[[j,i]];
+    else
+        error "No matrix found for edge", [i,j];
+    end if;
+end function;
+
+// ---- matrix_for_v -----------------------------------------------------------
+// Returns M_v in SL2(O_arg) with M_v(v) = infinity.
+// SL2O_arg is passed explicitly for use inside manin_symbols_farey.
+
+function matrix_for_v(SL2O_arg, v)
+    mats := get_convergents(SL2O_arg, clifford_vector(v));
+    return &*Reverse(mats);
+end function;
+
+// ---- farey_adjacent_to ------------------------------------------------------
+// Returns the subsequence of ws that are Farey-adjacent to v.
+// Computes M_v once and reuses it for all candidates.
+
+// Adam: I don't think we want to consider a vector as Farey-adjacent to itself
+function farey_adjacent_to(O_arg, SL2O_arg, v, ws)
+    vprint Clifford, 5: "checking Farey adjacency for new vertices";
+    if is_infinite(v) then
+        return [w : w in ws | not is_infinite(w) and clifford_vector(w) in O_arg];
+    else
+        Mv   := matrix_for_v(SL2O_arg, v);
+        assert is_infinite(Mv(v));
+        // Adam: also I don't understand why not to use a list comprehension
+        nbrs := [w: w in ws|(not is_infinite(u) and clifford_vector(u) in O_arg) where u is Mv(w)];
+        /*nbrs := [];
+        for w in ws do
+            u := Mv(w);
+            if not is_infinite(u) and clifford_vector(u) in O_arg then
+                Append(~nbrs, w);
+            end if;
+        end for;*/
+        return nbrs;
+    end if;
+end function;
+
+// Adam: on reflection this is not what we want at all.  We should start with
+// infinity and build larger and larger neighbourhoods around it.  In other
+// words, we should start with infinity (the unique cusp added at stage 0),
+// then at stage n we should add a cusp C if and only if there was a cusp C_k
+// added at some stage k < n such that if M_k takes C_k to infinity then
+// M_k^-1(C) is integral with coefficients less than nk.
+
+// The problem with the current approach is that we can have nonconnected
+// graphs along the way, which breaks all sorts of things.
+
+// pairs are of the form <cusp,matrix to infinity>
+// note that the convention is somewhat different: we now maintain a sequence
+// of pairs consisting of a cusp and a matrix for it
+init_mesh := [[<infinity(cusps(cl)),IdentityMatrix(cl,2)>]];
+function next_mesh(mesh,I,cl,SL2O)
+  vprint Clifford, 5: "increasing the range of cusps to search over";
+  cs := cusps(cl);
+  n := #mesh;
+  vec_gens := [cl|1] cat I;
+  new_cusps := {@@};
+  for i in [1..n] do
+    ints_i := [&+[v[j]*vec_gens[j]: j in [1..#vec_gens]]: v in CartesianPower({i-n..n-i},#vec_gens)|exists{k: k in [1..#vec_gens]|v[k] in [n-i,i-n]}];
+    new_cusps join:= {@(x[2]^-1)(cs!c): c in ints_i, x in mesh[i]@};
+  end for;
+  known_cusps := {@x[1]: x in &cat mesh@};
+  Append(~mesh,[<x,matrix_for_v(SL2O,x)>: x in new_cusps diff known_cusps]);
+  return mesh;
+end function;
+
+// ---- next_mesh(I, n) --------------------------------------------------------
+// Level-n cusps: Clifford vectors (a0 + a1*I[1] + ...)/n, each ai in (-n/2,n/2],
+// at least one ai coprime to n.
+
+/*function next_mesh(I, n)
+    d      := #I + 1;
+    coords := {-(n-1) div 2 .. n div 2};
+    result := {};
+    for tup in CartesianPower(coords, d) do
+        a := [tup[i] : i in [1..d]];
+        if exists{ai : ai in a | GCD(Abs(ai), n) eq 1} then
+            if d eq 1 then
+                elt := a[1] / n;
+            else
+                elt := (a[1] + &+[a[i+1]*I[i] : i in [1..d-1]]) / n;
+            end if;
+            Include(~result, elt);
+        end if;
+    end for;
+    return result;
+end function;
+*/
+
+// ---- expand_tree ------------------------------------------------------------
+// Kruskal extension of spanning tree T_old to cover all vertices of G_new.
+// Components are tracked as SeqEnum[GrphVert] from T_new.
+
+function expand_tree(T_old, G_new)
+    vprint Clifford, 5: "enlarging a spanning tree";
+    T_new := T_old;
+    // It would be more convenient if the vertex sets were the same, but
+    // that causes problems since they are in different orders
+    /*T_new := Graph<Set(VertexSet(G_new))|>;
+    for e in EdgeSet(T_old) do
+      AddEdge(~T_new,Index(u),Index(v) where u,v is Explode(Setseq(EndVertices(e))));
+    end for;*/
+    n_old := #Vertices(T_old);
+    n_new := #Vertices(G_new);
+
+    AddVertices(~T_new,n_new-n_old);
+
+    // Adam: T_new.i doesn't work in the version of Magma on my laptop
+    old_verts := [VertexSet(T_new)|i : i in [1..n_old]];
+    new_verts := [VertexSet(T_new)|i : i in [n_old+1..n_new]];
+    if n_old eq 0 then
+        components := [[v] : v in new_verts];
+    else
+        components := [old_verts] cat [[v] : v in new_verts];
+    end if;
+
+    vprintf Clifford, 6: "running over edges: ";
+    for edge in Edges(G_new) do
+        ends := [VertexSet(T_new) ! Index(v) : v in EndVertices(edge)];
+        v    := ends[1];
+        w    := ends[2];
+        cv   := rep{c : c in components | v in c};
+        // Adam: I guess we could check whether w is in cv, but I'm not
+        // sure it would make this faster.  It would be faster to scan
+        // through the list of components only once, but I doubt that 
+        // this is ever going to be the bottleneck.
+        cw   := rep{c : c in components | w in c};
+        if cv ne cw then
+            AddEdge(~T_new, Index(v), Index(w));
+            components := [c : c in components | c ne cv and c ne cw]
+                          cat [cv cat cw];
+            vprintf Clifford, 6: "+";
+        else
+            vprintf Clifford, 6: ".";
+        end if;
+        if #components eq 1 then
+          assert IsTree(T_new);
+          return T_new;
+        end if;
+    end for;
+
+    return T_new;
+end function;
+
+// ---- new_cycles -------------------------------------------------------------
+// Incremental cycle basis: edges in G_new that are (a) non-tree and (b) new.
+// Each cycle: geodesic in T_new from v1 to v2, then [v2, v1] closing edge.
+
+function new_cycles(G_new, T_new, G_old)
+    vprint Clifford, 5: "finding new cycles from enlarged spanning tree";
+    cycles := [];
+    n_old  := #Vertices(G_old);
+
+    for e in Edges(G_new) do
+        ends := [v : v in EndVertices(e)];
+        v1   := ends[1];
+        v2   := ends[2];
+
+        in_tree := (VertexSet(T_new) ! Index(v2)) in Neighbours(VertexSet(T_new) ! Index(v1));
+        in_old  := (Index(v1) le n_old) and (Index(v2) le n_old)
+                   and ((VertexSet(G_old) ! Index(v2)) in Neighbours(VertexSet(G_old) ! Index(v1)));
+
+        if not in_tree and not in_old then
+            w1    := VertexSet(T_new) ! v1;
+            w2    := VertexSet(T_new) ! v2;
+            cycle := [VertexSet(G_new)!Index(v) : v in Geodesic(w1, w2)];
+            Append(~cycles, cycle);
+        end if;
+    end for;
+
+    return cycles;
+end function;
+
+// ---- cycle_to_rel -----------------------------------------------------------
+// Convert a cycle (sequence of GrphVert) into a relation in the free abelian
+// group S, using the parameterised mat_to_free.
+
+function cycle_to_rel(cycle, matrix_dict, SL2O_arg, R_arg, get_rep_arg, S, aa, PSigma)
+    vprint Clifford, 5: "converting a cycle to a relation";
+    edges := Append([[Index(cycle[i]), Index(cycle[i+1])] : i in [1..#cycle - 1]],[Index(cycle[#cycle]),Index(cycle[1])]);
+    rel   := S ! 0;
+    for edge in edges do
+        A          := get_matrix(matrix_dict, edge[1], edge[2]);
+        zn_elt, aa := mat_to_free(S, A, aa, SL2O_arg, R_arg, get_rep_arg, PSigma);
+        rel       +:= zn_elt;
+    end for;
+    return rel, aa;
+end function;
+
+// there is an intrinsic that does this already, but anyway we have to make
+// sure the action is on the right side
+// I think it's on the wrong side, but it should be fixable if we change
+// mat to Transpose(mat)?
+function unit_act(cl,u,vs)
+  Qn := VectorSpace(Q,#vs);
+  Qcl := VectorSpace(Q,Dimension(cl));
+  mat := Transpose(Matrix([Solution(Matrix([Qcl!Eltseq(i): i in vs]),Vector(Eltseq(u*v*cl`star(u)))): v in vs]));
+  return mat;
+end function;
+
+function relative_h1(PSigma,SL2O_arg,I_arg,cusp_reps,O)
+  // num_cusps  := #cusps(SL2O_arg, PSigma);
+  // cusp_reps,cset := guess_cusp_orbits(SL2O_arg,cset,PSigma: nc := num_cusps);
+  vprint Clifford, 5: "entering relative_h1";
+  vprint Clifford, 5: "rewriting the subgroup to find a presentation for later";
+  // rw,rwto := Rewrite(psl2,PSigma);
+  // rwfrom := hom<rw->PSigma|[PSigma!psl2!rw.i: i in [1..Ngens(rw)]]>;
+  ct, tv := coset_table(psl2,func<x|x in PSigma>);
+  rw0, rw0_from := presentation(psl2,ct,tv,func<x|x in PSigma>);
+  rw1, rw1_to_0 := ReduceGenerators(rw0);
+  sub_psl_1 := sub<psl2|[rw0_from(rw1_to_0(rw1.i)): i in [1..Ngens(rw1)]]>;
+  fg := FreeGroup(Ngens(rw1));
+  rw := quo<fg|[Eltseq(LHS(r)): r in Relations(rw1)]>;
+  // rw := sub<psl2|[psl2|rw0_from(rw1_to_0(rw1.i)): i in [1..Ngens(rw1)]]>;
+  rwfrom := hom<rw->PSigma|[PSigma|psl2!(rw0_from(rw1_to_0(rw1.i))): i in [1..Ngens(rw)]]>;
+  tos1 := hom<PSigma->sub_psl_1|[sub_psl_1|psl2!PSigma.i: i in [1..Ngens(PSigma)]]>;
+  rwto := hom<PSigma->rw|[rw|Eltseq(tos1(PSigma.i)): i in [1..Ngens(PSigma)]]>;
+  // we now have an fp-group isomorphic to PSigma with a nice presentation.
+  // this seems to show a bug for group 14 for (-1,-2)
+  // Rewrite(psl2,~PSigma);
+  // rw := PSigma;
+  
+  cusp_nbhd_hom := [];
+  uns := units(O);
+  ind_sum := 0;
+  ker_list := [];
+  for c in cusp_reps do
+    vprint Clifford, 5: "starting cusp", c;
+    ker_elts := [PSigma|]; // was rw
+    // ker_elts := [rw|]; 
+    // for each one, we have to figure out which of the cycles in the
+    // neighbourhood of a cusp survive and thus give nontrivial homology
+    // classes in Y, thus reducing the rank of X.
+
+    // We now cache the stabilizer of infinity.  We could even cache the
+    // stabilizer of every cusp that comes up.
+    stab,mat := stab_cusp(SL2O_arg,O,uns,c:fp_elts_inf := fp_elts_inf);
+    cusp_stab, ind := intersect_cusp_stabilizer(SL2O_arg,PSigma,stab);
+    ind_sum +:= ind;
+    trans_lat, mult_part, pure_mult, stab_to_ugp := add_mult_part(SL2O_arg,O,PSigma,cusp_stab,mat);
+    unit_mats := [unit_act(cl,u,[cl!1] cat I_arg): u in mult_part];
+    b1 := Basis(&meet [Eigenspace(i,1): i in unit_mats]);
+    e1 := [&+[b[i]*vec(O).i: i in [1..Rank(vec(O))]]: b in b1];
+    for b in e1 do
+      nb := rep{i*b: i in [1..1000]|IsCoercible(trans_lat,Eltseq(i*b))};
+      // this is a bit lazy
+      // also, it could be off by a finite error, but that shouldn't matter
+      // I really should find the intersection of the lattice with the
+      // subspace ...
+      tr_mat := mat^-1*Matrix(2,2,[cl|1,Eltseq(nb),0,1])*mat;
+      assert tr_mat(c) eq c;
+      // why does matrix_to_fp_element not put it in psl2?
+      tr_fp := psl2!matrix_to_fp_element(SL2O_arg,tr_mat);
+      assert tr_fp in PSigma; // no longer rw
+      // assert tr_fp in rw;
+      vprint Clifford, 6: "adding a trivial loop";
+      // Append(~ker_elts,rwto(tr_fp));
+      Append(~ker_elts,tr_fp);
+    end for;
+    vprintf Clifford, 5: "found %o loop%o that become%o trivial\n", #ker_elts, (#ker_elts eq 1 select "" else "s"), (#ker_elts eq 1 select "s" else "");
+    Append(~ker_list,ker_elts);
+  end for;
+  assert ind_sum eq Index(psl2,PSigma);
+  // This is correct but sometimes slow when PSigma is complicated.
+  // H1X := (#&cat ker_list eq 0 select PSigma else PSigma/sub<PSigma|&cat ker_list>);
+
+  // We managed not to find a presentation for PSigma, so we still can't
+  // compute with it directly
+  // I (AML) think my Reidemeister-Schreier code should work, but I haven't
+  // tried it yet
+  H1X := quo<rw|[rwto(i): i in &cat ker_list]>;
+  // H1X := quo<rw|&cat ker_list>;
+  
+  vprintf Clifford, 5: "computing abelian quotient rank and expected rank of Manin symbols: ";
+  homology_rank := Multiplicity(AQInvariants(H1X),0);
+  return H1X,homology_rank,rw;
+end function;
+
+  
+// ---- manin_symbols_farey ----------------------------------------------------
+// Fully self-contained: derives all data from SL2O and PSigma.
+// We also determine the image of Gamma (essentially H_1(Gamma\H^n)) in the
+// Manin symbol quotient, assuming n>2.
+function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: use_torsion := true, require_farey := false)
+    vprint Clifford, 4: "entering manin_symbols_farey: setting up";
+    psl2_arg := fp_group(SL2O_arg);
+    O_arg    := clifford_order(SL2O_arg);
+    cl_arg   := clifford_algebra(O_arg);
+    I_arg    := get_I(cl_arg);
+    my_cusps := cusps(cl_arg);
+    infty_c  := infinity(my_cusps);
+    vprint Clifford, 5: "getting transversal";
+    // R_transv, get_rep := RightTransversal(psl2_arg, PSigma);
+    // The Magma built-in seems to cause problems so let's use our
+    // version instead.
+    ind := Index(psl2_arg,PSigma);
+    _,tv := coset_table(psl2_arg,func<x|x in PSigma>);
+    R_transv := [x[1]: x in tv];
+    get_rep := func<x|rep{y: y in R_transv|psl2!y*psl2!x^-1 in PSigma}>;
+    // I am not sure that this will actually give us the correct
+    // coset action, so let's do that by hand.
+    cato, ca := CosetAction(psl2,PSigma);
+    ims := [1^cato(i): i in R_transv];
+    assert Set(ims) eq {1..#R_transv};
+    perm := SymmetricGroup(ind)!ims;
+    cap := ca^perm;
+    catop := hom<psl2->cap|[cato(psl2.i)^perm: i in [1..Ngens(psl2)]]>;
+    assert forall{i: i in [1..ind]|1^catop(R_transv[i]) eq i};
+    
+    S  := FreeAbelianGroup(#R_transv);
+    aa := AssociativeArray();
+
+    // We need not only the rank of the abelianization but that of the
+    // appropriate quotient.
+    vprint Clifford, 5: "computing cusp data";
+    cusp_reps := cusps(SL2O_arg,PSigma);
+    num_cusps := #cusp_reps;
+    vprint Clifford, 5: "found cusps";
+    H1X,homology_rank,rw := relative_h1(PSigma,SL2O_arg,I_arg,cusp_reps,O);
+    ab_rank    := Multiplicity(AQInvariants(rw), 0);
+    manin_rank := homology_rank + num_cusps - 1;
+    vprint Clifford, 5: manin_rank;
+    
+    // Torsion relations
+    R_mat_t    := [fp_element_to_matrix(SL2O_arg, r) : r in R_transv];
+    // they should all be in the array now
+    // AML: this ugly code is suggested by the fact that checking whether 
+    // a matrix is in Keys(SL2O_arg`mat_to_psl2quo) is slow, whereas
+    // testing the Eltseq is faster.  I don't really want to change
+    // Keys(SL2O_arg`mat_to_psl2quo), because there's probably a lot
+    // of code that depends on it.
+    aa_ugly := AssociativeArray();
+    for k in Keys(SL2O_arg`mat_to_psl2quo) do
+      aa_ugly[Eltseq(k)] := SL2O_arg`mat_to_psl2quo[k];
+    end for;
+
+    if use_torsion then
+      // tor_rels_t := &join[{@&+[S | mat_to_free(S, r * torsion_reps_t[i]^j *    &*[tors_path_mats[i,l]^(-1) : l in [1..k]], aa, SL2O_arg, R_transv, get_rep, PSigma): j in [0..ord_t(torsion_reps_t[i])-1],  k in [1..#tors_path_mats[i]]]: r in R_mat_t@}: i in [1..#torsion_reps_t]];
+      tor_rels_t := &join[{@&+[S | matseq_to_free(S, [r,torsion_reps_t[i]^j] cat [tors_path_mats[i,l]^(-1) : l in [1..k]], aa_ugly, SL2O_arg, R_transv, get_rep, PSigma, catop, cap): j in [0..ord_t(torsion_reps_t[i])-1],  k in [1..#tors_path_mats[i]]]: r in R_mat_t@}: i in [1..#torsion_reps_t]];
+      /*tor_rels_t := {@@};
+      for i in [1..#torsion_reps_t], r in R_mat_t do
+        tor_rel := [S|];
+        for j in [0..ord_t(torsion_reps_t[i])-1],  k in [1..#tors_path_mats[i]] do
+          step,aa := mat_to_free(S, r*torsion_reps_t[i]^j * &* [tors_path_mats[i,l]^(-1): l in [1..k]],aa,SL2O_arg,R_transv,get_rep,PSigma);
+          Append(~tor_rel,step);
+        end for;
+        Include(~tor_rels_t,&+tor_rel);
+      end for;*/
+      
+      vprint Clifford, 5: "found", #tor_rels_t, "torsion relations";
+    else
+      tor_rels_t := [];
+    end if;
+    
+    // Farey graph init: vertex 1 = infinity
+    cusp_set_f    := {@ infty_c @};
+    matrix_dict_f := AssociativeArray();
+    G_f           := Graph<1 | >;
+    cusp_dict_f   := AssociativeArray();
+    cusp_dict_f[1] := infty_c;
+    T_f     := SpanningTree(G_f);
+    G_old_f := G_f;
+
+    corank   := TorsionFreeRank(quo<S | tor_rels_t>);
+    farey_rels := {@@};
+    
+    iter := 0;
+    mesh := init_mesh;
+    while corank gt manin_rank or (iter le 4 and require_farey) do
+        vprint Clifford, 4: "starting iteration", iter, "of main loop over cusps with", corank-manin_rank, "relations to find";
+        mesh := next_mesh(mesh,I_arg,cl_arg,SL2O_arg);
+        new_elts := {@x[1]: x in mesh[#mesh]@};
+        // new_elts := next_mesh(I_arg, iter);
+
+        vprint Clifford, 5: "enlarging the cusp graph";
+        for x in new_elts do
+            x_c := my_cusps ! (cl_arg ! x);
+            assert x_c notin cusp_set_f;
+            // Codex didn't understand that you never see the same thing twice
+            Include(~cusp_set_f, x_c);
+            AddVertex(~G_f);
+            cusp_dict_f[#Vertices(G_f)] := x_c;
+
+            existing := [cusp_dict_f[j] : j in [1..#Vertices(G_f) - 1]];
+            nbrs     := farey_adjacent_to(O_arg, SL2O_arg, x_c, existing);
+
+            for w_c in nbrs do
+                Mv := matrix_for_v(SL2O_arg, x_c);
+                u  := clifford_vector(Mv(w_c));
+                B  := Matrix(2, 2, [cl_arg | cl_arg!u, -(cl_arg!1), cl_arg!1, cl_arg!0]);
+                A  := Mv^(-1) * B;
+                update_data(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
+            end for;
+        end for;
+
+        T_new_f := expand_tree(T_f, G_f);
+        vprint Clifford, 5: "obtaining new cycles from new cusps";
+        for cyc in new_cycles(G_f, T_new_f, G_old_f) do
+            rel, aa := cycle_to_rel(cyc, matrix_dict_f, SL2O_arg, R_transv, get_rep, S, aa, PSigma);
+            Include(~farey_rels, rel);
+        end for;
+
+        G_old_f := G_f;
+        T_f     := T_new_f;
+        vprint Clifford, 5: "computing the new rank";
+        corank  := TorsionFreeRank(quo<S |tor_rels_t, farey_rels>);
+        iter     +:= 1;
+    end while;
+
+    vprint Clifford, 4: "converting modular symbols to Manin symbols";
+    ps_mats := [fp_element_to_matrix(SL2O,PSigma.i): i in [1..Ngens(PSigma)]];
+    im_inf := [m*infty_c: m in ps_mats];
+    paths := [get_convergents(SL2O,clifford_vector(i)): i in im_inf|i ne infty_c];
+    paths_S := [&+[S|mat_to_free(S,&*[p[l]^-1: l in [1..k]],aa,SL2O_arg,R_transv,get_rep,PSigma): k in [1..#p]]: p in paths];
+    q,toq := quo<S|tor_rels_t join farey_rels>;
+    im_gamma := toq(sub<S|paths_S>);
+    vprint Clifford, 4: "done computing Manin symbols rank";
+    
+    return [quo<S | i>: i in [tor_rels_t,farey_rels,tor_rels_t join farey_rels]], im_gamma, homology_rank, rw, ab_rank, num_cusps;
+end function;
+
+bad_inds := [];
+procedure loop_low_subs(low_subs,~bad_inds: offset := 0)
+  for k in [offset+1..#low_subs] do
+    PSigma := low_subs[k];
+    MS, im_gamma, homology_rank, rw, ab_rank, num_cusps := manin_symbols_farey(SL2O, PSigma, torsion_reps_t, tors_path_mats);
+    tor_rank, cf_rank, full_rank := Explode([TorsionFreeRank(i): i in MS]);
+    expected            := homology_rank + num_cusps - 1;
+
+    
+    ok                  := full_rank eq expected and homology_rank eq TorsionFreeRank(im_gamma);
+    Sprintf("%3o%6o%11o%10o%11o%8o%9o%10o%10o%7o",k, expected, tor_rank, cf_rank, full_rank, num_cusps, ab_rank, homology_rank, TorsionFreeRank(im_gamma), ok);
+    if not ok then Append(~bad_inds,k); end if;
+  end for;
+end procedure;

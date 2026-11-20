@@ -1,0 +1,100 @@
+// dispatch-hecke-gamma0-ab.mag
+//
+// Per-item dispatch script for Hecke operators on Gamma0 abelianizations.
+// Called by dispatch.sh with one specific Gamma0 label.
+//
+// Environment variables:
+//   DISPATCH_STEP      — "hecke-gamma0-ab"
+//   DISPATCH_ORDER     — order label
+//   DISPATCH_ITEM      — Gamma0 label
+//   DISPATCH_DO_OVER   — "true" to overwrite an existing packet
+//
+// Exit protocol: prints one "DISPATCH: <STATUS> reason=<why> item=<label>" line.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+SetColumns(0);
+
+step      := GetEnv("DISPATCH_STEP");
+order_lbl := GetEnv("DISPATCH_ORDER");
+item_lbl  := GetEnv("DISPATCH_ITEM");
+do_over   := GetEnv("DISPATCH_DO_OVER") eq "true";
+
+if #step eq 0 or #order_lbl eq 0 or #item_lbl eq 0 then
+    printf "DISPATCH: ERROR reason=missing_env_vars item=unknown\n";
+    quit;
+end if;
+
+if step ne "hecke-gamma0-ab" then
+    printf "DISPATCH: ERROR reason=unknown_step_%o item=%o\n", step, item_lbl;
+    quit;
+end if;
+
+function env_int(name, default_value)
+    s := GetEnv(name);
+    if #s eq 0 then
+        return default_value;
+    end if;
+    return StringToInteger(s);
+end function;
+
+function env_int_list(name)
+    s := GetEnv(name);
+    if #s eq 0 then
+        return [Z | ];
+    end if;
+    return [StringToInteger(x) : x in Split(s, ",") | #x gt 0];
+end function;
+
+T0 := Cputime();
+dispatch_stage(Sprintf("dispatch-hecke-gamma0-ab started item=%o", item_lbl));
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+if not ok then
+    printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_lbl;
+    quit;
+end if;
+dispatch_stage("sl2_loaded");
+
+fname := get_lmfdb_gamma0_path(get_clifford_order(SL2O)) * item_lbl;
+if not OpenTest(fname, "r") then
+    printf "DISPATCH: ERROR reason=gamma0_label_not_found item=%o\n", item_lbl;
+    quit;
+end if;
+g0 := read_lmfdb_gamma0(fname : single := true)[1];
+dispatch_stage("gamma0_loaded");
+
+hrank := g0`homological_rank;
+if hrank cmpeq None() then
+    printf "DISPATCH: WAIT reason=ranks_not_computed item=%o\n", item_lbl;
+    quit;
+end if;
+if hrank eq 0 then
+    printf "DISPATCH: SKIP reason=homological_rank_zero item=%o\n", item_lbl;
+    quit;
+end if;
+
+packet_path := get_lmfdb_gamma0_hecke_packet_path(order_lbl, item_lbl);
+if OpenTest(packet_path, "r") and not do_over then
+    printf "DISPATCH: SKIP reason=exists item=%o\n", item_lbl;
+    quit;
+end if;
+dispatch_stage("prereqs_checked hrank=" * IntegerToString(hrank));
+
+bound := env_int("HECKE_GAMMA0_AB_PRIME_BOUND", 13);
+primes := env_int_list("HECKE_GAMMA0_AB_PRIMES_ONLY");
+
+dispatch_stage("entered create_lmfdb_gamma0_hecke_packet");
+packet := create_lmfdb_gamma0_hecke_packet(SL2O, item_lbl
+    : hecke_prime_bound := bound, primes := primes);
+dispatch_stage("returned from create_lmfdb_gamma0_hecke_packet status=" * packet`status);
+
+write_lmfdb_gamma0_hecke_packet(packet : overwrite := true);
+elapsed := Cputime(T0);
+printf "DISPATCH: DONE reason=written item=%o status=%o primes=%o elapsed=%.1o\n",
+    item_lbl, packet`status, Sprint(packet`hecke_primes), elapsed;
+dispatch_stage("exit");
+
+quit;

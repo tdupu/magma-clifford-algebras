@@ -1,0 +1,186 @@
+// test-280-hecke-field-Qsqrt5-23-1.mag
+//
+// Post-merge regression test for #280 Phase 6.5 step 2 (constructor wiring,
+// merged at c026b73 on master 2026-06-11).
+// Target item: Gaussian gamma0 Γ_0(23) on order 2.1.m4.1.2.1.1.2.1.1
+// (label 2.1.m4.1.2.1.1.2.1.1.23.1), the K = Q(√5) Galois-conjugate pair
+// validated by the Phase 6 prototype (see #270 comment 4675413738) and the
+// production-pipeline landing (see #270 comment 4685903798).
+//
+// Expected behavior:
+//   - 3 eigenforms total: 1 line that is mathematically Q-rational, and
+//     2 Q(√5) Galois conjugates.
+//   - All 3 records have hecke_field_poly = [-1, 1, 1] (= x²+x-1, the
+//     Magma OptimisedRepresentation poly for Q(√5)). This is because CES
+//     separated all 3 eigenspaces over the same joint splitting field K;
+//     the Q-rational one inherits the K base ring and is stored with
+//     second-coord = 0 in every inner seq. See the "Q-rational stored
+//     with K poly" note on #270 comment 4685903798.
+//   - All hecke_eigs inner-seq length = 2 (= Degree(Q(√5)) in the OR basis).
+//   - All hecke_eigs coefficients integer (the #286 bug regression check).
+//   - hecke_field_label = "" on all 3 (Pink's #282 SQL ingest fills it
+//     to "2.2.5.1" after polredabs canonicalizes [-1, 1, 1] → [-1, -1, 1]).
+//   - is_cuspidal = true on all (post #306 he-m7c filter): the three forms
+//     are legitimate cusps and pass the two-predicate is_cusp_form_candidate
+//     check trivially — matches_eisenstein_signature returns false on
+//     K-conjugate records (zero-pad defeats multi-prime signature scan,
+//     by design), and the Ramanujan bound at the splitting prime is
+//     satisfied with comfortable margin (Q(√5) conjugates have
+//     |N(a_π)|=16 ≤ 16*p²=400 at split p=5; Q-rational-over-K form has
+//     |c|² ≤ 400 from |c| ≤ Hasse).
+//   - The two Galois conjugates have distinct hecke_eigs.
+//
+// The test ASSERTS THE ACTUAL stored shape, which matches what step 2 +
+// OR produces, not the LMFDB-canonical post-ingest shape.
+//
+// Pre-merge (when this test was first authored) the constructor errored
+// with DISPATCH: ERROR reason=k_rational_eigenform_unhandled or
+// ces_multi_dim_unhandled; the test wrapped the call in try/catch and
+// reported GATED. That guard was removed at <this commit> once step 2
+// merged and produced eigenforms on disk for .23.1 — see the git history
+// of this file for the gated form.
+//
+// Run from magma/test/:
+//   magma -b test-280-hecke-field-Qsqrt5-23-1.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label  := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_label := order_label * ".23.1";
+
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+sl2_path := folder * "DATA/sl2/2.1";
+g0_path  := folder * "DATA/gamma0/" * order_label * "/" * gamma0_label;
+
+ok_sl2, _ := OpenTest(sl2_path, "r");
+ok_g0,  _ := OpenTest(g0_path,  "r");
+if not (ok_sl2 and ok_g0) then
+    printf "DATA absent (sl2_ok=%o, g0_ok=%o) — skipping\n", ok_sl2, ok_g0;
+    printf "test-280-hecke-field-Qsqrt5-23-1.mag: SKIP\n";
+    quit;
+end if;
+
+printf "Loading SL2O for %o ...\n", order_label;
+T0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+printf "  Loaded in %o s\n", Cputime(T0);
+
+// First 4 good primes coprime to conductor 23*4 = 92: [3, 5, 7, 11].
+// 5 is the splitting prime for the Q(√5) Galois block (per Phase 6 run).
+primes := [3, 5, 7, 11];
+
+printf "\nConstructing eigenforms on %o with primes %o (slow ~90 min) ...\n",
+       gamma0_label, primes;
+T0 := Cputime();
+efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label, primes);
+printf "  Constructed %o eigenform(s) in %o s\n", #efs, Cputime(T0);
+
+// --- assertions -----------------------------------------------------------
+error if #efs ne 3,
+    Sprintf("expected 3 eigenforms on .23.1 (1 Q-line + 2 Q(sqrt5) conjugates); got %o", #efs);
+
+// The Magma-side stored poly is the OR output for Q(sqrt 5).
+// Pink's #282 SQL ingest canonicalizes to [-1, -1, 1] post-write.
+expected_OR_poly := [Z | -1, 1, 1];
+
+K_records  := [];          // accumulator for inspection
+zero_second := 0;          // count of eigenforms with all-zero second-coord (Q-rational living over K)
+nonzero_second := 0;       // count of "genuine K-rational" eigenforms
+
+for j in [1..#efs] do
+    ef := efs[j];
+
+    // hecke_eigs basic shape (#286 regression + Taylor 13:53 schema)
+    error if Type(ef`hecke_eigs) ne SeqEnum,
+        Sprintf("ef[%o]: hecke_eigs must be SeqEnum, got %o", j, Type(ef`hecke_eigs));
+    error if #ef`hecke_eigs ne #primes,
+        Sprintf("ef[%o]: #hecke_eigs (%o) != #primes (%o)",
+                j, #ef`hecke_eigs, #primes);
+
+    inner_lengths := { #seq : seq in ef`hecke_eigs };
+    error if #inner_lengths ne 1,
+        Sprintf("ef[%o]: inner hecke_eigs lengths inconsistent: %o",
+                j, inner_lengths);
+    deg := Rep(inner_lengths);
+    error if deg ne 2,
+        Sprintf("ef[%o]: K=Q(sqrt5) requires inner hecke_eigs length 2 (canonical basis 1, beta); got %o",
+                j, deg);
+
+    // #286 regression check: every coefficient must be an integer.
+    for k in [1..#ef`hecke_eigs] do
+        ev := ef`hecke_eigs[k];
+        for c in ev do
+            error if Type(c) ne RngIntElt,
+                Sprintf("#286 BUG REGRESSION ef[%o].hecke_eigs[%o]: coefficient %o is not integer (Type=%o)",
+                        j, k, c, Type(c));
+        end for;
+    end for;
+
+    // hecke_field_poly == OR output [-1, 1, 1] on all 3 stored records
+    // (the Q-rational one shares the K base ring because CES separated
+    // all eigenspaces over the joint splitting field K).
+    error if ef`hecke_field_poly ne expected_OR_poly,
+        Sprintf("ef[%o]: hecke_field_poly = %o, expected OR poly [-1,1,1] (= x^2+x-1)",
+                j, ef`hecke_field_poly);
+
+    // hecke_field_label is "" pre-ingest; Pink's #282 fills it on next ingest cycle.
+    error if ef`hecke_field_label ne "",
+        Sprintf("ef[%o]: hecke_field_label = %o, expected \"\" (DB ingest will fill)",
+                j, ef`hecke_field_label);
+
+    // Post #306 he-m7c filter: legitimate cusps survive the two-predicate
+    // is_cusp_form_candidate check (see file header). If this assertion ever
+    // fails on .23.1, that's evidence of either (a) a regression in the
+    // predicate, or (b) a real Eisenstein hiding in this level — file a bead.
+    error if not ef`is_cuspidal,
+        Sprintf("ef[%o]: is_cuspidal must be true post-#306 filter (see test-306-cbmf-eisenstein-filter.mag)", j);
+
+    // Classify: all-zero second coords ⇒ Q-rational living over K
+    all_second_zero := forall{ev : ev in ef`hecke_eigs | ev[2] eq 0};
+    if all_second_zero then
+        zero_second +:= 1;
+    else
+        nonzero_second +:= 1;
+    end if;
+
+    printf "  ef[%o]: label=%o, poly=%o, eigs=%o, all_second_zero=%o\n",
+           j, ef`label, ef`hecke_field_poly, ef`hecke_eigs, all_second_zero;
+    Append(~K_records, ef`hecke_eigs);
+end for;
+
+// Exactly 1 record is the Q-rational line (stored with zero second coords)
+// and exactly 2 are Galois conjugates (nonzero second coords).
+error if zero_second ne 1,
+    Sprintf("expected exactly 1 Q-rational-over-K record (all-zero second coords), got %o", zero_second);
+error if nonzero_second ne 2,
+    Sprintf("expected exactly 2 K-rational Galois-conjugate records, got %o", nonzero_second);
+printf "\n  Q-rational-over-K count: 1\n";
+printf "  K-rational Galois-conjugate count: 2\n";
+
+// The two Galois conjugates must have distinct eigenvalue lists.
+qsqrt5_records := [r : r in K_records |
+                   not forall{ev : ev in r | ev[2] eq 0}];
+error if #qsqrt5_records ne 2,
+    Sprintf("expected 2 nonzero-second-coord records; classification mismatched (got %o)", #qsqrt5_records);
+error if qsqrt5_records[1] eq qsqrt5_records[2],
+    "Q(sqrt 5) conjugate pair must have distinct hecke_eigs (Galois conjugates).";
+printf "  Galois conjugates distinct: OK\n";
+
+// Numerical match against the Phase 6 prototype's T_5 = 6 ± 2√5 prediction:
+// in the OR basis where β = (-1+√5)/2,
+//   T_5 = 4 - 4β = 4 + 2 - 2√5 = 6 - 2√5 → stored as [4, -4]
+//   T_5 = 8 + 4β = 8 - 2 + 2√5 = 6 + 2√5 → stored as [8,  4]
+// The two T_5 entries among the Galois conjugates should be in this set.
+// (We compare hecke_eigs[2] = T_5 row.)
+expected_T5_galois_set := { [Z | 4, -4], [Z | 8, 4] };
+actual_T5_galois_set := { r[2] : r in qsqrt5_records };
+error if actual_T5_galois_set ne expected_T5_galois_set,
+    Sprintf("T_5 Galois pair mismatch: got %o, expected %o (Phase 6 prediction 6 ± 2√5)",
+            actual_T5_galois_set, expected_T5_galois_set);
+printf "  T_5 Galois pair matches Phase 6 prediction (6 ± 2√5): OK\n";
+
+printf "\ntest-280-hecke-field-Qsqrt5-23-1.mag: OK (Phase 6.5 step 2 invariants on .23.1: 1 Q-line + 2 Q(sqrt5) conjugates over OR poly [-1,1,1]; #286 regression clean; T_5 = 6 ± 2√5 numerically)\n";

@@ -1,0 +1,92 @@
+// code to construct the permutation representation for SL_2(Lipschitz) mod
+// a prime above 5 (I also have a version for a prime above 3, which works
+// better at the end)
+
+// boilerplate to define the quaternion algebra
+load "rel_quat.mag";
+load "sl2elts.mag";
+d := 2;
+Ad2<[x]> := AffineSpace(Q,d+2);
+cl, is_vec, Q2d, star_v, star, gens, gfix, size_cl, size_mat, left_to_vec, right_to_vec, get_d, prods_n := cliff(d,Q);
+prime := hom<cl->cl|[cl.i*(-1)^#([x: x in [0..d-1]|((i-1) div 2^x) mod 2 eq 1]): i in [1..2^d]]>;
+bar := func<x|star(prime(x))>;
+ins := [cl.(2^i+1): i in [0..d-1]];
+vs := [cl.1] cat ins;
+inds := [1] cat [2^i+1: i in [0..d-1]];
+is_mat := func<x|forall{r: r in [x[1,1]*star(x[1,2]),x[2,1]*star(x[2,2]),star(x[1,1])*x[2,1],star(x[1,2])*x[2,2]]|is_vec(r)}>;
+det := func<x|x[1,1]*star(x[2,2])-x[1,2]*star(x[2,1])>;
+nm := func<x|x*bar(x)>;
+data := <vs,is_vec,bar,nm>;
+
+gens := [Matrix(cl,2,2,i): i in [[0,-1,1,0],[0,cl.2,cl.2,0],[0,cl.3,cl.3,0],[1,-1,1,0],[1,cl.2,cl.2,0],[1,cl.3,cl.3,0]]];
+mo := Order(Z,[cl.1,cl.2,cl.3,&+Basis(cl)/2]);
+// Append(~gens,Matrix(2,2,[z,0,0,z-cl.2-cl.3]) where z is &+Basis(cl)/2);
+assert forall{x: x in gens|is_mat(x) and det(x) eq 1};
+elts := {@x: x in gens@};
+// produce some elements of SL_2
+for i in [1..10] do time elts join:= {@x*g: x in elts, g in gens@}; end for;
+
+// prime above 5
+li := lideal<mo|cl.1+2*cl.2>;
+// coset representatives
+cr := [a*cl.1+b*cl.3: a,b in [-2..2]];
+Z4 := RSpace(Z,4);
+vs := [mo|[a,b,c,d]: a,b,c,d in [-2..2]];
+lsub := sub<Z4|[Eltseq(mo!i): i in Basis(li)]>;
+// function to decide which representative an element is congruent to,
+// since the straightforward "x in li" approach doesn't work
+cfn := func<x|rep{i: i in [1..25]|Z4!Eltseq(mo!(x-cr[i])) in lsub}>;
+cvs := [cfn(i): i in vs];
+// pairs
+all := [[cl|i,j]: i,j in cr];
+allprods := [[g*Transpose(Matrix(cl,[i])): i in all]: g in gens];
+// find the action of the generators on the pairs
+allinds := [[[rep{x: x in [1..25]|cr[cfn(p[i,1]-cr[x])] eq 0}: i in [1,2]]: p in prods]: prods in allprods];
+allperms := [SymmetricGroup(625)|[25*i[1]-25+i[2]: i in p]: p in allinds];
+assert [Order(i): i in allperms] eq [Order(i): i in gens];
+// presentation of SL_2 as in M-W-W
+pg := PermutationGroup<625|allperms>;
+mg := sub<GL(2,cl)|gens>;
+f6<a,b,c,d,e,f> := FreeGroup(6);
+q,toq := quo<f6|a^2,b^2,c^2,d^3,e^3,f^3,(a*b)^2,(b*c)^2,(c*a)^2,(c*d)^2,(d*b)^2,(c*e)^2,(e*a)^2,(b*f)^2,(f*a)^2,(c*d)^2,(d*e^-1)^2,(e*c)^2,(b*d)^2,(d*f^-1)^2,(f*b)^2,(a*f)^2,(f*e^-1)^2,(e*a)^2,(e*f^-1)^2>;
+pm1 := [ScalarMatrix(cl,2,i): i in [1,-1]];
+// We can't evaluate relations at elements of an algebra, so we have to
+// put them into a matrix group
+ggens := [mg.i: i in [1..6]];
+ev := func<w,x|&*[x[AbsoluteValue(i)]^Sign(i): i in Eltseq(w)]>;
+assert forall{x: x in Relations(q)|ev(LHS(x)*RHS(x)^-1,ggens) in pm1};
+
+// just to make sure that scalar multiplications don't cause confusion
+mult2 := GL(2,cl)![2,0,0,2];
+multprods := [mult2*Transpose(Matrix(cl,[i])): i in all];
+multinds := [[rep{x: x in [1..25]|cr[cfn(p[i,1]-cr[x])] eq 0}: i in [1,2]]: p in multprods];
+multperm := SymmetricGroup(625)![25*i[1]-25+i[2]: i in multinds];
+// these orbits are the rational lines {(nx:ny): n in [1..4]} for various x, y
+orb4 := [{@r: r in x@}: x in Orbits(sub<SymmetricGroup(625)|multperm>)|#x eq 4];
+// action on these lines
+orbperms := [SymmetricGroup(156)|[Index(orb4,{@i^p: i in o@}): o in orb4]: p in allperms];
+rels := [(ev(LHS(x)*RHS(x)^-1,orbperms)): x in Relations(q)];
+assert forall{x: x in rels|Order(x) eq 1};
+
+pset := {1..625} diff {313};
+pg := PermutationGroup<625|allperms>;
+// remove the useless action on 0
+pgi := OrbitImage(pg,pset);
+mp := MaximalPartition(pgi);
+toba,ba := BlocksAction(pgi,mp);
+assert IsPrimitive(ba);
+assert #ba eq #pg div 2; // we kill -1
+// incidentally, we wouldn't get a bigger group (in the case of 5) by
+// including the missing generator for the Hurwitz order.
+h := hom<q->ba|[ba.i: i in [1..6]]>;
+assert forall{x: x in Relations(q)|h(LHS(x)*RHS(x)^-1) eq Identity(ba)};
+st := sub<q|h>;
+Rewrite(q,~st);
+stcs := [st^q.i: i in [1..Ngens(q)]];
+kerh := Kernel(h); // great, but what do we do with it?
+
+stm := st;
+for i in stcs[1..4] do
+  //printf "%o ", Index(q,stm);
+  time stm meet:= i;         
+end for;                    

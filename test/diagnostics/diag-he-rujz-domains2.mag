@@ -1,0 +1,180 @@
+// diag-he-rujz-domains2.mag — probe domain sizes after binary AC-3 + 3-free pre-pass
+// Run from magma/make/one-offs/:  magma diag-he-rujz-domains2.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+ord_lbl := "2.2.m8.2.4.1.2.4.1.1";
+label   := "2.2.m8.2.4.1.2.4.1.1.9.6";
+
+SL2O := clifford_bianchi_group(ord_lbl);
+O    := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+
+fpath := get_lmfdb_gamma0_path(O) * label;
+g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+
+sl2quo := sl2_fp(SL2O);
+fp_gens   := g0`fp_generators;
+relations := g0`relations;
+F := FreeGroup(#fp_gens);
+gamma0 := quo< F | relations >;
+imgs := [&*[sl2quo.x : x in y] : y in fp_gens];
+inclusion := hom< gamma0 -> sl2quo | imgs >;
+mat_gens := [fp_element_to_matrix(SL2O, inclusion(gamma0.i)) : i in [1..Ngens(gamma0)]];
+ng   := Ngens(gamma0);
+rels := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(gamma0)];
+
+printf "ng=%o, nrels=%o\n", ng, #rels;
+
+// Classify
+unary := []; binary := []; ternary := []; longr := [];
+for w in rels do
+    gs := Sort(Setseq({Abs(x) : x in w}));
+    if   #gs eq 1 then Append(~unary,   <gs[1], w>);
+    elif #gs eq 2 then Append(~binary,  <gs[1], gs[2], w>);
+    elif #gs eq 3 then Append(~ternary, <gs[1], gs[2], gs[3], w>);
+    else               Append(~longr,   w);
+    end if;
+end for;
+printf "  unary=%o binary=%o ternary=%o longr=%o\n",
+    #unary, #binary, #ternary, #longr;
+
+// Build exact Q-representations for binary support tables
+dimk := Dimension(cl_mag);
+Bs   := Basis(cl_mag);
+QQ   := Rationals();
+lrm  := func< x | Transpose(Matrix(QQ, dimk, dimk, [Eltseq(x*b) : b in Bs])) >;
+MQ   := MatrixAlgebra(QQ, 2*dimk);
+hatQ := func< m | MQ ! BlockMatrix(2, 2,
+    [lrm(m[1][1]), lrm(m[1][2]), lrm(m[2][1]), lrm(m[2][2])]) >;
+gQ    := [hatQ(m) : m in mat_gens];
+gQinv := [hatQ(m^(-1)) : m in mat_gens];
+oneQ  := MQ ! 1;
+
+// GF(p) for 3-free pre-pass
+ZZ  := Integers();
+MZ  := MatrixAlgebra(ZZ, 2*dimk);
+den := LCM([LCM([Denominator(e) : e in Eltseq(m)]) : m in gQ cat gQinv]);
+pp  := 101;
+while den mod pp eq 0 do pp := NextPrime(pp); end while;
+Fp  := GF(pp);
+MP  := MatrixAlgebra(Fp, 2*dimk);
+scl := (Fp ! den)^-1;
+gP    := [scl * (MP ! (MZ ! (den*m))) : m in gQ];
+gPinv := [scl * (MP ! (MZ ! (den*m))) : m in gQinv];
+oneP  := MP ! 1;
+
+eval_word := function(asg, w)
+    m := oneP;
+    for x in w do
+        j := asg[Abs(x)];
+        if j eq 0 then return "partial"; end if;
+        m := m * ((x gt 0) select gP[j] else gPinv[j]);
+    end for;
+    if (m eq oneP) or (m eq -oneP) then return "pass"; end if;
+    return "fail";
+end function;
+
+holds_bin_exact := function(w, a, p, b, q)
+    m := oneQ;
+    for x in w do
+        j := (Abs(x) eq a select p else q);
+        m := m * ((x gt 0) select gQ[j] else gQinv[j]);
+    end for;
+    return (m eq oneQ) or (m eq -oneQ);
+end function;
+
+T0 := Cputime();
+// Unary filter (exact)
+D := [{1..ng} : i in [1..ng]];
+for u in unary do
+    a := u[1]; w := u[2];
+    D[a] := {p : p in D[a] | holds_bin_exact(w, a, p, a, p)};
+end for;
+printf "After unary: gen%o size=%o\n", unary[1][1], #D[unary[1][1]];
+
+// Binary support tables (exact)
+supp_a := []; supp_b := [];
+for k in [1..#binary] do
+    a := binary[k][1]; b := binary[k][2]; w := binary[k][3];
+    ok := [[(p ne q and holds_bin_exact(w, a, p, b, q)) : q in [1..ng]] : p in [1..ng]];
+    Append(~supp_a, [{q : q in [1..ng] | ok[p][q]} : p in [1..ng]]);
+    Append(~supp_b, [{p : p in [1..ng] | ok[p][q]} : q in [1..ng]]);
+end for;
+printf "Binary tables: %.3os\n", Cputime(T0);
+
+// Binary AC-3
+binadj := [[k : k in [1..#binary] | binary[k][1] eq i or binary[k][2] eq i]
+           : i in [1..ng]];
+work := {<k, d> : k in [1..#binary], d in [0..1]};
+while #work gt 0 do
+    arc := Rep(work); Exclude(~work, arc);
+    k := arc[1];
+    if arc[2] eq 0 then a := binary[k][1]; b := binary[k][2]; sup := supp_a[k];
+    else               a := binary[k][2]; b := binary[k][1]; sup := supp_b[k]; end if;
+    newa := {p : p in D[a] | #(sup[p] meet D[b]) gt 0};
+    if newa ne D[a] then
+        if #newa eq 0 then printf "BIN CONTRADICTION\n"; break; end if;
+        D[a] := newa;
+        for kk in binadj[a] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+    end if;
+end while;
+repeat
+    changed := false;
+    for i in [1..ng] do
+        if #D[i] eq 1 then
+            v := Rep(D[i]);
+            for j in [1..ng] do
+                if j ne i and v in D[j] then D[j] := D[j] diff {v}; changed := true; end if;
+            end for;
+        end if;
+    end for;
+until not changed;
+
+printf "After binary AC-3 (%.3os): singletons=%o/%o  dsizes=%o\n",
+    Cputime(T0), #{i : i in [1..ng] | #D[i] eq 1}, ng,
+    Sort([#D[i] : i in [1..ng]]);
+
+// 3-free pre-pass with cap=15000 (mirrors the new code in package-certify.mag)
+T1 := Cputime();
+neval3 := 0;
+for wpre in longr do
+    gspre := {Abs(x) : x in wpre};
+    fpre  := [x : x in gspre | #D[x] gt 1];
+    if #fpre ne 3 then continue; end if;
+    if #D[fpre[1]] * #D[fpre[2]] * #D[fpre[3]] gt 15000 then continue; end if;
+    fa := fpre[1]; fb := fpre[2]; fc := fpre[3];
+    asgpre := [(#D[i] eq 1 select Rep(D[i]) else 0) : i in [1..ng]];
+    comp_a := {}; comp_b := {}; comp_c := {};
+    for p in D[fa] do
+        asgpre[fa] := p;
+        for q in D[fb] do
+            if q eq p then continue; end if;
+            asgpre[fb] := q;
+            for r in D[fc] do
+                if r eq p or r eq q then continue; end if;
+                asgpre[fc] := r;
+                neval3 +:= 1;
+                if eval_word(asgpre, wpre) eq "pass" then
+                    Include(~comp_a, p); Include(~comp_b, q); Include(~comp_c, r);
+                end if;
+            end for;
+        end for;
+    end for;
+    asgpre[fa] := 0; asgpre[fb] := 0; asgpre[fc] := 0;
+    for tpre in [<fa, comp_a>, <fb, comp_b>, <fc, comp_c>] do
+        if #tpre[2] eq 0 then D := []; break; end if;
+        D[tpre[1]] := tpre[2];
+    end for;
+    if #D eq 0 then break; end if;
+end for;
+printf "After 3-free pre-pass (%.3os, %o evals): singletons=%o/%o  dsizes=%o\n",
+    Cputime(T1), neval3,
+    #{i : i in [1..ng] | #D[i] eq 1}, ng,
+    Sort([#D[i] : i in [1..ng]]);
+
+quit;

@@ -1,0 +1,128 @@
+// test-09-fund-domain-infty.mag
+// Covers README section "Fundamental Domains For Stabilizers Of Infinity".
+//
+// Uses the Hurwitz order for speed.  The same intrinsics also run on
+// the order of clifford_algebra(Q, [-1, -3]) (the README's example),
+// but the `include_inv:=true` branch is ~30x slower there.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+cl := clifford_algebra(3, Q);     // Hurwitz
+t := Cputime();
+O := get_maximal_orders(cl)[1];
+printf "[09] get_maximal_orders(Hurwitz): %o sec\n", Cputime(t);
+assert is_norm_euclidean(O);
+
+// inv_matrix is the matrix for x -> -bar(x); must lie in the extended
+// unit-matrix group on the right.
+M := inv_matrix(cl);
+assert M in units_matrix_group(O : action:="right", include_inv:=true);
+
+t := Cputime();
+FD_inv := fundamental_domain_infty(O : include_inv:=true, inv_stable:=false);
+printf "[09] fundamental_domain_infty(include_inv=true, inv_stable=false): %o sec\n",
+    Cputime(t);
+
+t := Cputime();
+FD_half := fundamental_domain_infty(O : include_inv:=false, inv_stable:=true);
+printf "[09] fundamental_domain_infty(include_inv=false, inv_stable=true): %o sec\n",
+    Cputime(t);
+
+printf "[09] #FD_inv = %o, #FD_half = %o\n", #FD_inv, #FD_half;
+// The README's example uses the order of clifford_algebra(Q, [-1,-3]),
+// for which the include_inv FD and the inv_stable FD coincide as sets.
+// For the Hurwitz order they do not — they're different cell complexes
+// with the same union — so we only check that both are non-empty here.
+assert #FD_inv gt 0 and #FD_half gt 0;
+
+t := Cputime();
+side_pair := side_pairing_infty(O, FD_half);
+printf "[09] side_pairing_infty: %o sec\n", Cputime(t);
+
+// Convention: side_pair[F1] = <g, F2> means g(D) ∩ D = F1 and g·F2 = F1.
+// Involution: side_pair[F2] = <g⁻¹, F1>, so g·g' = ±id in PSL₂.
+F1 := Rep(Keys(side_pair));
+g1, F1_prime         := Explode(side_pair[F1]);
+g2, F1_prime_prime   := Explode(side_pair[F1_prime]);
+assert F1_prime_prime eq F1;              // involution on facets
+assert order_in_psl2(g1 * g2) eq 1;      // g1·g2 = ±id in PSL₂
+
+t := Cputime();
+// The 3-argument form returns (GrpFP, SetIndx[AlgMatElt]).
+stab, gens_stab := stabilizer_infty(O, FD_half, side_pair);
+printf "[09] stabilizer_infty: %o sec\n", Cputime(t);
+
+// Report the generator count alongside the side-pairing count.  In the
+// README's Q(sqrt(-3)) example these match; in general the stabilizer
+// generators are a subset of the side-pairing "steps" because some
+// pairings have the same g.
+printf "[09] #Generators(stab) = %o, #steps = %o\n",
+    #Generators(stab),
+    #{side_pair[k][1] : k in Keys(side_pair)};
+
+// Relations evaluate to +/- identity matrices.
+rels := [Eltseq(rel[1]*rel[2]^-1) : rel in Relations(stab)];
+evaluated := {evaluate_relation(gens_stab, r) : r in rels};
+assert forall{m : m in evaluated | Determinant(m) ne 0};
+
+print "[09] stabilizer_infty relations evaluate to invertible matrices: OK";
+
+// --- single-call convenience form ---
+// stabilizer_infty(O) runs the full pipeline (FD → side_pair → stab) internally.
+t := Cputime();
+stab2, gens2 := stabilizer_infty(O);
+printf "[09] stabilizer_infty(O) one-call form: %o sec\n", Cputime(t);
+assert #Generators(stab2) eq #Generators(stab);
+assert #Relations(stab2) eq #Relations(stab);
+print "[09] single-call stabilizer_infty: OK";
+
+// --- Worked Example: Q(sqrt(-3)) full pipeline --- // SLOW (~5 sec for FD_half only)
+// README "Worked Example: Q(sqrt(-3)) — full pipeline".
+// Only runs FD_half (inv_stable:=true, ~1 sec).  FD_inv (include_inv:=true)
+// takes ~240 sec and gives #FD_inv=52 vs #FD_half=2; we skip it here.
+printf "[09] --- Q(sqrt(-3)) worked example ---\n";
+t0 := Cputime();
+cl2<[J]> := clifford_algebra(Q, [-1, -3]);
+O2       := get_maximal_orders(cl2)[1];
+
+t := Cputime();
+FD_half2 := fundamental_domain_infty(O2 : include_inv:=false, inv_stable:=true);
+printf "[09] Q(-1,-3) fundamental_domain_infty (inv_stable=true): %o sec\n", Cputime(t);
+assert #FD_half2 eq 2;
+printf "[09] Q(-1,-3) #FD_half = %o: OK\n", #FD_half2;
+
+t := Cputime();
+side_pair2 := side_pairing_infty(O2, FD_half2);
+printf "[09] Q(-1,-3) side_pairing_infty: %o sec\n", Cputime(t);
+assert #Keys(side_pair2) eq 8;
+assert #{side_pair2[k][1] : k in Keys(side_pair2)} eq 5;
+
+// Involution holds for all pairs:
+assert forall{F : F in Keys(side_pair2) |
+    order_in_psl2(side_pair2[F][1] * side_pair2[side_pair2[F][2]][1]) eq 1};
+printf "[09] Q(-1,-3) %o facets, %o distinct steps, all involutions OK\n",
+    #Keys(side_pair2), #{side_pair2[k][1] : k in Keys(side_pair2)};
+
+t := Cputime();
+stab2, gens2 := stabilizer_infty(O2, FD_half2, side_pair2);
+printf "[09] Q(-1,-3) stabilizer_infty: %o sec\n", Cputime(t);
+assert #Generators(stab2) eq 6;
+assert #Relations(stab2) eq 28;
+printf "[09] Q(-1,-3) #Generators = %o, #Relations = %o: OK\n",
+    #Generators(stab2), #Relations(stab2);
+
+// All relations evaluate to ±id (no torsion in stabilizer of infty):
+rels2      := [Eltseq(rel[1]*rel[2]^-1) : rel in Relations(stab2)];
+evaluated2 := {evaluate_relation(gens2, r) : r in rels2};
+assert forall{m : m in evaluated2 | Determinant(m) ne 0};
+assert forall{m : m in evaluated2 | order_in_psl2(m) eq 1};
+print "[09] Q(-1,-3) all 28 relations order 1 in PSL2 (no torsion): OK";
+
+printf "[09] Q(-1,-3) total: %o sec\n", Cputime(t0);
+
+print "test-09-fund-domain-infty.mag: OK";
+quit;

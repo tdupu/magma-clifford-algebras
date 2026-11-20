@@ -1,0 +1,215 @@
+// Given a finitely generated group and a finite-index subgroup, store the
+// subgroup in a canonical way, by minimizing the images of the generators
+// in order.  See ../plans/minimize.txt.
+sort_p := func<p|Sort(CycleDecomposition(p),func<x,y|(#x eq #y select Min(x)-Min(y) else #y-#x)>)>;
+
+// true if p1 <= p2
+function compare(p1,p2)
+  s1 := sort_p(p1);
+  s2 := sort_p(p2);
+  for i in [1..#s1] do
+    if #s1[i] lt #s2[i] then return false;
+    elif #s2[i] lt #s1[i] then return true;
+    elif Setseq(s1[i]) lt Setseq(s2[i]) then return true;
+    elif Setseq(s2[i]) lt Setseq(s1[i]) then return false;
+    end if;
+  end for;
+  assert p1 eq p2;
+  return true;
+end function;
+
+// compare two cycles of the same length
+function compare_cycles(c1,c2)
+  rs := [Rotate(c,1-Index(c,Min(c))): c in [c1,c2]];
+  assert Min(rs[1]) eq rs[1,1];
+  return (rs[1] le rs[2] select -1 else (rs[1] eq rs[2] select 0 else 1));
+end function;
+
+function min_cycles(cs)
+  min := cs[1]; ind := 1;
+  for i in [2..#cs] do
+    if compare_cycles(min,cs[i]) eq 1 then min := cs[i]; ind := i; end if;
+  end for;
+  return min, ind;
+end function;
+
+function cycle_to_perm(c,n)
+  cyc := [];
+  for i in [1..n] do
+    if i notin c then Append(~cyc,i);
+    else Append(~cyc,c[Index(c,i) eq #c select 1 else Index(c,i)+1]);
+    end if;
+  end for;
+  return SymmetricGroup(n)!cyc;
+end function;
+
+// Minimize a single permutation using an element from the subgroup z.
+// Uses special-case code when z is all of S_n.
+// Assumes that orbits of cycles are small enough to enumerate.
+
+// Possible improvement: find the cycle one element at a time.  I started
+// doing this in minimize_p but found the code confusing.
+function easy_minimize_p(p,z)
+  if IsSymmetric(z) then
+    cp := CycleStructure(p);
+    cd := sort_p(p);
+    min_p := [];
+    ind := 0;
+    for i in cp, j in [1..i[2]] do
+      min_p cat:= Rotate([ind+1..ind+i[1]],-1);
+      ind +:= i[1];
+    end for;
+    // exhibit the conjugacy deterministically
+    min_p := z!min_p;
+    c := (z!&cat [Setseq(i): i in cd])^-1*min_p;
+    assert p^c eq min_p;
+    return min_p,c;
+  end if;
+
+  // if it's the identity, or commutes with everything, we can't change it
+  if Centralizer(z,p) eq z then return p,Id(z); end if;
+  
+  cd := sort_p(p);
+  lengths := {@#i: i in cd@};
+  // each element here: the partial function specifying what is happening with
+  // the cycles we have so far, the stabilizer, an element in the correct coset
+  possible_p := [<[],z,Identity(z)>];
+  for l in lengths do
+    // scrambling the fixed points makes no difference
+    if l eq 1 then continue; end if;
+    poss := possible_p;
+    cl := [[Setseq(x): x in cd|#x eq l]: p in poss];
+    for r in [1..Multiplicity([#x: x in cd],l)] do
+      // for each available cycle, write down its orbit
+      orbs := [[[Orbit(poss[i,2],Rotate(c,r)): r in [0..#c-1]]: c in cl[i]]: i in [1..#poss]];
+      // find the minimum of each
+      mins := [[[Min(c): c in r]: r in o]: o in orbs];
+      // and the minimum of all of them
+      minmin := Min(&cat &cat mins);
+      // figure out which ones can to go the global minimum
+      mininds := [[[x: x in [1..l]|mins[i,j,x] eq minmin]: j in [1..#cl[1]]]: i in [1..#poss]];
+      newposs := [];
+      newcl := [];
+      for i in [1..#poss] do
+        // find the subgroup stabilizing the new cycle
+        newz := Stabilizer(poss[i,2],minmin);
+        np := []; nc := [];
+        for j in [1..#cl[i]], k in mininds[i,j] do
+          // keep track of which elements go where, though we don't use it
+          s1 := poss[i,1];
+          for n in [1..l] do
+            assert not IsDefined(s1,cl[i,j,n]^(poss[i,3])^-1);
+            s1[cl[i,j,n]^(poss[i,3]^-1)] := Rotate(minmin,k-1)[n];
+          end for;
+          // newc := rep{x: x in poss[i,2]|Rotate(cl[i,j],k-1)^x eq minmin};
+          // find the correct coset of the stabilizer of the minimal cycle
+          _,newc := IsConjugate(poss[i,2],Rotate(cl[i,j],k-1),minmin);
+          Append(~nc,[r^newc: r in Remove(cl[i],j)]);
+          Append(~np,<s1,newz,poss[i,3]*newc>);
+        end for;
+        newposs cat:= np;
+        newcl cat:= nc;
+      end for;
+      cl := newcl; poss := newposs;
+    end for;
+    possible_p := poss;
+  end for;
+
+  // there should be only one minimum
+  min_ps := {@p^i[3]: i in poss@};
+  assert #min_ps eq 1;
+  return Rep(min_ps),poss[1,3];
+end function;
+
+// Minimize a single permutation using an element from the subgroup z.
+// Uses special-case code when z is all of S_n.
+/*function minimize_p(p,z)
+  cp := CycleStructure(p);
+  if IsSymmetric(z) then
+    min_p := [];
+    ind := 0;
+    for i in cp, j in [1..i[2]] do
+      min_p cat:= Rotate([ind+1..ind+i[1]],-1);
+      ind +:= i[1];
+    end for;
+    min_p := z!min_p;
+    _,c := IsConjugate(z,p,min_p);
+    return min_p,c;
+  end if;
+
+  // If the group is not S_n, then we go cycle by cycle.
+  cd := sort_p(p);
+  lengths := {@#i: i in cd@};
+  // each element here: the partial function specifying what is happening with
+  // the cycles we have so far, the stabilizer, an element in the correct coset
+  possible_p := [<[],z,Identity(z)>];
+  for l in lengths do
+    cl := [x: x in cd|#x eq l];
+    elts_l := &join cl;
+    mins_l := [[Min(Orbit(p[2],i^p[3])): i in elts_l]: p in possible_p];
+    min := Min(&cat mins_l);
+    good_l := [[elts_l[i]: i in [1..#elts_l]|mins_l[n,i] eq min]: n in [1..#mins_l]];
+    new_poss_p := [];
+    for i in [1..#possible_p] do
+      np := [];
+      stab := Stabilizer(possible_p[i,2],min);
+      for j in good_l[i] do
+        s1 := possible_p[i,1];
+        s1[j] := min;
+        tomin := random{x: x in possible_p[i,2]|s1[j]^x eq min};
+        Append(~np,<s1,stab,possible_p[i,3]*tomin>);
+      end for;
+      Append(~new_poss_p,np);
+    end for;
+*/  
+  
+  
+// The idea here is that we are given a transitive homomorphism from a group
+// G to a permutation group P by the images of the generators, and we want
+// to conjugate to make the image as lexicographically early as possible.
+// If P is the action of G on the cosets of some finite-index subgroup H,
+// then we can recover H up to conjugacy as the inverse image of a stabilizer.
+function minimize_perms(perms)
+  p0 := perms;
+  Sn := Generic(Universe(perms));
+  z := Sn; // the z of the empty list, to get started
+  p_out := [];
+  p_conj := Identity(z);
+  for i in [1..#perms] do
+    imp,newp := easy_minimize_p(perms[i],z);
+    z := Centralizer(z,imp);
+    Append(~p_out,imp);
+    p_conj *:= newp;
+    perms := [i^newp: i in perms];
+  end for;
+
+  assert p_out eq [i^p_conj: i in p0];
+  return p_out, p_conj;
+end function;
+
+function encode_subgroup(g,h)
+  cato,ca := CosetAction(g,h);
+  perms := [cato(psl2.i): i in [1..Ngens(g)]];
+  p_out,p_conj := minimize_perms(perms);
+  hp := hom<g->SymmetricGroup(Index(g,h))|p_out>;
+  // assert IsConjugate(g,h,sub<g|hp>);
+  return p_out;
+end function;
+
+// example of usage
+// (encodes all subgroups of index up to 20 for PSL_2(Z_i) in 8 minutes)
+/*
+AttachSpec("../hecke.spec");
+cl := clifford_algebra(Q,[-1]);
+O := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+psl2     := fp_group(SL2O);
+li := LowIndexSubgroups(psl2,20);
+ess := [];
+time for i in [1..#li] do 
+  if i eq 1 or Index(psl2,li[i]) ne Index(psl2,li[i-1]) then 
+    assert #ess eq #Set(ess); ess := []; 
+  end if; 
+  Append(~ess,encode_subgroup(g,li[i])); printf ".";
+end for;
+*/

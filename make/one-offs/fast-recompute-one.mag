@@ -1,0 +1,433 @@
+// fast-recompute-one.mag
+//
+// Single-record fast recompute of a Gamma0 presentation from the stored
+// transversal.  Implements the §2 pipeline from DESIGN-fast-recompute-335.md
+// (he-02wt / hecke#335).  Never calls Gamma0_fp, load_Gamma0_fp,
+// get_subgroup_label, or Generators().
+//
+// Run from magma/make/one-offs/:
+//   magma fast-recompute-one.mag
+// (or via run-fast-recompute.sh which sets env vars)
+//
+// Env vars:
+//   LABEL               = gamma0 label to process (REQUIRED)
+//   ORDER_LABEL         = order label (REQUIRED)
+//   DRY_RUN             = 1 → build + asserts + in-memory certify, no disk write
+//   SCRATCH_RECORD_PATH = if non-empty, read from and write to this explicit
+//                         file path instead of live DATA/gamma0 (validation mode)
+//   I_HAVE_A_BACKUP     = 1 → satisfies backup gate for live writes
+//   BACKUP_DIR          = non-empty → satisfies backup gate for live writes
+//   CROSSCHECK_CT       = 1 → cross-check build_ct_from_transversal against
+//                         coset_table(SL2O,D,T) (requires n ≤ 200)
+//
+// Machine-parseable output lines (printed in this order):
+//   SKIP_CLEAN|<label>|<order>|<n>|<ng>|<nrels>
+//       emitted and quit when T17 fast-path detects the record is already clean.
+//   TIMING|<label>|<order>|<n>|<ng_new>|<nrels_new>|<wall_s>
+//       emitted BEFORE certify so it survives kills (design §9).
+//   <label>|<order>|<n>|<ng_new>|<nrels_new>|<wall_s>|<clean>|<result>
+//       final result; result ∈ {SKIP_CLEAN, RECOMPUTED_CLEAN, DRY_RUN_CLEAN,
+//                                CERTIFY_FAIL, EXCEPTION}
+//
+// Traps avoided per DESIGN §8:
+//   T1  Never calls Gamma0_fp (even with redo:=false)
+//   T2  Never calls load_Gamma0_fp (label-drift safe via explicit fpath)
+//   T3  Never calls get_subgroup_label
+//   T4  Never calls create_lmfdb_object (drift risk + requires dict)
+//   T5  All generator loops use lg.i, i in [1..Ngens(lg)] — no Generators()
+//   T6  tv built via intersection_transversal_paths (BFS = Schreier)
+//   T7  mem_fp is matrix-level test, not fp-membership test
+//   T8  Never discards stored T; fails hard if T is invalid
+//   T9  Hoisted D^-1 and T[k]^-1*D in build_ct_from_transversal
+//   T10 Manual for-loop (not exists{}) in inner scan
+//   T11 §3 assert 2 checks T[1] and swaps in-memory if needed
+//   T12 Assign plain seqs / jsonify_matrix_list; never SaveJsonb
+//   T13 Pass timing := g0`timing to preserve stored timing
+//   T14 Only 3 fields assigned (fp_generators, relations, matrix_generators)
+//   T15 Validation via AbelianQuotient + IsSatisfied; no Image/sub< >
+//   T16 Cache eviction after write
+//   T17 Skip-clean check before recompute
+//   T18 Uncached word→mat for n > N_THRESH_CACHE
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+label        := GetEnv("LABEL");
+order_label  := GetEnv("ORDER_LABEL");
+dry_run      := GetEnv("DRY_RUN") eq "1";
+scratch_path := GetEnv("SCRATCH_RECORD_PATH");
+use_scratch  := #scratch_path gt 0;
+do_crosscheck := GetEnv("CROSSCHECK_CT") eq "1";
+
+error if #label eq 0,       "fast-recompute-one: LABEL env var required";
+error if #order_label eq 0, "fast-recompute-one: ORDER_LABEL env var required";
+
+// Backup gate: required before any live write (not DRY_RUN, not scratch mode).
+if not dry_run and not use_scratch then
+    has_backup := GetEnv("I_HAVE_A_BACKUP") eq "1"
+                  or #GetEnv("BACKUP_DIR") gt 0;
+    error if not has_backup,
+        Sprintf("fast-recompute-one: set I_HAVE_A_BACKUP=1 or BACKUP_DIR=<path> "
+            * "before writing to live DATA (label=%o).", label);
+end if;
+
+
+// ===================================================================
+// §5: Optimized coset-table builder from stored transversal.
+// Same output contract as coset_table(SL2O, D, T) (package-grpcliff.mag:2159).
+// Hoists D^-1 and T[k]^-1*D once (T9); uses manual for-loop (T10).
+// ===================================================================
+function build_ct_from_transversal(SL2O, D, T, label_ctx)
+    ord      := clifford_order(SL2O);
+    mat_gens := matrix_generators(SL2O);
+    n  := #T;  ng := #mat_gens;  Sn := SymmetricGroup(n);
+    Dinv  := D^-1;
+    Right := [T[k]^-1 * D : k in [1..n]];    // T9: n inversions+mults, ONCE
+    rows  := [];
+    for j in [1..ng] do
+        row := [Integers() | 0 : i in [1..n]];
+        for i in [1..n] do
+            left := Dinv * T[i] * mat_gens[j]; // 2 mults per (i,j)
+            for k in [1..n] do
+                X := left * Right[k];
+                ok := true;
+                // T10: manual for-loop with break; not exists{} (Magma eval crash)
+                for r in Eltseq(X) do
+                    if not r in ord then ok := false; break; end if;
+                end for;
+                if ok then row[i] := k; break; end if;
+            end for;
+            error if row[i] eq 0,
+                Sprintf("build_ct_from_transversal: stored transversal invalid "
+                    * "at i=%o j=%o (label=%o) — aborting", i, j, label_ctx);
+        end for;
+        Append(~rows, Sn ! row);
+    end for;
+    return rows;
+end function;
+
+
+// ===================================================================
+// T18: Uncached word→matrix evaluator for large n.
+// Avoids fp_element_to_matrix cache bloat inside presentation() (n > N_THRESH).
+// Returns a closure func<w | bool> suitable as mem_fp.
+// ===================================================================
+N_THRESH_CACHE := 10000;
+
+function make_mem_fp_uncached(mem0, gen_mats, gen_inv_mats, id_mat, sl2)
+    // mem0 : AlgMatElt -> BoolElt (the Gamma0 matrix membership test)
+    // gen_mats[j]     = matrix_generators(SL2O)[j]
+    // gen_inv_mats[j] = gen_mats[j]^-1
+    // id_mat          = identity 2x2 matrix
+    // sl2             = sl2_fp(SL2O) (for coercion sl2 ! w)
+    function eval_mem(w)
+        m := id_mat;
+        for k in Eltseq(sl2 ! w) do
+            // T10: manual loop; not list comprehension inside &*
+            if k gt 0 then
+                m *:= gen_mats[k];
+            else
+                m *:= gen_inv_mats[-k];
+            end if;
+        end for;
+        return mem0(m);
+    end function;
+    return eval_mem;
+end function;
+
+
+// ===================================================================
+// Main computation (wrapped in try-catch for parseable error output)
+// ===================================================================
+T_wall_start := Realtime();
+try
+
+    // ------------------------------------------------------------------
+    // Load the ambient group (from real DATA/sl2/<order>).
+    // T2: never call load_Gamma0_fp here.
+    // ------------------------------------------------------------------
+    SL2O   := clifford_bianchi_group(order_label);
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    sl2    := sl2_fp(SL2O);
+
+    // Resolve the exact file path.  T2: explicit fpath, not load_Gamma0_fp.
+    fpath := use_scratch
+        select scratch_path
+        else   (get_lmfdb_gamma0_path(O) * label);
+
+    // ------------------------------------------------------------------
+    // T17: Skip-clean check — certify the stored matrix presentation.
+    // Uses fail_fast for speed.  If clean, print SKIP_CLEAN and exit.
+    // ------------------------------------------------------------------
+    g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+    is_clean_pre, _, _ :=
+        certify_gamma0_stored_matrix_presentation(SL2O, g0
+            : verbose := false, fail_fast := true);
+    if is_clean_pre then
+        n_stored    := g0`index;
+        ng_stored   := #g0`fp_generators;
+        nrels_stored := #g0`relations;
+        printf "SKIP_CLEAN|%o|%o|%o|%o|%o\n",
+            label, order_label, n_stored, ng_stored, nrels_stored;
+        printf "%o|%o|%o|%o|%o|0.00|true|SKIP_CLEAN\n",
+            label, order_label, n_stored, ng_stored, nrels_stored;
+        quit;
+    end if;
+
+    // ------------------------------------------------------------------
+    // §2(a): Extract D (defining matrix) and T (stored transversal).
+    // T2: use the already-read g0 record, not load_Gamma0_fp.
+    // ------------------------------------------------------------------
+    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    T     := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+    n     := g0`index;
+
+    // ------------------------------------------------------------------
+    // §3 Assert 1: transversal length matches stored index.
+    // ------------------------------------------------------------------
+    assert #T eq n;
+
+    // ------------------------------------------------------------------
+    // §3 Assert 2: T[1] must be the subgroup coset (identity coset),
+    // i.e. mem0(T[1]) must hold.  If not, find the root and swap in memory
+    // ONLY (disk field untouched — design §3 step 2).
+    // ------------------------------------------------------------------
+    mem0 := Gamma0_mat_test(SL2O, D);
+    if not mem0(T[1]) then
+        printf "WARNING(%o): T[1] is not the identity coset — scanning for root...\n", label;
+        p := 0;
+        for k in [1..n] do
+            if mem0(T[k]) then p := k; break; end if;
+        end for;
+        error if p eq 0,
+            Sprintf("fast-recompute-one: no subgroup coset found in T for %o", label);
+        tmp := T[1]; T[1] := T[p]; T[p] := tmp;
+        printf "  Swapped T[1] <-> T[%o] in memory (disk field untouched)\n", p;
+    end if;
+
+    // ------------------------------------------------------------------
+    // §3 Assert 3: generator correspondence
+    // (ct column j ↔ sl2.j ↔ mat_gens[j]).
+    // ------------------------------------------------------------------
+    mat_gens := matrix_generators(SL2O);
+    assert #mat_gens eq Ngens(sl2);
+    assert forall{j : j in [1..Ngens(sl2)] |
+        mat_gens[j] eq fp_element_to_matrix(SL2O, sl2.j)};
+
+    // ------------------------------------------------------------------
+    // §5: Build coset table from stored T (hoisted-inversion builder).
+    // ------------------------------------------------------------------
+    T_ct := Realtime();
+    ct := build_ct_from_transversal(SL2O, D, T, label);
+    printf "CT_BUILD: n=%o ng=%o wall=%.2os\n", n, #mat_gens, Realtime() - T_ct;
+
+    // ------------------------------------------------------------------
+    // §3 Assert 4: ct is a genuine G-action (same check as production
+    // coset_table path, package-grpcliff.mag:1596).
+    // ------------------------------------------------------------------
+    assert IsSatisfied(Relations(sl2), ct);
+
+    // ------------------------------------------------------------------
+    // Optional cross-check: verify local builder matches coset_table()
+    // for small n (CROSSCHECK_CT=1 and n ≤ 200).
+    // ------------------------------------------------------------------
+    if do_crosscheck and n le 200 then
+        ct_ref := coset_table(SL2O, D, T);
+        assert ct eq ct_ref;
+        printf "CROSSCHECK: build_ct_from_transversal == coset_table [OK] n=%o\n", n;
+    end if;
+
+    // ------------------------------------------------------------------
+    // §2(d): Schreier transversal words (BFS over ct).
+    // T6: intersection_transversal_paths produces prefix-closed Schreier
+    // words; manual tv reconstruction from matrix_to_sl2_fp_element is wrong.
+    // ------------------------------------------------------------------
+    T_tv := Realtime();
+    tv := intersection_transversal_paths(SL2O, ct, n);
+    printf "TV_BUILD: wall=%.2os\n", Realtime() - T_tv;
+
+    // ------------------------------------------------------------------
+    // §2(e): Reidemeister-Schreier presentation.
+    // T7: mem_fp is a MATRIX-level membership test, not an fp membership
+    // test (which would trigger Magma's internal coset enumeration).
+    // T18: for n > N_THRESH_CACHE use uncached word→mat to avoid bloat.
+    // ------------------------------------------------------------------
+    T_pres := Realtime();
+    if n gt N_THRESH_CACHE then
+        printf "T18: using uncached word->mat for n=%o > %o\n", n, N_THRESH_CACHE;
+        gen_inv_mats := [m^-1 : m in mat_gens];
+        id_mat       := mat_gens[1] * mat_gens[1]^-1;
+        mem_fp := make_mem_fp_uncached(mem0, mat_gens, gen_inv_mats, id_mat, sl2);
+    else
+        mem_fp := func<w | mem0(fp_element_to_matrix(SL2O, w))>;
+    end if;
+    H, H_to_sl2, _ := presentation(sl2, ct, tv, mem_fp);
+    printf "PRES: wall=%.2os\n", Realtime() - T_pres;
+
+    // ------------------------------------------------------------------
+    // §2(f): Simplify + SimplifyLength (verbatim from Case B production,
+    // package-grpcliff.mag:1788-1800).
+    // ------------------------------------------------------------------
+    T_simp := Realtime();
+    sg, sgto := Simplify(H);
+    lg, lgto := SimplifyLength(sg);
+    printf "SIMPLIFY: wall=%.2os\n", Realtime() - T_simp;
+
+    // ------------------------------------------------------------------
+    // §2(f): Extract generators INDEXED ONLY.
+    // T5: use lg.i, i in [1..Ngens(lg)] — never Generators(lg).
+    // ------------------------------------------------------------------
+    incl_imgs := [H_to_sl2(sgto(lgto(lg.i))) : i in [1..Ngens(lg)]];
+    incl      := hom<lg -> sl2 | incl_imgs>;
+    gmats     := [fp_element_to_matrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
+    ng_new    := Ngens(lg);
+    nrels_new := #Relations(lg);
+
+    wall_s := Realtime() - T_wall_start;
+
+    // ------------------------------------------------------------------
+    // TIMING line: printed BEFORE certify so it survives kills (design §9).
+    // ------------------------------------------------------------------
+    printf "TIMING|%o|%o|%o|%o|%o|%.2o\n",
+        label, order_label, n, ng_new, nrels_new, wall_s;
+
+    // ------------------------------------------------------------------
+    // §3 Assert 7: invariant cross-checks (pre-write ground truth).
+    // These are computed from the ORIGINAL (pre-bug) group object at
+    // write time and are trustworthy independent witnesses.
+    // T15: use AbelianQuotient, not Image/sub<>.
+    // ------------------------------------------------------------------
+    A := AbelianQuotient(lg);
+    computed_ab := Invariants(A);
+    stored_ab   := [Integers() ! x : x in g0`abelianization];
+    error if computed_ab ne stored_ab,
+        Sprintf("fast-recompute-one: abelianization MISMATCH for %o\n"
+            * "  computed: %o\n  stored:   %o\n"
+            * "This may indicate a wrong subgroup (bad transversal).",
+            label, computed_ab, stored_ab);
+    error if TorsionFreeRank(A) ne g0`rank,
+        Sprintf("fast-recompute-one: rank MISMATCH for %o\n"
+            * "  computed: %o  stored: %o",
+            label, TorsionFreeRank(A), g0`rank);
+    printf "INVARIANTS: abelianization OK, rank=%o OK\n", g0`rank;
+
+    // ------------------------------------------------------------------
+    // §4: Mutate exactly 3 fields of g0 (T14: only these three).
+    // T5: only lg.i indexed loops.
+    // T12: never SaveJsonb; assign plain seqs / jsonify_matrix_list.
+    // ------------------------------------------------------------------
+    g0`fp_generators     := [Eltseq(sl2 ! incl(lg.i)) : i in [1..ng_new]];
+    g0`relations         := [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(lg)];
+    g0`matrix_generators := jsonify_matrix_list(cl_mag, gmats);
+
+    // ------------------------------------------------------------------
+    // §4: Write to disk (or skip in DRY_RUN mode).
+    // T13: pass timing := g0`timing to preserve the stored compute-time.
+    // T4: never use create_lmfdb_object (requires dict, has drift risk).
+    // ------------------------------------------------------------------
+    if dry_run then
+        printf "DRY_RUN: disk write skipped for %o\n", label;
+
+    elif use_scratch then
+        // Validation mode: write to the explicit scratch path using print_file
+        // directly (avoids changing SetLMFDBRootFolder, which would affect
+        // subsequent sl2 / order reads).
+        Y    := g0;  Y`timing := g0`timing;
+        data := SaveLMFDBObject(Y);
+        print_file(scratch_path, data : overwrite := true);
+        printf "WRITTEN_SCRATCH: %o\n", scratch_path;
+
+    else
+        // Production mode: write to live DATA/gamma0/<order>/<label>.
+        write_lmfdb_gamma0(g0 : overwrite := true, timing := g0`timing);
+        printf "WRITTEN: %o\n", label;
+    end if;
+
+    // ------------------------------------------------------------------
+    // §6: Post-write certify (both certifiers).
+    // Strategy:
+    //   DRY_RUN   → certify in-memory g0 only (no disk I/O needed).
+    //   scratch   → certify in-memory g0; also read back from scratch
+    //               to confirm the write round-tripped correctly.
+    //   production → certify by re-reading from disk via label (confirms
+    //               the write was atomic and correct).
+    // Note: the scratch roundtrip check ONLY runs when use_scratch AND
+    // NOT dry_run (i.e. we actually wrote to scratch).
+    // ------------------------------------------------------------------
+    // Certify the mutated in-memory record first (works in all modes).
+    ok1, np1, nf1, _ :=
+        certify_gamma0_stored_matrix_presentation(SL2O, g0 : verbose := false);
+    ok2, np2, nf2 :=
+        certify_gamma0_presentation(SL2O, g0 : verbose := false);
+    printf "CERT_INMEM: stored_mat=%o fp_pres=%o\n", ok1, ok2;
+
+    if use_scratch and not dry_run then
+        // Scratch write was performed — read back from scratch to confirm
+        // the disk round-trip did not corrupt anything.
+        g0_rb := read_lmfdb_gamma0(scratch_path : single := true)[1];
+        ok1rb, _, _, _ :=
+            certify_gamma0_stored_matrix_presentation(SL2O, g0_rb : verbose := false);
+        ok2rb, _, _ :=
+            certify_gamma0_presentation(SL2O, g0_rb : verbose := false);
+        printf "CERT_SCRATCH_ROUNDTRIP: stored_mat=%o fp_pres=%o\n", ok1rb, ok2rb;
+        ok1 := ok1 and ok1rb;  ok2 := ok2 and ok2rb;
+    elif not dry_run and not use_scratch then
+        // Production: also certify the written file by re-reading via label.
+        ok1p, _, _, _ :=
+            certify_gamma0_stored_matrix_presentation(SL2O, label : verbose := false);
+        ok2p, _, _ :=
+            certify_gamma0_presentation(SL2O, label : verbose := false);
+        printf "CERT_ONDISK: stored_mat=%o fp_pres=%o\n", ok1p, ok2p;
+        ok1 := ok1 and ok1p;  ok2 := ok2 and ok2p;
+    end if;
+
+    printf "CERT1 stored_matrix: ok=%o\n", ok1;
+    printf "CERT2 fp_pres:       ok=%o\n", ok2;
+    clean := ok1 and ok2;
+
+    // ------------------------------------------------------------------
+    // §4 T16: Evict stale gamma0fp_dict entries so downstream
+    // load_Gamma0_fp consumers re-read the repaired file.
+    // (Copy of package-certify.mag:2229-2238.)
+    // ------------------------------------------------------------------
+    if not assigned SL2O`gamma0fp_dict then
+        SL2O`gamma0fp_dict := AssociativeArray();
+    end if;
+    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    if IsDefined(SL2O`gamma0fp_dict, alpha_can) then
+        Remove(~SL2O`gamma0fp_dict, alpha_can);
+    end if;
+    if IsDefined(SL2O`gamma0fp_dict, D) then
+        Remove(~SL2O`gamma0fp_dict, D);
+    end if;
+
+    // ------------------------------------------------------------------
+    // Final result line (machine-parseable).
+    // Hard-error on certify failure (abort policy per he-66vr — do NOT
+    // fall back to Gamma0_fp).
+    // ------------------------------------------------------------------
+    if not clean then
+        // Print before erroring so the result line is in stdout.
+        result := "CERTIFY_FAIL";
+        printf "%o|%o|%o|%o|%o|%.2o|%o|%o\n",
+            label, order_label, n, ng_new, nrels_new, wall_s, clean, result;
+        error Sprintf(
+            "fast-recompute-one: certify FAILED for %o (cert1=%o cert2=%o). "
+            * "Abort — do NOT fall back to Gamma0_fp (he-66vr policy).",
+            label, ok1, ok2);
+    end if;
+
+    result := dry_run select "DRY_RUN_CLEAN" else "RECOMPUTED_CLEAN";
+    printf "%o|%o|%o|%o|%o|%.2o|%o|%o\n",
+        label, order_label, n, ng_new, nrels_new, wall_s, clean, result;
+
+catch e
+    printf "%o|%o|EXCEPTION|||||false|EXCEPTION: %o\n",
+        label, order_label, e`Object;
+end try;

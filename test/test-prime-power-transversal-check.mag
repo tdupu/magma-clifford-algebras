@@ -1,0 +1,64 @@
+// test-prime-power-transversal-check.mag — sanity check for stored data.
+//
+// For every loaded prime-power Gamma0 entry, verify the stored
+// matrix_coset_representatives is a valid right transversal for the
+// direct Gamma0(D) under Gamma0_mat_test(SL2O, D).
+//
+// If this FAILS for any prime power, the bug is upstream of issue #176 —
+// the stored data itself is wrong even at the simplest level.
+//
+// Run from magma/test/:  magma test-prime-power-transversal-check.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 2);  // surface is_right_transversal failure details
+SetLMFDBRootFolder("../");
+
+printf "[issue#176-diagnostic] prime-power transversal check\n";
+
+procedure check_order(order_label)
+    printf "=== Order: %o ===\n", order_label;
+    SL2O := clifford_bianchi_group(order_label);
+    load_gamma0_data(SL2O : method := "v2");
+    printf "  #dict = %o\n", #Keys(SL2O`gamma0fp_dict);
+
+    n_ok   := 0;
+    n_fail := 0;
+    n_skip := 0;
+
+    for D in Keys(SL2O`gamma0fp_dict) do
+        n := Z ! Eltseq(pdet(D))[1];
+        if n lt 2 or not IsPrimePower(n) then
+            n_skip +:= 1; continue;
+        end if;
+
+        T   := SL2O`gamma0fp_dict[D]["right_transversal_matrix"];
+        idx := SL2O`gamma0fp_dict[D]["index"];
+        mem := Gamma0_mat_test(SL2O, D);
+
+        if #T eq 0 then
+            printf "  pdet=%-3o  SKIP   |T|=0 (no stored transversal)\n", n;
+            n_skip +:= 1; continue;
+        end if;
+
+        // Cheap sanity check first: size matches index?
+        size_ok := (#T eq idx);
+        ok := size_ok and is_right_transversal(SL2O, mem, T);
+        if ok then
+            printf "  pdet=%-3o  OK     |T|=%o\n", n, #T;
+            n_ok +:= 1;
+        else
+            printf "  pdet=%-3o  FAIL   |T|=%o  idx=%o  size_ok=%o\n",
+                n, #T, idx, size_ok;
+            n_fail +:= 1;
+        end if;
+    end for;
+
+    printf "  -- %o: ok=%o, fail=%o, skip=%o\n", order_label, n_ok, n_fail, n_skip;
+end procedure;
+
+// Test the two orders most affected by composite-of-composite (Gaussian + Hurwitz).
+check_order("2.1.m4.1.2.1.1.2.1.1");
+check_order("3.1_1.m64.1.2.1.4.2.1.1");
+
+printf "test-prime-power-transversal-check.mag: done\n";

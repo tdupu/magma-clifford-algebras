@@ -1,0 +1,86 @@
+// test-snf-collision-data-01.mag
+//
+// Tests the snf_collision_data intrinsic (package-order.mag).
+// For each composite non-prime-power SNF class D_n (pdet <= bound_det),
+// verifies:
+//   (1) The returned tuple has the right SNF certificates:
+//       L_ab*(alpha*beta)*R_ab = D_n  and  L_ba*(beta'*alpha')*R_ba = D_n.
+//   (2) Delta(alpha) and Delta(beta) are coprime.
+//   (3) D_alpha, D_beta, D_beta_prime, D_alpha_prime match
+//       smith_normal_form_canonical of the stored matrices.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+bound_det := 10;
+all_pass := true;
+
+for coeffs in [[-1], [-1,-1]] do
+    cl := clifford_algebra(Q, coeffs);
+    ords := get_maximal_orders(cl);
+    for Ord in ords do
+        if not is_norm_euclidean(Ord) or not is_star_invariant(Ord) then continue; end if;
+        Sprintf("=== Order %o ===", get_label(Ord));
+
+        T0 := Time();
+        col := snf_collision_data(Ord, bound_det);
+        Sprintf("  snf_collision_data: %o classes in %os", #Keys(col), Time(T0));
+
+        for key in Keys(col) do
+            entry := col[key];
+            D_n          := entry[1];
+            a            := entry[2];
+            b            := entry[3];
+            alpha        := entry[4];
+            D_alpha      := entry[5];
+            L_alpha      := entry[6];
+            R_alpha      := entry[7];
+            beta         := entry[8];
+            D_beta       := entry[9];
+            L_beta       := entry[10];
+            R_beta       := entry[11];
+            beta_prime   := entry[12];
+            D_beta_prime := entry[13];
+            L_beta_prime := entry[14];
+            R_beta_prime := entry[15];
+            alpha_prime  := entry[16];
+            D_alpha_prime:= entry[17];
+            L_alpha_prime:= entry[18];
+            R_alpha_prime:= entry[19];
+            L_ab         := entry[20];
+            R_ab         := entry[21];
+            L_ba         := entry[22];
+            R_ba         := entry[23];
+
+            n := Z ! Eltseq(pdet(D_n))[1];
+
+            // (1) SNF certificates reconstruct D_n.
+            ok_ab := (L_ab * (alpha * beta) * R_ab eq D_n);
+            ok_ba := (L_ba * (beta_prime * alpha_prime) * R_ba eq D_n);
+
+            // (2) Coprimality of pseudo-determinants.
+            da := Z ! Eltseq(pdet(alpha))[1];
+            db := Z ! Eltseq(pdet(beta))[1];
+            ok_cop := (da eq a) and (db eq b) and (GCD(a, b) eq 1);
+
+            // (3) SNF certificates for factors.
+            Dck_a,  Lck_a,  Rck_a  := smith_normal_form_canonical(alpha,       Ord);
+            Dck_b,  Lck_b,  Rck_b  := smith_normal_form_canonical(beta,        Ord);
+            Dck_bp, Lck_bp, Rck_bp := smith_normal_form_canonical(beta_prime,  Ord);
+            Dck_ap, Lck_ap, Rck_ap := smith_normal_form_canonical(alpha_prime, Ord);
+            ok_snf := (Dck_a eq D_alpha) and (Dck_b eq D_beta)
+                   and (Dck_bp eq D_beta_prime) and (Dck_ap eq D_alpha_prime);
+
+            pass := ok_ab and ok_ba and ok_cop and ok_snf;
+            if not pass then all_pass := false; end if;
+            Sprintf("  n=%o (a=%o,b=%o): ab=%o ba=%o cop=%o snf=%o => %o",
+                n, a, b, ok_ab, ok_ba, ok_cop, ok_snf,
+                pass select "PASS" else "FAIL");
+        end for;
+    end for;
+end for;
+
+if all_pass then "All checks PASS.";
+else "FAIL: at least one check failed."; end if;

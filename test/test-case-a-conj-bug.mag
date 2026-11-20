@@ -1,0 +1,112 @@
+// test-case-a-conj-bug.mag — Case A line 1660 sign-error reproducer
+//
+// #189 root: package-grpcliff.mag uses `sl2_loc.i^(L_fp^-1)` to conjugate
+// FP generators, but matrix side uses `L^-1 * M * L`. Magma's ^ convention
+// means `x^(L_fp^-1) = L_fp * x * L_fp^-1` -- opposite-handed to L^-1*M*L.
+// Cozy's empirical fix at line 1782 (Case B alpha != D_snf) flips green
+// on .12.4 oracle test. But the IDENTICAL pattern at line 1660 (Case A,
+// SNF lookup) is not exercised by that test.
+//
+// This test triggers Case A explicitly:
+//   (1) Pick two stored Gaussian alphas alpha_1, alpha_2 with the SAME D_snf
+//       (or construct alpha_2 = U * alpha_1 * V).
+//   (2) Call Gamma0_fp(SL2O, alpha_1) -> Case B populates dict[D_snf].
+//   (3) Call Gamma0_fp(SL2O, alpha_2) -> Case A at line 1660 fires.
+//   (4) Run certify_gamma0_fp_presentation on alpha_2 -- expect ok=false on
+//       master (1660 unpatched), ok=true after the 2-char fix at 1660+1782.
+//
+// Run from magma/test/: magma test-case-a-conj-bug.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := clifford_order(SL2O);
+cl     := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+
+// Load all pdet=12 alphas + compute their SNF reps.
+labels := [
+    "2.1.m4.1.2.1.1.2.1.1.12.1",
+    "2.1.m4.1.2.1.1.2.1.1.12.2",
+    "2.1.m4.1.2.1.1.2.1.1.12.3",
+    "2.1.m4.1.2.1.1.2.1.1.12.4",
+    "2.1.m4.1.2.1.1.2.1.1.12.5"
+];
+
+procedure load_alpha(lbl, ~alpha, ~D_snf)
+    X     := load_lmfdb_gamma0(Split(Read(data_dir * lbl), "\n")[1]);
+    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    alpha := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    D_snf := smith_normal_form_canonical(alpha, O);
+end procedure;
+
+alphas := [];
+snfs   := [];
+for lbl in labels do
+    alpha := M2 ! 0; D_snf := M2 ! 0;
+    load_alpha(lbl, ~alpha, ~D_snf);
+    Append(~alphas, alpha);
+    Append(~snfs,   D_snf);
+    printf "  %o  SNF=%o\n", lbl, D_snf;
+end for;
+
+// Find two alphas with the same SNF.
+i1 := 0; i2 := 0;
+for i in [1..#labels] do
+    for j in [i+1..#labels] do
+        if snfs[i] eq snfs[j] then
+            i1 := i; i2 := j; break i;
+        end if;
+    end for;
+end for;
+
+if i1 eq 0 then
+    printf "\nNo two pdet=12 alphas share SNF (each ordinal is its own class).\n";
+    printf "Falling back: construct alpha_2 = -alpha_1 (sign-flip -- same SNF since -I is unit).\n";
+    i1     := 1;
+    alpha_1 := alphas[i1];
+    alpha_2 := -alpha_1;
+    lbl_1  := labels[i1];
+    lbl_2  := "(-1) * " * lbl_1;
+else
+    alpha_1 := alphas[i1];
+    alpha_2 := alphas[i2];
+    lbl_1  := labels[i1];
+    lbl_2  := labels[i2];
+    printf "\nFound matching SNF: %o (idx %o) ~ %o (idx %o)\n", lbl_1, i1, lbl_2, i2;
+end if;
+
+assert alpha_1 ne alpha_2;
+D_snf_1 := smith_normal_form_canonical(alpha_1, O);
+D_snf_2 := smith_normal_form_canonical(alpha_2, O);
+assert D_snf_1 eq D_snf_2;
+
+// Trigger Case B for alpha_1 (populates dict[D_snf]).
+printf "\nStep 1: Gamma0_fp on %o (Case B populates D_snf)\n", lbl_1;
+_ := Gamma0_fp(SL2O, alpha_1);
+assert D_snf_1 in Keys(SL2O`gamma0fp_dict);
+
+// Trigger Case A for alpha_2 (D_snf already in dict, line 1660 fires).
+printf "Step 2: Gamma0_fp on %o (Case A -- line 1660 fires)\n", lbl_2;
+_ := Gamma0_fp(SL2O, alpha_2);
+assert alpha_2 in Keys(SL2O`gamma0fp_dict);
+
+// Now run certify on alpha_2: this is the test gate.
+printf "\nStep 3: certify_gamma0_fp_presentation on alpha_2 (Case A result)\n";
+ok, reason := certify_gamma0_fp_presentation(SL2O, alpha_2);
+printf "  ok     = %o\n", ok;
+printf "  reason = %o\n", reason;
+
+if ok then
+    printf "\nPASS: Case A produces a coherent FP-presentation.\n";
+    printf "      Either line 1660 has no bug, OR alpha_1 happened to evade it.\n";
+else
+    printf "\nFAIL (as predicted): Case A at line 1660 produces an incoherent\n";
+    printf "      FP-presentation, same root cause as line 1782. Both lines\n";
+    printf "      need the 1-character sign fix (`^(L_fp^-1)` -> `^L_fp`).\n";
+end if;

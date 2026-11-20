@@ -1,0 +1,67 @@
+// test-database-05.mag
+// Find all stored Gamma0 subgroups with positive abelianization rank.
+// Uses the DB0 database type (package-database.mag) if PostgreSQL is available,
+// then falls back to flat files (package-textfiles.mag).
+//
+// Run from magma/test/:  magma test-database-05.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+//------------------------------------------------------------
+// Helper: filter for positive abelian_rank
+//------------------------------------------------------------
+// For LMFDBGrpSL2CliffGamma0 the abelianization rank field is called "rank".
+function positive_abelian_rank(objects)
+    return [X : X in objects |
+        Type(Get(X, "rank")) ne NoneType
+        and Get(X, "rank") gt 0];
+end function;
+
+//------------------------------------------------------------
+// Option A: DB0 path (requires PostgreSQL + data in lmfdb.*)
+//------------------------------------------------------------
+psycopg2_check := Split(Pipe("python3 -c 'import psycopg2' 2>&1 || echo SKIP", ""), "\n");
+psycopg2_check := [s : s in psycopg2_check | #s gt 0];
+use_db := #psycopg2_check eq 0 or psycopg2_check[1][1..Minimum(4,#psycopg2_check[1])] ne "SKIP";
+
+if use_db then
+    printf "Using DB0 (PostgreSQL)...\n";
+    db := OpenDB("clifford_bianchi_local");
+
+    // SearchLMFDB returns fully deserialized LMFDBGrpSL2CliffGamma0 objects.
+    // db_rw.py only supports equality filters, so we load all and filter in Magma.
+    q := AssociativeArray();
+    all_g0 := SearchLMFDB(db, "LMFDBGrpSL2CliffGamma0", q);
+    printf "Total Gamma0 groups in DB: %o\n", #all_g0;
+
+    positive := positive_abelian_rank(all_g0);
+else
+    printf "psycopg2 not available — using flat files instead.\n";
+
+    // load_textfiles reads all stored DATA/gamma0/.../<label> files.
+    all_g0 := load_textfiles("LMFDBGrpSL2CliffGamma0");
+    printf "Total Gamma0 groups in DATA/: %o\n", #all_g0;
+
+    positive := positive_abelian_rank(all_g0);
+end if;
+
+//------------------------------------------------------------
+// Report
+//------------------------------------------------------------
+printf "\nGamma0 subgroups with abelian_rank > 0: %o\n\n", #positive;
+
+for X in positive do
+    rk   := Get(X, "rank");
+    lbl  := Get(X, "label");
+    idx  := Get(X, "index");
+    lvl  := Get(X, "level_norm");
+    printf "  label=%-40o  index=%o  level_norm=%o  abelian_rank=%o\n",
+        lbl, idx, lvl, rk;
+end for;
+
+if #positive eq 0 then
+    printf "  (none found — DATA/ may be empty or abelian_rank not yet populated)\n";
+end if;

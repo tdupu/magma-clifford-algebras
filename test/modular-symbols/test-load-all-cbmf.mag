@@ -1,0 +1,86 @@
+// Setup: attach spec, set LMFDB root, declare DATA dirs
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+cbmf_g0_dir  := "../../DATA/cbmf_gamma0_eigenforms";
+cbmf_sub_dir := "../../DATA/cbmf_sub_eigenforms";
+
+// Helper: list direct subdirectories under a given parent (one subdir per order with data)
+function list_order_dirs(parent_dir)
+    raw := Pipe(Sprintf("ls -1 %o 2>/dev/null", parent_dir), "");
+    return [s : s in Split(raw, "\n") | #s gt 0];
+end function;
+
+// Load all Γ₀ eigenforms
+all_gamma0  := [];
+by_order_g0 := AssociativeArray();
+
+g0_orders := list_order_dirs(cbmf_g0_dir);
+printf "=== Γ₀ eigenform orders with data (%o) ===\n", #g0_orders;
+for ord_label in g0_orders do
+    SL2O := clifford_bianchi_group(ord_label);
+    indx := read_lmfdb_cbmf_gamma0_eigenforms(SL2O);
+    forms := [f : f in indx];
+    by_order_g0[ord_label] := forms;
+    all_gamma0 cat:= forms;
+    printf " == %o   %o eigenforms ==\n ", ord_label, #forms; "\n";
+    for f in forms do
+        f;
+        for i in [1..#f`hecke_primes] do
+            f`hecke_primes[i],f`hecke_eigs[i][1]; 
+        end for;
+        "\n";
+    end for;
+
+end for;
+
+// Load all sub eigenforms
+all_sub      := [];
+by_order_sub := AssociativeArray();
+
+sub_orders := list_order_dirs(cbmf_sub_dir);
+printf "\n=== Sub eigenform orders with data (%o) ===\n", #sub_orders;
+for ord_label in sub_orders do
+    SL2O := clifford_bianchi_group(ord_label);
+    indx := read_lmfdb_cbmf_sub_eigenforms(SL2O);
+    forms := [f : f in indx];
+    by_order_sub[ord_label] := forms;
+    all_sub cat:= forms;
+    printf " == %o   %o eigenforms ==\n", ord_label, #forms;
+    for f in forms do
+        f;
+        for i in [1..#f`hecke_primes] do
+            f`hecke_primes[i],f`hecke_eigs[i][1]; 
+        end for;
+        "\n";
+    end for;
+    
+  
+end for;
+
+// Summary + first-few-labels sanity check
+printf "\n=== TOTAL ===\n";
+printf "  Γ₀ eigenforms     : %o\n", #all_gamma0;
+printf "  Sub eigenforms    : %o\n", #all_sub;
+printf "  Total             : %o\n", #all_gamma0 + #all_sub;
+
+printf "\n=== first few labels (sanity) ===\n";
+n_preview := Min(5, #all_gamma0);
+for i in [1..n_preview] do
+    printf "  Γ₀[%o] %o\n", i, all_gamma0[i]`label;
+end for;
+n_preview := Min(5, #all_sub);
+for i in [1..n_preview] do
+    printf "  sub[%o] %o\n", i, all_sub[i]`label;
+end for;
+
+printf "\nVariables in scope: all_gamma0, all_sub, by_order_g0, by_order_sub\n";
+
+// Your experiments go here.
+// Examples:
+//   all_gamma0[1]`hecke_eigs;
+//   [f`label : f in all_sub | f`hecke_field_poly ne [0,1]];
+//   {* #f`hecke_eigs : f in all_gamma0 *};

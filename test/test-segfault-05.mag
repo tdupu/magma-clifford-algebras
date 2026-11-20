@@ -1,0 +1,69 @@
+// test-segfault-05.mag
+// Same as test-segfault-01.mag but rebuilds SL2O every batch_size iterations
+// to reset Magma's internal FP group / coset table state, avoiding the
+// segfault in Transversal(psl2_quo, PSigma, psl2_infty).
+//
+// Fix A (inside the loop): cusps(SL2O, PSigma) is cached at the top of each
+// iteration so it is only called once, not four times.  This reduces
+// Transversal calls from 4 to 3 per iteration.
+//
+// Fix B (outer loop): SL2O is rebuilt every batch_size subgroups so that
+// psl2's accumulated coset table state is discarded before it corrupts.
+//
+// Run from magma/test/:
+//   magma test-segfault-05.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+batch_size := 50;   // rebuild SL2O every this many subgroups
+
+// ---- Initial setup: one LowIndexSubgroups call to get n ------------------
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+psl2 := fp_group(SL2O);
+n    := #LowIndexSubgroups(psl2, 15);
+"Number of subgroups up to index 15:", n;
+
+// ---- Full loop: corrected rank formula on all low-index subgroups ---------
+// Columns: idx | expected | manin_rank | homology_rank | ab_rank | #cusps | ok?
+
+"Testing corrected rank formula on all low-index subgroups of SL2(Z[i])...";
+"idx | expected | manin_rk | hom_rk | ab_rk | cusps | ok?";
+"----|----------|----------|--------|-------|-------|-----";
+
+bad_inds := [];
+for batch_start in [1..n by batch_size] do
+    batch_end := Min(batch_start + batch_size - 1, n);
+
+    // Rebuild SL2O from scratch: fresh psl2_b with empty coset table state.
+    // LowIndexSubgroups is deterministic so subs_b has the same 356 groups
+    // in the same order as any prior run.
+    cl_b   := clifford_algebra(Q, [-1]);
+    O_b    := get_maximal_orders(cl_b)[1];
+    SL2O_b := clifford_bianchi_group(O_b);
+    subs_b := LowIndexSubgroups(fp_group(SL2O_b), 15);
+
+    for k in [batch_start..batch_end] do
+        PSigma            := subs_b[k];
+        num_cusps         := #cusps(SL2O_b, PSigma);       // Fix A: cache here
+        H1X, homology_rank        := relative_h1(SL2O_b, PSigma);
+        MS                        := modular_symbols(PSigma, SL2O_b);
+        MS_tf                     := manin_symbols_tf(MS);
+        manin_rank                := TorsionFreeRank(MS_tf);
+        abelianization_rank       := Multiplicity(AQInvariants(PSigma), 0);
+        expected                  := homology_rank + num_cusps - 1;
+        ok                        := manin_rank eq expected;
+
+        Sprintf("%3o%9o%10o%8o%7o%7o%7o",
+            k, expected, manin_rank, homology_rank, abelianization_rank, num_cusps, ok);
+        if not ok then Append(~bad_inds, k); end if;
+    end for;
+end for;
+
+"Bad indices:", bad_inds;

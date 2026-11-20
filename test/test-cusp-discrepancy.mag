@@ -1,0 +1,103 @@
+// test-cusp-discrepancy.mag
+//
+// Computes the "discrepancy" at each cusp of a finite-index subgroup PGamma of
+// PSL2(O), where the discrepancy measures the difference between the naive rank
+// formula (abelianization_rank + #cusps - 1) and the actual Manin symbol rank.
+//
+// At each cusp c of PGamma, the local discrepancy delta_c is:
+//
+//   delta_c = dim( V^{M_c} )
+//
+// where V = Q^n is the Clifford vector space (basis [cl!1] cat get_I(cl)),
+// M_c is the multiplicative part of Stab(c) ∩ PGamma (the units), and
+// V^{M_c} = ∩_{u ∈ M_c} Ker(id - pi_repn(u)).
+//
+// The total discrepancy delta = sum_c delta_c (sum over cusp reps of PGamma).
+//
+// Run from the repo root:
+//   magma magma/test/test-cusp-discrepancy.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder(".");
+
+// ---- d=2: Gaussian integers -------------------------------------------------
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+"Number of subgroups up to index 15:", #low_subs;
+
+// ---- delta_cusp -------------------------------------------------------------
+// Compute dim(V^{M_c}) at cusp c for the subgroup PGamma.
+
+function delta_cusp(SL2O, PGamma, c)
+    trans_gens, unit_gens, mat := stab_fp(SL2O, c);
+    cusp_stab, _ := cusp_stabilizer(SL2O, PGamma, c);
+    _, mult_part, _, _ := langlands_decomposition(SL2O, cusp_stab, mat);
+
+    // Build the representation matrices and compute the invariant subspace.
+    // Start with the full ambient space; intersect with Ker(id - pi_repn(u))
+    // for each generator u of M_c.
+    if IsEmpty(mult_part) then
+        // Trivial multiplicative part: V^{1} = V.
+        n := 1 + #get_I(cl) where cl is clifford_algebra(clifford_order(SL2O));
+        return n;
+    end if;
+
+    A0 := pi_repn(mult_part[1]);
+    n  := Nrows(A0);
+    id := DiagonalMatrix([1 : i in [1..n]]);
+    K  := Kernel(id - A0);
+    for j in [2..#mult_part] do
+        K := K meet Kernel(id - pi_repn(mult_part[j]));
+    end for;
+    return Dimension(K);
+end function;
+
+// ---- discrepancy ------------------------------------------------------------
+// Total discrepancy: sum of delta_c over all cusp representatives of PGamma.
+
+function discrepancy(SL2O, PGamma)
+    cusp_reps, _ := cusps(SL2O, PGamma);
+    return &+[delta_cusp(SL2O, PGamma, c) : c in cusp_reps];
+end function;
+
+// ---- Test: index 16 ---------------------------------------------------------
+// From test-manin-02: at k=16, manin_rank=1, expected=2, discrepancy=1.
+// Verify that sum_c delta_c equals this discrepancy.
+
+"";
+"----- Discrepancy test at low_subs[16] -----";
+PSigma := low_subs[16];
+
+cusp_reps, _ := cusps(SL2O, PSigma);
+"Number of cusps:", #cusp_reps;
+
+delta_total := 0;
+for k -> c in cusp_reps do
+    d := delta_cusp(SL2O, PSigma, c);
+    Sprintf("  cusp %o: delta_c = %o", k, d);
+    delta_total +:= d;
+end for;
+"Total discrepancy (sum of delta_c):", delta_total;
+
+MS    := modular_symbols(PSigma, SL2O);
+MS_tf := manin_symbols_tf(MS);
+manin_rank          := TorsionFreeRank(MS_tf);
+aq_invs             := AQInvariants(PSigma);
+abelianization_rank := Multiplicity(aq_invs, 0);
+num_cusps           := #cusp_reps;
+expected            := abelianization_rank + num_cusps - 1;
+
+"";
+"Manin rank:", manin_rank;
+"Expected (naive formula):", expected;
+"Rank discrepancy (expected - manin_rank):", expected - manin_rank;
+"Formula check (sum delta_c == expected - manin_rank):",
+    delta_total eq (expected - manin_rank);

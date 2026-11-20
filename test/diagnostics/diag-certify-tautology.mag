@@ -1,0 +1,47 @@
+// diag-certify-tautology.mag — check if LHS*RHS^-1 in Relations(gamma0) is trivial
+// Run from magma/make/one-offs/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// Use 2.1 record (known clean)
+ord_lbl := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(ord_lbl);
+O    := clifford_order(SL2O);
+
+// Find any record
+gamma0_dir := get_data_folder() * "gamma0/" * ord_lbl * "/";
+files := [f : f in Split(Pipe("ls " * gamma0_dir, ""), "\n") | #f gt 0];
+label := files[1];
+printf "Testing record: %o\n", label;
+
+fpath := gamma0_dir * label;
+g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+
+// Build gamma0 from record
+sl2quo := sl2_fp(SL2O);
+fp_gens   := g0`fp_generators;
+relations := g0`relations;
+F := FreeGroup(#fp_gens);
+gamma0 := quo< F | relations >;
+ng := Ngens(gamma0);
+
+rels := Relations(gamma0);
+printf "Number of relations: %o\n", #rels;
+
+// Check what LHS*RHS^-1 gives
+for ri in [1..Min(3, #rels)] do
+    w := LHS(rels[ri]) * RHS(rels[ri])^-1;
+    printf "  rels[%o]: Eltseq(LHS*RHS^-1) = %o\n", ri, Eltseq(w);
+end for;
+
+// Also check direct from g0`relations
+printf "\nDirect from g0`relations:\n";
+for ri in [1..Min(3, #relations)] do
+    printf "  relations[%o] = %o\n", ri, relations[ri];
+end for;
+
+quit;

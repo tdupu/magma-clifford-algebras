@@ -1,0 +1,117 @@
+// test-issue-74-low-index-hurwitz.mag
+//
+// Reproduces Adam Logan's observations from issue #74 for PSL2(Hurwitz):
+//   38 subgroups of index <= 20 (up to conjugacy)
+//   Exactly 1 has abelianization of free rank 1, at index 18
+//   Core of that subgroup has index 1152
+//   Unique subgroups of index 3 and 9 (up to conjugacy)
+//   The index-18 subgroup is contained in the unique index-9 subgroup
+//
+// Timing: LowIndexSubgroups(G, 20) ~75s on a laptop.
+// Run from magma/test/:  magma test-issue-74-low-index-hurwitz.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl   := clifford_algebra(3, Q);
+ords := read_lmfdb_clifford_orders(cl);
+require #ords gt 0 : "No 3D orders found; check DATA/orders/";
+SL2O := clifford_bianchi_group(ords[1]`label);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+G := SL2O`psl2_fp_group;
+
+"Computing LowIndexSubgroups(PSL2(Hurwitz), 20) — expect ~75s...";
+t0 := Cputime();
+li := LowIndexSubgroups(G, 20);
+Sprintf("  Found %o subgroups of index <= 20 in %.2o s.", #li, Cputime(t0));
+
+// Observation 1: 38 subgroups
+if not (#li eq 38) then
+    printf "FAIL: expected 38 subgroups, got %o\n", #li;
+    assert false;
+end if;
+"  Count = 38. PASS";
+
+// Observation 2: exactly 1 has free-rank-1 abelianization, at index 18
+"";
+"Checking abelianization ranks...";
+rank1_subs := [H : H in li | 0 in AQInvariants(H)];
+Sprintf("  Subgroups with free-rank >= 1 abelianization: %o", #rank1_subs);
+if not (#rank1_subs eq 1) then
+    printf "FAIL: expected exactly 1 rank-1 subgroup, got %o\n", #rank1_subs;
+    assert false;
+end if;
+"  Exactly 1 rank-1 subgroup. PASS";
+
+H18 := rank1_subs[1];
+idx18 := Index(G, H18);
+Sprintf("  Its index in PSL2(Hurwitz): %o", idx18);
+if not (idx18 eq 18) then
+    printf "FAIL: expected index 18, got %o\n", idx18;
+    assert false;
+end if;
+"  Index = 18. PASS";
+
+// Observation 3: core has index 1152
+"";
+"Computing core of the index-18 subgroup via CosetAction...";
+t1 := Cputime();
+phi := CosetAction(G, H18);
+P   := Image(phi);
+idx_core := #P;
+Sprintf("  Core index = |Image(CosetAction)| = %o  (%.2o s)", idx_core, Cputime(t1));
+if not (idx_core eq 1152) then
+    printf "FAIL: expected core index 1152, got %o\n", idx_core;
+    assert false;
+end if;
+"  Core index = 1152. PASS";
+
+// Observation 4: two conjugacy classes of index-3 subgroups (one normal, one not),
+// one conjugacy class of index-9 subgroups.
+// Adam: "intersection of two subgroups of index 3, one of which is normal.
+//        These subgroups of index 3 and 9 are all unique up to conjugacy."
+"";
+"Checking index-3 and index-9 subgroup conjugacy classes...";
+li3 := [H : H in li | Index(G, H) eq 3];
+li9 := [H : H in li | Index(G, H) eq 9];
+Sprintf("  Conjugacy classes of index-3 subgroups: %o", #li3);
+Sprintf("  Conjugacy classes of index-9 subgroups: %o", #li9);
+if not (#li3 eq 2) then
+    printf "FAIL: expected 2 conjugacy classes of index-3 subgroups, got %o\n", #li3;
+    assert false;
+end if;
+if not (#li9 eq 1) then
+    printf "FAIL: expected 1 conjugacy class of index-9 subgroups, got %o\n", #li9;
+    assert false;
+end if;
+"  2 conjugacy classes of index-3 subgroups. PASS";
+"  Index-9 unique up to conjugacy. PASS";
+normal3 := [H : H in li3 | IsNormal(G, H)];
+Sprintf("  Normal index-3 subgroups: %o", #normal3);
+if not (#normal3 eq 1) then
+    printf "FAIL: expected exactly 1 normal index-3 subgroup, got %o\n", #normal3;
+    assert false;
+end if;
+"  Exactly 1 normal index-3 subgroup. PASS";
+
+// Observation 5: H18 is contained in H9
+"";
+"Checking H18 <= H9 (index-18 contained in index-9)...";
+H9        := li9[1];
+// [G:H18]=18, [G:H9]=9 => if H18 <= H9 then [H9:H18]=2.
+// Index(H9, H18) computes via TC inside H9.
+idx_h9_h18 := Index(H9, H18);
+Sprintf("  [H9 : H18] = %o", idx_h9_h18);
+if not (idx_h9_h18 eq 2) then
+    printf "FAIL: expected [H9:H18] = 2, got %o\n", idx_h9_h18;
+    assert false;
+end if;
+"  H18 <= H9 with [H9:H18] = 2. PASS";
+
+"";
+printf "test-issue-74-low-index-hurwitz.mag: OK\n";

@@ -1,0 +1,79 @@
+/*
+test-gamma0-dispatch-loud-fail.mag — REQ-002 coverage for he-ptl3r
+
+Verifies the deprecated "random" method and dict non-corruption assertions
+for Gamma0_fp dispatch loud-fail behavior.
+
+Covers REQ-002:
+  (1) method := "random"         must error naming "random" or "deprecated"
+  (2) method := "bad_method_xyz" must error echoing the bad method name
+  (3) SL2O`gamma0fp_dict must NOT be modified by either failing call
+
+Setup: Gaussian integers SL2O; alpha = diag(2, 1) in M2(cl_mag).
+No DATA files needed for Gamma0_fp itself — dispatch guards fire before disk I/O.
+
+Run from magma/test/:  magma test-gamma0-dispatch-loud-fail.mag
+*/
+
+SetColumns(0);
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+Z := Integers(); Q := Rationals();
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";  // Gaussian integers
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl   := get_clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2   := MatrixAlgebra(cl_mag, 2);
+
+// alpha = diag(2, 1): minimal diagonal; no DATA read by Gamma0_fp guards.
+alpha := M2 ! [cl_mag | 2, 0, 0, 1];
+
+// ----------------------------------------------------------------------
+// (1) method := "random" — deprecated; must raise naming "random" or "deprecated".
+//     Pass minimal num_rels/batch_size/len so pre-error computation is fast.
+// ----------------------------------------------------------------------
+caught_random := false;
+msg_random := "";
+try
+    _ := Gamma0_fp(SL2O, alpha : method := "random", num_rels := 1, batch_size := 1, len := 1);
+catch e
+    caught_random := true;
+    msg_random := e`Object;
+end try;
+error if not caught_random,
+    "FAIL (1): Gamma0_fp(method := \"random\") did NOT raise. Deprecated guard not active.";
+error if Position(msg_random, "random") eq 0 and Position(msg_random, "deprecated") eq 0,
+    "FAIL (1): error raised but message lacks \"random\" or \"deprecated\": " cat Sprint(msg_random);
+printf "PASS (1): random raised — %o\n", msg_random;
+
+// ----------------------------------------------------------------------
+// (2) method := "bad_method_xyz" — unknown; must raise echoing the method name.
+// ----------------------------------------------------------------------
+caught_bad := false;
+msg_bad := "";
+try
+    _ := Gamma0_fp(SL2O, alpha : method := "bad_method_xyz");
+catch e
+    caught_bad := true;
+    msg_bad := e`Object;
+end try;
+error if not caught_bad,
+    "FAIL (2): Gamma0_fp(method := \"bad_method_xyz\") did NOT raise.";
+error if Position(msg_bad, "bad_method_xyz") eq 0,
+    "FAIL (2): error raised but message does not echo \"bad_method_xyz\": " cat Sprint(msg_bad);
+printf "PASS (2): bad method raised — %o\n", msg_bad;
+
+// ----------------------------------------------------------------------
+// (3) Dict non-corruption: gamma0fp_dict is initialized (as empty) by the
+//     first Gamma0_fp call (line ~1663); IsDefined is safe to call here.
+//     alpha must not be a key — neither failing call should have set it.
+// ----------------------------------------------------------------------
+error if IsDefined(SL2O`gamma0fp_dict, alpha),
+    "FAIL (3): gamma0fp_dict[alpha] was set by a failing call — dict corruption.";
+printf "PASS (3): gamma0fp_dict not modified by either failing call.\n";
+
+printf "\nALL PASS: REQ-002 deprecated-random and dict-state assertions verified.\n";
+exit;

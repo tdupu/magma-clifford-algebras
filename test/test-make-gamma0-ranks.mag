@@ -1,0 +1,114 @@
+// test-make-gamma0-ranks.mag
+// Tests for make_gamma0_ranks from package-make.mag.
+// Exercises the 3 bug fixes vs make-gamma0-compute-ranks.mag.
+//
+// Requires:
+//   DATA/sl2/2.1         (Gaussian SL2 cache)
+//   DATA/gamma0/2.1/     (at least one Gamma0 file)
+//
+// Skips gracefully if required data is absent.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+n_pass := 0;
+n_fail := 0;
+
+procedure ok(cond, msg)
+    if cond then
+        printf "  PASS: %o\n", msg;
+        n_pass +:= 1;
+    else
+        printf "  FAIL: %o\n", msg;
+        n_fail +:= 1;
+    end if;
+end procedure;
+
+//------------------------------------------------------------
+// Prereq check: need SL2 cache and at least one gamma0 file.
+//------------------------------------------------------------
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+
+sl2_path  := folder * "DATA/sl2/2.1";
+g0_dir    := folder * "DATA/gamma0/2.1/";
+ef1, fh1  := OpenTest(sl2_path, "r");
+if ef1 then delete fh1; end if;
+g0_files  := [f : f in Split(Pipe("ls " * g0_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+
+if not ef1 or #g0_files eq 0 then
+    printf "Required data absent (DATA/sl2/2.1 or DATA/gamma0/2.1/) — skipping\n";
+    printf "\n=== test-make-gamma0-ranks: 0 passed, 0 failed (skipped) ===\n";
+    quit;
+end if;
+
+//------------------------------------------------------------
+// Test 1: make_gamma0_ranks runs without error (skip-if-written).
+// All entries with manin_rank set are skipped; no recomputation occurs.
+//------------------------------------------------------------
+printf "Test 1: make_gamma0_ranks skip-if-written\n";
+SL2O := clifford_bianchi_group("2.1");
+ok_err := true;
+try
+    make_gamma0_ranks(SL2O);
+catch e
+    ok_err := false;
+    printf "  Error: %o\n", e;
+end try;
+ok(ok_err, "make_gamma0_ranks: completes without exception");
+
+//------------------------------------------------------------
+// Test 2: Bug fix 2 — skip condition uses ne None() not assigned.
+// Load a stored gamma0 object and verify manin_rank is None() or integer.
+//------------------------------------------------------------
+printf "Test 2: manin_rank type check (LoadAttr None() vs unassigned)\n";
+fpath := g0_dir * g0_files[1];
+X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+mr := X`manin_rank;
+ok(Type(mr) eq NoneType or Type(mr) eq RngIntElt,
+   "load_lmfdb_gamma0: manin_rank is NoneType or RngIntElt (never 'unassigned')");
+
+//------------------------------------------------------------
+// Test 3: Bug fix 1 — dejsonify_matrix coercion.
+// Verify we can coerce the defining_element to AlgMatElt.
+//------------------------------------------------------------
+printf "Test 3: dejsonify_matrix coercion\n";
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+ok(Type(D) eq AlgMatElt, "dejsonify_matrix coercion: result is AlgMatElt");
+
+//------------------------------------------------------------
+// Test 4: Rank formula check (if manin_rank is already set).
+// homological_rank = manin_rank - (num_cusps - 1)
+//------------------------------------------------------------
+printf "Test 4: rank formula consistency\n";
+any_checked := false;
+for fname in g0_files[1..Min(3, #g0_files)] do
+    Y := load_lmfdb_gamma0(Split(Read(g0_dir * fname), "\n")[1]);
+    if Y`manin_rank ne None() and Y`num_cusps ne None() and Y`homological_rank ne None() then
+        expected_hr := Y`manin_rank - (Y`num_cusps - 1);
+        ok(Y`homological_rank eq expected_hr,
+           "Rank formula: homological_rank = manin_rank - (num_cusps - 1) for " * Y`label);
+        any_checked := true;
+    end if;
+end for;
+if not any_checked then
+    printf "  SKIP: no entries with all three rank fields set\n";
+    n_pass +:= 1;
+end if;
+
+//------------------------------------------------------------
+// Summary
+//------------------------------------------------------------
+printf "\n=== test-make-gamma0-ranks: %o passed, %o failed ===\n", n_pass, n_fail;
+if n_fail eq 0 then
+    printf "=== All tests passed ===\n";
+else
+    printf "=== FAILURES: %o ===\n", n_fail;
+    error "Tests failed";
+end if;

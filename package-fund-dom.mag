@@ -1,0 +1,238 @@
+/*
+package-fund-dom.mag — Sub-issue F: HypFundDom type + DATA serialization.
+
+HypFundDom aggregates the outputs of the hyperboloid-stack computations for
+one order's fundamental domain.  It is separate from LMFDBSL2GrpCliff to
+keep the LMFDB schema untouched; LMFDB integration is deferred to project-end.
+
+DATA layout: magma/DATA/fund_domains/<order_label>/<file>.json
+
+Load order: after package-polyhedra.mag (uses HypPol, HypPolt, SpcHypCliff).
+*/
+
+declare type HypFundDom;
+
+declare attributes HypFundDom:
+    order_label,                    // MonStgElt — e.g. "2.1" (Gaussian)
+    hyperbolic_space,               // SpcHypCliff
+    fundamental_domain,             // HypPol — whole-space fundamental domain
+    fundamental_domain_stab_infty,  // HypPol — stab(infty) variant
+    side_pairing,                   // SeqEnum[Tup<HypPol, AlgMatElt>]
+    side_pairing_stab_infty,        // SeqEnum[Tup<HypPol, AlgMatElt>]
+    face_poset,                     // placeholder for Sub-issue G
+    betti_numbers,                  // SeqEnum[RngIntElt] — placeholder for Sub-issue H
+    volume,                         // FldReElt — placeholder for Sub-issue E
+    volume_prec,                    // RngIntElt — precision in bits
+    homology_torsion_invariants;    // SeqEnum[SeqEnum[RngIntElt]] — placeholder
+
+///////////////////////////////////////////////////////////////////
+// Constructor
+///////////////////////////////////////////////////////////////////
+
+//#############################
+intrinsic fund_dom(order_label :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
+//#############################
+{Create a HypFundDom for the order with given label, in hyperbolic space H.
+Other attributes must be assigned explicitly after construction.
+Named fund_dom per the package convention for type constructors (compare
+clifford_algebra → CliffAlg, hyperbolic_space → SpcHypCliff, modular_symbols
+→ ModSymCliff); HypFundDom-the-type is constructed only via New(...).}
+    fd := New(HypFundDom);
+    fd`order_label     := order_label;
+    fd`hyperbolic_space := H;
+    // All other attrs left unassigned — populate after computation.
+    return fd;
+end intrinsic;
+
+///////////////////////////////////////////////////////////////////
+// Serialization helpers: HypPol <-> JSON string
+// Format: {"flat":[[coeff_list, sgn],...], "curved":[[coeff_list, sgn],...]}
+// coeff_list for flat halfspaces: coefficients of the affine polynomial in
+//   the ambient affine coordinate ring (Eltseq of the polynomial as rationals).
+// coeff_list for curved halfspaces: coefficients in the same ring.
+///////////////////////////////////////////////////////////////////
+
+function join_strings(strs, sep)
+    // SeqEnum[MonStgElt] -> joined string with sep between elements
+    if #strs eq 0 then return ""; end if;
+    result := strs[1];
+    for i in [2..#strs] do result := result * sep * strs[i]; end for;
+    return result;
+end function;
+
+function coeff_seq_to_json(coeffs)
+    // SeqEnum[FldRatElt] -> "[c1,c2,...]" string
+    return "[" * join_strings([Sprintf("%o", c) : c in coeffs], ",") * "]";
+end function;
+
+function json_to_coeff_seq(s)
+    // "[c1,c2,...]" -> SeqEnum[FldRatElt]
+    inner := s[2..#s-1];   // strip [ and ]
+    if #inner eq 0 then return []; end if;
+    return [eval(t) : t in Split(inner, ",")];
+end function;
+
+function hyppol_to_json(P)
+    // Serialize flat and curved halfspaces as JSON.
+    flat_strs := [];
+    for pair in P`flat_halfspaces do
+        eqn := pair[1]; sgn := pair[2];
+        cfs := Coefficients(eqn);
+        Append(~flat_strs, Sprintf("[%o,%o]", coeff_seq_to_json(cfs), sgn));
+    end for;
+    curved_strs := [];
+    for pair in P`curved_halfspaces do
+        eqn := pair[1]; sgn := pair[2];
+        cfs := Coefficients(eqn);
+        Append(~curved_strs, Sprintf("[%o,%o]", coeff_seq_to_json(cfs), sgn));
+    end for;
+    flat_arr   := "[" * join_strings(flat_strs, ",") * "]";
+    curved_arr := "[" * join_strings(curved_strs, ",") * "]";
+    return Sprintf("{\"flat\":%o,\"curved\":%o}", flat_arr, curved_arr);
+end function;
+
+function hyppol_from_json(s, H)
+    // Reconstruct a HypPol from its JSON string.
+    // TODO (Sub-issue G): implement full polynomial coefficient parsing.
+    // Caller passes s[val_start..#s], so s starts at the HypPol blob but
+    // may have trailing JSON; use prefix check, not equality.
+    empty_pat := "{\"flat\":[],\"curved\":[]}";
+    if s eq "null" or (#s ge #empty_pat and s[1..#empty_pat] eq empty_pat) then
+        return empty_polyhedron(H);
+    end if;
+    error "hyppol_from_json: non-empty HypPol reconstruction deferred to Sub-issue G; got: "
+          * s[1..Minimum(#s, 80)];
+end function;
+
+///////////////////////////////////////////////////////////////////
+// Main serialization: jsonify / dejsonify
+///////////////////////////////////////////////////////////////////
+
+//#############################
+intrinsic jsonify(fd :: HypFundDom) -> MonStgElt
+//#############################
+{Serialize a HypFundDom to a JSON string.  Attributes that are not yet assigned
+are recorded as null.  Halfspaces are serialized as coefficient lists.}
+    Q := Rationals();
+    parts := [Sprintf("\"order_label\":\"%o\"", fd`order_label)];
+    // hyperbolic_space: serialize as the clifford_algebra squares
+    cl := clifford_algebra(fd`hyperbolic_space);
+    sqs := squares(cl);
+    Append(~parts, Sprintf("\"squares\":[%o]",
+        join_strings([Sprintf("%o", s) : s in sqs], ",")));
+    // fundamental_domain
+    if assigned fd`fundamental_domain then
+        Append(~parts, Sprintf("\"fundamental_domain\":%o",
+            hyppol_to_json(fd`fundamental_domain)));
+    else
+        Append(~parts, "\"fundamental_domain\":null");
+    end if;
+    if assigned fd`fundamental_domain_stab_infty then
+        Append(~parts, Sprintf("\"fundamental_domain_stab_infty\":%o",
+            hyppol_to_json(fd`fundamental_domain_stab_infty)));
+    else
+        Append(~parts, "\"fundamental_domain_stab_infty\":null");
+    end if;
+    // side_pairing: number of pairs, serialized
+    if assigned fd`side_pairing then
+        Append(~parts, Sprintf("\"side_pairing_count\":%o", #fd`side_pairing));
+    else
+        Append(~parts, "\"side_pairing_count\":null");
+    end if;
+    // Placeholder tabled sub-issues
+    if assigned fd`volume then
+        Append(~parts, Sprintf("\"volume\":\"%o\"", fd`volume));
+        Append(~parts, Sprintf("\"volume_prec\":%o",
+            assigned fd`volume_prec select fd`volume_prec else 0));
+    else
+        Append(~parts, "\"volume\":null");
+        Append(~parts, "\"volume_prec\":null");
+    end if;
+    if assigned fd`betti_numbers then
+        betti_str := "[" * join_strings([Sprintf("%o", b) : b in fd`betti_numbers], ",") * "]";
+        Append(~parts, Sprintf("\"betti_numbers\":%o", betti_str));
+    else
+        Append(~parts, "\"betti_numbers\":null");
+    end if;
+    // face_poset: placeholder
+    Append(~parts, "\"face_poset\":null");
+    return "{" * join_strings(parts, ",") * "}";
+end intrinsic;
+
+//#############################
+intrinsic dejsonify_hyp_fund_dom(s :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
+//#############################
+{Reconstruct a HypFundDom from its JSON string.  H must be the same hyperbolic
+space (clifford algebra) as when the object was serialized.}
+    // Validate squares match H
+    sq_tag := "\"squares\":[";
+    sq_pos := Position(s, sq_tag);
+    if sq_pos gt 0 then
+        sq_end := Position(s[sq_pos+#sq_tag..#s], "]") + sq_pos + #sq_tag - 1;
+        json_squares := s[sq_pos+#sq_tag..sq_end-1];
+        h_squares := join_strings([Sprintf("%o", x) : x in squares(clifford_algebra(H))], ",");
+        require json_squares eq h_squares :
+            "dejsonify_hyp_fund_dom: H squares " * h_squares *
+            " does not match JSON squares " * json_squares;
+    end if;
+    // Extract order_label: pattern "order_label":"  is 15 chars
+    tag   := "\"order_label\":\"";
+    pos   := Position(s, tag);
+    require pos gt 0 : "dejsonify_hyp_fund_dom: missing order_label field";
+    label_start := pos + #tag;  // first char of the label value
+    label_end   := Position(s[label_start..#s], "\"") + label_start - 2;
+    label := s[label_start..label_end];
+    fd := fund_dom(label, H);
+    // fundamental_domain: reconstruct if not null
+    fd_tag := "\"fundamental_domain\":";
+    fd_pos := Position(s, fd_tag);
+    if fd_pos gt 0 then
+        val_start := fd_pos + #fd_tag;
+        if #s ge val_start + 3 and s[val_start..val_start+3] ne "null" then
+            fd`fundamental_domain := hyppol_from_json(s[val_start..#s], H);
+        end if;
+    end if;
+    // Other attrs: reconstruct similarly as needed.
+    return fd;
+end intrinsic;
+
+///////////////////////////////////////////////////////////////////
+// DATA I/O: save / load (atomic-rename pattern from #276)
+///////////////////////////////////////////////////////////////////
+
+function fund_dom_path(label, lmfdb_root)
+    // Returns the DATA path for a given order label.
+    return lmfdb_root * "DATA/fund_domains/" * label * "/fund_dom.json";
+end function;
+
+//#############################
+intrinsic save_hyp_fund_dom(label :: MonStgElt, fd :: HypFundDom
+                             : lmfdb_root := GetLMFDBRootFolder())
+//#############################
+{Serialize fd and write atomically to DATA/fund_domains/<label>/fund_dom.json.
+Delegates to print_file (package-LMFDB.mag) which handles mkdir, absolute paths,
+and the #276 atomic-rename pattern.}
+    fname := fund_dom_path(label, lmfdb_root);
+    data  := jsonify(fd);
+    print_file(fname, data : overwrite := true);
+end intrinsic;
+
+//#############################
+intrinsic load_hyp_fund_dom(label :: MonStgElt, H :: SpcHypCliff
+                             : lmfdb_root := GetLMFDBRootFolder()) -> HypFundDom
+//#############################
+{Load and reconstruct a HypFundDom from DATA/fund_domains/<label>/fund_dom.json.
+H must match the hyperbolic space used when saving.}
+    fname := fund_dom_path(label, lmfdb_root);
+    ok, _ := OpenTest(fname, "r");
+    require ok : "load_hyp_fund_dom: file not found: " * fname;
+    s := Read(fname);
+    // PrintFile wraps long lines with \<newline>; strip them before parsing.
+    while "\\\n" in s do
+        pos := Position(s, "\\\n");
+        s := s[1..pos-1] * s[pos+2..#s];
+    end while;
+    // Strip trailing newline if present
+    if #s gt 0 and s[#s] eq "\n" then s := s[1..#s-1]; end if;
+    return dejsonify_hyp_fund_dom(s, H);
+end intrinsic;

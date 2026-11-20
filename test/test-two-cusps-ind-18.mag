@@ -1,0 +1,84 @@
+// calculate that the subgroup of index 18 with infinite abelianization has
+// two cusps.
+
+// This is confusing because the rank of the Manin symbols is only 1.
+// How does that fit with our calculation that rank H_1(X,A) - #cusps + 1 =
+// rank H_1(X)?  The problem is that H_1(X) is the abelianization, whereas
+// the number of cusps is 2 and the code computes that dim(Manin symbols)
+// = H_1(X,A) = 1.  So this seems to say that 1 = 1-2+1.
+
+// A related calculation shows that there are some groups with only one
+// cusp at indices 1, 3, 4, 6, 6, 6, 8, 12, 12, 12, 12, 16, 18.  The
+// last seven are maximal among this list, but not necessarily maximal.
+// The calculations are similar.
+
+// Indeed, we get such a subgroup of index 24 by intersecting the index-8
+// with either of two of the index-12, or index 36 by intersecting one of
+// the index 6 with the index 18--the one where the intersection has
+// AQ invariants [2,4], not [2,2,2,2] or [2,2,2,2,2,2,0].  It's not obvious
+// to me how to bound the index a priori.
+
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+
+d:=3;
+cl := clifford_algebra(d,Q);
+O:=get_maximal_orders(cl)[1];
+SetLMFDBRootFolder(".");
+
+PSL2O:=clifford_bianchi_group(get_label(O));
+O := clifford_order(PSL2O);
+cl := clifford_algebra(O);
+
+PSL2O_quo := fp_group(PSL2O);
+psl_fp := PSL2O`sl2_fp_group;
+ppsl_fp := PSL2O`psl2_fp_group;
+
+li := LowIndexSubgroups(ppsl_fp,18);
+r1 := rep{x: x in li|0 in AQInvariants(x)};
+assert Index(ppsl_fp,r1) eq 18;
+
+// let's show that this group has two cusps.
+stabs_inf := [Matrix(2,2,[cl|1,cl.i,0,1]): i in [1,2,3]];
+stabs_0 := [Transpose(i): i in stabs_inf];
+units := {@cl|[0,1,0,0],[1/2,1/2,1/2,1/2]@};
+repeat units join:= {@x*y: x,y in units@}; until #units eq 24;
+umats := [Matrix(2,2,[cl|u,0,0,cl`prime(Eltseq(u))]): u in units];
+
+units_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in umats];
+stabinf_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in stabs_inf];
+// this doesn't work because we don't have enough keys
+// stab0_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in stabs_0];
+m := Matrix(2,2,[cl|0,1,-1,0]);
+assert forall{i: i in [1..3]|stabs_0[i] eq m*stabs_inf[i]^-1*m^-1};
+stab0_fp := [&*[PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in [m,s^-1,m^-1]]: s in stabs_inf];
+
+// the subgroup of units in the stabilizer has index 6
+assert #[x: x in units_fp|x in r1] eq 4;
+
+// two of the generators of the stabilizer of infinity are in the group,
+// but for the third it's only the square
+assert #[x: x in stabinf_fp|x in r1] eq 2;
+missing := rep{x: x in stabinf_fp|x notin r1};
+assert missing^2 in r1;
+// but we do have translates of the missing one by units, so the index
+// is still 6
+assert #[x: x in units_fp|x*missing in r1] eq 4;
+
+assert forall{x: x in stab0_fp|x notin r1};
+assert forall{x: x,y in stab0_fp|x*y in r1}; // index 2 again
+// this time the missing things cannot be multiplied by units 
+assert forall{x: x in stab0_fp, u in units_fp|x*u notin r1};
+// The argument is as follows.  The stabilizer S sits in an exact sequence
+// 1 -> translations -> S -> units -> 1.
+// If V is a finite-index subgroup of S, let U be the subgroup of the units
+// that it projects to.  Then [S:V] = [units:U] [pi^-1(U):V]
+// = [units:U] [translations: translations that multiplied by some element of
+// U lie in V].  We'll show that [units:U] = 6 and that the second index
+// is 1 for the cusp at infinity and 0 for the cusp at 0.
+
+// Conclusion: these cusp stabilizers have index 6 and 12 in the full ones,
+// and therefore they are not equivalent and (by doorstop, prop. 9.6.1)
+// there are no other cusps.
+

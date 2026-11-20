@@ -1,0 +1,128 @@
+// bench-regrep-91.mag — benchmark word-evaluation representations (he-t33b)
+// Compares: (A) M2(AlgClff) [current], (B) M8(Q) left-regular rep,
+// (C) M8(Z) scaled rep, (D) M8(GF(p)) filter rep.
+// Run from magma/make/one-offs/
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec"); SetVerbose("Clifford",0); SetLMFDBRootFolder("../../");
+
+order_label := "3.1_1.m64.1.2.1.4.2.1.1";
+item_label  := "3.1_1.m64.1.2.1.4.2.1.1.9.1";
+SL2O := clifford_bianchi_group(order_label);
+O    := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_mag, 2);
+fpath := get_lmfdb_gamma0_path(O) * item_label;
+g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+Dmat := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+gamma0, incl, mat_gens := load_Gamma0_fp(SL2O, Dmat);
+ng   := Ngens(gamma0);
+rels := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(gamma0)];
+
+g    := mat_gens;
+ginv := [m^-1 : m in g];
+one  := g[1]*ginv[1];
+
+// ---- regular representation --------------------------------------------------
+k := Dimension(cl_mag);
+B := Basis(cl_mag);
+printf "algebra dim k=%o\n", k;
+lrm := func< x | Transpose(Matrix(Q, k, k, [Eltseq(x*b) : b in B])) >;
+// sanity: ring hom
+x := cl_mag!Eltseq(g[2][1][1]); y := cl_mag!Eltseq(g[3][2][2]);
+assert lrm(x)*lrm(y) eq lrm(x*y);
+assert lrm(cl_mag!1) eq IdentityMatrix(Q, k);
+printf "regular rep sanity OK\n";
+
+MQ := MatrixAlgebra(Q, 2*k);
+hatQ := function(m)
+    blocks := [lrm(m[i][j]) : j in [1..2], i in [1..2]];
+    // blocks in order (i,j) = (1,1),(1,2),(2,1),(2,2)? note loop order: j inner? in Magma [f(i,j) : j in .., i in ..] varies j fastest
+    return MQ ! BlockMatrix(2, 2, [lrm(m[1][1]), lrm(m[1][2]), lrm(m[2][1]), lrm(m[2][2])]);
+end function;
+gQ    := [hatQ(m) : m in g];
+gQinv := [hatQ(m) : m in ginv];
+oneQ  := gQ[1]*gQinv[1];
+assert oneQ eq IdentityMatrix(Q, 2*k);
+// sanity: multiplicativity on the 2x2 level
+assert hatQ(g[2]*g[3]) eq gQ[2]*gQ[3];
+printf "hatQ sanity OK\n";
+
+// scaled integer rep: 2*hat is integral for Hurwitz
+MZ := MatrixAlgebra(Z, 2*k);
+den := LCM([LCM([Denominator(e) : e in Eltseq(m)]) : m in gQ cat gQinv]);
+printf "denominator scale: %o\n", den;
+gZ    := [MZ ! (den*m) : m in gQ];
+gZinv := [MZ ! (den*m) : m in gQinv];
+
+p := 101;
+MP := MatrixAlgebra(GF(p), 2*k);
+gP    := [MP ! m : m in gZ];
+gPinv := [MP ! m : m in gZinv];
+
+// ---- benchmark word: longest relator -----------------------------------------
+wl := Sort([<#w, w> : w in rels]);
+w := wl[#wl][2];   // 97 letters
+asg := [1..ng];    // identity assignment (record is clean)
+printf "bench word length %o\n", #w;
+
+NREP := 200;
+
+T := Cputime();
+for rep in [1..NREP] do
+    m := one;
+    for x in w do
+        j := asg[Abs(x)];
+        m := m * ((x gt 0) select g[j] else ginv[j]);
+    end for;
+    assert (m eq one) or (m eq -one);
+end for;
+printf "A: M2(AlgClff)   : %.4os/eval\n", Cputime(T)/NREP;
+
+T := Cputime();
+for rep in [1..NREP] do
+    m := oneQ;
+    for x in w do
+        j := asg[Abs(x)];
+        m := m * ((x gt 0) select gQ[j] else gQinv[j]);
+    end for;
+    assert (m eq oneQ) or (m eq -oneQ);
+end for;
+printf "B: M8(Q) regrep  : %.4os/eval\n", Cputime(T)/NREP;
+
+oneZ := MZ ! 1;
+T := Cputime();
+for rep in [1..NREP] do
+    m := oneZ;
+    for x in w do
+        j := asg[Abs(x)];
+        m := m * ((x gt 0) select gZ[j] else gZinv[j]);
+    end for;
+    s := den^#w;
+    assert (m eq s*oneZ) or (m eq -s*oneZ);
+end for;
+printf "C: M8(Z) scaled  : %.4os/eval  (incl 2^len scalar cmp)\n", Cputime(T)/NREP;
+
+oneP := MP ! 1;
+sP := (GF(p)!den)^#w;
+T := Cputime();
+for rep in [1..NREP] do
+    m := oneP;
+    for x in w do
+        j := asg[Abs(x)];
+        m := m * ((x gt 0) select gP[j] else gPinv[j]);
+    end for;
+    assert (m eq sP*oneP) or (m eq -sP*oneP);
+end for;
+printf "D: M8(GF(%o))    : %.4os/eval\n", p, Cputime(T)/NREP;
+
+// how big do entries get in the Z rep? (word growth)
+m := oneZ;
+for x in w do
+    j := asg[Abs(x)];
+    m := m * ((x gt 0) select gZ[j] else gZinv[j]);
+end for;
+printf "Z-rep 97-letter product max entry digits: %o (scale 2^97 has %o digits)\n",
+    Max([#Sprint(Abs(e)) : e in Eltseq(m)]), #Sprint(den^#w);
+quit;

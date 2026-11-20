@@ -1,0 +1,40 @@
+// make-cl-neg1-n5-sl2.mag — compute DATA/sl2/ for Cl(-1)^5 = sqs[-1,-1,-1,-1,-1]
+// (5-generator Clifford algebra, label prefix 6.).
+// Part of hecke#10 liquidate SE1 (he-vdoi) — special orders for the
+// equal-time comparative experiment.
+//
+// Prerequisite: make-clifford-euclidean-5.mag must have produced DATA/orders/6.*
+// Run from magma/make/:  magma one-offs/make-cl-neg1-n5-sl2.mag
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+do_over := #GetEnv("DO_OVER") gt 0;
+
+cl := clifford_algebra(Q, [-1,-1,-1,-1,-1]);  // Cl(-1)^5, d=6, label 6.1_1_1_1_1
+T0 := Cputime();
+
+ords_objs := read_lmfdb_clifford_orders(cl);
+printf "Read %o order objects from DATA/orders/ for Cl(-1)^5.\n", #ords_objs;
+
+n_done := 0;
+for X in ords_objs do
+    O := clifford_order(X);
+    if not is_norm_euclidean(O) or not is_star_invariant(O) then continue; end if;
+    printf "  Computing SL2 for order: %o\n", get_label(O);
+    T1 := Cputime();
+    SL2O := clifford_bianchi_group(O);
+    T2 := Cputime(T1);
+    printf "  SL2 computed in %.2o cpu-seconds.\n", T2;
+    write_lmfdb_sl2(SL2O : overwrite := do_over, timing := Sprintf("%o", T2));
+    printf "  Written to DATA/sl2/.\n";
+    n_done +:= 1;
+end for;
+
+if n_done eq 0 then
+    printf "No norm-Euclidean star-invariant orders found for Cl(-1)^5.\n";
+    printf "Run make-clifford-euclidean-5.mag first to generate DATA/orders/6.*\n";
+end if;
+printf "Total time: %.2o cpu-seconds.\n", Cputime(T0);
+"Done.";

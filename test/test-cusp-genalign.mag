@@ -1,0 +1,94 @@
+// test-cusp-genalign.mag
+//
+// Minimal reproducer for the generator-alignment bug in
+// matrix_to_fp_element (package-grpcliff.mag:1118), surfaced while
+// investigating #179.
+//
+// matrix_to_fp_element(T, x : group := "sl2") at line 1131 builds an sl2 FP
+// element by copying the psl2 word index-by-index:
+//     return &*[sl2.(Abs(w))^(w gt 0 select 1 else -1) : w in word];
+// The docstring (line 1123) asserts this works because
+//     sl2_to_psl2_map(sl2.i) = psl2.i
+// for all generator indices i.
+//
+// This test:
+//   (A) directly verifies that assumption for the given GrpPSL2Cliff;
+//   (B) shows on one matrix that the "sl2"-route and "psl2"-route produce
+//       psl2 elements that are NOT equal as group elements.
+//
+// Read-only.  No commits, no issue updates.
+//
+// Run from magma/test/:  magma test-cusp-genalign.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O   := clifford_bianchi_group(ord_label);
+sl2    := sl2_fp(SL2O);
+psl2   := fp_group(SL2O);
+q      := SL2O`sl2_to_psl2_fp;
+
+printf "Order: %o\n", ord_label;
+printf "Ngens(sl2)  = %o\n", Ngens(sl2);
+printf "Ngens(psl2) = %o\n\n", Ngens(psl2);
+
+// --- (A) generator-alignment check ------------------------------------
+printf "=== (A) Does sl2_to_psl2_fp(sl2.i) eq psl2.i for every i? ===\n";
+all_aligned := true;
+for i in [1..Ngens(sl2)] do
+    same := q(sl2.i) eq psl2.i;
+    if not same then all_aligned := false; end if;
+    printf "  i=%o : q(sl2.%o) eq psl2.%o ? %o   q(sl2.%o) = %o\n",
+        i, i, i, same, i, Eltseq(q(sl2.i));
+end for;
+if all_aligned then
+    printf "  ALIGNED: assumption in matrix_to_fp_element holds.\n\n";
+else
+    printf "  MISALIGNED: matrix_to_fp_element 'sl2' branch is broken.\n\n";
+end if;
+
+// --- (B) one-matrix minimal reproducer --------------------------------
+printf "=== (B) Per-matrix inconsistency (entry 10.6, generator 1) ===\n";
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2 := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+entry_label := "2.1.m4.1.2.1.1.2.1.1.10.6";
+X := load_lmfdb_gamma0(Split(Read(data_dir * entry_label), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                : i in [1..2], j in [1..2]];
+_ := Gamma0_fp(SL2O, alpha);
+_, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+m_1 := d_entry["matrix_generators"][1];
+
+p_direct := matrix_to_fp_element(SL2O, m_1 : group := "psl2");
+s_lift   := matrix_to_sl2_fp_element(SL2O, m_1);
+p_lift   := q(s_lift);
+
+printf "  direct (psl2)            : %o\n", Eltseq(p_direct);
+printf "  sl2 lift                 : %o\n", Eltseq(s_lift);
+printf "  projected lift (psl2)    : %o\n", Eltseq(p_lift);
+printf "  direct == projected lift : %o\n", p_direct eq p_lift;
+
+// Verify both psl2 elements convert back to m_1 (using cache only — flag this).
+m_from_direct := fp_element_to_matrix(SL2O, p_direct);
+m_from_lift   := fp_element_to_matrix(SL2O, p_lift);
+printf "  fp_to_mat(direct) eq m_1 : %o\n", m_from_direct eq m_1;
+printf "  fp_to_mat(p_lift) eq m_1 : %o\n", m_from_lift eq m_1;
+printf "  (note: fp_element_to_matrix may use caches populated by matrix_to_fp_element,\n";
+printf "   so equality here is suggestive, not independent verification.)\n";
+
+// --- Subgroup-level effect on this entry ------------------------------
+printf "\n=== Subgroup-level confirmation ===\n";
+mat_gens := d_entry["matrix_generators"];
+gens_psl2_direct := [matrix_to_fp_element(SL2O, m : group := "psl2") : m in mat_gens];
+gens_psl2_lift   := [q(matrix_to_sl2_fp_element(SL2O, m)) : m in mat_gens];
+printf "  Index(psl2, <direct>):                %o\n",
+    Index(psl2, sub<psl2 | gens_psl2_direct>);
+printf "  Index(psl2, <projected sl2 lifts>):  %o\n",
+    Index(psl2, sub<psl2 | gens_psl2_lift>);
+printf "  X`index:                              %o\n", X`index;

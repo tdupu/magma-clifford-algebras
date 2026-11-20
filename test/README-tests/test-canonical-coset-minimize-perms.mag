@@ -1,0 +1,149 @@
+// test-canonical-coset-minimize-perms.mag
+//
+// Canonical README-tier coverage for the `canonical_coset_tuple` perf fix in
+// `magma/package-LMFDB.mag` (line ~2088). The old brute-force loop tried
+// every permutation in S_n while searching for the lex-minimum conjugate
+// tuple, which is O(n!) and hung at index >= ~15 (Sym(20) has 2.4e18
+// elements). The fix delegates to `minimize_perms` (line ~2021), a polynomial
+// greedy stabilizer-chain algorithm: cycle-structure step on the first
+// generator, then orbit/stabilizer in the centralizer chain for each
+// subsequent generator.
+//
+// Run from magma/test/README-tests/:
+//   magma test-canonical-coset-minimize-perms.mag
+//
+// Three invariants are exercised end-to-end through the public
+// `jsonify_coset_table(::GrpPSL2Cliff, ::GrpFP)` intrinsic, which is the
+// real production callsite (it composes minimize_coset_tuple ->
+// canonical_coset_tuple -> minimize_perms -> canonical_tuple_string):
+//
+//   (A) Correctness — at index 4, conjugate subgroups produce the same
+//       coset_table string and non-conjugate subgroups produce different
+//       strings.
+//   (B) Idempotency — jsonify_coset_table on the same subgroup returns
+//       the same string across repeated calls (the canonical tuple is a
+//       fixed point of further canonicalization).
+//   (C) Performance — a single index-20 coset_table completes well under
+//       the 60s budget. With the old O(n!) loop this call did not return.
+//
+// The Bianchi group used is PSL2(Z[i]) — light enough that no `magma/DATA/`
+// pre-generation is required, while still rich enough to expose the
+// pathological cycle structure at index 20 (287 subgroups enumerated in
+// < 1s on a developer laptop). See the companion .md for the choice of
+// fixture and how this complements the heavier
+// `magma/test/test-canonical-coset-fix.mag` (which uses SL2O for
+// `2.1.m4.1.2.1.1.2.1.1`).
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+n_pass := 0; n_fail := 0;
+procedure check(lbl, cond, ~np, ~nf)
+    if cond then printf "PASS  %o\n", lbl; np +:= 1;
+    else printf "FAIL  %o\n", lbl; nf +:= 1; end if;
+end procedure;
+
+// -----------------------------------------------------------------------
+// Fixture: PSL2(Z[i]) — Gaussian Bianchi group. Constructed live, no DATA.
+// -----------------------------------------------------------------------
+printf "=== Fixture: PSL2(Z[i]) (Gaussian Bianchi) ===\n";
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+G    := fp_group(SL2O);
+printf "FP generators: %o; relations: %o\n", Ngens(G), #Relations(G);
+
+// -----------------------------------------------------------------------
+// (A) Correctness at index 4: jsonify_coset_table is a complete conjugacy
+//     invariant. With 4 subgroups we exercise all 6 ordered pairs.
+// -----------------------------------------------------------------------
+printf "\n=== (A) Correctness at index 4 ===\n";
+subs4 := LowIndexSubgroups(G, <4, 4>);
+idx4  := [k : k in [1..#subs4] | Index(G, subs4[k]) eq 4];
+printf "index-4 subgroups: %o\n", #idx4;
+check("has index-4 subgroups", #idx4 ge 2, ~n_pass, ~n_fail);
+
+tabs4   := [jsonify_coset_table(SL2O, subs4[idx4[i]]) : i in [1..#idx4]];
+n_ok    := 0;
+n_bad   := 0;
+for a := 1 to #idx4 do
+    for b := a+1 to #idx4 do
+        conj, _ := IsConjugate(G, subs4[idx4[a]], subs4[idx4[b]]);
+        same    := tabs4[a] eq tabs4[b];
+        if conj eq same then
+            n_ok +:= 1;
+        else
+            n_bad +:= 1;
+            printf "  BAD: pair (%o,%o) conj=%o, same=%o\n", a, b, conj, same;
+        end if;
+    end for;
+end for;
+printf "pair checks: %o ok, %o bad\n", n_ok, n_bad;
+check("index-4: conjugacy <=> equal coset_table", n_bad eq 0, ~n_pass, ~n_fail);
+
+// -----------------------------------------------------------------------
+// (B) Idempotency: re-running jsonify_coset_table on the same subgroup
+//     yields the same string. The canonical tuple is the lex-min of its
+//     own S_n orbit; canonicalizing twice cannot move it.
+// -----------------------------------------------------------------------
+printf "\n=== (B) Idempotency ===\n";
+if #idx4 ge 1 then
+    t_a := jsonify_coset_table(SL2O, subs4[idx4[1]]);
+    t_b := jsonify_coset_table(SL2O, subs4[idx4[1]]);
+    check("jsonify_coset_table idempotent (index 4)", t_a eq t_b, ~n_pass, ~n_fail);
+end if;
+
+// -----------------------------------------------------------------------
+// (C) Performance at index 20: the regime where the O(n!) brute force
+//     hung. Sym(20) has 2.4e18 elements; the polynomial path finishes in
+//     well under a second on a developer machine. The 60s budget is per
+//     the sling's shared-resource caveat (Magma hosts under shared load
+//     can be ~30x slower than a quiet laptop).
+// -----------------------------------------------------------------------
+printf "\n=== (C) Performance at index 20 ===\n";
+T0 := Cputime();
+subs20 := LowIndexSubgroups(G, <20, 20>);
+elapsed_enum := Cputime(T0);
+idx20 := [k : k in [1..#subs20] | Index(G, subs20[k]) eq 20];
+printf "index-20 subgroups: %o (enumeration: %.3os)\n", #idx20, elapsed_enum;
+check("has index-20 subgroups", #idx20 ge 1, ~n_pass, ~n_fail);
+
+if #idx20 ge 1 then
+    T1 := Cputime();
+    s20 := jsonify_coset_table(SL2O, subs20[idx20[1]]);
+    elapsed_one := Cputime(T1);
+    printf "first index-20 jsonify: %.3os (len=%o)\n", elapsed_one, #s20;
+    // 60s budget per sling caveat (shared-resource Magma hosts).
+    check("degree-20 jsonify_coset_table under 60s", elapsed_one lt 60.0, ~n_pass, ~n_fail);
+end if;
+
+// -----------------------------------------------------------------------
+// (C') Small-sample stress at index 20: the bug originally surfaced in
+//      cohorts of index-20 subgroups when the canonical-table column was
+//      built. Re-run jsonify on a sample of 4 and confirm consistency
+//      with the conjugacy predicate.
+// -----------------------------------------------------------------------
+printf "\n=== (C') Index-20 conjugacy stress (4-sample) ===\n";
+if #idx20 ge 2 then
+    lim    := Min(4, #idx20);
+    tabs20 := [jsonify_coset_table(SL2O, subs20[idx20[i]]) : i in [1..lim]];
+    n_ok20  := 0;
+    n_bad20 := 0;
+    T2 := Cputime();
+    for a := 1 to lim do
+        for b := a+1 to lim do
+            conj, _ := IsConjugate(G, subs20[idx20[a]], subs20[idx20[b]]);
+            same    := tabs20[a] eq tabs20[b];
+            if conj eq same then n_ok20 +:= 1; else n_bad20 +:= 1; end if;
+        end for;
+    end for;
+    printf "%o pair-checks in %.3os: %o ok, %o bad\n",
+        lim*(lim-1) div 2, Cputime(T2), n_ok20, n_bad20;
+    check("index-20: conjugacy <=> equal coset_table (sample)", n_bad20 eq 0, ~n_pass, ~n_fail);
+end if;
+
+printf "\n=== summary ===\n%o passed, %o failed\n", n_pass, n_fail;
+if n_fail gt 0 then quit 1; end if;
+quit;

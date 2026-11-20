@@ -1,0 +1,97 @@
+// test-cusp-pow-convention.mag
+//
+// Narrow tests per Codex's correction.  No assumptions, no derivations.
+//
+// (1) Generator alignment (already known from test-cusp-genalign):
+//     sl2_to_psl2_fp(sl2.i) eq psl2.i  for every i.
+//
+// (2) L_fp consistency: does the sl2 lift project to the direct psl2 element?
+//     q(matrix_to_sl2_fp_element(L_mat))  eq  matrix_to_fp_element(L_mat : group := "psl2")
+//     If false, every downstream conjugation test is contaminated by a bad lift.
+//
+// (3) Inner-conjugation identity: does conj(x) match x^(L_fp^{-1})?
+//     If true, conj is doing what its declaration says.
+//     If false, something is genuinely strange about Magma's hom evaluation.
+//
+// (4) Magma's x^y convention test (independent): for a specific x,y,
+//     compute  x^y   y * x * y^-1   y^-1 * x * y
+//     and see which definition matches.
+//
+// Read-only.  No commits, no issue updates.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(ord_label);
+sl2  := sl2_fp(SL2O);
+psl2 := fp_group(SL2O);
+q    := SL2O`sl2_to_psl2_fp;
+
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2 := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+entry_label := "2.1.m4.1.2.1.1.2.1.1.10.6";
+X := load_lmfdb_gamma0(Split(Read(data_dir * entry_label), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                : i in [1..2], j in [1..2]];
+
+D_snf, L_mat, R_mat := smith_normal_form_canonical(alpha, O);
+_ := Gamma0_fp(SL2O, alpha);
+d_snf := SL2O`gamma0fp_dict[D_snf];
+incl_loc := d_snf["inclusion"];
+lg_loc := Domain(incl_loc);
+
+// --- (1) generator alignment (recheck) ---
+printf "=== (1) Generator alignment ===\n";
+all_aligned := true;
+for i in [1..Ngens(sl2)] do
+    if not (q(sl2.i) eq psl2.i) then all_aligned := false; end if;
+end for;
+printf "  sl2_to_psl2_fp(sl2.i) eq psl2.i for all i: %o\n\n", all_aligned;
+
+// --- (2) L_fp consistency between sl2 and psl2 lifts of L_mat ---
+printf "=== (2) L_fp consistency ===\n";
+pL := matrix_to_fp_element(SL2O, L_mat : group := "psl2");
+sL := matrix_to_sl2_fp_element(SL2O, L_mat);
+qsL := q(sL);
+printf "  matrix_to_fp_element(L : group:=\"psl2\"):       %o\n", Eltseq(pL);
+printf "  matrix_to_sl2_fp_element(L):                  %o\n", Eltseq(sL);
+printf "  sl2_to_psl2_fp(matrix_to_sl2_fp_element(L)):  %o\n", Eltseq(qsL);
+printf "  q(sL) eq pL: %o\n", qsL eq pL;
+printf "  fp_element_to_matrix(sL) eq L_mat: %o\n",
+    fp_element_to_matrix(SL2O, sL) eq L_mat;
+printf "  fp_element_to_matrix(pL) (matrix from psl2 word): %o\n",
+    Eltseq(fp_element_to_matrix(SL2O, pL));
+printf "\n";
+
+// --- (3) inner-conjugation identity: conj(x) vs x^(L_fp^-1) ---
+printf "=== (3) Inner-conjugation identity ===\n";
+L_fp := sL;   // the sl2 lift we just constructed
+conj := hom<sl2 -> sl2 | [h^(L_fp^-1) : h in Generators(sl2)]>;
+
+g := lg_loc.1;
+x := incl_loc(g);
+a_compose := conj(x);
+a_pow     := x^(L_fp^-1);
+printf "  conj(x)     : %o\n", Eltseq(a_compose);
+printf "  x^(L_fp^-1) : %o\n", Eltseq(a_pow);
+printf "  conj(x) eq x^(L_fp^-1): %o\n", a_compose eq a_pow;
+
+// --- (4) Magma's x^y orientation: independent of any lift ---
+printf "\n=== (4) Magma x^y orientation ===\n";
+x := sl2.1;
+y := sl2.2;
+xy_pow    := x^y;
+xy_left   := y * x * y^-1;
+xy_right  := y^-1 * x * y;
+printf "  x = sl2.1, y = sl2.2\n";
+printf "  x^y                : %o\n", Eltseq(xy_pow);
+printf "  y * x * y^-1       : %o\n", Eltseq(xy_left);
+printf "  y^-1 * x * y       : %o\n", Eltseq(xy_right);
+printf "  x^y eq y*x*y^-1   (Magma uses y x y^-1): %o\n", xy_pow eq xy_left;
+printf "  x^y eq y^-1*x*y   (Magma uses y^-1 x y): %o\n", xy_pow eq xy_right;

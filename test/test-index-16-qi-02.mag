@@ -1,0 +1,415 @@
+// test-index-16-qi-02.mag
+// Variant of test-index-16-qi-01.mag: torsion relations removed from
+// manin_symbols_farey. Only Farey graph cycle relations (path_rels) are used.
+// Question: does path_rels alone give the correct rank for low_subs[16]?
+// (ab_rank=1, cusps=2, expected manin_rank=2)
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+// ---- d=2: Gaussian integers ------------------------------------------------
+cl   := clifford_algebra(Q, [-1]);
+O2   := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O2));
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+// ---- Low-index subgroups ---------------------------------------------------
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+"Number of subgroups up to index 15:", #low_subs;
+
+// ---- mat_to_free ------------------------------------------------------------
+// Maps a matrix in SL2(O) to a generator of a free abelian group S.
+// Parameters SL2O_arg, R_arg, get_rep_arg are passed explicitly so this
+// function works correctly in a loop over different subgroups.
+
+function mat_to_free(S, g_mat, aa, SL2O_arg, R_arg, get_rep_arg, PSigma)
+    if g_mat in Keys(aa) then
+        i := aa[g_mat];
+    else
+        g_fp := matrix_to_fp_element(SL2O_arg, g_mat);
+        r_g := rep{r: r in R_arg | r*g_fp^-1 in PSigma};
+        i    := Index(R_arg, r_g);
+        aa[g_mat] := i;
+    end if;
+    return S.i, aa;
+end function;
+
+// ---- update_data ------------------------------------------------------------
+// Add the directed edge p->q (witnessed by A) to the Farey graph.
+
+procedure update_data(~cusp_set, ~matrix_dict, ~G, p, q, A)
+    if not p in cusp_set then
+        Include(~cusp_set, p);
+        AddVertex(~G);
+    end if;
+    if not q in cusp_set then
+        Include(~cusp_set, q);
+        AddVertex(~G);
+    end if;
+    i := Index(cusp_set, p);
+    j := Index(cusp_set, q);
+    AddEdge(~G, i, j);
+    if not ([i,j] in Keys(matrix_dict)) and not ([j,i] in Keys(matrix_dict)) then
+        matrix_dict[[i,j]] := A;
+        matrix_dict[[j,i]] := A*Parent(A)![0,1,-1,0];
+    end if;
+end procedure;
+
+// ---- get_matrix -------------------------------------------------------------
+// Look up the witnessing matrix for the directed edge i->j.
+
+function get_matrix(matrix_dict, i, j)
+    if [i,j] in Keys(matrix_dict) then
+        return matrix_dict[[i,j]];
+    elif [j,i] in Keys(matrix_dict) then
+        return matrix_dict[[j,i]];
+    else
+        error "No matrix found for edge", [i,j];
+    end if;
+end function;
+
+// ---- matrix_for_v -----------------------------------------------------------
+// Returns M_v in SL2(O_arg) with M_v(v) = infinity.
+
+function matrix_for_v(SL2O_arg, v)
+    mats := get_convergents(SL2O_arg, clifford_vector(v));
+    return &*Reverse(mats);
+end function;
+
+// ---- farey_adjacent_to ------------------------------------------------------
+// Returns the subsequence of ws that are Farey-adjacent to v.
+// Computes M_v once and reuses it for all candidates.
+
+function farey_adjacent_to(O_arg, SL2O_arg, v, ws)
+    if is_infinite(v) then
+        return [w : w in ws | not is_infinite(w) and clifford_vector(w) in O_arg];
+    else
+        Mv   := matrix_for_v(SL2O_arg, v);
+        assert is_infinite(Mv(v));
+        nbrs := [w: w in ws | (not is_infinite(u) and clifford_vector(u) in O_arg) where u is Mv(w)];
+        return nbrs;
+    end if;
+end function;
+
+// ---- next_mesh(I, n) --------------------------------------------------------
+// Level-n cusps: Clifford vectors (a0 + a1*I[1] + ...)/n, each ai in (-n/2,n/2],
+// at least one ai coprime to n.
+
+function next_mesh(I, n)
+    d      := #I + 1;
+    coords := {-(n-1) div 2 .. n div 2};
+    result := {};
+    for tup in CartesianPower(coords, d) do
+        a := [tup[i] : i in [1..d]];
+        if exists{ai : ai in a | GCD(Abs(ai), n) eq 1} then
+            if d eq 1 then
+                elt := a[1] / n;
+            else
+                elt := (a[1] + &+[a[i+1]*I[i] : i in [1..d-1]]) / n;
+            end if;
+            Include(~result, elt);
+        end if;
+    end for;
+    return result;
+end function;
+
+// ---- expand_tree ------------------------------------------------------------
+// Kruskal extension of spanning tree T_old to cover all vertices of G_new.
+
+function expand_tree(T_old, G_new)
+    T_new := T_old;
+    n_old := #Vertices(T_old);
+    n_new := #Vertices(G_new);
+
+    AddVertices(~T_new, n_new - n_old);
+
+    old_verts  := [VertexSet(T_new) | i : i in [1..n_old]];
+    new_verts  := [VertexSet(T_new) | i : i in [n_old+1..n_new]];
+    if n_old eq 0 then
+        components := [[v] : v in new_verts];
+    else
+        components := [old_verts] cat [[v] : v in new_verts];
+    end if;
+
+    for edge in Edges(G_new) do
+        ends := [VertexSet(T_new) ! Index(v) : v in EndVertices(edge)];
+        v    := ends[1];
+        w    := ends[2];
+        cv   := rep{c : c in components | v in c};
+        cw   := rep{c : c in components | w in c};
+        if cv ne cw then
+            AddEdge(~T_new, Index(v), Index(w));
+            components := [c : c in components | c ne cv and c ne cw]
+                          cat [cv cat cw];
+        end if;
+        if #components eq 1 then
+            assert IsTree(T_new);
+            return T_new;
+        end if;
+    end for;
+
+    return T_new;
+end function;
+
+// ---- new_cycles -------------------------------------------------------------
+// Incremental cycle basis: edges in G_new that are (a) non-tree and (b) new.
+
+function new_cycles(G_new, T_new, G_old)
+    cycles := [];
+    n_old  := #Vertices(G_old);
+
+    for e in Edges(G_new) do
+        ends := [v : v in EndVertices(e)];
+        v1   := ends[1];
+        v2   := ends[2];
+
+        in_tree := (VertexSet(T_new) ! Index(v2)) in Neighbours(VertexSet(T_new) ! Index(v1));
+        in_old  := (Index(v1) le n_old) and (Index(v2) le n_old)
+                   and ((VertexSet(G_old) ! Index(v2)) in Neighbours(VertexSet(G_old) ! Index(v1)));
+
+        if not in_tree and not in_old then
+            w1    := VertexSet(T_new) ! v1;
+            w2    := VertexSet(T_new) ! v2;
+            cycle := [VertexSet(G_new) ! Index(v) : v in Geodesic(w1, w2)];
+            Append(~cycles, cycle);
+        end if;
+    end for;
+
+    return cycles;
+end function;
+
+// ---- cycle_to_rel -----------------------------------------------------------
+// Convert a cycle (sequence of GrphVert) into a relation in the free abelian
+// group S, using the parameterised mat_to_free.
+
+function cycle_to_rel(cycle, matrix_dict, SL2O_arg, R_arg, get_rep_arg, S, aa, PSigma)
+    edges := Append([[Index(cycle[i]), Index(cycle[i+1])] : i in [1..#cycle - 1]],
+                    [Index(cycle[#cycle]), Index(cycle[1])]);
+    rel   := S ! 0;
+    for edge in edges do
+        A          := get_matrix(matrix_dict, edge[1], edge[2]);
+        zn_elt, aa := mat_to_free(S, A, aa, SL2O_arg, R_arg, get_rep_arg, PSigma);
+        rel       +:= zn_elt;
+    end for;
+    return rel, aa;
+end function;
+
+// ---- manin_symbols_farey ----------------------------------------------------
+// Fully self-contained: derives all data from SL2O and PSigma.
+
+function manin_symbols_farey(SL2O_arg, PSigma)
+    psl2_arg := fp_group(SL2O_arg);
+    O_arg    := clifford_order(SL2O_arg);
+    cl_arg   := clifford_algebra(O_arg);
+    I_arg    := get_I(cl_arg);
+    my_cusps := cusps(cl_arg);
+    infty_c  := infinity(my_cusps);
+
+    R_transv, get_rep := RightTransversal(psl2_arg, PSigma);
+    S  := FreeAbelianGroup(#R_transv);
+    aa := AssociativeArray();
+
+    ab_rank    := Multiplicity(AQInvariants(PSigma), 0);
+    num_cusps  := #cusps(SL2O_arg, PSigma);
+    manin_rank := ab_rank + num_cusps - 1;
+
+    // Torsion relations intentionally omitted; only Farey cycle relations used.
+
+    // Farey graph init: vertex 1 = infinity
+    cusp_set_f    := {@ infty_c @};
+    matrix_dict_f := AssociativeArray();
+    G_f           := Graph<1 | >;
+    cusp_dict_f   := AssociativeArray();
+    cusp_dict_f[1] := infty_c;
+    T_f     := SpanningTree(G_f);
+    G_old_f := G_f;
+
+    all_rels := [];
+    corank   := TorsionFreeRank(quo<S | all_rels>);
+
+    iter := 0;
+    while corank gt manin_rank do
+        iter     +:= 1;
+        new_elts := next_mesh(I_arg, iter);
+
+        for x in new_elts do
+            x_c := my_cusps ! (cl_arg ! x);
+            assert x_c notin cusp_set_f;
+            Include(~cusp_set_f, x_c);
+            AddVertex(~G_f);
+            cusp_dict_f[#Vertices(G_f)] := x_c;
+
+            existing := [cusp_dict_f[j] : j in [1..#Vertices(G_f) - 1]];
+            nbrs     := farey_adjacent_to(O_arg, SL2O_arg, x_c, existing);
+
+            for w_c in nbrs do
+                Mv := matrix_for_v(SL2O_arg, x_c);
+                u  := clifford_vector(Mv(w_c));
+                B  := Matrix(2, 2, [cl_arg | cl_arg!u, -(cl_arg!1), cl_arg!1, cl_arg!0]);
+                A  := Mv^(-1) * B;
+                update_data(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
+            end for;
+        end for;
+
+        T_new_f := expand_tree(T_f, G_f);
+        for cyc in new_cycles(G_f, T_new_f, G_old_f) do
+            // Per-edge contributions
+            n_cyc  := #cyc;
+            edges  := Append([[Index(cyc[k]), Index(cyc[k+1])] : k in [1..n_cyc-1]],
+                              [Index(cyc[n_cyc]), Index(cyc[1])]);
+            cusp_seq := [cusp_dict_f[Index(v)] : v in cyc];
+            edge_contribs := [];
+            aa_tmp := aa;
+            for edge in edges do
+                A := get_matrix(matrix_dict_f, edge[1], edge[2]);
+                zn_elt, aa_tmp := mat_to_free(S, A, aa_tmp, SL2O_arg, R_transv, get_rep, PSigma);
+                Append(~edge_contribs, <cusp_dict_f[edge[1]], cusp_dict_f[edge[2]], zn_elt>);
+            end for;
+
+            rel, aa := cycle_to_rel(cyc, matrix_dict_f, SL2O_arg, R_transv, get_rep, S, aa, PSigma);
+            Append(~all_rels, rel);
+            new_corank := TorsionFreeRank(quo<S | all_rels>);
+            "  iter=", iter, "cycle:", cusp_seq, "-> rel:", rel, "corank:", new_corank;
+            for ec in edge_contribs do
+                "    edge", ec[1], "->", ec[2], ":", ec[3];
+            end for;
+        end for;
+
+        G_old_f := G_f;
+        T_f     := T_new_f;
+        corank  := TorsionFreeRank(quo<S | all_rels>);
+    end while;
+
+    return quo<S | all_rels>, all_rels, S, R_transv, get_rep;
+end function;
+
+// ---- Test: single subgroup (commented out) ---------------------------------
+// Run manin_symbols_farey on one subgroup and print the rank check.
+//
+// k      := 2;
+// PSigma := low_subs[k];
+// MS     := manin_symbols_farey(SL2O, PSigma);
+//
+// manin_rank          := TorsionFreeRank(MS);
+// aq_invs             := AQInvariants(PSigma);
+// abelianization_rank := Multiplicity(aq_invs, 0);
+// num_cusps           := #cusps(SL2O, PSigma);
+// expected            := abelianization_rank + num_cusps - 1;
+// ok                  := manin_rank eq expected;
+//
+// "Subgroup index:", k;
+// "Manin symbol rank:",    manin_rank;
+// "Expected rank:",        expected;
+// "Abelianization rank:",  abelianization_rank;
+// "Number of cusps:",      num_cusps;
+// "OK?",                   ok;
+
+// ---- Test: all low-index subgroups (commented out) -------------------------
+//
+// "Testing manin_symbols_farey on low-index subgroups of SL2(Z[i])...";
+// "idx | manin | expected | ab_rank | cusps | ok?";
+// "----|-------|----------|---------|-------|----";
+//
+// for k in [1..#low_subs] do
+//     PSigma := low_subs[k];
+//     MS     := manin_symbols_farey(SL2O, PSigma);
+//     manin_rank          := TorsionFreeRank(MS);
+//     aq_invs             := AQInvariants(PSigma);
+//     abelianization_rank := Multiplicity(aq_invs, 0);
+//     num_cusps           := #cusps(SL2O, PSigma);
+//     expected            := abelianization_rank + num_cusps - 1;
+//     ok                  := manin_rank eq expected;
+//     k, manin_rank, expected, abelianization_rank, num_cusps, ok;
+// end for;
+
+// ---- The bad Farey cycle ---------------------------------------------------
+//
+// At iter=4, when v4 = 1/4+i/4 is added to the Farey graph, the code detects
+// it as Farey-adjacent to v1 = 1/3+i/3 (an existing vertex).  This edge
+// (v4,v1) is not in the spanning tree T, so new_cycles emits a cycle.  The
+// spanning tree path from v1 to v4 in T is
+//
+//   v1=(1/3+i/3) -> v2=(1/2+i/2) -> v3=0 -> v4=(1/4+i/4)
+//
+// so new_cycles returns the 4-vertex cycle [v1, v2, v3, v4], and cycle_to_rel
+// forms four directed edges (with closing edge v4->v1):
+//
+//   (1/3+i/3) -> (1/2+i/2)   :  mat_to_free = S.1
+//   (1/2+i/2) -> 0            :  mat_to_free = S.4
+//   0         -> (1/4+i/4)   :  mat_to_free = S.1
+//   (1/4+i/4) -> (1/3+i/3)   :  mat_to_free = S.4   [closing, non-tree edge]
+//
+// Summing: rel = 2*S.1 + 2*S.4.
+//
+// The coefficient 2 arises because opposite edges of the quadrilateral land in
+// the same PSigma-coset: the two "forward" edges each give coset S.1, and the
+// two "backward" edges each give coset S.4.
+//
+// All four cusps lie on the diagonal geodesic t*(1+i), t in Q:
+//   1/3+i/3 = (1+i)/3,  1/2+i/2 = (1+i)/2,  0,  1/4+i/4 = (1+i)/4.
+//
+// Compare to the anti-diagonal cycle [1/3-i/3, 1/2-i/2, 0, 1/4-i/4] at the
+// same iter=4, which gives S.1+S.2+S.3+S.4 (all four cosets distinct,
+// all coefficients 1).  That is the "good" cycle expected from a genuine
+// Farey triangle subdivision.
+//
+// Consequence: the relation 2*S.1 + 2*S.4 = 0 makes S.1+S.4 into a
+// 2-torsion element.  From the earlier relation S.1+S.2+2*S.4 = 0 we have
+// S.2 = -S.1 - 2*S.4, so
+//   2*ab_gen_manin = 2*(S.2+S.4) = 2*(-S.1-2*S.4)+2*S.4 = -2*S.1-2*S.4 = 0.
+// Hence ab_gen_manin = S.2+S.4 becomes 2-torsion in Zn/path_rels, violating
+// the required injectivity of PSigma_ab_tf -> Zn/path_rels.
+//
+// Root cause hypothesis: the Farey adjacency between (1+i)/4 and (1+i)/3
+// should not be detected.  In classical SL2(Z[i]) Farey theory, p/q and r/s
+// are adjacent iff |ps-qr| = 1 (a unit).  Here ps-qr = (1+i)*3 - 4*(1+i) =
+// -(1+i), whose norm is 2 (not 1), so they are NOT genuinely Farey-adjacent.
+// The adjacency is spurious, likely caused by a tie in get_convergents for
+// cusps on the diagonal, where the closest-vector step is non-unique and
+// farey_adjacent_to incorrectly accepts a degenerate configuration.
+
+// ---- Focused test: low_subs[16] --------------------------------------------
+// ab_rank=1, cusps=2 => expected manin_rank=2; actual=1 (bug).
+
+PSigma := low_subs[16];
+MS, path_rels, Zn, reps, get_rep := manin_symbols_farey(SL2O, PSigma);
+
+manin_rank          := TorsionFreeRank(MS);
+aq_invs             := AQInvariants(PSigma);
+abelianization_rank := Multiplicity(aq_invs, 0);
+num_cusps           := #cusps(SL2O, PSigma);
+expected            := abelianization_rank + num_cusps - 1;
+ok                  := manin_rank eq expected;
+
+16, manin_rank, expected, abelianization_rank, num_cusps, ok;
+
+// ---- Injectivity check: ab_gen_manin must not lie in sub<Zn | path_rels> ---
+// The map PSigma_ab_tf -> Zn/path_rels is injective by construction,
+// so the image of every generator of the torsion-free abelian quotient
+// must be non-zero in Zn/path_rels, i.e. not in sub<Zn | path_rels>.
+
+my_cusps         := cusps(cl);
+infty            := infinity(my_cusps);
+PSigma_ab, quot_ab    := AbelianQuotient(PSigma);
+PSigma_ab_tf, quot_tf := quo<PSigma_ab | TorsionSubgroup(PSigma_ab)>;
+
+for k in [1..TorsionFreeRank(PSigma_ab_tf)] do
+    gen_tf := PSigma_ab_tf.k;
+    gen_ab := gen_tf @@ quot_tf;
+    gen_fp := psl2 ! (gen_ab @@ quot_ab);
+    gen_mat := fp_element_to_matrix(SL2O, gen_fp);
+    _, AA, _, aa_conv := get_convergents(SL2O, clifford_vector(gen_mat(infty)));
+    gen_manin := &+[Zn | Zn.Index(reps, get_rep(a)) : a in aa_conv];
+    in_path     := gen_manin in sub<Zn | path_rels>;
+    Q_path, phi := quo<Zn | path_rels>;
+    img         := phi(gen_manin);
+    img_order   := Order(img);  // 0 = infinite (free)
+    "Generator", k, "of PSigma_ab_tf:";
+    "  ab_gen_manin =", gen_manin;
+    "  in sub<Zn|path_rels>?", in_path, "(should be false)";
+    "  order in Zn/path_rels:", img_order, "(should be 0 = infinite)";
+end for;
+

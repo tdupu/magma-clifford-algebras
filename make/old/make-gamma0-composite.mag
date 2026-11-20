@@ -1,0 +1,88 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+
+bound := 30;
+do_over := false;
+sq := [-1,-1];  // Hurwitz; change to [-1] for Gaussian
+
+
+cl := clifford_algebra(Q, sq);
+
+fname := get_lmfdb_clifford_order_path(cl);
+existing := OpenTest(fname, "r");
+if existing then
+    lines := {@ H : H in Split(Read(fname), "\n") | #H gt 0 @};
+    ords  := {@ clifford_order(load_lmfdb_clifford_order(line)) : line in lines @};
+    delete existing;
+else
+    ords := {@ @};
+end if;
+
+O := [o : o in ords | is_norm_euclidean(o)][1];
+lab  := get_label(O);
+SL2O := clifford_bianchi_group(lab);
+O2   := clifford_order(SL2O);
+SL2O;
+
+
+load_gamma0_data(SL2O : method := "v2");
+Sprintf("Loaded %o prime-power entries.", #Keys(SL2O`gamma0fp_dict));
+
+dir_g0 := get_lmfdb_gamma0_path(O2);
+fnames := [f : f in Split(Pipe("ls " * dir_g0 * " 2>/dev/null", ""), "\n") | #f gt 0];
+labels := {@ f : f in fnames @};
+Sprintf("Existing output files: %o", #labels);
+
+
+// Explore admissible SNFs at a single composite norm
+n := 6;
+col := snf_collision_data(O2, n);
+Sprintf("Admissible SNFs at norm %o: %o", n, #Keys(col));
+
+
+D := Rep(Keys(col));
+lab_D := get_label(SL2O, D);
+Sprintf("Computing Gamma0 for %o ...", lab_D);
+
+T0     := Cputime();
+_      := Gamma0_fp(SL2O, D);
+timing := Sprintf("%.2o s", Cputime(T0));
+
+idx := SL2O`gamma0fp_dict[D][4];
+Sprintf("  label=%o  idx=%o  gens=%o  %o",
+    lab_D, idx, Ngens(SL2O`gamma0fp_dict[D][1]), timing);
+
+
+gamma0_lmfdb := create_lmfdb_object(SL2O, D);
+write_lmfdb_gamma0(gamma0_lmfdb : overwrite := do_over, timing := timing);
+"Written.";
+
+
+for n in [2..bound] do
+    if IsPrimePower(n) then continue; end if;
+    col := snf_collision_data(O2, n);
+    for D in Keys(col) do
+        lab_D := get_label(SL2O, D);
+        if (lab_D in labels) and not do_over then continue; end if;
+
+        T0     := Cputime();
+        _      := Gamma0_fp(SL2O, D);
+        timing := Sprintf("%.2o s", Cputime(T0));
+
+        if not D in Keys(SL2O`gamma0fp_dict) then
+            Sprintf("  FAILED: pdet=%o  label=%o", n, lab_D);
+            continue;
+        end if;
+
+        idx := SL2O`gamma0fp_dict[D][4];
+        Sprintf("  pdet=%o  label=%o  idx=%o  gens=%o  %o",
+            n, lab_D, idx, Ngens(SL2O`gamma0fp_dict[D][1]), timing);
+
+        gamma0_lmfdb := create_lmfdb_object(SL2O, D);
+        write_lmfdb_gamma0(gamma0_lmfdb : overwrite := do_over, timing := timing);
+    end for;
+end for;
+

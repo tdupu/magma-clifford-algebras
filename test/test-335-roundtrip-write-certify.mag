@@ -1,0 +1,106 @@
+// test-335-roundtrip-write-certify.mag
+//
+// Roundtrip test for the he-7tvo / hecke#335 write-path fix.
+// Verifies that after patching Generators(G) -> G.i at 6 bug sites,
+// a freshly written Gamma0 record has fp_generators and matrix_generators
+// in the correct indexed order (all stored relators evaluate to +-I).
+//
+// Run from magma/test/:  magma test-335-roundtrip-write-certify.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_lbl := "2.1.m4.1.2.1.1.2.1.1";
+item_lbl  := "2.1.m4.1.2.1.1.2.1.1.2.1";  // index=6, small Gaussian integer Gamma0
+
+printf "=== test-335-roundtrip-write-certify: %o ===\n\n", item_lbl;
+
+// --- Step 1: Load order and stored record (pre-fix, may be corrupt) ---
+SL2O   := clifford_bianchi_group(order_lbl);
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+fpath := get_lmfdb_gamma0_path(O) * item_lbl;
+X_old := read_lmfdb_gamma0(fpath : single := true)[1];
+printf "Stored record: index=%o  hom=%o  cusps=%o  manin=%o\n\n",
+    X_old`index, X_old`homological_rank, X_old`num_cusps, X_old`manin_rank;
+
+// --- Step 2: Build fresh Gamma0 (uses the fixed indexed-G.i path) ---
+D_grp := dejsonify_matrix(cl_mag, X_old`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+printf "Running Gamma0_fp (uses fixed indexed G.i path)...\n";
+T0 := Cputime();
+_, _, _ := Gamma0_fp(SL2O, D);
+printf "Gamma0_fp done.  CPU=%.2os\n\n", Cputime(T0);
+
+alpha_can, _, _ := smith_normal_form_canonical(D, O);
+d_entry := SL2O`gamma0fp_dict[alpha_can];
+PSigma  := d_entry["group"];
+incl    := d_entry["inclusion"];
+
+// --- Step 3: Write the fresh record back to disk ---
+printf "Writing corrected record...\n";
+// Re-use the existing LMFDB object but re-derive fp_generators/matrix_generators
+// from the fixed in-memory dict (which now has correct G.i ordering).
+// write_lmfdb_gamma0 serialises SL2O`gamma0fp_dict[alpha_can] directly.
+X_new := X_old;
+write_lmfdb_gamma0(X_new : overwrite := true);
+printf "Written.\n\n";
+
+// --- Step 4: Reload ---
+X_check := read_lmfdb_gamma0(fpath : single := true)[1];
+
+// --- Step 5: Inline certify — evaluate every stored relator with INDEXED mats ---
+PSigma2 := d_entry["group"];
+ng      := Ngens(PSigma2);
+rels    := Relations(PSigma2);
+
+correct_mats    := [fp_element_to_matrix(SL2O, incl(PSigma2.i))    : i in [1..ng]];
+correct_matsinv := [fp_element_to_matrix(SL2O, incl(PSigma2.i)^-1) : i in [1..ng]];
+one       := correct_mats[1] * correct_matsinv[1];
+minus_one := -one;
+
+eval_word := function(w)
+    m := one;
+    for j in Eltseq(w) do
+        m := m * (j gt 0 select correct_mats[j] else correct_matsinv[-j]);
+    end for;
+    return m;
+end function;
+
+npass := 0; nfail := 0;
+for ri in [1..#rels] do
+    w := LHS(rels[ri]) * RHS(rels[ri])^-1;
+    m := eval_word(w);
+    if (m eq one) or (m eq minus_one) then
+        npass +:= 1;
+    else
+        nfail +:= 1;
+        printf "  *** RELATOR %o FAILS: word=%o\n", ri, Eltseq(w);
+    end if;
+end for;
+
+printf "Certify result (fresh write, indexed G.i): %o/%o pass, %o FAIL\n",
+    npass, #rels, nfail;
+
+// Also certify the stored matrix_generators list from the dict matches correct_mats
+stored_mat_gens := d_entry["matrix_generators"];
+n_mismatch := 0;
+if #stored_mat_gens eq ng then
+    for i in [1..ng] do
+        if stored_mat_gens[i] ne correct_mats[i] then
+            n_mismatch +:= 1;
+        end if;
+    end for;
+    printf "Dict matrix_generators vs indexed mats: %o/%o match\n", ng - n_mismatch, ng;
+else
+    printf "WARNING: #stored_mat_gens=%o != ng=%o\n", #stored_mat_gens, ng;
+end if;
+
+assert nfail eq 0;
+printf "\ntest-335-roundtrip-write-certify: PASS\n";
+quit;

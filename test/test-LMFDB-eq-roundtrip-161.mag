@@ -1,0 +1,40 @@
+// test-LMFDB-eq-roundtrip-161.mag
+//
+// Regression guard for GH #161 / bd he-vr47.
+//
+// Y := create_lmfdb_object(PSL2O);
+// Y1 := load_lmfdb_sl2(SaveLMFDBObject(Y));
+// Y1 eq Y
+//
+// used to throw a Magma runtime error inside LMFDB_equality: the
+// matrix_to_fpgroup attribute is stored as SeqEnum[Tup] when computed
+// but reconstituted as List when loaded, and `ne` refuses to compare
+// values of different Magma types. The fix (package-LMFDB.mag +
+// package-IO.mag) compares JsonbCols attributes by canonical JSON
+// serialization instead.
+//
+// Uses the Gaussian integers Q(i) (label 2.1) — smallest case that
+// exercises matrix_to_fpgroup, no pre-generated DATA/ needed.
+//
+// Run from magma/test/:
+//   magma test-LMFDB-eq-roundtrip-161.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// --- Setup: compute path, no DATA/ prerequisites ---
+cl    := clifford_algebra(Q, [-1]);
+O     := get_maximal_orders(cl)[1];
+PSL2O := clifford_bianchi_group(O);
+
+// --- LMFDBGrpSL2Cliff round-trip ---
+Y   := create_lmfdb_object(PSL2O);
+str := SaveLMFDBObject(Y);
+Y1  := load_lmfdb_sl2(str);
+
+// Before the fix, this threw:
+//   Runtime error in 'ne': No such intrinsic for List and SeqEnum[Tup]
+assert Y1 eq Y;
+printf "GH #161 regression guard OK: Y1 eq Y for label %o\n", Y`label;

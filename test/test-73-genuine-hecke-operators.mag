@@ -1,0 +1,185 @@
+// test-73-genuine-hecke-operators.mag
+//
+// Reproduces Adam Logan's four observations (issue #73) on Hecke operators
+// for "genuine" diagonal matrices T_{(π,π')} vs T_{(π,1)} at level 4+7i.
+//
+// Level (4+7i) has norm 65 = 5*13.  It is the first level over Q(i) with an
+// actual Bianchi cusp form.  The four observations:
+//
+//  (1) At good primes: eigenvalue of T_{(π,π')} = eigenvalue(T_{(π,1)}) *
+//      eigenvalue(T_{(π',1)}).  The "genuine" operator loses no eigenvectors
+//      but collapses eigenvalues to norms N(π), losing the ability to
+//      distinguish π from π'.
+//
+//  (2) Inert prime p: T_{(p,p)} = identity.  (In Z[i], p ≡ 3 mod 4 is inert;
+//      e.g. p=3.  Inert primes don't occur in noncommutative Clifford algebras.)
+//
+//  (3) Bad prime (divides the level): T_{(π,π')} and T_{(π',π)} fail to commute.
+//      Level (4+7i) = (2+i)(3+2i), so π=2+i (above 5) is bad.
+//
+//  (4) At good primes, T_{(π,1)} and T_{(π',1)} commute, so T_{(π,π')} and
+//      T_{(π',π)} commute.  Eigenvectors biject with those of T_{(π,1)}, but
+//      eigenvalues become products π*π' = N(π), losing the π vs π' distinction.
+//
+// Note: T_{(π,π')} at good primes has ~N(π)^2 double-coset reps; not computed
+// here.  Observations (1) and (4) are verified via T_{(π,1)} eigenvalues and
+// commutativity.  T_{(π,π')} is computed only at bad primes (N(π)=5, few reps).
+// Observation (3) is verified via non-commutativity of T_{(2+i,2-i)} and T_{(2-i,2+i)}.
+//
+// Requires DATA/sl2/2.1. Runs in ~90s.
+// Run from magma/test/:  magma test-73-genuine-hecke-operators.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ok, _ := OpenTest("../DATA/sl2/2.1", "r");
+if not ok then "No SL2 data for 2.1; SKIP"; quit; end if;
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+one    := cl_mag.1;
+im     := cl_mag.2;   // i in Z[i]
+
+// Level 4+7i = (2+i)*(3+2i), norm 65 = 5*13.
+alpha_level := M2 ! [4*one + 7*im, 0*one, 0*one, one];
+
+printf "Computing Gamma0(4+7i)... ";
+t0 := Cputime();
+G0, g0_map, _ := Gamma0_fp(SL2O, alpha_level);
+PSigma := SL2O`sl2_to_psl2_fp(g0_map(G0));
+printf "%.1o s\n", Cputime(t0);
+
+printf "Computing modular symbols (farey_cycles_v2)... ";
+t0 := Cputime();
+MS    := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+manin := manin_symbols(MS);
+dim_tf := TorsionFreeRank(manin);
+printf "%.1o s  (torsion-free rank = %o)\n", Cputime(t0), dim_tf;
+
+TFp, tf_map := FreeAbelianQuotient(manin);
+dim := Ngens(TFp);
+Mn  := MatrixAlgebra(Q, dim);
+
+function hmtf(alpha)
+    // Hecke matrix projected to the torsion-free Manin quotient.
+    T    := hecke_matrix(MS, alpha);
+    rows := [];
+    for i in [1..dim] do
+        v := TFp.i;
+        Append(~rows, Eltseq(tf_map(manin ! Eltseq(Vector(Eltseq(v @@ tf_map)) * T))));
+    end for;
+    return Mn ! Matrix(rows);
+end function;
+
+// ── (2) Inert prime p=3: T_{(3,3)} = identity ────────────────────────────────
+// 3 ≡ 3 (mod 4) so 3 is inert in Z[i].  diag(3,3) = 3*I is central; one coset.
+
+"";
+"-- Observation (2): T_{(3,3)} = identity  (3 inert in Z[i]) --";
+printf "  T(3,3)... "; t0 := Cputime();
+H3_33 := hmtf(M2 ! [3*one, 0*one, 0*one, 3*one]);
+printf "%.1o s\n", Cputime(t0);
+assert H3_33 eq Mn ! 1;
+"  H(3,3) = I.  PASS";
+
+// ── (3) Bad prime π=2+i above 5: T_{(π,π')} and T_{(π',π)} don't commute ─────
+// Level (4+7i) = (2+i)*(3+2i), so (2+i) divides the level.
+// T_{(2+i,2-i)} has only N(π)=5 double-coset reps (manageable).
+
+"";
+"-- Observation (3): T_{(π,π')} and T_{(π',π)} don't commute at bad prime above 5 --";
+
+pi5  := 2*one + im;    // norm 5, divides level
+pip5 := prime(pi5);    // = 2-i
+
+printf "  T(2+i,1)... ";   t0 := Cputime(); H5_1   := hmtf(M2 ! [pi5,  0*one, 0*one, one]);  printf "%.1o s\n", Cputime(t0);
+printf "  T(2-i,1)... ";   t0 := Cputime(); H5p_1  := hmtf(M2 ! [pip5, 0*one, 0*one, one]);  printf "%.1o s\n", Cputime(t0);
+printf "  T(2+i,2-i)... "; t0 := Cputime(); H5_pp  := hmtf(M2 ! [pi5,  0*one, 0*one, pip5]); printf "%.1o s\n", Cputime(t0);
+printf "  T(2-i,2+i)... "; t0 := Cputime(); H5_ppp := hmtf(M2 ! [pip5, 0*one, 0*one, pi5]);  printf "%.1o s\n", Cputime(t0);
+
+comm5 := H5_pp * H5_ppp - H5_ppp * H5_pp;
+assert comm5 ne Mn ! 0;
+"  [H(2+i,2-i), H(2-i,2+i)] ≠ 0.  PASS";
+
+// ── (4) Good prime π=4+i above 17: T_{(π,1)} and T_{(π',1)} commute ─────────
+// This means T_{(π,π')} and T_{(π',π)} would also commute (they're products).
+
+"";
+"-- Observation (4): T_{(π,1)} and T_{(π',1)} commute at good prime above 17 --";
+
+pi17  := 4*one + im;   // norm 17, good prime
+pip17 := prime(pi17);  // = 4-i
+
+printf "  T(4+i,1)... ";  t0 := Cputime(); H17_1  := hmtf(M2 ! [pi17,  0*one, 0*one, one]); printf "%.1o s\n", Cputime(t0);
+printf "  T(4-i,1)... ";  t0 := Cputime(); H17p_1 := hmtf(M2 ! [pip17, 0*one, 0*one, one]); printf "%.1o s\n", Cputime(t0);
+
+assert H17_1 * H17p_1 eq H17p_1 * H17_1;
+"  H(4+i,1) * H(4-i,1) = H(4-i,1) * H(4+i,1).  PASS";
+
+// Compare with a second good prime above 29 to show pairwise commutativity.
+pi29  := 5*one + 2*im;  // norm 29, good prime
+pip29 := prime(pi29);   // = 5-2i
+
+printf "  T(5+2i,1)... "; t0 := Cputime(); H29_1  := hmtf(M2 ! [pi29,  0*one, 0*one, one]); printf "%.1o s\n", Cputime(t0);
+printf "  T(5-2i,1)... "; t0 := Cputime(); H29p_1 := hmtf(M2 ! [pip29, 0*one, 0*one, one]); printf "%.1o s\n", Cputime(t0);
+
+assert H17_1 * H29_1 eq H29_1 * H17_1;
+assert H17_1 * H29p_1 eq H29p_1 * H17_1;
+assert H17p_1 * H29_1 eq H29_1 * H17p_1;
+"  All four cross-commutators at good primes vanish.  PASS";
+
+// ── (1) Observation (1): eigenvalue product formula at good primes ────────────
+// T_{(π,π')} eigenvalue = eigenvalue(T_{(π,1)}) * eigenvalue(T_{(π',1)}).
+// We verify this by comparing eigenvalues against BianchiCuspForms.
+
+"";
+"-- Observation (1): product formula for eigenvalues at good primes --";
+
+// Identify the cusp form factor in the Manin symbol space.
+// The 4-dimensional TF space = 3 Eisenstein series + 1 Bianchi cusp form.
+// At a good prime π, Eisenstein eigenvalue = N(π)+1; cusp form eigenvalue = a_π.
+x    := PolynomialRing(Q).1;
+cp17 := CharacteristicPolynomial(H17_1);
+Sprintf("  CharPoly T(4+i,1) = %o", cp17);
+
+// The cusp form factor (after removing Eisenstein factor (x-18)^3):
+eis_factor17 := (x - (17+1))^3;  // N(π)+1 = 18 for each of the 3 Eisenstein series
+cusp_factor17, r17 := Quotrem(cp17, eis_factor17);
+if r17 eq 0 then
+    Sprintf("  Cusp form factor of T(4+i,1): %o", cusp_factor17);
+    roots17 := Roots(cusp_factor17, ComplexField());
+    Sprintf("  Eigenvalue a_{4+i} on cusp form: %o", roots17[1][1]);
+else
+    "  (Eisenstein factor not clean; print full char poly above)";
+end if;
+
+cp17p := CharacteristicPolynomial(H17p_1);
+Sprintf("  CharPoly T(4-i,1) = %o", cp17p);
+
+// Eigenvalue of T_{(π,π')} on cusp form = a_{4+i} * a_{4-i} = a_{4+i}^2
+// (the eigenvalue is real for a CM/base-change lift, so a_{4-i} = a_{4+i}).
+// We verify: char poly of H17_1 * H17p_1 on the cusp form space.
+cp_prod17 := CharacteristicPolynomial(H17_1 * H17p_1);
+Sprintf("  CharPoly T(4+i,1)*T(4-i,1) = %o  (= eigenvalues of T_{(π,π')} by obs (1))", cp_prod17);
+
+// Cross-check against Magma's BianchiCuspForms.
+Qi  := QuadraticField(-1);
+Zi  := MaximalOrder(Qi);
+lev := ideal<Zi | Zi ! (4 + 7*Qi.1)>;
+bmf := BianchiCuspForms(Qi, lev);
+if Dimension(bmf) gt 0 then
+    H17_bmf  := HeckeOperator(bmf, ideal<Zi | Zi ! (4+Qi.1)>);
+    H17p_bmf := HeckeOperator(bmf, ideal<Zi | Zi ! (4-Qi.1)>);
+    ev17  := Setseq(Eigenvalues(H17_bmf))[1][1];
+    ev17p := Setseq(Eigenvalues(H17p_bmf))[1][1];
+    Sprintf("  BianchiCuspForms T(4+i): eigenvalue = %o", ev17);
+    Sprintf("  BianchiCuspForms T(4-i): eigenvalue = %o", ev17p);
+    Sprintf("  Product: %o  (= cusp form eigenvalue of T_{(4+i,4-i)} by product formula)", ev17 * ev17p);
+end if;
+
+"";
+printf "test-73-genuine-hecke-operators.mag: OK\n";

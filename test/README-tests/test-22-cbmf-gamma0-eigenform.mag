@@ -1,0 +1,71 @@
+// test-22-cbmf-gamma0-eigenform.mag — README coverage for: LMFDBCBMFGamma0Eigenform
+// Run from magma/test/README-tests/:  magma test-22-cbmf-gamma0-eigenform.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- ATTRS and type sanity ---
+attrs := get_typename_attrs("LMFDBCBMFGamma0Eigenform");
+assert attrs eq Sort(attrs);
+assert #attrs eq 11;
+
+// --- New / Print / eq ---
+X := New(LMFDBCBMFGamma0Eigenform);
+X`label := "2.1.m4.1.2.1.1.2.1.1.25.2-a";
+X`order := "2.1.m4.1.2.1.1.2.1.1";
+X`hecke_primes := [3, 5, 7];
+X`hecke_eigs := [[6], [0], [-8]];
+X`hecke_eigs_dict := [];
+X`hecke_field_label := "";
+X`hecke_field_poly := [0, 1];
+X`hecke_galois_group_label := "";
+X`hecke_ring_index := 1;
+X`lmfdb_associated_objects := [];
+X`timing := "0.00 s";
+Print(X);
+
+Y := New(LMFDBCBMFGamma0Eigenform);
+Y`label := "2.1.m4.1.2.1.1.2.1.1.25.2-b";
+assert not (X eq Y);
+assert X eq X;
+
+// --- Path shape ---
+cl   := clifford_algebra(2, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+dir  := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+assert "cbmf_gamma0_eigenforms" in dir;
+path1 := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, X`label);
+path2 := get_lmfdb_cbmf_gamma0_eigenform_path(X);
+assert path1 eq path2;
+
+// --- Constructor + write + roundtrip (skips gracefully if DATA absent) ---
+gamma0_label := "2.1.m4.1.2.1.1.2.1.1.25.2";
+data_path    := GetLMFDBRootFolder() * "DATA/gamma0/2.1.m4.1.2.1.1.2.1.1/" * gamma0_label;
+ok, _ := OpenTest(data_path, "r");
+if ok then
+    printf "Running constructor for %o ...\n", gamma0_label;
+    T0  := Cputime();
+    efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label, [3, 5, 7]);
+    printf "  %o eigenform(s) in %.2f s\n", #efs, Cputime(T0);
+    assert Type(efs) eq SeqEnum;
+    for ef in efs do
+        assert #ef`label gt 0;
+        assert "-" in ef`label;
+        assert ef`order eq "2.1.m4.1.2.1.1.2.1.1";
+        write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := true);
+    end for;
+    if #efs gt 0 then
+        loaded := read_lmfdb_cbmf_gamma0_eigenform(
+            get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, efs[1]`label));
+        assert loaded eq efs[1];
+        assert loaded`order eq efs[1]`order;
+        printf "  Roundtrip OK: %o\n", loaded`label;
+    end if;
+else
+    printf "DATA/gamma0 absent — skipping constructor test\n";
+end if;
+
+printf "test-22-cbmf-gamma0-eigenform.mag: OK\n";

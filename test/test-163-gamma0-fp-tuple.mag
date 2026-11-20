@@ -1,0 +1,47 @@
+// test-163-gamma0-fp-tuple.mag
+//
+// Issue #163 regression: Gamma0_fp(SL2O::GrpPSL2Cliff, alpha_label::MonStgElt)
+// is declared `-> GrpFP, Map, SeqEnum` but the final return previously
+// returned only the cached GrpFP, causing a Magma runtime error for any
+// caller doing `gamma0, map, gens := Gamma0_fp(SL2O, label);`.
+//
+// This test populates the gamma0fp_dict via load_gamma0_data, picks a
+// stored label, calls Gamma0_fp with the 3-tuple unpack, and asserts the
+// types of all three returns.
+//
+// Run from magma/test/:  magma test-163-gamma0-fp-tuple.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+// Point at canonical DATA/ in the main checkout so this test works
+// even when run from a worktree that does not have its own DATA/.
+SetLMFDBRootFolder("../");
+ok, _ := OpenTest("../DATA/orders/2.1.m4.1.2.1.1.2.1.1", "r");
+if not ok then
+    SetLMFDBRootFolder("/Users/tdupuy/repos/hecke/magma/");
+end if;
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := clifford_order(SL2O);
+
+load_gamma0_data(SL2O);
+
+// Pick any stored alpha and recover its label via get_label.
+alphas := [a : a in Keys(SL2O`gamma0fp_dict)];
+error if #alphas eq 0, "test-163: gamma0fp_dict is empty after load_gamma0_data";
+
+alpha := alphas[1];
+// alpha_label form expected by Gamma0_fp is get_label(O, alpha) i.e. pdet.index
+// (matches gamma0_lmfdb`defining_element_label set at package-LMFDB.mag:2409).
+label := get_label(O, alpha);
+printf "test-163: using label %o\n", label;
+
+// The bug: pre-fix this assignment errors with "too few return values".
+gamma0, map, gens := Gamma0_fp(SL2O, label);
+
+assert Type(gamma0) eq GrpFP;
+assert Type(map)    eq Map;
+assert Type(gens)   eq SeqEnum;
+
+printf "test-163-gamma0-fp-tuple: OK\n";

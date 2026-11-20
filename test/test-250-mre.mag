@@ -1,0 +1,162 @@
+/*
+test-250-mre.mag — MRE for hecke#250 right_transversal_rep_func edge case.
+
+CLAIM IN ISSUE: right_transversal_rep_func emits
+  "no coset representative found"
+when no element of the stored transversal T maps the queried matrix M into the
+target subgroup PSigma. Hypothesis (per the #187/#188 prior investigation in
+the agent-inbox): T is not a valid right transversal in the mathematical
+sense — is_right_transversal would deterministically fail on it.
+
+This MRE makes the check deterministic: pick a small set of stored 2.1
+(Gaussian) composite-pdet entries, build PSigma via Gamma0_fp, call
+is_right_transversal on the stored matrix transversal. Any FAIL reproduces
+#250's defect.
+
+STAGES (each timed):
+  S1. AttachSpec hecke.spec.
+  S2. clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1").
+  S3. iterate stored entries (sorted by pdet, ascending); per entry:
+      Gamma0_fp(SL2O, D); is_right_transversal(SL2O, mem, T).
+
+The previous version preloaded with load_gamma0_data; that turned out to be a
+~50min bottleneck on this host. Per-entry Gamma0_fp lookups are independent
+and let any FAIL surface as soon as the first failing pdet is tested.
+
+Outcomes:
+  PASS: no entry fails — #250 not reproducible on stored data; bug either
+        already fixed or only fires on fresh recompute. Close as fixed.
+  FAIL: at least one entry fails — #250 reproduced; impl polecat ships a fix.
+
+Run from magma/test/:
+  cd magma/test
+  MAGMA_LIMIT=5 perl -e 'alarm 1800; exec @ARGV' magma -b test-250-mre.mag
+
+Env knobs:
+  MAGMA_LIMIT — cap how many entries to validate (default 5; 0 = no cap).
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+print "=== test-250-mre started ===";
+
+// ─── S1: AttachSpec ────────────────────────────────────────────────────────
+print "[S1] AttachSpec(\"../hecke.spec\") ...";
+t1w := Realtime(); t1c := Cputime();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+// Point at the read-only DATA mirror in ~/repos/hecke/ so this test runs
+// from any worktree without needing a local symlink. Absolute path avoids
+// cwd traps.
+SetLMFDBRootFolder("/Users/tdupuy/repos/hecke/magma/");
+printf "[S1] OK  wall=%os cpu=%os\n",
+    Realtime()-t1w, Cputime()-t1c;
+
+// ─── S2: build SL2O for Gaussian integers ─────────────────────────────────
+print "[S2] clifford_bianchi_group(2.1) ...";
+t2w := Realtime(); t2c := Cputime();
+SL2O    := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O       := clifford_order(SL2O);
+cl      := clifford_algebra(O);
+cl_mag  := get_algebra(cl);
+M2      := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+printf "[S2] OK  wall=%os cpu=%os  data_dir=%o\n",
+    Realtime()-t2w, Cputime()-t2c, data_dir;
+
+// ─── S3: per-entry Gamma0_fp + is_right_transversal ───────────────────────
+function pdet_of_label(lbl)
+    parts := Split(lbl, ".");
+    return StringToInteger(parts[#parts - 1]);
+end function;
+
+fnames := [f : f in Split(Pipe("ls " * data_dir, ""), "\n") | #f gt 0];
+function sort_key(lbl)
+    parts := Split(lbl, ".");
+    return [pdet_of_label(lbl), StringToInteger(parts[#parts])];
+end function;
+Sort(~fnames, func<a, b | sort_key(a)[1] eq sort_key(b)[1]
+                           select sort_key(a)[2] - sort_key(b)[2]
+                           else   sort_key(a)[1] - sort_key(b)[1]>);
+
+limit_s := GetEnv("MAGMA_LIMIT");
+n_limit := #limit_s gt 0 select StringToInteger(limit_s) else 5;
+if n_limit gt 0 and #fnames gt n_limit then
+    fnames := fnames[1..n_limit];
+end if;
+
+printf "[S3] Validating %o stored entries (sorted by pdet) ...\n", #fnames;
+
+n_ok    := 0;
+n_fail  := 0;
+n_skip  := 0;
+fail_labels := [];
+
+for lbl in fnames do
+    pdet := pdet_of_label(lbl);
+    printf "  ... %o pdet=%o building ...\n", lbl, pdet;
+    X     := load_lmfdb_gamma0(Split(Read(data_dir * lbl), "\n")[1]);
+    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+
+    tw := Realtime(); tc := Cputime();
+    _ := Gamma0_fp(SL2O, D);
+    ok_def, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+    if not ok_def then
+        printf "  SKIP %o pdet=%o: Gamma0_fp did not populate dict\n",
+            lbl, pdet;
+        n_skip +:= 1;
+        continue;
+    end if;
+
+    T_stored := d_entry["right_transversal_matrix"];
+    if #T_stored eq 0 then
+        printf "  SKIP %o pdet=%o: stored T is empty (#169 territory)\n",
+            lbl, pdet;
+        n_skip +:= 1;
+        continue;
+    end if;
+
+    T_mat := [M2 ! Eltseq(M) : M in T_stored];
+    n_T   := #T_mat;
+
+    mem  := Gamma0_mat_test(SL2O, D);
+    ok_T := is_right_transversal(SL2O, mem, T_mat);
+    dt_w := Realtime() - tw; dt_c := Cputime() - tc;
+
+    if ok_T then
+        printf "  OK   %o pdet=%o |T|=%o (wall=%os cpu=%os)\n",
+            lbl, pdet, n_T, dt_w, dt_c;
+        n_ok +:= 1;
+    else
+        printf "  FAIL %o pdet=%o |T|=%o (wall=%os cpu=%os)\n",
+            lbl, pdet, n_T, dt_w, dt_c;
+        n_fail +:= 1;
+        Append(~fail_labels, lbl);
+    end if;
+end for;
+
+printf "\n=== Summary ===\n";
+printf "  ok:   %o\n", n_ok;
+printf "  fail: %o\n", n_fail;
+printf "  skip: %o\n", n_skip;
+printf "  total wall: %os  cpu: %os\n",
+    Realtime()-T0_wall, Cputime()-T0_cpu;
+
+if n_fail eq 0 and n_ok gt 0 then
+    print "";
+    print "MRE result: PASS — all validated 2.1 transversals are valid.";
+    print "Interpretation: #250 is not reproducible on the tested data.";
+    print "Either the underlying defect was fixed since #250 was filed, or";
+    print "the trigger is dynamic (fresh recompute may still surface a fail).";
+elif n_fail gt 0 then
+    printf "\nMRE result: FAIL — %o transversal(s) failed validation.\n",
+        n_fail;
+    printf "FAILING LABELS: %o\n", fail_labels;
+    printf "FIRST FAILURE (MRE candidate): %o\n", fail_labels[1];
+else
+    printf "\nMRE result: INCONCLUSIVE — n_ok=%o n_skip=%o\n", n_ok, n_skip;
+end if;

@@ -1,0 +1,394 @@
+// classify-gamma0-archive-recovery.mag
+// Read-only classifier for focused archived Gamma0 recovery candidates.
+
+SetColumns(0);
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+missing_path := Trim(GetEnv("MISSING_TSV"));
+candidates_path := Trim(GetEnv("CANDIDATES_TSV"));
+out_path := Trim(GetEnv("OUT_TSV"));
+max_rows_s := Trim(GetEnv("MAX_ROWS"));
+max_rows := (#max_rows_s gt 0) select StringToInteger(max_rows_s) else -1;
+skip_slow_canonicalize := GetEnv("SKIP_SLOW_CANONICALIZE") eq "1";
+defer_full_certification := GetEnv("DEFER_FULL_CERTIFICATION") eq "1";
+error if #missing_path eq 0, "MISSING_TSV is required";
+error if #candidates_path eq 0, "CANDIDATES_TSV is required";
+error if #out_path eq 0, "OUT_TSV is required";
+
+function clean_reason(s)
+    return Join(Split(Join(Split(s, "\t"), " "), "\n"), " ");
+end function;
+
+function bool_str(b)
+    return b select "yes" else "no";
+end function;
+
+function archive_lex_compare_int_seq(a, b)
+    for i in [1..Min(#a, #b)] do
+        if a[i] lt b[i] then return -1; end if;
+        if a[i] gt b[i] then return 1; end if;
+    end for;
+    if #a lt #b then return -1; end if;
+    if #a gt #b then return 1; end if;
+    return 0;
+end function;
+
+function snf_sort_key(O, D)
+    cl := get_clifford_algebra(O);
+    coords := Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])));
+    return [Integers() ! x : x in coords];
+end function;
+
+function build_snf_label_lookup(SL2O, max_pdet)
+    O := clifford_order(SL2O);
+    order_label := get_label(O);
+    snfs_by_det, _ := snfs_up_to(O, max_pdet);
+    label_lookup := AssociativeArray();
+    suffix_lookup := AssociativeArray();
+    for pd in Sort([k : k in Keys(snfs_by_det) | k le max_pdet]) do
+        reps := snfs_by_det[pd];
+        Sort(~reps, func<A, B |
+            archive_lex_compare_int_seq(snf_sort_key(O, A), snf_sort_key(O, B))
+        >);
+        for idx := 1 to #reps do
+            suffix := IntegerToString(pd) * "." * IntegerToString(idx);
+            full_label := order_label * "." * suffix;
+            label_lookup[reps[idx]] := full_label;
+            suffix_lookup[reps[idx]] := suffix;
+        end for;
+    end for;
+    return label_lookup, suffix_lookup;
+end function;
+
+function snf_lookup_label(label_lookup, D)
+    if IsDefined(label_lookup, D) then
+        return label_lookup[D];
+    end if;
+    return "";
+end function;
+
+function snf_lookup_suffix(suffix_lookup, D)
+    if IsDefined(suffix_lookup, D) then
+        return suffix_lookup[D];
+    end if;
+    return "";
+end function;
+
+procedure rewrite_gamma0_identity(~g0, expected_label, target_order)
+    suffix := expected_label[#target_order + 2..#expected_label];
+    g0`label := expected_label;
+    g0`order := target_order;
+    g0`defining_element_label := suffix;
+end procedure;
+
+procedure conjugate_gamma0_to_canonical_snf(SL2O, ~g0_stage, D_can, L_snf,
+                                            defining_element_label, ~T_can)
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+    sl2quo := sl2_fp(SL2O);
+
+    g0_stage`defining_element := jsonify_matrix(D_can);
+    g0_stage`defining_element_label := defining_element_label;
+
+    L_fp := matrix_to_sl2_fp_element(SL2O, L_snf);
+    fp_words := g0_stage`fp_generators;
+    imgs := [&*[sl2quo.x : x in y] : y in fp_words];
+    imgs_can := [img^(L_fp^-1) : img in imgs];
+    g0_stage`fp_generators := [Eltseq(img) : img in imgs_can];
+
+    mats_raw := dejsonify_matrix_list(cl_mag, g0_stage`matrix_generators);
+    g0_stage`matrix_generators := jsonify_matrix_list(
+        cl_mag,
+        [L_snf * m * L_snf^-1 : m in mats_raw]
+    );
+
+    T_raw := dejsonify_matrix_list(cl_mag, g0_stage`matrix_coset_representatives);
+    T_old := [M2 ! Eltseq(m) : m in T_raw];
+    T_can := [L_snf * t * L_snf^-1 : t in T_old];
+    g0_stage`matrix_coset_representatives := jsonify_matrix_list(cl_mag, T_can);
+end procedure;
+
+procedure put_row(out, expected_label, target_order, source_path, classification,
+                  canonical_label, pdet, presentation_ok, stored_matrix_ok, reason)
+    Puts(out, Join([
+        expected_label,
+        target_order,
+        source_path,
+        classification,
+        canonical_label,
+        pdet,
+        presentation_ok,
+        stored_matrix_ok,
+        clean_reason(reason)
+    ], "\t"));
+end procedure;
+
+target_labels := AssociativeArray();
+target_orders := AssociativeArray();
+target_pdets := AssociativeArray();
+target_max_pdets := AssociativeArray();
+
+missing_lines := [line : line in Split(Read(missing_path), "\n") | #Trim(line) gt 0];
+for i := 2 to #missing_lines do
+    fields := Split(missing_lines[i], "\t" : IncludeEmpty := true);
+    if #fields lt 4 then
+        continue;
+    end if;
+    order_label := fields[1];
+    expected_label := fields[3];
+    pdet := fields[4];
+    pdet_int := StringToInteger(pdet);
+    target_labels[expected_label] := true;
+    target_orders[expected_label] := order_label;
+    target_pdets[expected_label] := pdet;
+    if not IsDefined(target_max_pdets, order_label) or pdet_int gt target_max_pdets[order_label] then
+        target_max_pdets[order_label] := pdet_int;
+    end if;
+end for;
+
+sl2o_cache := AssociativeArray();
+snf_label_lookup_cache := AssociativeArray();
+snf_suffix_lookup_cache := AssociativeArray();
+
+out := Open(out_path, "w");
+Puts(out, "expected_label\ttarget_order\tsource_path\tclassification\tcanonical_label\tpdet\tpresentation_ok\tstored_matrix_ok\treason");
+
+candidate_lines := [line : line in Split(Read(candidates_path), "\n") | #Trim(line) gt 0];
+n_candidates := #candidate_lines - 1;
+n_processed := 0;
+for i := 2 to #candidate_lines do
+    if max_rows ge 0 and n_processed ge max_rows then
+        printf "MAX_ROWS reached after %o candidate(s)\n", n_processed;
+        break;
+    end if;
+    n_processed +:= 1;
+
+    fields := Split(candidate_lines[i], "\t" : IncludeEmpty := true);
+    if #fields lt 7 then
+        put_row(out, "", "", "", "record_parse_failed", "", "", "no", "no", "bad candidate TSV row");
+        continue;
+    end if;
+
+    source_path := fields[2];
+    pdet := fields[5];
+    target_order := fields[6];
+    scanner_reason := fields[7];
+
+    printf "CLASSIFY candidate=%o/%o target=%o pdet=%o source=%o\n",
+        n_processed, n_candidates, target_order, pdet, source_path;
+
+    classification := "";
+    canonical_label := "";
+    expected_label := "";
+    presentation_ok := false;
+    stored_matrix_ok := false;
+    reason := scanner_reason;
+
+    ok_order := true;
+    try
+        printf "  phase=load_order\n";
+        if not IsDefined(sl2o_cache, target_order) then
+            sl2o_cache[target_order] := clifford_bianchi_group(target_order);
+        end if;
+        SL2O := sl2o_cache[target_order];
+        if not IsDefined(snf_label_lookup_cache, target_order) then
+            printf "  phase=precompute_snf_labels\n";
+            max_pdet := IsDefined(target_max_pdets, target_order)
+                select target_max_pdets[target_order] else StringToInteger(pdet);
+            label_lookup, suffix_lookup := build_snf_label_lookup(SL2O, max_pdet);
+            snf_label_lookup_cache[target_order] := label_lookup;
+            snf_suffix_lookup_cache[target_order] := suffix_lookup;
+        end if;
+        snf_label_lookup := snf_label_lookup_cache[target_order];
+        snf_suffix_lookup := snf_suffix_lookup_cache[target_order];
+    catch e
+        ok_order := false;
+        classification := "order_parse_failed";
+        reason := e`Object;
+    end try;
+
+    if not ok_order then
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    O := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+
+    ok_record := true;
+    try
+        printf "  phase=read_raw_defining_element\n";
+        raw_lines := [line : line in Split(Read(source_path), "\n") | #Trim(line) gt 0];
+        error if #raw_lines lt 1, "empty Gamma0 archive record";
+        raw_fields := Split(raw_lines[1], "|" : IncludeEmpty := true);
+        error if not (#raw_fields eq 17 or #raw_fields eq 14),
+            Sprintf("unexpected Gamma0 field count %o", #raw_fields);
+        D_json := LoadJsonb(raw_fields[2]);
+        printf "  phase=lookup_or_canonicalize\n";
+        D_grp := dejsonify_matrix(cl_mag, D_json);
+        D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+        canonical_label := snf_lookup_label(snf_label_lookup, D);
+        if #canonical_label gt 0 then
+            D_can := D;
+            L_snf := M2 ! 1;
+            canonical_suffix := snf_lookup_suffix(snf_suffix_lookup, D_can);
+        elif skip_slow_canonicalize then
+            D_can := D;
+            L_snf := M2 ! 1;
+            canonical_suffix := "";
+        else
+            printf "  phase=canonicalize\n";
+            D_can, L_snf, _ := smith_normal_form_canonical(D, O);
+            canonical_label := snf_lookup_label(snf_label_lookup, D_can);
+            canonical_suffix := snf_lookup_suffix(snf_suffix_lookup, D_can);
+        end if;
+    catch e
+        ok_record := false;
+        classification := "record_parse_failed";
+        reason := e`Object;
+    end try;
+
+    if not ok_record then
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    if skip_slow_canonicalize and #canonical_label eq 0 then
+        classification := "snf_drift_recompute";
+        reason := "slow canonicalization skipped; defining element not in precomputed canonical SNF map";
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    if not IsDefined(target_labels, canonical_label) then
+        classification := "outside_target";
+        reason := (#canonical_label eq 0)
+            select "canonical SNF not found in precomputed focused label map"
+            else "canonical label outside focused missing list";
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    expected_label := canonical_label;
+    live_path := get_lmfdb_gamma0_path(O) * canonical_label;
+    if OpenTest(live_path, "r") then
+        classification := "already_present";
+        reason := "canonical target already exists in live DATA";
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    if defer_full_certification then
+        classification := "clean_stage";
+        reason := "canonical target missing; certification deferred to stager";
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    ok_full_record := true;
+    try
+        printf "  phase=read_full_record\n";
+        g0 := read_lmfdb_gamma0(source_path : single := true)[1];
+    catch e
+        ok_full_record := false;
+        classification := "record_parse_failed";
+        reason := e`Object;
+    end try;
+
+    if not ok_full_record then
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    g0_relabelled := g0;
+    ok_frame := true;
+    frame_repaired := false;
+    if D ne D_can then
+        frame_repaired := true;
+        try
+            printf "  phase=conjugate_frame\n";
+            T_can := [];
+            conjugate_gamma0_to_canonical_snf(SL2O, ~g0_relabelled, D_can,
+                L_snf, canonical_suffix, ~T_can);
+            printf "  phase=certify_transversal\n";
+            ok_transversal := certify_gamma0_transversal(SL2O, D_can, T_can : method := "spot_check");
+            ok_defining := certify_defining_element_canonical(SL2O, g0_relabelled : verbose := false);
+            ok_frame := ok_transversal and ok_defining;
+            if not ok_frame then
+                reason := "conjugation frame repair failed: defining_ok=" *
+                          bool_str(ok_defining) * " transversal_ok=" *
+                          bool_str(ok_transversal);
+            end if;
+        catch e
+            ok_frame := false;
+            reason := e`Object;
+        end try;
+    end if;
+
+    if not ok_frame then
+        classification := "snf_drift_recompute";
+        put_row(out, expected_label, target_order, source_path, classification,
+                canonical_label, pdet, "no", "no", reason);
+        continue;
+    end if;
+
+    rewrite_gamma0_identity(~g0_relabelled, canonical_label, target_order);
+
+    ok_cert := true;
+    try
+        printf "  phase=certify_label\n";
+        ok_label, label_reason, expected2 :=
+            certify_gamma0_label_consistency(SL2O, g0_relabelled, canonical_label : verbose := false);
+        printf "  phase=certify_presentation\n";
+        ok_pres, npass, nfail :=
+            certify_gamma0_presentation(SL2O, g0_relabelled : verbose := false, quick_only := true);
+        printf "  phase=certify_stored_matrix\n";
+        ok_matrix, mpass, mfail, first_fail :=
+            certify_gamma0_stored_matrix_presentation(SL2O, g0_relabelled : verbose := false, fail_fast := true);
+    catch e
+        ok_cert := false;
+        reason := e`Object;
+    end try;
+
+    if ok_cert then
+        presentation_ok := ok_pres;
+        stored_matrix_ok := ok_matrix;
+        if ok_label and ok_pres and ok_matrix then
+            classification := "clean_stage";
+            reason := frame_repaired select
+                "certified clean after in-memory conjugation repair"
+                else "certified clean after in-memory relabel";
+        elif ok_label and ok_pres and not ok_matrix then
+            classification := "generator_repair_stage";
+            reason := frame_repaired select
+                "conjugation repaired label/presentation; stored matrix generators need repair"
+                else "presentation certifies but stored matrix generators need repair";
+        else
+            classification := "presentation_corrupt_recompute";
+            reason := "label_ok=" * bool_str(ok_label) * " presentation_ok=" *
+                      bool_str(ok_pres) * " matrix_ok=" * bool_str(ok_matrix);
+        end if;
+    else
+        classification := "presentation_corrupt_recompute";
+        presentation_ok := false;
+        stored_matrix_ok := false;
+    end if;
+
+    put_row(out, expected_label, target_order, source_path, classification,
+            canonical_label, pdet, bool_str(presentation_ok), bool_str(stored_matrix_ok), reason);
+end for;
+
+delete out;
+printf "classified=%o\n", n_processed;

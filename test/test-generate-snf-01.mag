@@ -1,0 +1,311 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+
+// -----------------------------------------------------------------------
+// Local helpers
+// -----------------------------------------------------------------------
+
+function snf_coord_key(D, O)
+    c11 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[1][1]))));
+    c22 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[2][2]))));
+    return <c11, c22>;
+end function;
+
+function snf_compare(X, Y, O)
+    kx := snf_coord_key(X, O);
+    ky := snf_coord_key(Y, O);
+    if kx[1] lt ky[1] then return -1;
+    elif kx[1] gt ky[1] then return 1;
+    elif kx[2] lt ky[2] then return -1;
+    elif kx[2] gt ky[2] then return 1;
+    else return 0;
+    end if;
+end function;
+
+function canonicalize_partition_reps(parts, O)
+    reps := [canonical_snf_of_diagonal(part[1], O) : part in parts];
+    // Sort by coord key
+    for i in [1..#reps] do
+        for j in [i+1..#reps] do
+            if snf_compare(reps[i], reps[j], O) gt 0 then
+                tmp := reps[i]; reps[i] := reps[j]; reps[j] := tmp;
+            end if;
+        end for;
+    end for;
+    return reps;
+end function;
+
+// Returns <snfs, timings> where snfs is a sorted sequence of canonical
+// diagonal SNF reps for the pdet = p^n class, and timings is a record
+// of Cputime values for each phase.
+function snfs_for_prime_power(O, p, n : method := "batch", canonicalize := true)
+    det_target := p^n;
+    t0 := Cputime();
+
+    alphas := generate_alphas(O, p, n, det_target);
+    t1 := Cputime();
+
+    alphas_filtered := [a : a in alphas | Z ! Eltseq(pdet(a))[1] eq det_target];
+    t2 := Cputime();
+
+    parts := smith_normal_form_partitions(alphas_filtered, O : method := method);
+    t3 := Cputime();
+
+    if canonicalize then
+        reps := canonicalize_partition_reps(parts, O);
+    else
+        reps := [part[1] : part in parts];
+        for i in [1..#reps] do
+            for j in [i+1..#reps] do
+                if snf_compare(reps[i], reps[j], O) gt 0 then
+                    tmp := reps[i]; reps[i] := reps[j]; reps[j] := tmp;
+                end if;
+            end for;
+        end for;
+    end if;
+    t4 := Cputime();
+
+    timings := <t1-t0, t2-t1, t3-t2, t4-t3, t4-t0>;
+    return reps, timings;
+end function;
+
+// Returns an AssociativeArray d -> sorted canonical SNF reps for that det.
+function snfs_by_det_up_to(O, bound_p, num_factors, bound_det : method := "batch", canonicalize := true)
+    t0 := Cputime();
+    alphas := generate_alphas(O, bound_p, num_factors, bound_det);
+    t1 := Cputime();
+
+    // Bucket by integer part of pdet
+    buckets := AssociativeArray();
+    for a in alphas do
+        d := Z ! Eltseq(pdet(a))[1];
+        if d ge 1 and d le bound_det then
+            if IsDefined(buckets, d) then
+                Append(~buckets[d], a);
+            else
+                buckets[d] := [a];
+            end if;
+        end if;
+    end for;
+    t2 := Cputime();
+
+    result := AssociativeArray();
+    for d in Keys(buckets) do
+        parts := smith_normal_form_partitions(buckets[d], O : method := method);
+        if canonicalize then
+            reps := canonicalize_partition_reps(parts, O);
+        else
+            reps := [part[1] : part in parts];
+        end if;
+        result[d] := reps;
+    end for;
+    t3 := Cputime();
+
+    "  generate_alphas:    ", t1-t0, "s";
+    "  bucketing:          ", t2-t1, "s";
+    "  partitions+canon:   ", t3-t2, "s";
+    "  total:              ", t3-t0, "s";
+
+    return result;
+end function;
+
+// -----------------------------------------------------------------------
+// Phase 1: prime-power tests
+// -----------------------------------------------------------------------
+
+"=== Phase 1: SNF classes for prime powers ===";
+"";
+
+"--- p=2, n=1 (expect 2 classes) ---";
+reps2, tim2 := snfs_for_prime_power(O, 2, 1);
+"  generate_alphas:     ", tim2[1], "s";
+"  filter by pdet:      ", tim2[2], "s";
+"  partitions:          ", tim2[3], "s";
+"  canonicalize+sort:   ", tim2[4], "s";
+"  total:               ", tim2[5], "s";
+"  #classes:", #reps2;
+for D in reps2 do
+    "  ", snf_coord_key(D, O);
+end for;
+
+"";
+"--- p=3, n=2 (pdet=9) ---";
+reps9, tim9 := snfs_for_prime_power(O, 3, 2);
+"  generate_alphas:     ", tim9[1], "s";
+"  filter by pdet:      ", tim9[2], "s";
+"  partitions:          ", tim9[3], "s";
+"  canonicalize+sort:   ", tim9[4], "s";
+"  total:               ", tim9[5], "s";
+"  #classes:", #reps9;
+for D in reps9 do
+    "  ", snf_coord_key(D, O);
+end for;
+
+// -----------------------------------------------------------------------
+// Phase 2: correctness invariants for every returned SNF
+// -----------------------------------------------------------------------
+
+"";
+"=== Phase 2: Correctness invariants ===";
+
+pass := true;
+
+procedure check(label, cond, ~pass)
+    if cond then
+        "  PASS:", label;
+    else
+        "  FAIL:", label;
+        pass := false;
+    end if;
+end procedure;
+
+function key_seq(reps, O)
+    return [snf_coord_key(D, O) : D in reps];
+end function;
+
+procedure check_invariants(reps, p, n, O, ~pass)
+    det_target := p^n;
+    keys_seen := {@ @};
+    for i in [1..#reps] do
+        D := reps[i];
+        // Diagonal (off-diagonal entries are zero)
+        cl := clifford_algebra(O);
+        check("diag[" * IntegerToString(i) * "][1][2]=0",
+              D[1][2] eq cl!0, ~pass);
+        check("diag[" * IntegerToString(i) * "][2][1]=0",
+              D[2][1] eq cl!0, ~pass);
+        // pdet equals p^n
+        check("pdet[" * IntegerToString(i) * "]=" * IntegerToString(det_target),
+              Z ! Eltseq(pdet(D))[1] eq det_target, ~pass);
+        // Canonical: equals its own canonical form
+        can := canonical_snf_of_diagonal(D, O);
+        check("canon[" * IntegerToString(i) * "] already canonical",
+              D eq can, ~pass);
+        // No duplicate keys
+        k := snf_coord_key(D, O);
+        check("no_dup[" * IntegerToString(i) * "]",
+              not (k in keys_seen), ~pass);
+        Include(~keys_seen, k);
+        // Sorted: each key >= previous
+        if i gt 1 then
+            prev := reps[i-1];
+            check("sorted[" * IntegerToString(i) * "]",
+                  snf_compare(prev, D, O) le 0, ~pass);
+        end if;
+    end for;
+end procedure;
+
+"Checking p=2, n=1 invariants:";
+check_invariants(reps2, 2, 1, O, ~pass);
+
+"Checking p=3, n=2 invariants:";
+check_invariants(reps9, 3, 2, O, ~pass);
+
+// -----------------------------------------------------------------------
+// Phase 3: compare batch/canonical/lazy — same canonical key sets
+// -----------------------------------------------------------------------
+
+"";
+"=== Phase 3: Method equivalence (p=2, n=1) ===";
+
+reps_batch,     _ := snfs_for_prime_power(O, 2, 1 : method := "batch");
+reps_canonical, _ := snfs_for_prime_power(O, 2, 1 : method := "canonical");
+reps_lazy,      _ := snfs_for_prime_power(O, 2, 1 : method := "lazy");
+
+keys_batch     := {@ snf_coord_key(D, O) : D in reps_batch     @};
+keys_canonical := {@ snf_coord_key(D, O) : D in reps_canonical @};
+keys_lazy      := {@ snf_coord_key(D, O) : D in reps_lazy      @};
+
+check("batch eq canonical (p=2,n=1)", keys_batch eq keys_canonical, ~pass);
+check("batch eq lazy      (p=2,n=1)", keys_batch eq keys_lazy,      ~pass);
+
+"";
+"=== Phase 3: Method equivalence (p=3, n=2) ===";
+
+reps9b, _ := snfs_for_prime_power(O, 3, 2 : method := "batch");
+reps9c, _ := snfs_for_prime_power(O, 3, 2 : method := "canonical");
+reps9l, _ := snfs_for_prime_power(O, 3, 2 : method := "lazy");
+
+keys9b := {@ snf_coord_key(D, O) : D in reps9b @};
+keys9c := {@ snf_coord_key(D, O) : D in reps9c @};
+keys9l := {@ snf_coord_key(D, O) : D in reps9l @};
+
+check("batch eq canonical (p=3,n=2)", keys9b eq keys9c, ~pass);
+check("batch eq lazy      (p=3,n=2)", keys9b eq keys9l, ~pass);
+
+// -----------------------------------------------------------------------
+// Phase 4: compare per-alpha smith_normal_form_canonical with partitions
+// -----------------------------------------------------------------------
+
+"";
+"=== Phase 4: per-alpha vs partitions agreement (p=2, n=1) ===";
+
+alphas2 := generate_alphas(O, 2, 1, 2);
+alphas2 := [a : a in alphas2 | Z ! Eltseq(pdet(a))[1] eq 2];
+
+// Per-alpha canonical keys
+per_alpha_keys := {@ snf_coord_key(smith_normal_form_canonical(a, O), O) : a in alphas2 @};
+partition_keys := {@ snf_coord_key(D, O) : D in reps2 @};
+
+check("per-alpha keys eq partition keys (p=2,n=1)",
+      per_alpha_keys eq partition_keys, ~pass);
+
+"";
+"=== Phase 4: per-alpha vs partitions agreement (p=3, n=2) ===";
+
+alphas9 := generate_alphas(O, 3, 2, 9);
+alphas9 := [a : a in alphas9 | Z ! Eltseq(pdet(a))[1] eq 9];
+
+per_alpha_keys9 := {@ snf_coord_key(smith_normal_form_canonical(a, O), O) : a in alphas9 @};
+partition_keys9 := {@ snf_coord_key(D, O) : D in reps9 @};
+
+check("per-alpha keys eq partition keys (p=3,n=2)",
+      per_alpha_keys9 eq partition_keys9, ~pass);
+
+// -----------------------------------------------------------------------
+// Phase 5: check whether partition reps were already canonical
+//          before the canonicalize step (batch vs canonical method raw reps)
+// -----------------------------------------------------------------------
+
+"";
+"=== Phase 5: Were raw batch reps already canonical? ===";
+
+procedure check_raw_canonical(p, n, O, ~pass)
+    det_target := p^n;
+    alphas_all := generate_alphas(O, p, n, det_target);
+    alphas_filt := [a : a in alphas_all | Z ! Eltseq(pdet(a))[1] eq det_target];
+    parts := smith_normal_form_partitions(alphas_filt, O : method := "batch");
+    label := "p=" * IntegerToString(p) * " n=" * IntegerToString(n);
+    all_canon := true;
+    for part in parts do
+        D := part[1];
+        can := canonical_snf_of_diagonal(D, O);
+        if D ne can then
+            all_canon := false;
+            "  NOT canonical (batch rep): key =", snf_coord_key(D, O),
+            "  canonical key =", snf_coord_key(can, O);
+        end if;
+    end for;
+    check("raw batch reps already canonical (" * label * ")", all_canon, ~pass);
+end procedure;
+
+check_raw_canonical(2, 1, O, ~pass);
+check_raw_canonical(3, 2, O, ~pass);
+
+// -----------------------------------------------------------------------
+// Final summary
+// -----------------------------------------------------------------------
+
+"";
+"=== FINAL SUMMARY ===";
+if pass then
+    "ALL TESTS PASSED";
+else
+    "SOME TESTS FAILED";
+end if;

@@ -1,0 +1,91 @@
+// test-217-sl2-translation-in-order.mag
+//
+// Regression test for issue #217: the SL2 data files for the two maximal
+// orders of the 3.2_a Clifford algebra had their labels swapped.
+//
+// Root cause (now fixed): when the original SL2 data was computed,
+// get_maximal_orders returned the two orders in the opposite sequence, so
+// the .1.1 / .1.2 tail indices were assigned in reverse.  The data was
+// regenerated on 2026-06-03 to correct the swap.
+//
+// This test asserts the FIXED state:
+//   (A) Stored generators for ...1.1 have ALL entries in O_1 (correct label).
+//   (B) Stored generators for ...1.2 have ALL entries in O_2 (correct label).
+//   (C) Fresh generators recomputed from O_1 are also all in O_1.
+//   (D) The two orders are genuinely distinct (different lattices).
+//
+// Run from magma/test/:  magma test-217-sl2-translation-in-order.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ok, _ := OpenTest("../DATA/sl2/3.2_a", "r");
+if not ok then
+    printf "No SL2 data for 3.2_a; SKIP\n";
+    quit;
+end if;
+
+label1 := "3.2_a.m400.5120.160.1.25.5.1.1";
+label2 := "3.2_a.m400.5120.160.1.25.5.1.2";
+
+// Load O1 first to get the algebra; then get both orders from the SAME
+// get_maximal_orders call so they share the same internal algebra instance.
+// Loading them independently can cause a Magma segfault in the `in` membership
+// test (the two CliffOrd objects end up with different AlgClff parents).
+O1_json := clifford_order(label1);
+cl      := get_clifford_algebra(O1_json);
+cl_mag  := get_magma_algebra(cl);
+orders  := get_maximal_orders(cl);
+O1 := [O : O in orders | get_label(O) eq label1][1];
+O2 := [O : O in orders | get_label(O) eq label2][1];
+M2  := MatrixAlgebra(cl_mag, 2);
+
+// ── (D) The two orders are genuinely distinct ─────────────────────────────
+assert lattice(O1) ne lattice(O2);
+"(D) O1 and O2 are distinct orders.  PASS";
+
+// ── Load the stored generators for label1 ────────────────────────────────
+lmfdb1 := sl2_lmfdb(label1);
+gens1  := [M2!g : g in dejsonify_matrix_list(cl_mag, lmfdb1`matrix_generators)];
+n := #gens1;
+
+// ── (A) Stored gens for label1 have ALL entries in O1 ────────────────────
+bad_in_O1 := [i : i in [1..n] |
+    gens1[i][1,1] notin O1 or gens1[i][2,2] notin O1 or
+    (gens1[i][1,2] ne cl_mag!0 and gens1[i][1,2] notin O1) or
+    (gens1[i][2,1] ne cl_mag!0 and gens1[i][2,1] notin O1)];
+printf "(A) Generators stored under %o with entries not in O1: %o / %o\n",
+    label1, #bad_in_O1, n;
+assert #bad_in_O1 eq 0;
+"(A) Stored generators for .1.1 are all in O1 (label is correct).  PASS";
+
+// ── (B) Stored gens for label2 have ALL entries in O2 ────────────────────
+lmfdb2 := sl2_lmfdb(label2);
+gens2  := [M2!g : g in dejsonify_matrix_list(cl_mag, lmfdb2`matrix_generators)];
+n2 := #gens2;
+bad_in_O2 := [i : i in [1..n2] |
+    gens2[i][1,1] notin O2 or gens2[i][2,2] notin O2 or
+    (gens2[i][1,2] ne cl_mag!0 and gens2[i][1,2] notin O2) or
+    (gens2[i][2,1] ne cl_mag!0 and gens2[i][2,1] notin O2)];
+printf "(B) Generators stored under %o with entries not in O2: %o / %o\n",
+    label2, #bad_in_O2, n2;
+assert #bad_in_O2 eq 0;
+"(B) Stored generators for .1.2 are all in O2 (label is correct).  PASS";
+
+// ── (C) Fresh generators computed from O1 are all in O1 ──────────────────
+PSL2O1_fresh := clifford_bianchi_group(O1);
+fresh_gens   := PSL2O1_fresh`matrix_generators;
+bad_fresh := [i : i in [1..#fresh_gens] |
+    fresh_gens[i][1,1] notin O1 or fresh_gens[i][2,2] notin O1 or
+    (fresh_gens[i][1,2] ne cl_mag!0 and fresh_gens[i][1,2] notin O1) or
+    (fresh_gens[i][2,1] ne cl_mag!0 and fresh_gens[i][2,1] notin O1)];
+printf "(C) Fresh generators for O1 with entries not in O1: %o / %o\n",
+    #bad_fresh, #fresh_gens;
+assert #bad_fresh eq 0;
+"(C) Freshly-computed generators for O1 are all in O1.  PASS";
+
+"";
+printf "Conclusion: stored SL2 data for 3.2_a is correct (issue #217 fixed).\n";
+printf "test-217-sl2-translation-in-order.mag: OK\n";

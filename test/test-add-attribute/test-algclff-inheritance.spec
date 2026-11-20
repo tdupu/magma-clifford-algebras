@@ -1,0 +1,3 @@
+{
+    test-inherit-pkg.mag
+}

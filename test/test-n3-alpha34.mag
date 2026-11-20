@@ -1,0 +1,72 @@
+/*
+Expected output (run 2026-05-03, Magma V2.29-2, Taylors-MacBook-Pro):
+
+All four n=3 alphas have group index 40 in PSL2(O).
+Alphas 1 and 2 complete quickly (see test-intersections-08.mag); alphas 3
+and 4 hang for days in modular_symbols despite identical invariants. The
+slowdown is entirely in modular_symbols, not PGamma0_fp (which takes <0.01s
+for all four). The index is SNF-invariant; the timing is not.
+
+=== alpha 3: [[ 1/2 -3/2 -1/2  1/2] [0 0 0 0]]
+             [[0 0 0 0] [1/2 3/2 1/2 1/2]] ===
+  PGamma0_fp time: 0.010
+  torsion=[ 2, 2, 6 ] ab_rank=0 homology=0 cusps=3 manin=2 formula=true
+  total time: 1288.130
+
+=== alpha 4: [[ 1/2 -3/2 -1/2 -1/2] [0 0 0 0]]
+             [[0 0 0 0] [ 1/2  3/2  1/2 -1/2]] ===
+  PGamma0_fp time: 0.000
+  torsion=[ 2, 2, 6 ] ab_rank=0 homology=0 cusps=3 manin=2 formula=true
+  total time: 23971.850
+
+Total time: 25364.889 seconds, Total memory usage: 1827.56MB
+*/
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+load_gamma0_data(SL2O);
+
+lvls_by_det:=levels_by_det(SL2O);
+alphas:=levels(SL2O);
+snfs:=smith_normal_form_partitions(alphas,O);
+
+alphas_by_snf:=AssociativeArray();
+snfs_by_det:=AssociativeArray();
+for x in snfs do
+    D:=smith_normal_form_canonical(x[1],O);
+    alphas_by_snf[D]:=x[2];
+    n:=Eltseq(pdet(D))[1];
+    if n in Keys(snfs_by_det) then
+        Append(~snfs_by_det[n],D);
+    else
+        snfs_by_det[n]:=[D];
+    end if;
+end for;
+
+alphas3 := alphas_by_snf[snfs_by_det[3][1]];
+
+for i in [3,4] do
+    alpha := alphas3[i];
+    Sprintf("=== alpha %o: %o ===", i, alpha);
+    T0 := Cputime();
+    PSigma := PGamma0_fp(SL2O, [alpha]);
+    Sprintf("  PGamma0_fp time: %o", Cputime(T0));
+    num_cusps := #cusps(SL2O, PSigma);
+    _, hom_rank := relative_h1(SL2O, PSigma);
+    aq_invs := AQInvariants(PSigma);
+    torsion := [x : x in aq_invs | x ne 0];
+    ab_rank := Multiplicity(aq_invs, 0);
+    MS := modular_symbols(PSigma, SL2O);
+    manin_rank := TorsionFreeRank(manin_symbols_tf(MS));
+    expected := hom_rank + num_cusps - 1;
+    Sprintf("  torsion=%o ab_rank=%o homology=%o cusps=%o manin=%o formula=%o",
+        torsion, ab_rank, hom_rank, num_cusps, manin_rank, manin_rank eq expected);
+    Sprintf("  total time: %o", Cputime(T0));
+end for;

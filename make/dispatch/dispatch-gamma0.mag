@@ -1,0 +1,119 @@
+// dispatch-gamma0.mag
+//
+// Per-item dispatch script for a single Gamma0(alpha) computation.
+// Handles both prime-power and composite alpha (detected automatically).
+//
+// Environment variables:
+//   DISPATCH_STEP    — "gamma0-pp" or "gamma0-comp"
+//   DISPATCH_ORDER   — order label
+//   DISPATCH_ITEM    — one of:
+//                        matrix=[[1,0],[0,{3,2}]]   (Magma literal, prime-power or composite)
+//                        pdet_max=N                  (enumerate all SNFs up to pdet N — range mode)
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+step      := GetEnv("DISPATCH_STEP");
+order_lbl := GetEnv("DISPATCH_ORDER");
+item_s    := GetEnv("DISPATCH_ITEM");
+
+if #step eq 0 or #order_lbl eq 0 or #item_s eq 0 then
+    printf "DISPATCH: ERROR reason=missing_env_vars item=unknown\n";
+    quit;
+end if;
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+if not ok then
+    printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_s;
+    quit;
+end if;
+
+O   := clifford_order(SL2O);
+cl  := get_clifford_algebra(O);
+cl_m := get_algebra(cl);
+M2  := MatrixAlgebra(cl_m, 2);
+
+function attach_order_snfs_for_pdet(O, pd)
+    cache_path := get_lmfdb_order_snfs_path(O);
+    ok, _ := OpenTest(cache_path, "r");
+    if not ok then
+        return false, "order_snfs_missing", cache_path;
+    end if;
+    X := read_lmfdb_order_snfs(O);
+    if X`pdet_max lt pd then
+        return false, "order_snfs_too_small", cache_path;
+    end if;
+    attach_lmfdb_order_snfs(O, X);
+    if not IsDefined(O`snfs_by_det, pd) then
+        return false, "order_snfs_missing_pdet", cache_path;
+    end if;
+    return true, "", cache_path;
+end function;
+
+// Parse item: "matrix=..." or "pdet_max=..."
+if #item_s ge 7 and item_s[1..7] eq "matrix=" then
+    mat_s := item_s[8..#item_s];
+    // Parse Magma-literal 2x2 matrix.
+    // Format: [[a,b],[c,d]] where entries are integers or {re,im} for Gaussian.
+    // We use Magma's own eval for safety since this is a trusted internal call.
+    ok2, alpha := try_parse_dispatch_matrix(M2, mat_s);
+    if not ok2 then
+        printf "DISPATCH: ERROR reason=matrix_parse_failed item=%o\n", item_s;
+        quit;
+    end if;
+    alpha, _, _ := smith_normal_form_canonical(alpha, O);
+    pd := Z ! Eltseq(pdet(alpha))[1];
+    ok_cache, cache_reason, cache_path := attach_order_snfs_for_pdet(O, pd);
+    if not ok_cache then
+        printf "DISPATCH: ERROR reason=%o item=%o cache=%o pdet=%o\n",
+            cache_reason, item_s, cache_path, pd;
+        quit;
+    end if;
+
+    T0 := Cputime();
+    // Check if already computed.
+    g0_label := get_gamma0_label(SL2O, alpha);
+    if gamma0_fp_exists(SL2O, alpha) then
+        printf "DISPATCH: SKIP reason=exists item=%o\n", g0_label;
+        quit;
+    end if;
+    // Load stored prerequisites into this fresh worker before Gamma0_fp.  A
+    // file-existence check alone leaves gamma0fp_dict empty and makes Case B
+    // recompute the component presentations from scratch.
+    // Reason string per #256 lock #12: dispatch retries on next poll cycle.
+    if not gamma0_prepare_prerequisites(SL2O, alpha) then
+        printf "DISPATCH: WAIT reason=prime_power_not_found item=%o\n", g0_label;
+        quit;
+    end if;
+
+    nw := make_gamma0_single(SL2O, alpha);
+    elapsed := Cputime(T0);
+    if nw gt 0 then
+        printf "DISPATCH: DONE reason=written item=%o elapsed=%.1o\n", g0_label, elapsed;
+    else
+        printf "DISPATCH: SKIP reason=already_exists item=%o elapsed=%.1o\n", g0_label, elapsed;
+    end if;
+
+elif #item_s ge 9 and item_s[1..9] eq "pdet_max=" then
+    // Range mode: enumerate all prime-power SNFs up to pdet_max and process each.
+    // This is used when dispatch-add injects a --pdet-max request.
+    d := StringToInteger(item_s[10..#item_s]);
+    ok_cache, cache_reason, cache_path := attach_order_snfs_for_pdet(O, d);
+    if not ok_cache then
+        printf "DISPATCH: ERROR reason=%o item=%o cache=%o pdet=%o\n",
+            cache_reason, item_s, cache_path, d;
+        quit;
+    end if;
+    T0 := Cputime();
+    nw, ns := make_gamma0_prime_power(SL2O, d : do_over := false);
+    elapsed := Cputime(T0);
+    printf "DISPATCH: DONE reason=written item=pdet_max_%o written=%o skipped=%o elapsed=%.1o\n",
+        d, nw, ns, elapsed;
+
+else
+    printf "DISPATCH: ERROR reason=unknown_item_format item=%o\n", item_s;
+end if;
+
+quit;

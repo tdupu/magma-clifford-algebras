@@ -1,0 +1,121 @@
+// test-gamma0-migration-01.mag
+//
+// Correctness check for Phase 1 Gamma0 migration.
+//
+// For each legacy entry with an O-integral defining element:
+//   1. Compute the canonical SNF D and find the corresponding v2 file.
+//   2. Compare index and abelianization between legacy and v2.
+//   3. Verify the v2 file's rank = TorsionFreeRank(AbelianGroup(abelianization)).
+//
+// Run from magma/test/:
+//   magma test-gamma0-migration-01.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+configs := [
+    <clifford_algebra(Q, [-1]),    "../DATA/data-legacy-01/gamma0/2.1.m4.1W6TEV/">,
+    <clifford_algebra(Q, [-1,-1]), "../DATA/data-legacy-01/gamma0/3.1_1.m64.42cfVP/">
+];
+
+all_passed := true;
+
+for cfg in configs do
+    cl       := cfg[1];
+    leg_path := cfg[2];
+
+    O    := get_maximal_orders(cl)[1];
+    lab  := get_label(O);
+    Sprintf("=== Order: %o ===", lab);
+
+    SL2O := clifford_bianchi_group(lab);
+    O    := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+
+    // Read all new v2 files into a map: label -> LMFDBGrpSL2CliffGamma0
+    v2_dir  := "../DATA/gamma0/" * lab * "/";
+    v2names := [f : f in Split(Pipe("ls " * v2_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+    v2_map  := AssociativeArray();
+    for fname in v2names do
+        X := load_lmfdb_gamma0(Split(Read(v2_dir * fname), "\n")[1]);
+        v2_map[X`label] := X;
+    end for;
+    Sprintf("Loaded %o v2 files.", #Keys(v2_map));
+
+    // Read legacy files, compute canonical SNF, compare against v2.
+    leg_fnames := [f : f in Split(Pipe("ls " * leg_path * " 2>/dev/null", ""), "\n") | #f gt 0];
+
+    n_checked   := 0;
+    n_skipped   := 0;
+    n_mismatch  := 0;
+    seen_keys   := {};
+
+    for fname in leg_fnames do
+        X_leg := load_lmfdb_gamma0(Split(Read(leg_path * fname), "\n")[1]);
+
+        beta_grp := dejsonify_matrix(cl_mag, X_leg`defining_element);
+        beta     := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+
+        if not &and[beta[i][j] in O : i in [1..2], j in [1..2]] then
+            n_skipped +:= 1;
+            continue;
+        end if;
+
+        D, _, _ := smith_normal_form_canonical(beta, O);
+        key := get_label(O, D : method := "lmfdb");
+        full_label := lab * "." * key;
+
+        if full_label in seen_keys then continue; end if;
+        Include(~seen_keys, full_label);
+
+        if not IsDefined(v2_map, full_label) then
+            Sprintf("  MISSING v2 file for label %o", full_label);
+            all_passed := false;
+            continue;
+        end if;
+
+        X_v2 := v2_map[full_label];
+
+        // Check index matches.
+        if X_v2`index ne X_leg`index then
+            Sprintf("  INDEX MISMATCH for %o: v2=%o leg=%o",
+                full_label, X_v2`index, X_leg`index);
+            n_mismatch +:= 1;
+            all_passed := false;
+        end if;
+
+        // Check abelianization matches.
+        if Sort(X_v2`abelianization) ne Sort(X_leg`abelianization) then
+            Sprintf("  ABELIANIZATION MISMATCH for %o: v2=%o leg=%o",
+                full_label, X_v2`abelianization, X_leg`abelianization);
+            n_mismatch +:= 1;
+            all_passed := false;
+        end if;
+
+        // Check rank = TorsionFreeRank of abelianization.
+        ab := AbelianGroup(X_v2`abelianization);
+        expected_rank := TorsionFreeRank(ab);
+        if X_v2`rank ne expected_rank then
+            Sprintf("  RANK MISMATCH for %o: stored rank=%o but TorsionFreeRank=%o",
+                full_label, X_v2`rank, expected_rank);
+            n_mismatch +:= 1;
+            all_passed := false;
+        end if;
+
+        n_checked +:= 1;
+    end for;
+
+    Sprintf("Checked: %o, Skipped (non-integral): %o, Mismatches: %o",
+        n_checked, n_skipped, n_mismatch);
+    "";
+end for;
+
+if all_passed then
+    "PASS: all checks passed.";
+else
+    error "FAIL: some checks failed (see above).";
+end if;

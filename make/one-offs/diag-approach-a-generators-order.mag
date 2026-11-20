@@ -1,0 +1,358 @@
+// diag-approach-a-generators-order.mag
+// Validate Approach A for recovering correct generator ordering in corrupt Gamma0
+// records (hecke#335).
+//
+// Approach A: rebuild gamma0 = quo<F | stored_relations>, enumerate
+// Generators(gamma0) to obtain the hash-order permutation sigma, then apply
+// inv_sigma to the stored matrix_generators and verify all relators pass.
+// This is O(ng * nrels), avoids the faithful-rep arithmetic setup of
+// Approach B entirely, and should run in milliseconds.
+//
+// READ-ONLY: no DATA writes, no repair calls, no UPF.
+// Writes: logs/approach-a-validation-20260707.md
+//
+// Run from magma/make/one-offs/:
+//   magma diag-approach-a-generators-order.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+DATE_TAG := "20260707";
+LOG_PATH := "logs/approach-a-validation-" * DATE_TAG * ".md";
+TARGET_FILE := "logs/gamma0-recover-diag-targets-27.txt";
+
+printf "=== Approach A Validation (%o) ===\n\n", DATE_TAG;
+
+//##################################################
+// check_ordering: evaluate stored relators against ordered mat_gens.
+// Returns nfail (0 = all pass).
+//##################################################
+function check_ordering(mat_gens_ordered, rels)
+    if #mat_gens_ordered eq 0 or #rels eq 0 then return 0; end if;
+    one      := mat_gens_ordered[1] * mat_gens_ordered[1]^-1;
+    minus_one := -one;
+    nfail := 0;
+    for ri in [1..#rels] do
+        w := [Z ! x : x in rels[ri]];
+        if #w eq 0 then continue; end if;
+        m := evaluate_relation(mat_gens_ordered, w);
+        if not ((m eq one) or (m eq minus_one)) then
+            nfail +:= 1;
+        end if;
+    end for;
+    return nfail;
+end function;
+
+
+//##################################################
+// approach_a: probe one (SL2O, label) pair.
+//
+// Returns <result_str, ng, nrels, read_cpu, a_cpu, sigma_is_id, sigma>
+// where result_str in:
+//   "CLEAN"           stored ordering already satisfies all relators
+//   "PASS_INV_SIGMA"  inv_sigma reordering satisfies all relators
+//   "PASS_SIGMA"      sigma (forward) reordering satisfies all relators
+//   "FAIL"            neither ordering satisfies all relators
+//   "ELTSEQ_BAD"      Eltseq(g) for some generator was not [j]
+//   "SIGMA_BAD"       sigma is not a permutation of [1..ng]
+//##################################################
+function approach_a(SL2O, label)
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    // Step 1: read the stored record
+    T_read := Cputime();
+    fpath  := get_lmfdb_gamma0_path(O) * label;
+    g0     := read_lmfdb_gamma0(fpath : single := true)[1];
+    read_s := Cputime(T_read);
+
+    // Step 2: extract fields
+    fp_gens   := g0`fp_generators;
+    relations := g0`relations;
+    ng    := #fp_gens;
+    nrels := #relations;
+
+    stored_mat_gens := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+    if #stored_mat_gens ne ng then
+        return "NG_MISMATCH", ng, nrels, read_s, 0.0, false, [];
+    end if;
+
+    T_a := Cputime();
+
+    // Step 3: identity check (is record already clean?)
+    nfail_id := check_ordering(stored_mat_gens, relations);
+
+    // Step 4: rebuild gamma0 = quo<F | relations>
+    F := FreeGroup(ng);
+    gamma0 := quo< F | relations >;
+
+    // Step 5: compute sigma from Generators(gamma0) set-hash order
+    //   Each generator g = gamma0.j has Eltseq(g) = [j], giving its G.i index.
+    //   sigma[k] = index of the k-th enumerated generator.
+    gens_seq := [g : g in Generators(gamma0)];
+    sigma := [0 : i in [1..ng]];
+    bad_eltseq := false;
+    for k in [1..ng] do
+        w := Eltseq(gens_seq[k]);
+        if #w ne 1 or w[1] le 0 or w[1] gt ng then
+            bad_eltseq := true;
+            break;
+        end if;
+        sigma[k] := w[1];
+    end for;
+
+    if bad_eltseq then
+        return "ELTSEQ_BAD", ng, nrels, read_s, Cputime(T_a), false, sigma;
+    end if;
+
+    if {sigma[k] : k in [1..ng]} ne {1..ng} then
+        return "SIGMA_BAD", ng, nrels, read_s, Cputime(T_a), false, sigma;
+    end if;
+
+    sigma_is_id := sigma eq [i : i in [1..ng]];
+
+    // Step 6: compute inv_sigma (correct[i] = stored[inv_sigma[i]])
+    inv_sigma := [0 : i in [1..ng]];
+    for k in [1..ng] do
+        inv_sigma[sigma[k]] := k;
+    end for;
+
+    // Step 7: try inv_sigma ordering
+    inv_sigma_mats := [stored_mat_gens[inv_sigma[i]] : i in [1..ng]];
+    nfail_inv := check_ordering(inv_sigma_mats, relations);
+
+    // Step 8: try sigma (forward) ordering
+    sigma_mats := [stored_mat_gens[sigma[i]] : i in [1..ng]];
+    nfail_sigma := check_ordering(sigma_mats, relations);
+
+    a_s := Cputime(T_a);
+
+    // Step 9: determine result
+    if nfail_id eq 0 then
+        return "CLEAN", ng, nrels, read_s, a_s, sigma_is_id, sigma;
+    elif nfail_inv eq 0 then
+        return "PASS_INV_SIGMA", ng, nrels, read_s, a_s, sigma_is_id, sigma;
+    elif nfail_sigma eq 0 then
+        return "PASS_SIGMA", ng, nrels, read_s, a_s, sigma_is_id, sigma;
+    else
+        return "FAIL", ng, nrels, read_s, a_s, sigma_is_id, sigma;
+    end if;
+end function;
+
+
+//##################################################
+// Label lists
+//##################################################
+
+// Control labels: expected to be already clean
+control_items := [
+    <"2.1.m4.1.2.1.1.2.1.1",         "2.1.m4.1.2.1.1.2.1.1.2.1",         "control">,
+    <"2.1.m4.1.2.1.1.2.1.1",         "2.1.m4.1.2.1.1.2.1.1.3.1",         "control">,
+    <"2.2.m8.2.4.1.2.4.1.1",         "2.2.m8.2.4.1.2.4.1.1.3.1",         "control">,
+    <"3.1_1.m64.1.2.1.4.2.1.1",      "3.1_1.m64.1.2.1.4.2.1.1.10.1",     "control">,
+    <"3.1_7.m784.112.56.1.49.7.1.1", "3.1_7.m784.112.56.1.49.7.1.1.10.1","control">
+];
+
+// 27 target labels from gamma0-recover-diag-targets-27.txt, in file order.
+// Format: <order_label, item_label, category>
+// categories: setup_timeout, b_solved, phase_b_timeout, ternary_timeout,
+//             shave_timeout, contradiction, e_timeout
+target_items := [
+    // Targets 1-3: 2.1 order, various timeout types
+    <"2.1.m4.1.2.1.1.2.1.1","2.1.m4.1.2.1.1.2.1.1.36.1","ternary_timeout">,
+    <"2.1.m4.1.2.1.1.2.1.1","2.1.m4.1.2.1.1.2.1.1.39.1","shave_timeout">,
+    <"2.1.m4.1.2.1.1.2.1.1","2.1.m4.1.2.1.1.2.1.1.43.1","shave_timeout">,
+    // Targets 4-6: 2.2 order, phase_b timeout
+    <"2.2.m8.2.4.1.2.4.1.1","2.2.m8.2.4.1.2.4.1.1.12.1","phase_b_timeout">,
+    <"2.2.m8.2.4.1.2.4.1.1","2.2.m8.2.4.1.2.4.1.1.23.1","phase_b_timeout">,
+    <"2.2.m8.2.4.1.2.4.1.1","2.2.m8.2.4.1.2.4.1.1.30.2","phase_b_timeout">,
+    // Target 7: 2.3 order, phase_b timeout
+    <"2.3.m3.12.6.1.3.3.1.1","2.3.m3.12.6.1.3.3.1.1.44.1","phase_b_timeout">,
+    // Targets 8-12: 2.7 order — 8 and 11 are contradictions
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.8.3","contradiction">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.11.1","e_timeout">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.15.1","e_timeout">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.16.10","contradiction">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.24.3","phase_b_timeout">,
+    // Targets 13-15: 3.1_1 order — 13 is b_solved, 14-15 are setup_timeout
+    <"3.1_1.m64.1.2.1.4.2.1.1","3.1_1.m64.1.2.1.4.2.1.1.17.1","b_solved">,
+    <"3.1_1.m64.1.2.1.4.2.1.1","3.1_1.m64.1.2.1.4.2.1.1.19.2","setup_timeout">,
+    <"3.1_1.m64.1.2.1.4.2.1.1","3.1_1.m64.1.2.1.4.2.1.1.21.4","setup_timeout">,
+    // Targets 16-17: 3.1_2 order — 16 is b_solved, 17 is setup_timeout
+    <"3.1_2.m64.32.16.1.4.2.1.1","3.1_2.m64.32.16.1.4.2.1.1.19.1","b_solved">,
+    <"3.1_2.m64.32.16.1.4.2.1.1","3.1_2.m64.32.16.1.4.2.1.1.21.5","setup_timeout">,
+    // Targets 18-21: 3.1_3 orders — 18 is b_solved, 19-21 are setup_timeout
+    <"3.1_3.m144.48.24.1.9.3.1.1","3.1_3.m144.48.24.1.9.3.1.1.14.6","b_solved">,
+    <"3.1_3.m144.48.24.1.9.3.1.1","3.1_3.m144.48.24.1.9.3.1.1.16.9","setup_timeout">,
+    <"3.1_3.m144.48.24.1.9.3.1.1","3.1_3.m144.48.24.1.9.3.1.1.21.1","setup_timeout">,
+    <"3.1_3.m144.48.24.1.9.3.1.2","3.1_3.m144.48.24.1.9.3.1.2.19.4","setup_timeout">,
+    // Targets 22-23: 3.1_7 order — 22 is b_solved, 23 is setup_timeout
+    <"3.1_7.m784.112.56.1.49.7.1.1","3.1_7.m784.112.56.1.49.7.1.1.10.6","b_solved">,
+    <"3.1_7.m784.112.56.1.49.7.1.1","3.1_7.m784.112.56.1.49.7.1.1.16.2","setup_timeout">,
+    // Targets 24-25: 3.1_a order
+    <"3.1_a.m1600.160.80.1.100.10.1.1","3.1_a.m1600.160.80.1.100.10.1.1.9.7","setup_timeout">,
+    <"3.1_a.m1600.160.80.1.100.10.1.1","3.1_a.m1600.160.80.1.100.10.1.1.18.8","shave_timeout">,
+    // Target 26: 3.2_2 order
+    <"3.2_2.m64.64.8.1.4.2.1.1","3.2_2.m64.64.8.1.4.2.1.1.19.1","setup_timeout">,
+    // Target 27: 3.2_6 order
+    <"3.2_6.m576.192.24.1.36.6.1.1","3.2_6.m576.192.24.1.36.6.1.1.11.5","setup_timeout">
+];
+
+// Collect all items (controls + targets) grouped by order label
+// Build order_label list in order of first appearance
+order_seq := [];
+order_items := AssociativeArray();  // order_label -> [<item_label, category, is_control>]
+
+for item in control_items do
+    ord_lbl := item[1]; itm_lbl := item[2]; kind := item[3];
+    if not IsDefined(order_items, ord_lbl) then
+        Append(~order_seq, ord_lbl);
+        order_items[ord_lbl] := [];
+    end if;
+    Append(~order_items[ord_lbl], <itm_lbl, kind, true>);
+end for;
+
+for item in target_items do
+    ord_lbl := item[1]; itm_lbl := item[2]; kind := item[3];
+    if not IsDefined(order_items, ord_lbl) then
+        Append(~order_seq, ord_lbl);
+        order_items[ord_lbl] := [];
+    end if;
+    Append(~order_items[ord_lbl], <itm_lbl, kind, false>);
+end for;
+
+
+//##################################################
+// Main loop: process labels grouped by order
+//##################################################
+
+rows := [];  // seq of <label, category, is_ctrl, ng, nrels, res, sig_id, read_s, a_s>
+
+for ord_key in order_seq do
+    printf "\n=== Order: %o ===\n", ord_key;
+    T_load := Cputime();
+    SL2O := clifford_bianchi_group(ord_key);
+    printf "[SL2O loaded in %.2os]\n", Cputime(T_load);
+
+    for item in order_items[ord_key] do
+        label    := item[1];
+        category := item[2];
+        is_ctrl  := item[3];
+
+        tag := is_ctrl select "CTRL" else "TARG";
+        printf "\n  [%o] %o  (%o)\n", tag, label, category;
+
+        T_wall := Realtime();
+        res, ng, nrels, read_s, a_s, sig_id, sigma :=
+            approach_a(SL2O, label);
+        wall_s := Realtime() - T_wall;
+
+        sig_id_s := sig_id select "yes" else "no";
+        printf "    result=%-18o  ng=%o  nrels=%o  sig_id=%o  read=%.3os  a=%.4os  wall=%.2os\n",
+            res, ng, nrels, sig_id_s, read_s, a_s, wall_s;
+
+        Append(~rows, <label, category, is_ctrl, ng, nrels, res, sig_id_s,
+            read_s, a_s>);
+    end for;
+end for;
+
+
+//##################################################
+// Compute summary stats
+//##################################################
+ctrl_clean  := 0; ctrl_fail := 0;
+targ_pass_inv := 0; targ_pass_sig := 0; targ_fail := 0; targ_clean := 0;
+setup_timeout_pass := 0; setup_timeout_fail := 0;
+contradiction_pass := 0; contradiction_fail := 0;
+b_solved_pass := 0; b_solved_fail := 0;
+
+for row in rows do
+    res    := row[6];
+    kind2  := row[2];
+    is_ctl := row[3];
+    if is_ctl then
+        if res eq "CLEAN" then ctrl_clean +:= 1; else ctrl_fail +:= 1; end if;
+    else
+        if res eq "PASS_INV_SIGMA" then
+            targ_pass_inv +:= 1;
+        elif res eq "PASS_SIGMA" then
+            targ_pass_sig +:= 1;
+        elif res eq "CLEAN" then
+            targ_clean +:= 1;
+        else
+            targ_fail +:= 1;
+        end if;
+        if kind2 eq "setup_timeout" then
+            if res in {"PASS_INV_SIGMA","PASS_SIGMA"} then
+                setup_timeout_pass +:= 1;
+            else
+                setup_timeout_fail +:= 1;
+            end if;
+        elif kind2 eq "contradiction" then
+            if res in {"PASS_INV_SIGMA","PASS_SIGMA"} then
+                contradiction_pass +:= 1;
+            else
+                contradiction_fail +:= 1;
+            end if;
+        elif kind2 eq "b_solved" then
+            if res in {"PASS_INV_SIGMA","PASS_SIGMA"} then
+                b_solved_pass +:= 1;
+            else
+                b_solved_fail +:= 1;
+            end if;
+        end if;
+    end if;
+end for;
+
+printf "\n=== Summary ===\n";
+printf "Controls:    CLEAN=%o  FAIL=%o  (expected all CLEAN)\n", ctrl_clean, ctrl_fail;
+printf "Targets:     PASS_INV_SIGMA=%o  PASS_SIGMA=%o  CLEAN=%o  FAIL=%o\n",
+    targ_pass_inv, targ_pass_sig, targ_clean, targ_fail;
+printf "  setup_timeout (10): PASS=%o  FAIL=%o\n", setup_timeout_pass, setup_timeout_fail;
+printf "  contradiction  (2): PASS=%o  FAIL=%o\n", contradiction_pass, contradiction_fail;
+printf "  b_solved       (4): PASS=%o  FAIL=%o\n", b_solved_pass, b_solved_fail;
+
+
+//##################################################
+// Write summary MD
+//##################################################
+printf "\n=== Writing %o ===\n", LOG_PATH;
+
+md := "# Approach A Validation — " * DATE_TAG * "\n\n";
+md *:= "Test whether rebuilding `gamma0 = quo<F | stored_relations>` and applying `inv_sigma`\n";
+md *:= "from `Generators(gamma0)` set-hash order recovers an all-relators-pass ordering.\n\n";
+md *:= "**Legend:**\n";
+md *:= "- `CLEAN`: stored ordering satisfies all relators (record already correct)\n";
+md *:= "- `PASS_INV_SIGMA`: `inv_sigma` reordering satisfies all relators (Approach A success)\n";
+md *:= "- `PASS_SIGMA`: forward `sigma` satisfies (unexpected direction)\n";
+md *:= "- `FAIL`: neither ordering satisfies all relators (Approach A fails)\n";
+md *:= "- `sigma_is_id`: whether Generators(gamma0) returned generators in G.i index order\n\n";
+
+md *:= "| label | category | ng | nrels | A_result | sigma_is_id | read_s | a_s |\n";
+md *:= "|---|---|---:|---:|---|---|---:|---:|\n";
+
+for row in rows do
+    md *:= Sprintf("| `%o` | %o | %o | %o | **%o** | %o | %.3os | %.4os |\n",
+        row[1], row[2], row[4], row[5], row[6], row[7], row[8], row[9]);
+end for;
+
+md *:= "\n## Aggregate\n\n";
+md *:= Sprintf("Controls (%o): CLEAN=%o  non-clean=%o\n",
+    ctrl_clean + ctrl_fail, ctrl_clean, ctrl_fail);
+md *:= Sprintf("\nTargets (27 total):\n- PASS_INV_SIGMA: %o\n- PASS_SIGMA: %o\n- CLEAN: %o (unexpected)\n- FAIL: %o\n",
+    targ_pass_inv, targ_pass_sig, targ_clean, targ_fail);
+md *:= Sprintf("\nBy sub-bucket:\n- setup_timeout (10): PASS=%o  FAIL=%o\n- contradiction (2): PASS=%o  FAIL=%o\n- b_solved (4): PASS=%o  FAIL=%o\n",
+    setup_timeout_pass, setup_timeout_fail,
+    contradiction_pass, contradiction_fail,
+    b_solved_pass, b_solved_fail);
+
+f := Open(LOG_PATH, "w");
+fprintf f, "%o", md;
+delete f;
+
+printf "Wrote %o\n", LOG_PATH;
+printf "Total CPU=%.2os\n", Cputime();
+quit;

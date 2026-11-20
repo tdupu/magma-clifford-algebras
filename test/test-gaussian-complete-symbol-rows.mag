@@ -1,0 +1,114 @@
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford",0);
+Q:=Rationals(); Z:=Integers();
+cl:=clifford_algebra(Q,[-1]);
+O:=get_maximal_orders(cl)[1];
+G:=clifford_bianchi_group(O);
+P:=fp_group(G);
+A:=get_magma_algebra(cl); M:=MatrixAlgebra(A,2);
+ii:=Basis(A)[2]; assert ii^2 eq -A!1;
+F<z>:=GF(9); jj:=z^2; assert jj^2 eq -F!1;
+function red(x)
+ v:=Eltseq(A!x); return F!(Z!v[1])+jj*(F!(Z!v[2]));
+end function;
+function lift(x)
+ for a,b in [0..2] do
+  if F!a+jj*(F!b) eq x then return A!a+ii*b; end if;
+ end for;
+ error "No lift";
+end function;
+pts:=[<F!0,F!1>] cat [<x,F!1>:x in F|x ne 0] cat [<F!1,F!0>];
+function ptindex(c,d)
+ if d ne 0 then return Index(pts,<c/d,F!1>); end if;
+ assert c ne 0; return #pts;
+end function;
+function idx(B)
+ return ptindex(red(B[2,1]),red(B[2,2]));
+end function;
+Sn:=SymmetricGroup(10); perms:=[];
+for g in OrderedGenerators(P) do
+ B:=M!fp_element_to_matrix(G,g);
+ vals:=[ptindex(c*red(B[1,1])+d*red(B[2,1]),
+                   c*red(B[1,2])+d*red(B[2,2]))
+                   where c:=v[1] where d:=v[2]:v in pts];
+ Append(~perms,Sn!vals);
+end for;
+phi:=hom<P->Sn|perms>;
+H:=Stabilizer(Image(phi),1)@@phi;
+print "ACTUAL Gaussian FP generators",Ngens(P),"index",Index(P,H);
+assert Index(P,H) eq 10;
+S:=M![0,-1,1,0]; hh:=M![ii,0,0,-ii];
+Rs:=[M![1,0,lift(v[1]),1]:v in pts[1..9]] cat [S];
+assert [idx(r):r in Rs] eq [1..10];
+print "POINT_LIFTS_BEGIN";
+print [Eltseq(lift(v[1])):v in pts[1..9]];
+print "POINT_LIFTS_END";
+Rfp:=[matrix_to_fp_element(G,r):r in Rs];
+function gr(g)
+ return Rfp[idx(M!fp_element_to_matrix(G,g))];
+end function;
+MS:=modular_symbols(H,G:right_transversal:=Rs,get_rep:=gr,
+                    use_farey_cache:=false);
+print "ACTUAL returned free rank",Ngens(MS`free_module);
+print "ACTUAL returned invariants",Invariants(MS`manin_module);
+print "ACTUAL returned relation count",#MS`relations;
+B:=MS`free_module; full:=[];
+for j in [1..10] do
+ r:=Rs[j];
+ Append(~full,B.idx(r*hh)-B.j);
+ Append(~full,B.idx(r*S)+B.j);
+ for u in [A|1,-1,ii,-ii] do
+  T:=M![1,u,0,1]; C:=M![0,u,-u^-1,1];
+  Append(~full,B.j+B.idx(r*T*S)+B.idx(r*C));
+ end for;
+end for;
+LF:=sub<B|full>; LP:=sub<B|MS`relations>;
+print "EXACT finite presentation invariants",Invariants(quo<B|LF>);
+print "ALL full rows in returned lattice",forall{v:v in full|v in LP};
+print "ALL returned rows in full lattice",forall{v:v in MS`relations|v in LF};
+for j in [1..#full] do
+ if full[j] notin LP then print "MISSING full row",j,Eltseq(full[j]); end if;
+end for;
+print "FULL_ROWS_BEGIN"; print [Eltseq(v):v in full];
+print "FULL_ROWS_END";
+print "RETURNED_ROWS_BEGIN"; print [Eltseq(v):v in MS`relations];
+print "RETURNED_ROWS_END";
+HF,UF:=HermiteForm(Matrix(Z,[Eltseq(v):v in full]));
+HP,UP:=HermiteForm(Matrix(Z,[Eltseq(v):v in MS`relations]));
+assert UF*Matrix(Z,[Eltseq(v):v in full]) eq HF;
+assert UP*Matrix(Z,[Eltseq(v):v in MS`relations]) eq HP;
+print "FULL_WITNESSES_BEGIN";
+print [Eltseq(UF[j]):j in [1..Nrows(HF)]|not IsZero(HF[j])];
+print "FULL_WITNESSES_END";
+print "RETURNED_WITNESSES_BEGIN";
+print [Eltseq(UP[j]):j in [1..Nrows(HP)]|not IsZero(HP[j])];
+print "RETURNED_WITNESSES_END";
+print "FULL_NONZERO_HNF",[Eltseq(HF[j]):j in [1..Nrows(HF)]
+                          |not IsZero(HF[j])];
+print "RETURNED_NONZERO_HNF",[Eltseq(HP[j]):j in [1..Nrows(HP)]
+                              |not IsZero(HP[j])];
+function Member(B)
+    return forall{x : x in Eltseq(B[2,1]) | Denominator(x) eq 1
+                            and (Integers()!x) mod 3 eq 0};
+end function;
+ok, rr, why:=gaussian_complete_symbol_rows(G,Rs,Member);
+assert ok and rr eq [Eltseq(x):x in full];
+ok, missing, extra:=gaussian_symbol_rows_certificate(B,rr,MS`relations);
+assert ok and #missing eq 0 and #extra eq 0;
+print "PASS complete constructor and production certificate";
+ok, rr0, why:=gaussian_complete_symbol_rows(G,Rs[1..9],Member);
+assert not ok; print "PASS incomplete transversal rejected",why;
+ok, rr0, why:=gaussian_complete_symbol_rows(G,Rs cat [Rs[1]],Member);
+assert not ok; print "PASS duplicate coset rejected",why;
+ok, missing, extra:=gaussian_symbol_rows_certificate(B,rr,[]);
+assert not ok and #missing gt 0;
+print "PASS missing relation lattice rejected";
+bad:=MS`relations cat [B.10];
+ok, missing, extra:=gaussian_symbol_rows_certificate(B,rr,bad);
+assert not ok and #extra gt 0;
+print "PASS false extra row rejected";
+G2:=clifford_bianchi_group(get_maximal_orders(clifford_algebra(Q,[-2]))[1]);
+ok, rr0, why:=gaussian_complete_symbol_rows(G2,Rs,Member);
+assert not ok; print "PASS different quadratic order rejected",why;
+print "PASS isolated helper regressions";
+quit;

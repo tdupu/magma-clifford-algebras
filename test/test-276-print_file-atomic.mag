@@ -1,0 +1,73 @@
+// test-276-print_file-atomic.mag
+//
+// Verifies the atomic-rename behavior of print_file (#276 fix).
+// `print_file(fname, data : overwrite := true)` must:
+//   - On success: leave the file with exactly `data` as content.
+//   - On failure (worker death mid-write): leave the file untouched with the
+//     OLD content (atomic rollback via the temp + mv-rename pattern).
+//
+// Pre-fix code path: `System("rm fname")` followed by `PrintFile(fname, data)`.
+// A worker death between these two steps deleted the file with no replacement.
+// A worker death during PrintFile produced a partial file.
+//
+// Post-fix: `PrintFile(tmp, data)` followed by `System("mv tmp fname")`. The
+// `mv` is atomic on POSIX same-device filesystems, so the file is either OLD
+// or NEW at every snapshot, never partial, never deleted.
+//
+// This test exercises the success path. The failure path (mid-write crash)
+// is exercised via the companion shell test test-276-print_file-atomic.sh.
+//
+// Run from magma/test/:  magma -b test-276-print_file-atomic.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+TMP_DIR := "/tmp/test-276";
+System("rm -rf " * TMP_DIR);
+System("mkdir -p " * TMP_DIR);
+fpath := TMP_DIR * "/atomic.txt";
+
+// --- Case 1: overwrite on existing file -----------------------------------
+PrintFile(fpath, "OLD_CONTENT");
+print_file(fpath, "NEW_CONTENT" : overwrite := true);
+
+read_back := Read(fpath);
+// Read appends a newline; strip trailing whitespace for comparison.
+while #read_back gt 0 and read_back[#read_back] in {" ", "\n", "\r", "\t"} do
+    read_back := read_back[1..#read_back-1];
+end while;
+error if read_back ne "NEW_CONTENT",
+    Sprintf("Case 1 FAIL: expected 'NEW_CONTENT', got '%o'", read_back);
+printf "Case 1 OK: overwrite produces exactly NEW_CONTENT.\n";
+
+// --- Case 2: no stale .tmp.dispatch.* lingering after success -------------
+ls_out := Pipe("ls " * TMP_DIR * "/.tmp.dispatch* 2>/dev/null | wc -l", "");
+n_tmp := StringToInteger(Split(ls_out, " \n")[1]);
+error if n_tmp gt 0,
+    Sprintf("Case 2 FAIL: %o stale .tmp.dispatch.* files found", n_tmp);
+printf "Case 2 OK: no stale temp file after successful overwrite.\n";
+
+// --- Case 3: multiple sequential overwrites collapse correctly ------------
+for k in [1..10] do
+    print_file(fpath, "iteration_" * IntegerToString(k) : overwrite := true);
+end for;
+read_back := Read(fpath);
+while #read_back gt 0 and read_back[#read_back] in {" ", "\n", "\r", "\t"} do
+    read_back := read_back[1..#read_back-1];
+end while;
+error if read_back ne "iteration_10",
+    Sprintf("Case 3 FAIL: expected 'iteration_10', got '%o'", read_back);
+printf "Case 3 OK: 10 sequential overwrites converge to last value.\n";
+
+// --- Case 4: append semantics preserved (overwrite := false) --------------
+PrintFile(fpath, "BASE");
+print_file(fpath, "APPENDED" : overwrite := false);
+read_back := Read(fpath);
+error if Position(read_back, "BASE") eq 0 or Position(read_back, "APPENDED") eq 0,
+    Sprintf("Case 4 FAIL: append semantics broken; got '%o'", read_back);
+printf "Case 4 OK: overwrite:=false still appends.\n";
+
+// Cleanup
+System("rm -rf " * TMP_DIR);
+printf "\ntest-276-print_file-atomic.mag: OK (4/4 cases pass)\n";

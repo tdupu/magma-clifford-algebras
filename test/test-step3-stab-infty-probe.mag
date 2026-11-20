@@ -1,0 +1,153 @@
+// test-step3-stab-infty-probe.mag
+//
+// Issue #188 Step 3 — root-cause probe for the fast cusps orbit bug.
+//
+// On 12.4, dump and compare:
+//   (A) Fast path's Stab(infty) matrix generators (trans_inf + unit_inf)
+//       and the FP-group <stab_mats> they generate in psl2_quo.
+//   (B) Slow path's psl2_infty as the image of stabilizer_infty(SL2O) in
+//       psl2_quo.
+//   (C) Do they generate the SAME subgroup of psl2_quo?  (Compare orders.)
+//   (D) For each, compute orbits on the right cosets [1..|T|] via the
+//       stored T, and compare orbit partitions.
+//
+// Run from magma/test/:
+//   STEP3_DATA_ROOT=../../187-188-step1/magma magma -b test-step3-stab-infty-probe.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+data_root := GetEnv("STEP3_DATA_ROOT");
+if data_root eq "" then data_root := "../"; end if;
+SetLMFDBRootFolder(data_root);
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+label     := "2.1.m4.1.2.1.1.2.1.1.12.4";
+SL2O      := clifford_bianchi_group(ord_label);
+O         := clifford_order(SL2O);
+cl        := clifford_algebra(O);
+cl_mag    := get_algebra(cl);
+M2        := MatrixAlgebra(cl_mag, 2);
+data_dir  := get_lmfdb_gamma0_path(O);
+
+X := load_lmfdb_gamma0(Split(Read(data_dir * label), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                : i in [1..2], j in [1..2]];
+_ := Gamma0_fp(SL2O, alpha);
+_, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+T_mat_raw := d_entry["right_transversal_matrix"];
+T_mat     := [M2 ! Eltseq(M) : M in T_mat_raw];
+n         := #T_mat;
+Gamma0_grp := d_entry["group"];
+incl       := d_entry["inclusion"];
+PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+psl2_quo   := fp_group(SL2O);
+
+printf "Entry %o, |T|=%o, |psl2:PSigma|=%o\n\n",
+    label, n, Index(psl2_quo, PSigma);
+
+// --- (A) Fast path Stab(infty) generators
+uns       := units(O);
+trans_inf := [translation_matrix(b) : b in vec_basis(O)];
+unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`star(u)^-1])
+              : u in uns | u ne -(cl ! 1)];
+stab_mats := trans_inf cat unit_inf;
+printf "[A] Fast-path stab_mats count = %o  (trans=%o, units=%o)\n",
+    #stab_mats, #trans_inf, #unit_inf;
+printf "    Units list (excluded -1): %o\n", [u : u in uns | u ne -(cl ! 1)];
+
+stab_mats_fp := [matrix_to_fp_element(SL2O, g) : g in stab_mats];
+fast_stab_psl2 := sub<psl2_quo | stab_mats_fp>;
+printf "    <fast stab>  in psl2: order=%o   index=%o\n",
+    Order(fast_stab_psl2), Index(psl2_quo, fast_stab_psl2);
+
+// --- (B) Slow path psl2_infty
+sl2_infty, stab_to_psl2, gens_infty := stabilizer_infty(SL2O);
+psl2_infty := stab_to_psl2(sl2_infty);
+printf "\n[B] Slow-path psl2_infty (via stabilizer_infty(SL2O)):\n";
+printf "    sl2_infty Ngens=%o, gens_infty (matrices)=%o\n",
+    Ngens(sl2_infty), #gens_infty;
+printf "    psl2_infty order=%o   index=%o\n",
+    Order(psl2_infty), Index(psl2_quo, psl2_infty);
+
+// --- (C) Are they equal?
+printf "\n[C] Subgroup comparison:\n";
+ab_eq    := fast_stab_psl2 eq psl2_infty;
+a_in_b   := fast_stab_psl2 subset psl2_infty;
+b_in_a   := psl2_infty subset fast_stab_psl2;
+printf "    fast == slow? %o\n", ab_eq;
+printf "    fast subset slow? %o\n", a_in_b;
+printf "    slow subset fast? %o\n", b_in_a;
+if not ab_eq then
+    if a_in_b and not b_in_a then
+        printf "    *** FAST IS SMALLER than slow — fast missing generators ***\n";
+        printf "    Index of fast in slow = %o\n", Index(psl2_infty, fast_stab_psl2);
+    elif b_in_a and not a_in_b then
+        printf "    *** FAST IS LARGER than slow — fast has extra (suspicious) ***\n";
+        printf "    Index of slow in fast = %o\n", Index(fast_stab_psl2, psl2_infty);
+    else
+        printf "    *** NEITHER CONTAINS THE OTHER (deeply weird) ***\n";
+    end if;
+end if;
+
+// --- (D) Compute orbits on T (via coset_table) from both and compare
+printf "\n[D] Orbits on [1..%o] from each Stab(infty):\n", n;
+
+Sn := SymmetricGroup(n);
+ct := coset_table(SL2O, alpha, T_mat);
+
+function build_perms(mats_list)
+    perms := [];
+    for g in mats_list do
+        word := Eltseq(matrix_to_sl2_fp_element(SL2O, g));
+        p := Sn ! [1..n];
+        for i in word do
+            if i gt 0 then
+                p := p * ct[i];
+            else
+                p := p * (ct[-i])^-1;
+            end if;
+        end for;
+        Append(~perms, p);
+    end for;
+    return perms;
+end function;
+
+// Convert slow gens (matrices) similarly
+slow_gens_mats := [M2 ! Eltseq(g) : g in gens_infty];
+printf "    fast generates from %o matrices\n", #stab_mats;
+printf "    slow gens_infty has %o matrices\n", #slow_gens_mats;
+
+fast_perms := build_perms(stab_mats);
+slow_perms := build_perms(slow_gens_mats);
+
+K_fast := sub<Sn | fast_perms>;
+K_slow := sub<Sn | slow_perms>;
+orbs_fast := Orbits(K_fast);
+orbs_slow := Orbits(K_slow);
+
+printf "    fast: |K|=%o, #orbits=%o\n", Order(K_fast), #orbs_fast;
+printf "    slow: |K|=%o, #orbits=%o\n", Order(K_slow), #orbs_slow;
+printf "    fast orbit sizes: %o\n", Sort([#o : o in orbs_fast]);
+printf "    slow orbit sizes: %o\n", Sort([#o : o in orbs_slow]);
+
+// If orbit partitions are different, identify a coset index where they
+// disagree — that's the smoking gun.
+if orbs_fast ne orbs_slow then
+    printf "\n    Orbit partitions DIFFER.  Examples of disagreement:\n";
+    // For each i in [1..n], compute its orbit under each.
+    diffs := 0;
+    for i in [1..Min(20, n)] do
+        of := [o : o in orbs_fast | i in o][1];
+        os := [o : o in orbs_slow | i in o][1];
+        if of ne os then
+            diffs +:= 1;
+            printf "      coset %o: fast-orbit=%o, slow-orbit=%o\n",
+                i, Sort(SetToSequence(of)), Sort(SetToSequence(os));
+            if diffs ge 3 then break; end if;
+        end if;
+    end for;
+end if;
+
+quit;

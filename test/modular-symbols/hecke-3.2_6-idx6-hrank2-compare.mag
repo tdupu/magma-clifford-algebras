@@ -1,0 +1,113 @@
+// hecke-3.2_6-idx6-hrank2-compare.mag
+// Compare Hecke eigenvalues for the three index-6, hrank=2 subgroups of SL2(O)
+// where O is the 3.2_6 quaternion order (disc = -576 = -2^6 * 3^2).
+//
+// Bad primes (dividing disc): 2, 3  ->  T(2)=T(3)=0 expected.
+// Good primes tested: 5, 7, 11.
+//
+// Subgroups (prelabel 6.6-1e4-6-1-2e3):
+//   .a  3.2_6.m576.192.24.1.36.6.1.1.6.6-1e4-6-1-2e3.a  [computed: T(5)=+/-48]
+//   .c  3.2_6.m576.192.24.1.36.6.1.1.6.6-1e4-6-1-2e3.c
+//   .e  3.2_6.m576.192.24.1.36.6.1.1.6.6-1e4-6-1-2e3.e
+//
+// Run: cd magma/test && magma modular-symbols/hecke-3.2_6-idx6-hrank2-compare.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.2_6.m576.192.24.1.36.6.1.1";
+sub_labels := [
+    order_label * ".6.6-1e4-6-1-2e3.a",
+    order_label * ".6.6-1e4-6-1-2e3.c",
+    order_label * ".6.6-1e4-6-1-2e3.e"
+];
+// bad primes: 2, 3 (divide disc = -576); good primes: 5, 7, 11
+primes := [2, 3, 5, 7, 11];
+
+print "Loading PSL2O for", order_label, "...";
+PSL2O  := clifford_bianchi_group(order_label);
+O      := clifford_order(PSL2O);
+cl     := get_clifford_algebra(O);
+cl_mag := get_algebra(cl);
+print "Loaded PSL2O.";
+
+alpha_list := [Matrix(2, 2, [cl_mag | p, 0, 0, 1]) : p in primes];
+
+Rx<x> := PolynomialRing(Z);
+
+for sub_label in sub_labels do
+    printf "\n===========================================================\n";
+    printf "Subgroup: %o\n", sub_label;
+    printf "===========================================================\n";
+
+    fpath := get_data_folder() * "subgroups/" * order_label * "/" * sub_label;
+    X := read_lmfdb_psl2_grp_cliff_sub(fpath);
+    printf "  stored hrank=%o  index=%o  manin=%o  cusps=%o\n",
+        X`homological_rank, X`index, X`manin_rank, X`num_cusps;
+
+    grp, incl, mat_gens, idx, mat_reps := subgroup_fp(PSL2O, X);
+    PSigma := incl(grp);
+
+    H1X, hrank := relative_h1(PSL2O, PSigma);
+    printf "  computed hrank=%o\n", hrank;
+
+    MS    := modular_symbols(PSigma, PSL2O : method := "farey_cycles_v2");
+    MS_tf := manin_symbols_tf(MS);
+    n     := TorsionFreeRank(MS_tf);
+    printf "  manin_rank=%o\n", n;
+
+    // Hecke matrices
+    Tmats := [];
+    for k in [1..#alpha_list] do
+        T := hecke_matrix_tf(MS, alpha_list[k]);
+        Append(~Tmats, T);
+    end for;
+    TmatsQ := [ChangeRing(M, Q) : M in Tmats];
+
+    print "";
+    print "  Hecke matrices:";
+    for k in [1..#primes] do
+        printf "    T(%o) = %o\n", primes[k], Tmats[k];
+    end for;
+
+    print "";
+    print "  Characteristic polynomials:";
+    facs := [];
+    for k in [1..#primes] do
+        cp  := CharacteristicPolynomial(Tmats[k]);
+        fac := Factorization(cp);
+        Append(~facs, fac);
+        printf "    CharPoly(T(%o)) = %o\n", primes[k], cp;
+    end for;
+
+    print "";
+    print "  Rational eigenvalues:";
+    for k in [1..#TmatsQ] do
+        printf "    T(%o):", primes[k];
+        for f in facs[k] do
+            if Degree(f[1]) eq 1 then
+                ev := -Coefficient(f[1], 0);
+                printf " %o", ev;
+            end if;
+        end for;
+        printf "\n";
+    end for;
+
+    print "";
+    print "  Simultaneous eigenspaces:";
+    ces := CommonEigenspaces(TmatsQ);
+    printf "    #spaces = %o\n", #ces;
+    for i in [1..#ces] do
+        E  := ces[i];
+        b  := Basis(E)[1];
+        j0 := Min({k : k in [1..n] | b[k] ne 0});
+        evs := [Sprintf("T(%o)=%o", primes[k], (b * TmatsQ[k])[j0] / b[j0]) : k in [1..#TmatsQ]];
+        printf "    Space %o (dim %o): %o\n", i, Dimension(E), Join(evs, ", ");
+    end for;
+end for;
+
+print "";
+print "Done.";
+quit;

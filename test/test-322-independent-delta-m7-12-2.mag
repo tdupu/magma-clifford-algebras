@@ -1,0 +1,158 @@
+/*
+test-322-independent-delta-m7-12-2.mag
+Independent computation of the cusp-link image rank δ for Q(√-7) .12.2
+WITHOUT calling langlands_decomposition, relative_h1, pi_repn, or mult_part.
+
+APPROACH:
+  Use stab_fp(SL2O, c) to get the translation generators of Stab_{PSL2(O)}(c)
+  as FP elements — stab_fp does NOT call langlands_decomposition; it computes
+  translations directly from vec_basis(O) and conjugation.
+
+  For each cusp c, filter to the subset of trans_gens in PSigma, then map
+  to PSigma^ab and compute the image rank.
+
+  delta = rank of combined image in PSigma^ab.
+
+Expected:
+  - If delta=1: relative_h1 over-counts (bug); consistent with manin_rank=2
+  - If delta=2: relative_h1 correct; the farey_cycles_v2 under-relates (bug)
+
+Run from magma/test/:  magma test-322-independent-delta-m7-12-2.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+printf "=== test-322-independent-delta-m7-12-2 ===\n";
+printf "Computing delta for Q(sqrt(-7)).12.2 via stab_fp (no langlands_decomposition)\n\n";
+
+ORDER_LABEL := "2.7.m7.28.14.1.7.7.1.1";
+G0_LABEL    := "2.7.m7.28.14.1.7.7.1.1.12.2";
+
+// ── Load SL₂(O) and stored gamma0 data ───────────────────────────────────────
+SL2O := clifford_bianchi_group(ORDER_LABEL);
+O    := clifford_order(SL2O);
+psl2 := fp_group(SL2O);
+
+fpath := get_data_folder() * "gamma0/" * ORDER_LABEL * "/" * G0_LABEL;
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+
+printf "Stored data for %o:\n", G0_LABEL;
+printf "  abelianization:   %o  (free rank=%o)\n", X`abelianization, X`rank;
+printf "  homological_rank: %o\n", X`homological_rank;
+printf "  manin_rank:       %o\n", X`manin_rank;
+printf "  num_cusps:        %o\n", X`num_cusps;
+printf "  index:            %o\n", X`index;
+printf "Elapsed: %.2os\n\n", Cputime(T0);
+
+// ── Build PSigma via fresh Gamma0_fp ─────────────────────────────────────────
+printf "Building PSigma via Gamma0_fp...\n";
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+D      := M2 ! [cl_mag | -6, 0, 0, -2];
+
+_ := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+if not ok then printf "ERROR: Gamma0_fp failed\n"; quit; end if;
+
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+printf "  PSigma: Index=%o  Ngens=%o\n", Index(psl2, PSigma), Ngens(PSigma);
+printf "Elapsed: %.2os\n\n", Cputime(T0);
+
+// ── AbelianQuotient of PSigma ─────────────────────────────────────────────────
+PSigma_ab, ab_map := AbelianQuotient(PSigma);
+ab_rank := TorsionFreeRank(PSigma_ab);
+printf "PSigma^ab: invariants=%o  free_rank=%o\n", Invariants(PSigma_ab), ab_rank;
+printf "Elapsed: %.2os\n\n", Cputime(T0);
+
+// ── Get cusps (no transversal, no langlands) ──────────────────────────────────
+printf "Getting cusps(SL2O, PSigma) [no transversal]...\n";
+cusp_reps := cusps(SL2O, PSigma);
+num_c := #cusp_reps;
+printf "  num_cusps = %o\n", num_c;
+for k := 1 to num_c do
+    printf "  Cusp %o: %o\n", k, cusp_reps[k];
+end for;
+printf "Elapsed: %.2os\n\n", Cputime(T0);
+
+// ── Compute translation generators at each cusp via stab_fp ──────────────────
+// stab_fp(SL2O, c) returns:
+//   trans_gens — FP elements for translations fixing c in PSL₂(O)
+//   unit_gens  — FP elements for unit-diagonal matrices fixing c
+//   mat        — AlgMatElt with mat(c) = ∞
+// It does NOT call langlands_decomposition, pi_repn, or mult_part.
+
+all_ab_images := [];
+
+for ci := 1 to num_c do
+    c := cusp_reps[ci];
+    printf "--- Cusp %o: %o ---\n", ci, c;
+
+    trans_gens, unit_gens, mat := stab_fp(SL2O, c);
+    printf "  stab_fp: %o trans_gens, %o unit_gens, mat maps c->inf\n",
+        #trans_gens, #unit_gens;
+    printf "  mat = %o\n", mat;
+
+    // Filter: which trans_gens are in PSigma?
+    in_PSigma := [];
+    for k := 1 to #trans_gens do
+        t := trans_gens[k];
+        if psl2 ! t in PSigma then
+            Append(~in_PSigma, t);
+        end if;
+    end for;
+    printf "  trans_gens in PSigma: %o / %o\n", #in_PSigma, #trans_gens;
+
+    // Map each to PSigma^ab
+    for k := 1 to #in_PSigma do
+        t := in_PSigma[k];
+        t_PSigma := PSigma ! (psl2 ! t);
+        ab_img := ab_map(t_PSigma);
+        printf "  trans[%o] -> ab_image = %o\n", k, Eltseq(ab_img);
+        Append(~all_ab_images, ab_img);
+    end for;
+    printf "Elapsed: %.2os\n", Cputime(T0);
+end for;
+
+// ── Compute δ = rank of combined image ───────────────────────────────────────
+printf "\n=== RESULT ===\n";
+printf "Total cusp-link generators (in PSigma, all cusps): %o\n", #all_ab_images;
+
+if #all_ab_images eq 0 then
+    delta := 0;
+    printf "delta = 0 (no translation generators in PSigma at any cusp)\n";
+else
+    img_sub := sub<PSigma_ab | all_ab_images>;
+    delta := TorsionFreeRank(img_sub);
+    printf "Image subgroup invariants: %o\n", Invariants(img_sub);
+    printf "delta (free rank of cusp-link image) = %o\n", delta;
+end if;
+
+// Sanity check
+manin_rank_formula := ab_rank - delta + (num_c - 1);
+printf "\nSanity check (defect formula):\n";
+printf "  rank PSigma^ab  = %o\n", ab_rank;
+printf "  delta           = %o\n", delta;
+printf "  num_cusps       = %o\n", num_c;
+printf "  predicted Manin rank = %o - %o + %o = %o\n",
+    ab_rank, delta, num_c - 1, manin_rank_formula;
+printf "  stored   manin_rank  = %o\n", X`manin_rank;
+
+if manin_rank_formula eq X`manin_rank then
+    printf "  CONSISTENT: stored manin_rank=%o matches formula prediction.\n",
+        X`manin_rank;
+    printf "  => If delta correct, relative_h1 is CORRECT and farey_cycles_v2 is buggy.\n";
+elif manin_rank_formula eq 2 and delta eq 1 then
+    printf "  INCONSISTENT with stored but CONSISTENT with 'correct' manin_rank=2.\n";
+    printf "  => delta=1 means relative_h1 OVER-COUNTS (returns rank 0 instead of 1).\n";
+else
+    printf "  INCONSISTENT. Predicted=%o, stored=%o.\n",
+        manin_rank_formula, X`manin_rank;
+end if;
+
+printf "\n=== done: CPU=%.2os ===\n", Cputime(T0);
+quit;

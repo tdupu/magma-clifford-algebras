@@ -1,0 +1,82 @@
+// sweep-stale-on-upf.mag
+//
+// For every stored Gamma0 entry across all orders, check whether
+// defining_element == smith_normal_form_canonical(defining_element).
+// Report all stale entries (where they differ). Pre-#182 entries had
+// non-canonical SNF defining_elements that the post-#182 code skips
+// instead of overwriting.
+//
+// Run on UPF from ~/hecke/magma/test:
+//   magma sweep-stale-on-upf.mag > /tmp/stale-sweep.log 2>&1
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+gamma0_root := "../DATA/gamma0/";
+orders := Split(Pipe("ls " * gamma0_root, ""), "\n");
+orders := [o : o in orders | #o gt 0];
+Sort(~orders);
+
+printf "=== Stale-defining_element sweep across %o orders ===\n\n", #orders;
+
+stale_files := [];
+order_stats := AssociativeArray();
+
+for ord_label in orders do
+    printf "--- Order %o ---\n", ord_label;
+    sub_dir := gamma0_root * ord_label * "/";
+    fnames  := [f : f in Split(Pipe("ls " * sub_dir, ""), "\n") | #f gt 0];
+
+    n_stale := 0; n_ok := 0; n_err := 0;
+    try
+        SL2O   := clifford_bianchi_group(ord_label);
+        O      := clifford_order(SL2O);
+        cl_mag := get_algebra(clifford_algebra(O));
+        M2     := MatrixAlgebra(cl_mag, 2);
+    catch e
+        printf "  SKIP (clifford_bianchi_group failed)\n";
+        continue;
+    end try;
+
+    for f in fnames do
+        path := sub_dir * f;
+        try
+            X      := load_lmfdb_gamma0(Split(Read(path), "\n")[1]);
+            beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+            beta   := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+            D_can, _, _ := smith_normal_form_canonical(beta, O);
+            if beta ne D_can then
+                n_stale +:= 1;
+                Append(~stale_files, path);
+            else
+                n_ok +:= 1;
+            end if;
+        catch e
+            n_err +:= 1;
+            printf "  ERR %o\n", f;
+        end try;
+    end for;
+
+    order_stats[ord_label] := [n_ok, n_stale, n_err];
+    printf "  ok=%o stale=%o err=%o\n", n_ok, n_stale, n_err;
+end for;
+
+printf "\n=== Per-order summary ===\n";
+total_ok := 0; total_stale := 0; total_err := 0;
+sorted_orders := Sort([k : k in Keys(order_stats)]);
+for k in sorted_orders do
+    s := order_stats[k];
+    total_ok    +:= s[1];
+    total_stale +:= s[2];
+    total_err   +:= s[3];
+    printf "  %o  ok=%o stale=%o err=%o\n", k, s[1], s[2], s[3];
+end for;
+printf "\nTOTAL: ok=%o stale=%o err=%o (n_files=%o)\n",
+    total_ok, total_stale, total_err, total_ok + total_stale + total_err;
+
+printf "\n=== STALE FILE LIST (one per line, full path on UPF) ===\n";
+for f in stale_files do
+    printf "%o\n", f;
+end for;

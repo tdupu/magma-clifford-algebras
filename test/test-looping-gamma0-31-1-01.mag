@@ -1,0 +1,225 @@
+// test-investigate-gamma0-31-1.mag — diagnose dispatch ERROR on
+// 2.1.m4.1.2.1.1.2.1.1.31.1 (Gaussian, pdet=31 inert, ideal norm 961).
+//
+// Hypotheses being tested:
+//   H1 (#264): eigenspaces are K-rational; CanChangeRing(b, Q) = false.
+//   H2 (#219): Hecke matrices don't commute; CommonEigenspaces crashes.
+//   H3 (#265 deep): something further upstream (workaround merged).
+//   H4: different bug entirely.
+//
+// Run from magma/test/:  magma test-investigate-gamma0-31-1.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+T_overall := Cputime();
+
+// ── Setup ────────────────────────────────────────────────────────────────
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_label := "2.1.m4.1.2.1.1.2.1.1.31.1";
+gamma0_fpath := "../DATA/gamma0/" cat order_label cat "/" cat gamma0_label;
+
+printf "=== Investigating %o ===\n", gamma0_label;
+printf "File: %o\n", gamma0_fpath;
+
+T := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl   := get_clifford_algebra(O);
+cl_m := get_algebra(cl);
+M2   := MatrixAlgebra(cl_m, 2);
+printf "Loaded SL2O in %.2o s\n", Cputime(T);
+
+// ── Step 1: Read LMFDB object from disk ──────────────────────────────────
+T := Cputime();
+X := read_lmfdb_gamma0(gamma0_fpath : single := true)[1];
+printf "Read LMFDB gamma0 object in %.2o s\n", Cputime(T);
+
+printf "\n--- Stored attributes ---\n";
+printf "label                       = %o\n", X`label;
+printf "defining_element_label      = %o\n", X`defining_element_label;
+printf "level_norm                  = %o\n", X`level_norm;
+printf "index                       = %o\n", X`index;
+printf "rank (abelianization rank)  = %o\n", X`rank;
+printf "num_cusps                   = %o\n", X`num_cusps;
+printf "manin_rank                  = %o\n", X`manin_rank;
+printf "homological_rank            = %o\n", X`homological_rank;
+printf "order                       = %o\n", X`order;
+
+// Try to detect None() value (\N in storage)
+hrank_stored_set := false;
+try
+    hrank_val := X`homological_rank;
+    // None() vs integer test
+    if Type(hrank_val) eq RngIntElt then
+        hrank_stored_set := true;
+        printf "homological_rank IS stored (integer): %o\n", hrank_val;
+    else
+        printf "homological_rank type: %o\n", Type(hrank_val);
+    end if;
+catch e
+    printf "homological_rank read error: %o\n", e`Object;
+end try;
+
+// ── Step 2: Build the FP group from storage via Gamma0_fp ────────────────
+T := Cputime();
+beta := dejsonify_matrix(cl_m, X`defining_element);
+beta_m2 := M2 ! [beta[i][j] : i in [1..2], j in [1..2]];
+printf "\nbeta (defining element) = %o\n", beta_m2;
+
+printf "\nCalling Gamma0_fp via label...\n";
+gamma0_grp, inclusion, mat_gens := Gamma0_fp(SL2O, X`defining_element_label);
+printf "Gamma0_fp loaded in %.2o s; Ngens=%o\n", Cputime(T), Ngens(gamma0_grp);
+
+// Get the dict entry to retrieve PSigma
+ok_dict, d_entry := IsDefined(SL2O`gamma0fp_dict, beta_m2);
+if not ok_dict then
+    // Try the un-M2-coerced form
+    ok_dict, d_entry := IsDefined(SL2O`gamma0fp_dict, beta);
+end if;
+if not ok_dict then
+    printf "ERROR: could not find beta key in gamma0fp_dict. Keys:\n";
+    for k in Keys(SL2O`gamma0fp_dict) do
+        printf "  %o\n", k;
+    end for;
+    quit;
+end if;
+
+// ── Step 3: Build PSigma and modular symbols ─────────────────────────────
+T := Cputime();
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+printf "PSigma built in %.2o s\n", Cputime(T);
+
+T := Cputime();
+printf "\nBuilding modular symbols (farey_cycles_v2)...\n";
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "MS built in %.2o s\n", Cputime(T);
+
+T := Cputime();
+TF, _ := manin_symbols_tf(MS);
+n_tf := Ngens(TF);
+printf "manin_symbols_tf done in %.2o s; ngens (manin_rank candidate) = %o\n", Cputime(T), n_tf;
+
+// Live homological rank
+live_hrank := n_tf - (X`num_cusps - 1);
+printf "Live homological_rank = manin_rank - (num_cusps-1) = %o - %o = %o\n",
+    n_tf, X`num_cusps - 1, live_hrank;
+
+if live_hrank le 0 then
+    printf "\nLive homological_rank <= 0. Nothing to decompose. Exiting.\n";
+    quit;
+end if;
+
+// ── Step 4: Build Hecke matrices for p=3 and p=5 ─────────────────────────
+printf "\n--- Hecke decomposition ---\n";
+
+gauss := func<a, b | cl_m ! [a, b]>;
+primes_to_try := [3, 5];
+alpha_list := [M2 ! [gauss(p, 0), gauss(0, 0), gauss(0, 0), gauss(1, 0)] : p in primes_to_try];
+printf "Alpha matrices for primes %o\n", primes_to_try;
+
+TmatsQ := [];
+for i in [1..#alpha_list] do
+    T := Cputime();
+    p := primes_to_try[i];
+    printf "Building hecke_matrix_tf for p=%o ...\n", p;
+    Tmat := hecke_matrix_tf(MS, alpha_list[i]);
+    TmatQ := ChangeRing(Tmat, Q);
+    Append(~TmatsQ, TmatQ);
+    printf "  Done in %.2o s; size %o x %o\n",
+        Cputime(T), NumberOfRows(TmatQ), NumberOfColumns(TmatQ);
+end for;
+
+// ── Step 5: Commutation check ────────────────────────────────────────────
+printf "\n--- Commutation check ---\n";
+commute := TmatsQ[1] * TmatsQ[2] eq TmatsQ[2] * TmatsQ[1];
+printf "T(3) * T(5) eq T(5) * T(3) : %o\n", commute;
+
+if not commute then
+    // Compute commutator magnitude
+    C := TmatsQ[1] * TmatsQ[2] - TmatsQ[2] * TmatsQ[1];
+    nonzero := #[<i,j> : i in [1..NumberOfRows(C)], j in [1..NumberOfColumns(C)] | C[i,j] ne 0];
+    printf "Commutator has %o non-zero entries (out of %o^2)\n",
+        nonzero, NumberOfRows(C);
+end if;
+
+// ── Step 6: CommonEigenspaces ────────────────────────────────────────────
+printf "\n--- CommonEigenspaces ---\n";
+ces_success := false;
+ces := [];
+try
+    T := Cputime();
+    ces := CommonEigenspaces(TmatsQ);
+    printf "CommonEigenspaces completed in %.2o s, returned %o spaces\n", Cputime(T), #ces;
+    ces_success := true;
+catch e
+    printf "CommonEigenspaces FAILED: %o\n", e`Object;
+end try;
+
+if not ces_success then
+    printf "\n=== VERDICT (Hecke matrices) ===\n";
+    printf "commute=%o, CommonEigenspaces crashed.\n", commute;
+    printf "Total time: %.2o s\n", Cputime(T_overall);
+    quit;
+end if;
+
+// ── Step 7: Report each eigenspace ───────────────────────────────────────
+printf "\n--- Eigenspaces ---\n";
+ratio_q_count := 0;
+ratio_k_count := 0;
+for i in [1..#ces] do
+    E := ces[i];
+    R := BaseRing(E);
+    d := Dimension(E);
+    printf "E[%o]: dim=%o, BaseRing=%o", i, d, R;
+    if Type(R) eq FldNum then
+        printf ", deg=%o, defpoly=%o", Degree(R), DefiningPolynomial(R);
+    end if;
+    printf "\n";
+
+    if d eq 1 then
+        b := Basis(E)[1];
+        can, b_q := CanChangeRing(b, Q);
+        printf "  Dimension 1; CanChangeRing(b, Q) = %o\n", can;
+        if can then
+            ratio_q_count +:= 1;
+        else
+            ratio_k_count +:= 1;
+            // Print min poly of first non-zero entry to see field
+            try
+                nz := [k : k in [1..NumberOfColumns(Parent(b))] | b[k] ne 0];
+                if #nz gt 0 then
+                    mp := MinimalPolynomial(b[nz[1]]);
+                    printf "  first non-zero entry b[%o], min poly: %o\n", nz[1], mp;
+                end if;
+            catch e2
+                printf "  (cannot compute min poly: %o)\n", e2`Object;
+            end try;
+        end if;
+    end if;
+end for;
+
+// ── Final verdict ────────────────────────────────────────────────────────
+printf "\n=== VERDICT ===\n";
+printf "Stored homological_rank: %o\n", X`homological_rank;
+printf "Live   homological_rank: %o\n", live_hrank;
+printf "Hecke commute: %o\n", commute;
+printf "CommonEigenspaces completed: %o\n", ces_success;
+printf "#eigenspaces: %o\n", #ces;
+printf "1-dim Q-rational: %o\n", ratio_q_count;
+printf "1-dim K-rational (non-Q): %o\n", ratio_k_count;
+printf "Total wall-clock: %.2o s\n", Cputime(T_overall);
+
+if ces_success and ratio_k_count gt 0 and ratio_q_count eq 0 then
+    printf "==> Likely #264: K-rational eigenforms.\n";
+elif not ces_success and not commute then
+    printf "==> Likely #219: Hecke matrices don't commute.\n";
+elif not ces_success and commute then
+    printf "==> H3-deep or H4: CommonEigenspaces failure despite commuting.\n";
+elif ratio_q_count gt 0 then
+    printf "==> Has Q-rational eigenforms; bug is elsewhere (H4).\n";
+end if;
+
+quit;

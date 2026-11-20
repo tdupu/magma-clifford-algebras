@@ -1,0 +1,186 @@
+// test-intersection-methods-06.mag
+//
+// Compute a Reidemeister-Schreier presentation of Gamma0(D1) cap Gamma0(D2)
+// by calling the presentation() intrinsic from package-magma-fixes directly.
+//
+// Steps:
+//   1. build ct1, ct2 (coset tables for H1, H2 from stored transversals)
+//   2. diagonal BFS on T1 x T2 -> ct3, tv (coset table + transversal for H1 cap H2)
+//   3. call presentation(sl2, ct3, tv, mem_fp)
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 4);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+
+"Loading stored Gamma0 data...";
+t0 := Cputime();
+load_gamma0_data(SL2O);
+add_snfs_to_gamma0(~SL2O);
+Sprintf("Loaded and rekeyed: %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+"";
+
+// ============================================================
+// Find a level-15 collision.
+// ============================================================
+_, col_data := snfs_up_to(O, 20);
+
+found := false;
+for D_n in Keys(col_data) do
+    t            := col_data[D_n];
+    D_alpha      := t[1];
+    D_beta_prime := t[3];
+    if Z ! Eltseq(pdet(D_n))[1] ne 15 then continue; end if;
+    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) then continue; end if;
+    if not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then continue; end if;
+    if #SL2O`gamma0fp_dict[D_alpha] lt 5 then continue; end if;
+    if #SL2O`gamma0fp_dict[D_beta_prime] lt 5 then continue; end if;
+    found := true;
+    break;
+end for;
+assert found, "No level-15 collision found.";
+
+idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
+idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+idx_expected := idx_alpha * idx_beta;
+Sprintf("D_alpha pdet=%o (idx=%o), D_beta_prime pdet=%o (idx=%o), expected |T3|=%o",
+    Z!Eltseq(pdet(D_alpha))[1], idx_alpha,
+    Z!Eltseq(pdet(D_beta_prime))[1], idx_beta, idx_expected);
+"";
+
+T1 := SL2O`gamma0fp_dict[D_alpha][5];
+T2 := SL2O`gamma0fp_dict[D_beta_prime][5];
+n1 := #T1;
+n2 := #T2;
+
+sl2      := sl2_fp(SL2O);
+mat_gens := [fp_element_to_matrix(SL2O, sl2.j) : j in [1..Ngens(sl2)]];
+ng       := #mat_gens;
+
+mem1 := Gamma0_mat_test(SL2O, D_alpha);
+mem2 := Gamma0_mat_test(SL2O, D_beta_prime);
+
+// ============================================================
+// Step 1: build ct1, ct2 from stored transversals.
+//
+// rho1[j][i] = k  means  T1[i] * mat_gens[j] * T1[k]^{-1}  in H1.
+// ct1[j] = Sym(n1) permutation for the j-th generator.
+// ============================================================
+"Building ct1 and ct2...";
+t_ct12 := Cputime();
+
+T1_inv := [T1[i]^-1 : i in [1..n1]];
+rho1 := [[0 : _ in [1..n1]] : _ in [1..ng]];
+for j in [1..ng] do
+    for i in [1..n1] do
+        m := T1[i] * mat_gens[j];
+        for k in [1..n1] do
+            if mem1(m * T1_inv[k]) then rho1[j][i] := k; break; end if;
+        end for;
+        error if rho1[j][i] eq 0, Sprintf("ct1: no rep for i=%o j=%o", i, j);
+    end for;
+end for;
+ct1 := [SymmetricGroup(n1) ! rho1[j] : j in [1..ng]];
+
+T2_inv := [T2[i]^-1 : i in [1..n2]];
+rho2 := [[0 : _ in [1..n2]] : _ in [1..ng]];
+for j in [1..ng] do
+    for i in [1..n2] do
+        m := T2[i] * mat_gens[j];
+        for k in [1..n2] do
+            if mem2(m * T2_inv[k]) then rho2[j][i] := k; break; end if;
+        end for;
+        error if rho2[j][i] eq 0, Sprintf("ct2: no rep for i=%o j=%o", i, j);
+    end for;
+end for;
+ct2 := [SymmetricGroup(n2) ! rho2[j] : j in [1..ng]];
+
+Sprintf("  ct1 (%o cosets) and ct2 (%o cosets) built  %.2o s", n1, n2, Cputime(t_ct12));
+"";
+
+// ============================================================
+// Step 2: diagonal BFS on pairs of T1 x T2 coset indices.
+//
+// Pass 1: enumerate all reachable (i,k) pairs in BFS order.
+//   T3[m]      = matrix word along BFS path (for index verification).
+//   tv_fp[m]   = FP word (element of sl2) along same path.
+//   tv_path[m] = sequence of generator indices (1..ng) along path.
+//   pair_seq[m] = (i,k) T1xT2 index pair for coset m.
+//
+// Pass 2: build rho3 and ct3 from pair_seq using ct1, ct2.
+// ============================================================
+"Running diagonal BFS (pass 1)...";
+t_bfs := Cputime();
+
+encode     := func<i,k | (i-1)*n2 + k>;
+T3         := [mat_gens[1]^0];      // identity matrix at coset index 1
+pair_to_m3 := AssociativeArray();
+pair_to_m3[encode(1,1)] := 1;
+pair_seq   := [<1,1>];
+tv_fp      := [sl2.0];              // identity FP element at coset index 1
+tv_path    := [[Z|]];               // empty path at coset index 1
+
+queue := [<1,1>];
+while #queue gt 0 do
+    p := queue[1]; Remove(~queue, 1);
+    i := p[1]; k := p[2];
+    m3       := pair_to_m3[encode(i,k)];
+    cur_word := tv_fp[m3];
+    cur_path := tv_path[m3];
+    for j in [1..ng] do
+        ni := i^ct1[j];
+        nk := k^ct2[j];
+        c  := encode(ni, nk);
+        if not IsDefined(pair_to_m3, c) then
+            nm3 := #T3 + 1;
+            pair_to_m3[c] := nm3;
+            Append(~T3,       T3[m3] * mat_gens[j]);
+            Append(~tv_fp,    cur_word * sl2.j);
+            Append(~tv_path,  Append(cur_path, j));
+            Append(~pair_seq, <ni,nk>);
+            Append(~queue,    <ni,nk>);
+        end if;
+    end for;
+end while;
+
+n3 := #T3;
+Sprintf("  |T3| = %o  (expected %o)  %.2o s", n3, idx_expected, Cputime(t_bfs));
+Sprintf("  Index check: %o", n3 eq idx_expected select "PASS" else "FAIL");
+"";
+
+"Building ct3 (pass 2)...";
+t_ct3 := Cputime();
+rho3 := [[0 : _ in [1..n3]] : _ in [1..ng]];
+for m3 in [1..n3] do
+    i := pair_seq[m3][1];
+    k := pair_seq[m3][2];
+    for j in [1..ng] do
+        rho3[j][m3] := pair_to_m3[encode(i^ct1[j], k^ct2[j])];
+    end for;
+end for;
+ct3 := [SymmetricGroup(n3) ! rho3[j] : j in [1..ng]];
+Sprintf("  ct3 built  %.2o s", Cputime(t_ct3));
+"";
+
+// Assemble tv in the format <fp_word, path> expected by presentation().
+tv := [<tv_fp[i], tv_path[i]> : i in [1..n3]];
+
+// Membership oracle for H1 cap H2, tested on FP elements of sl2.
+mem_fp := func<w |
+    mem1(fp_element_to_matrix(SL2O, w)) and
+    mem2(fp_element_to_matrix(SL2O, w))>;
+
+// ============================================================
+// Step 3: call presentation() from package-magma-fixes.
+// ============================================================
+"Running presentation() (Reidemeister-Schreier)...";
+tP := Cputime();
+H_pres, H_to_sl2, rewrite := presentation(sl2, ct3, tv, mem_fp);
+Sprintf("  Generators: %o  Relations: %o  %.2o s",
+    Ngens(H_pres), #Relations(H_pres), Cputime(tP));

@@ -1,0 +1,153 @@
+// test-335-permutation-search.mag
+// For issue #335: search for a permutation of the generator list that makes
+// all stored relators evaluate to +-I. Tests both mat_gens (stored
+// matrix_generators) and incl-derived mats.
+//
+// Run from magma/test/:  magma test-335-permutation-search.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// -------------------------------------------------------------------
+// Helper: check all relators under a given list of generator matrices.
+// Returns number of failures.
+// -------------------------------------------------------------------
+count_failures := function(gen_mats, rels, one, minus_one)
+    nfail := 0;
+    for ri in [1..#rels] do
+        w := LHS(rels[ri]) * RHS(rels[ri])^-1;
+        m := evaluate_relation(gen_mats, Eltseq(w));
+        if not ((m eq one) or (m eq minus_one)) then
+            nfail +:= 1;
+        end if;
+    end for;
+    return nfail;
+end function;
+
+// -------------------------------------------------------------------
+// Search over all permutations of a generator list.
+// Returns: best_perms (SeqEnum of SeqEnum), best_nfail.
+// -------------------------------------------------------------------
+permutation_search := function(gen_mats, rels, one, minus_one)
+    n := #gen_mats;
+    S := Sym(n);
+    best_nfail := #rels + 1;
+    best_perms := [];
+    for sigma in S do
+        perm_seq := [i^sigma : i in [1..n]];
+        perm_mats := [gen_mats[perm_seq[i]] : i in [1..n]];
+        nfail := count_failures(perm_mats, rels, one, minus_one);
+        if nfail lt best_nfail then
+            best_nfail := nfail;
+            best_perms := [perm_seq];
+        elif nfail eq best_nfail then
+            Append(~best_perms, perm_seq);
+        end if;
+        if best_nfail eq 0 then break; end if;
+    end for;
+    return best_perms, best_nfail;
+end function;
+
+// -------------------------------------------------------------------
+// Process one item: load, extract generators, search.
+// -------------------------------------------------------------------
+process_item := procedure(order_lbl, item_lbl)
+    printf "\n========================================\n";
+    printf "Item: %o\n", item_lbl;
+    printf "========================================\n";
+
+    SL2O := clifford_bianchi_group(order_lbl);
+    O    := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2   := MatrixAlgebra(cl_mag, 2);
+
+    fname := get_lmfdb_gamma0_path(O) * item_lbl;
+    g0 := read_lmfdb_gamma0(fname : single := true)[1];
+
+    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    _, _, _ := load_Gamma0_fp(SL2O, D);
+    alpha_can, _, _ := smith_normal_form_canonical(D, O);
+    d_entry := SL2O`gamma0fp_dict[alpha_can];
+    PSigma  := d_entry["group"];
+    incl    := d_entry["inclusion"];
+
+    ng0  := Ngens(PSigma);
+    rels := Relations(PSigma);
+    printf "Generators: %o  Relations: %o\n", ng0, #rels;
+
+    // incl-derived mats
+    mats    := [fp_element_to_matrix(SL2O, incl(PSigma.i)) : i in [1..ng0]];
+    matsinv := [fp_element_to_matrix(SL2O, incl(PSigma.i)^-1) : i in [1..ng0]];
+    one       := mats[1] * matsinv[1];
+    minus_one := -one;
+
+    // matrix_generators from dict
+    mat_gens := d_entry["matrix_generators"];
+    printf "#matrix_generators = %o\n", #mat_gens;
+
+    // Baseline failure counts
+    nfail_mats := count_failures(mats, rels, one, minus_one);
+    nfail_matgens := count_failures(mat_gens, rels, one, minus_one);
+    printf "Baseline: incl-mats %o/%o fail, mat_gens %o/%o fail\n",
+        nfail_mats, #rels, nfail_matgens, #rels;
+
+    if ng0 gt 8 then
+        printf "ng0=%o > 8: brute-force (%o! perms) skipped. Checking identity and reverse only.\n",
+            ng0, ng0;
+        // Try reverse permutation as a quick probe
+        rev := [ng0+1-i : i in [1..ng0]];
+        nfail_rev_mats := count_failures([mats[rev[i]] : i in [1..ng0]], rels, one, minus_one);
+        nfail_rev_matgens := count_failures([mat_gens[rev[i]] : i in [1..ng0]], rels, one, minus_one);
+        printf "Reverse perm: incl-mats %o fail, mat_gens %o fail\n",
+            nfail_rev_mats, nfail_rev_matgens;
+        return;
+    end if;
+
+    // Brute-force search
+    printf "Searching all %o! = %o permutations...\n", ng0, Factorial(ng0);
+
+    T := Cputime();
+    best_mats, best_nfail_mats := permutation_search(mats, rels, one, minus_one);
+    printf "incl-mats search done (CPU=%.2os): best_nfail=%o, #best_perms=%o\n",
+        Cputime(T), best_nfail_mats, #best_mats;
+    if best_nfail_mats eq 0 then
+        printf "  SOLUTION FOUND (incl-mats): %o\n", best_mats[1];
+    else
+        printf "  No perfect permutation. Best: %o (perm=%o)\n",
+            best_nfail_mats, best_mats[1];
+    end if;
+
+    T := Cputime();
+    best_mg, best_nfail_mg := permutation_search(mat_gens, rels, one, minus_one);
+    printf "mat_gens search done (CPU=%.2os): best_nfail=%o, #best_perms=%o\n",
+        Cputime(T), best_nfail_mg, #best_mg;
+    if best_nfail_mg eq 0 then
+        printf "  SOLUTION FOUND (mat_gens): %o\n", best_mg[1];
+    else
+        printf "  No perfect permutation. Best: %o (perm=%o)\n",
+            best_nfail_mg, best_mg[1];
+    end if;
+end procedure;
+
+// -------------------------------------------------------------------
+// Item 1: 6 generators — brute-force all 720 permutations
+// -------------------------------------------------------------------
+process_item(
+    "3.1_3.m144.48.24.1.9.3.1.1",
+    "3.1_3.m144.48.24.1.9.3.1.1.8.6"
+);
+
+// -------------------------------------------------------------------
+// Item 2: original 16.3 — check generator count, then search or probe
+// -------------------------------------------------------------------
+process_item(
+    "3.1_7.m784.112.56.1.49.7.1.1",
+    "3.1_7.m784.112.56.1.49.7.1.1.16.3"
+);
+
+printf "\nDone.\n";
+quit;

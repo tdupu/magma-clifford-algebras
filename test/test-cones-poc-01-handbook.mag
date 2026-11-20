@@ -1,0 +1,145 @@
+// test-cones-poc-01-handbook.mag
+// POC-01: Reproduce Magma TorCon handbook examples.
+// Tests: Cone ctor, Facets, Rays, Dimension, HilbertBasis, Dual, pointedness.
+// Timing at Hurwitz-scale dimension.
+// Run from: magma/test/
+//
+// NOTE: this POC uses SeqEnum[SeqEnum[RngIntElt]] for Cone() input.
+// Production code (A.1, Sub-issue B+) uses TorLatElt + Faces(C, dim-1).
+//
+// CONFIRMED types: Cone() takes SeqEnum[SeqEnum[RngIntElt]].
+// "IsPointed" does NOT exist for TorCon. Use dim(C meet -C) = 0 instead.
+
+printf "=== POC-01: Magma Cone Primitives (Handbook Reproduction) ===\n\n";
+
+// Helper: check if a cone is pointed (contains no lines).
+// A cone C is pointed iff C ∩ (-C) = {0}, i.e., dim(C meet -C) = 0.
+function IsPointedCone(C)
+    // A cone C is pointed iff C ∩ (-C) = {0}.
+    // TorLatElt supports unary negation (-r), so negate each ray directly.
+    rs := Rays(C);
+    Cneg := Cone([-r : r in rs]);
+    return Dimension(C meet Cneg) eq 0;
+end function;
+
+// ---------------------------------------------------------------
+// Example 1: Positive orthant in R^3 = Cone(e1, e2, e3).
+// 3 extremal rays, 3 facets, dimension 3, pointed.
+// ---------------------------------------------------------------
+printf "--- Example 1: Positive orthant in R^3 ---\n";
+t := Cputime();
+C1 := Cone([[1,0,0], [0,1,0], [0,0,1]]);
+printf "  Dimension:    %o  (expected 3)\n", Dimension(C1);
+printf "  #Rays:        %o  (expected 3)\n", #Rays(C1);
+printf "  #Facets:      %o  (expected 3)\n", #Facets(C1);
+printf "  IsPointed:    %o  (expected true)\n", IsPointedCone(C1);
+printf "  Rays:         %o\n", Rays(C1);
+printf "  HilbertBasis: %o  (expected e1,e2,e3 — integer generators)\n", HilbertBasis(C1);
+printf "  Time:         %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Example 2: Wedge cone in R^2 with generators (1,0) and (1,1).
+// 2 extremal rays, dimension 2, pointed.
+// ---------------------------------------------------------------
+printf "--- Example 2: Wedge cone in R^2 ---\n";
+t := Cputime();
+C2 := Cone([[1,0], [1,1]]);
+printf "  Dimension:  %o  (expected 2)\n", Dimension(C2);
+printf "  #Rays:      %o  (expected 2)\n", #Rays(C2);
+printf "  IsPointed:  %o  (expected true)\n", IsPointedCone(C2);
+printf "  Rays:       %o\n", Rays(C2);
+printf "  HilbertBasis: %o\n", HilbertBasis(C2);
+printf "  Time:       %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Example 3: Cone over a quadrilateral in R^3.
+// 4 rays forming a square-pyramid base. 4 extremal rays, 4 facets, dim 3.
+// ---------------------------------------------------------------
+printf "--- Example 3: Cone over quadrilateral in R^3 ---\n";
+t := Cputime();
+C3 := Cone([[1,0,1], [-1,0,1], [0,1,1], [0,-1,1]]);
+printf "  Dimension:  %o  (expected 3)\n", Dimension(C3);
+printf "  #Rays:      %o  (expected 4)\n", #Rays(C3);
+printf "  #Facets:    %o  (expected 4)\n", #Facets(C3);
+printf "  IsPointed:  %o  (expected true)\n", IsPointedCone(C3);
+printf "  Rays:       %o\n", Rays(C3);
+printf "  Time:       %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Timing at Hurwitz scale: 8 rays in R^5 (conservative).
+// NOTE: random 20-ray cones in R^5 cause Facets() to hang on random inputs
+// (exponential worst case for convex hull in high dimension).
+// Use structured rays (coordinate-like) to get deterministic timing.
+// ---------------------------------------------------------------
+printf "--- Timing: structured rays in R^5 (Hurwitz-scale, deterministic) ---\n";
+// Use 8 structured rays — coordinate vectors + a few combinations
+// This mimics Lorentz null rays which have special structure (not random)
+rays5 := [[1,0,0,0,1],[1,0,0,0,-1],[1,1,0,0,0],[1,0,1,0,0],
+           [1,0,0,1,0],[2,1,1,0,0],[2,1,0,1,0],[2,0,1,1,0]];
+t := Cputime();
+Cbig := Cone(rays5);
+t_ctor := Cputime(t);
+printf "  Cone() ctor (%o rays):  %o s\n", #rays5, t_ctor;
+
+t := Cputime();
+fs := Facets(Cbig);
+t_facets := Cputime(t);
+printf "  Facets():               %o s  (#facets = %o)\n", t_facets, #fs;
+
+t := Cputime();
+rs := Rays(Cbig);
+t_rays := Cputime(t);
+printf "  Rays():                 %o s  (#rays = %o)\n", t_rays, #rs;
+
+t := Cputime();
+d := Dimension(Cbig);
+t_dim := Cputime(t);
+printf "  Dimension():            %o s  (dim = %o)\n", t_dim, d;
+
+t := Cputime();
+pt := IsPointedCone(Cbig);
+t_pt := Cputime(t);
+printf "  IsPointed():            %o s  (%o)\n", t_pt, pt;
+printf "  NOTE: random 20-ray R^5 Facets() hung — structured rays fast\n\n";
+
+// ---------------------------------------------------------------
+// Dual cone: positive orthant is self-dual.
+// ---------------------------------------------------------------
+printf "--- Dual cone: orthant should equal its own dual ---\n";
+t := Cputime();
+C1d := Dual(C1);
+printf "  #Rays of dual: %o  (expected 3)\n", #Rays(C1d);
+printf "  Dual rays: %o  (expected same as primal)\n", Rays(C1d);
+printf "  Time: %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Redundant ray removal: Cone should eliminate interior rays.
+// The orthant with extra interior ray [1,1,1] → still 3 extremal rays.
+// ---------------------------------------------------------------
+printf "--- Redundant ray removal ---\n";
+t := Cputime();
+Cred := Cone([[1,0,0], [0,1,0], [0,0,1], [1,1,1]]);
+printf "  #Rays (with redundant [1,1,1]): %o  (expected 3 — [1,1,1] is interior)\n", #Rays(Cred);
+printf "  Time: %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Facet-face adjacency: each facet of the orthant shares a 1D edge
+// with each other facet.
+// ---------------------------------------------------------------
+printf "--- Facet-face adjacency ---\n";
+fs3 := Facets(C1);
+printf "  Facets of orthant:\n";
+for i in [1..#fs3] do
+    printf "    Facet %o: rays=%o\n", i, Rays(fs3[i]);
+end for;
+// Each pair of facets meets in a 1D ray
+for i in [1..#fs3] do
+    for j in [i+1..#fs3] do
+        medge := fs3[i] meet fs3[j];
+        printf "  Facet %o ∩ Facet %o: dim=%o, rays=%o\n", i, j, Dimension(medge), Rays(medge);
+    end for;
+end for;
+printf "\n";
+
+printf "=== POC-01 complete ===\n";
+quit;

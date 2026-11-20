@@ -1,0 +1,232 @@
+// test-code-to-order-01: preamble
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../../");
+
+
+//------------------------------------------------------------
+// Adapted code_to_order using hecke package types.
+//
+// Input:  a doubly-even linear code over GF(2)
+// Output: (CliffOrd, matvs, mati, integral)
+//   CliffOrd  -- the Clifford order O_C in clifford_algebra(N, Q)
+//                where N = Length(code)
+//   matvs     -- matrix reps of the code generator half-vectors (c.I)/2
+//   mati      -- matrix reps of 1, i_1, ..., i_{N-1}
+//   integral  -- true iff all entries of matvs and mati are integers
+//------------------------------------------------------------
+function code_to_order(code)
+    error if Type(code) ne CodeLinFld, "must be a linear code";
+    error if BaseField(code) ne GF(2), "code must be over GF(2)";
+    error if exists{m: m in Monomials(WeightEnumerator(code))
+                    | Degree(m,2) mod 4 ne 0},
+        "code must be doubly even";
+
+    d := Length(code) - 1;   // number of imaginary units
+    n := Dimension(code);     // dimension of code as F_2-vector space
+
+    // clifford_algebra(d+1, Q) has generators i_0,...,i_{d-1} squaring to -1
+    CL := clifford_algebra(d+1, Q);
+    cl := CL`alg;             // underlying Magma AlgClff
+
+    is_vec := CL`is_vec;
+    star   := CL`star_cl;
+    prime  := CL`prime;
+    bar    := CL`bar;
+
+    // vs = [1, i_0, ..., i_{d-1}] as AlgClff elements, indexed by vec_inds
+    vs := [cl.j : j in CL`vec_inds];
+
+    basis := Basis(code);
+
+    // Idempotents from the code basis
+    eiseqs := [[(1 + s * &*[vs[j] : j in [1..d+1] | basis[i,j] eq 1]) / 2
+                : s in [1,-1]]
+               : i in [1..n]];
+    eis := [&*[cl | eiseqs[i,s[i]] : i in [1..n]]
+            : s in CartesianPower({1,2}, n)];
+    assert forall{x : x in eis | x^2 eq x};
+
+    vcl := VectorSpace(Q, Dimension(cl));
+
+    // Half-vectors (c.I)/2 for each code basis vector c
+    avs := [&+[vs[i] : i in [1..d+1] | b[i] eq 1] / 2 : b in basis];
+
+    mults := [&*[cl | avs[i] : i in Sort(Setseq(s))]
+              : s in Subsets({1..n})];
+
+    // Build a spanning set for the order as a Q-vector space
+    gens_cl := Basis(cl);
+    bas := [];
+    for g in gens_cl, e in eis do
+        newelts := [Eltseq(g * i * e) : i in mults];
+        snew := sub<vcl | bas, newelts>;
+        sold := sub<vcl | bas>;
+        if snew ne sold then
+            bas cat:= newelts;
+        end if;
+    end for;
+
+    // Matrix representations of avs and vs in the basis bas
+    matvs  := [Matrix([Solution(Matrix(bas), Vector(i * cl!v)) : v in bas])
+               : i in avs];
+    mati   := [Matrix([Solution(Matrix(bas), Vector(i * cl!v)) : v in bas])
+               : i in vs];
+    matall := [Matrix([Solution(Matrix(bas), Vector(i * cl!v)) : v in bas])
+               : i in gens_cl];
+
+    // Saturate to get the integral order directly in Clifford algebra coordinates.
+    // Extract a linearly independent basis of the Q-span of bas, then saturate.
+    V       := sub<vcl | bas>;
+    bas_li  := [b : b in Basis(V)];
+    lcm_d   := LCM([Denominator(x) : x in &cat[Eltseq(b) : b in bas_li]]);
+    Zcl     := RSpace(Z, Dimension(cl));
+    Zmod    := sub<Zcl | [Zcl![Integers()!(lcm_d * x) : x in Eltseq(b)] : b in bas_li]>;
+    sat_b   := Basis(Saturation(Zmod));
+    order_basis := [CL ! (cl![Q!(x)/lcm_d : x in Eltseq(v)]) : v in sat_b];
+    code_ord    := clifford_order(Z, order_basis);
+
+    integral := forall{c : c in Eltseq(i), i in matvs cat mati | c in Z};
+    return code_ord, matvs, mati, integral;
+end function;
+
+
+//------------------------------------------------------------
+// All doubly-even codes with N <= 11
+// Source: rlmiller.org/de_codes (Miller 2024)
+//------------------------------------------------------------
+
+F2 := GF(2);
+codes := [* *];   // indexed list of <name, code> pairs
+
+// [4,1]
+Append(~codes, <"de_4_1",
+    LinearCode(Matrix(F2, [[1,1,1,1]]))>);
+
+// [6,2]
+Append(~codes, <"de_6_2",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0],
+        [0,0,1,1,1,1]]))>);
+
+// [7,3]
+Append(~codes, <"de_7_3",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0],
+        [0,0,1,1,1,1,0],
+        [1,0,1,0,1,0,1]]))>);
+
+// [8,1]
+Append(~codes, <"de_8_1",
+    LinearCode(Matrix(F2, [[1,1,1,1,1,1,1,1]]))>);
+
+// [8,2]
+Append(~codes, <"de_8_2",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0,0],
+        [0,0,0,0,1,1,1,1]]))>);
+
+// [8,3]
+Append(~codes, <"de_8_3",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0,0],
+        [0,0,1,1,1,1,0,0],
+        [0,0,0,0,1,1,1,1]]))>);
+
+// [8,4] -- extended Hamming H(8,4)
+Append(~codes, <"de_8_4",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0,0],
+        [0,0,1,1,1,1,0,0],
+        [0,0,0,0,1,1,1,1],
+        [1,0,1,0,1,0,1,0]]))>);
+
+// [10,2]
+Append(~codes, <"de_10_2",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0,0,0,0],
+        [0,0,1,1,1,1,1,1,1,1]]))>);
+
+// [10,3]
+Append(~codes, <"de_10_3",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0,0,0,0],
+        [0,0,1,1,1,1,0,0,0,0],
+        [0,0,0,0,0,0,1,1,1,1]]))>);
+
+// [10,4]
+Append(~codes, <"de_10_4",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0,0,0,0],
+        [0,0,1,1,1,1,0,0,0,0],
+        [0,0,0,0,1,1,1,1,0,0],
+        [0,0,0,0,0,0,1,1,1,1]]))>);
+
+// [11,3]
+Append(~codes, <"de_11_3",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,1,1,1,1,0,0,0],
+        [0,0,1,1,1,1,1,1,1,1,0],
+        [1,0,1,0,0,0,0,0,1,0,1]]))>);
+
+// [11,4]
+Append(~codes, <"de_11_4",
+    LinearCode(Matrix(F2, [
+        [1,1,1,1,0,0,0,0,0,0,0],
+        [0,0,0,0,1,1,1,1,0,0,0],
+        [0,0,0,0,0,0,1,1,1,1,0],
+        [0,0,0,0,1,0,1,0,1,0,1]]))>);
+
+printf "Defined %o codes.\n", #codes;
+
+
+//------------------------------------------------------------
+// Run code_to_order on each code and report
+//------------------------------------------------------------
+
+printf "Running code_to_order on %o codes (N <= 11)...\n\n", #codes;
+
+for pair in codes[1..1] do
+    name := pair[1];
+    C    := pair[2];
+    N    := Length(C);
+    k    := Dimension(C);
+    printf "=== %o  [%o,%o] ===\n", name, N, k;
+    t := Cputime();
+    O, matvs, mati, integral := code_to_order(C);
+    printf "  time:     %.2o s\n", Cputime(t);
+    printf "  integral: %o\n", integral;
+    printf "  order:    %o\n", O;
+    printf "\n";
+end for;
+
+
+get_label(O);
+
+Type(C);
+
+is_maximal(O);
+
+maximal_orders;
+
+get_maximal_orders;
+
+O_max:=maximal_orders(clifford_algebra(O))[1];
+
+O;
+
+//this is a bug we need to create an issue for. 
+//The non-maximal orders need a label as well. 
+get_label(O);
+
+get_label(O_max);
+
+//get_label;
+arity(clifford_algebra(O));
+//quadratic_form_label();
+discriminant(O);
+get_label0(vec(O));
+get_label0(lattice(O));
+
+discriminant(O_max);

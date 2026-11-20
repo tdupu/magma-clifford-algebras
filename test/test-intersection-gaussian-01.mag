@@ -1,0 +1,211 @@
+// test-intersection-gaussian-01.mag
+//
+// Compute a right transversal and Reidemeister-Schreier presentation for
+// Gamma0(D_alpha) cap Gamma0(D_beta') at pdet=15 using the diagonal BFS.
+// Same experiment as test-intersection-methods-08 but for ZZ[i] (Gaussian).
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 4);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(2, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+
+
+
+"Loading stored Gamma0 data...";
+t0 := Cputime();
+load_gamma0_data(SL2O);
+Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+
+add_snfs_to_gamma0(~SL2O);
+Sprintf("Dict after SNF rekeying: %o entries.", #Keys(SL2O`gamma0fp_dict));
+"";
+
+
+// ============================================================
+// get_get_rep(SL2O, alpha, T) -> UserProgram
+//
+// Returns a function get_rep(M) that finds the unique B in T
+// such that M * B^{-1} in Gamma0(alpha).
+// ============================================================
+function get_get_rep(SL2O, alpha, T)
+    membership_test := Gamma0_mat_test(SL2O, alpha);
+    function get_rep(M)
+        for B in T do
+            if membership_test(M * B^-1) then
+                return B;
+            end if;
+        end for;
+    end function;
+    return get_rep;
+end function;
+
+// ============================================================
+// coset_table(SL2O, alpha, T) -> SeqEnum[GrpPermElt]
+//
+// Builds the right coset action table for Gamma0(alpha) with
+// transversal T.  ct[j][i] = k means T[i]*M_j*T[k]^{-1} in H.
+// Returns one Sym(#T) permutation per generator.
+// ============================================================
+function coset_table(SL2O, alpha, T)
+    get_rep  := get_get_rep(SL2O, alpha, T);
+    mat_gens := matrix_generators(SL2O);
+    n        := #T;
+    Sn       := SymmetricGroup(n);
+    return [Sn ! [Index(T, get_rep(B * M)) : B in T] : M in mat_gens];
+end function;
+
+
+// ============================================================
+// transversal_of_intersection(SL2O, D1, D2, T1, T2)
+//
+// Diagonal BFS on T1 x T2 using coset tables ct1, ct2.
+// Returns T3: a right transversal for Gamma0(D1) cap Gamma0(D2).
+// ============================================================
+function transversal_of_intersection(SL2O, D1, D2, T1, T2)
+    sl2      := sl2_fp(SL2O);
+    mat_gens := matrix_generators(SL2O);
+    ng       := #mat_gens;
+    n2       := #T2;
+
+    ct1 := coset_table(SL2O, D1, T1);
+    ct2 := coset_table(SL2O, D2, T2);
+
+    encode   := func<i,k | (i-1)*n2 + k>;
+    word_mat := AssociativeArray();
+    word_mat[encode(1,1)] := mat_gens[1]^0;
+
+    queue := [<1,1>];
+    while #queue gt 0 do
+        p := queue[1]; Remove(~queue, 1);
+        i := p[1]; k := p[2];
+        w := word_mat[encode(i,k)];
+        for j in [1..ng] do
+            ni := i^ct1[j];
+            nk := k^ct2[j];
+            c  := encode(ni, nk);
+            if not IsDefined(word_mat, c) then
+                word_mat[c] := w * mat_gens[j];
+                Append(~queue, <ni,nk>);
+            end if;
+        end for;
+    end while;
+
+    return [word_mat[c] : c in Keys(word_mat)];
+end function;
+
+
+// ============================================================
+// Find a level-15 collision with both factors having transversals.
+// ============================================================
+snfs_by_det, col_data := snfs_up_to(O, 20);
+Sprintf("snf_collision_data: %o composite classes at pdet <= 20.", #Keys(col_data));
+
+D:=snfs_by_det[15][1];
+
+
+found := false;
+
+t            := col_data[D];
+D_alpha      := t[1];
+D_beta_prime := t[3];
+
+idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
+idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+idx_expected := idx_alpha * idx_beta;
+Sprintf("idx(D_alpha)=%o  idx(D_beta')=%o  expected intersection index=%o",
+    idx_alpha, idx_beta, idx_expected);
+"";
+
+T1 := SL2O`gamma0fp_dict[D_alpha][5];
+T2 := SL2O`gamma0fp_dict[D_beta_prime][5];
+
+
+// ============================================================
+// Verify the transversal index.
+// ============================================================
+"Running transversal_of_intersection...";
+tE := Cputime();
+tv3 := transversal_of_intersection(SL2O, D_alpha, D_beta_prime, T1, T2);
+Sprintf("  |T3| = %o  (expected %o)  %.2o s",
+    #tv3, idx_expected, Cputime(tE));
+Sprintf("  Index check: %o", #tv3 eq idx_expected select "PASS" else "FAIL");
+"";
+
+
+sl2    := sl2_fp(SL2O);
+mem_fp := Gamma0_fp_test(SL2O, D);
+
+ct3:=coset_table(SL2O, D, tv3);
+
+n3   := #tv3;
+ng   := Ngens(sl2);
+tv_pairs := [<sl2.0, [Z|]> : _ in [1..n3]];
+seen  := {1};
+queue := [1];
+while #queue gt 0 do
+    i := queue[1]; Remove(~queue, 1);
+    for j in [1..ng] do
+        ni := i^ct3[j];
+        if ni notin seen then
+            Include(~seen, ni);
+            tv_pairs[ni] := <tv_pairs[i][1] * sl2.j, Append(tv_pairs[i][2], j)>;
+            Append(~queue, ni);
+        end if;
+    end for;
+end while;
+
+// Call presentation() from package-magma-fixes (Reidemeister-Schreier).
+// Returns: H_pres (GrpFP), H_to_sl2 (HomGrp), rewrite (UserProgram).
+"Running presentation()...";
+tP := Cputime();
+H_pres, H_to_sl2, rewrite := presentation(sl2, ct3, tv_pairs, mem_fp);
+Sprintf("  Generators: %o  Relations: %o  %.2o s",
+    Ngens(H_pres), #Relations(H_pres), Cputime(tP));
+"";
+
+// ============================================================
+// Compare against stored Gamma0(D) in gamma0fp_dict (if present).
+// ============================================================
+// Simplify the RS presentation.
+"Simplifying H_pres...";
+tS := Cputime();
+H_simp, simp_map := Simplify(H_pres);
+Sprintf("  Simplified: gens=%o  rels=%o  %.2o s",
+    Ngens(H_simp), #Relations(H_simp), Cputime(tS));
+"";
+
+if IsDefined(SL2O`gamma0fp_dict, D) then
+    stored := SL2O`gamma0fp_dict[D];
+    Sigma  := stored[1];
+    idx_stored := stored[4];
+    Sprintf("Stored Gamma0(D): index=%o  gens=%o  rels=%o",
+        idx_stored, Ngens(Sigma), #Relations(Sigma));
+    Sprintf("Index match: %o", idx_stored eq idx_expected select "PASS" else "FAIL");
+    Sigma_simp, _ := Simplify(Sigma);
+    Sprintf("Stored simplified: gens=%o  rels=%o", Ngens(Sigma_simp), #Relations(Sigma_simp));
+else
+    "D not found in gamma0fp_dict after rekeying.";
+end if;
+
+/*
+Documentation for presentation:
+
+    --G, finitely presented group.
+    --ct, coset table as indicated by the permutation representation and output by the coset_table function.
+    --tv, transversal
+    --test, membership test.
+
+    // NOTES:
+    // This is a standard algorithm, but most authors describe it in a remarkably
+    // obscure way.  I found a very clear exposition in section III.8 of
+    // https://www.math.colostate.edu/~hulpke/CGT/cgtnotes.pdf.
+
+    // This function expects the coset table to have a row for every generator
+    // and its inverse, even if the generator is of order 2
+*/

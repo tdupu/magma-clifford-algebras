@@ -1,0 +1,293 @@
+// make-canonicalize-gamma0-snf.mag
+//
+// Rewrite defining_element for the 95 stale SNF records identified by the
+// snf-audit-all-orders.mag sweep.  Converts each defining_element to canonical
+// smith_normal_form_canonical form.  Fix for he-n8x5 (SNF drift bug).
+// Part of #335 gamma0 repair campaign (Item 5 of implementation-plan.md).
+//
+// CRITICAL: this script touches all 3 frame-dependent field groups:
+// defining_element, defining_element_label, fp_generators, matrix_generators,
+// matrix_coset_representatives.  relations and all other fields are unchanged.
+//
+// Gate: certify_defining_element_canonical (he-ct6qq) must be deployed before running.
+// TAYLOR_OK_REQUIRED: server-touching, data mutation on 95 records.
+//
+// Run from magma/make/one-offs/:
+//   magma make-canonicalize-gamma0-snf.mag
+//
+// Environment variables:
+//   LIST_FILE=<path>    stale label source (default: logs/snf-audit-all-orders.log)
+//   DRY_RUN=1           no writes; in-memory certify only
+//   I_HAVE_A_BACKUP=1   confirm backup exists (required for non-dry-run)
+//   BACKUP_DIR=<path>   backup directory path (required for non-dry-run)
+//   RESUME_FROM=<label> skip labels strictly before this one (inclusive skip)
+//
+// Per-item log lines:
+//   CANONICALIZED label=... secs=...
+//   SKIP_CANONICAL label=... (already canonical; audit log inconsistency)
+//
+// Summary line:
+//   SUMMARY processed=N canonicalized=C skip_canonical=S failures=F
+
+Z := Integers();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---- logging ---------------------------------------------------------------
+
+System("mkdir -p logs");
+log_path := "logs/make-canonicalize-gamma0-snf.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+function dir_exists(d)
+    result := Trim(Pipe("/bin/sh -c \"test -d '" * d * "' && echo yes || echo no\"", ""));
+    return result eq "yes";
+end function;
+
+function file_exists(f)
+    result := Trim(Pipe("/bin/sh -c \"test -f '" * f * "' && echo yes || echo no\"", ""));
+    return result eq "yes";
+end function;
+
+tee("=======================================================");
+tee("make-canonicalize-gamma0-snf.mag");
+tee("=======================================================");
+
+// ---- environment controls --------------------------------------------------
+
+list_file   := Trim(GetEnv("LIST_FILE"));
+if list_file eq "" then list_file := "logs/snf-audit-all-orders.log"; end if;
+dry_run     := Trim(GetEnv("DRY_RUN")) eq "1";
+i_have_bk   := Trim(GetEnv("I_HAVE_A_BACKUP")) eq "1";
+backup_dir  := Trim(GetEnv("BACKUP_DIR"));
+resume_from := Trim(GetEnv("RESUME_FROM"));
+seen_resume := resume_from eq "";
+
+tee("LIST_FILE=" * list_file);
+if dry_run then tee("DRY_RUN=1: no writes will be performed."); end if;
+if not seen_resume then
+    tee("RESUME_FROM=" * resume_from * ": skipping items until we reach this label.");
+end if;
+
+// ---- backup gate -----------------------------------------------------------
+
+if not dry_run then
+    backup_ok := false;
+    if i_have_bk then
+        backup_ok := true;
+        tee("I_HAVE_A_BACKUP=1: backup confirmation received.");
+    elif backup_dir ne "" then
+        if dir_exists(backup_dir) then
+            backup_ok := true;
+            tee("BACKUP_DIR=" * backup_dir * ": confirmed.");
+        else
+            tee("BACKUP_DIR=" * backup_dir * ": directory does NOT exist.");
+        end if;
+    end if;
+    if not backup_ok then
+        tee("ERROR: No backup confirmed. Set I_HAVE_A_BACKUP=1 or BACKUP_DIR=<path>.");
+        error "Backup gate failed: sweep aborted.";
+    end if;
+end if;
+
+// ---- parse LIST_FILE for STALE labels --------------------------------------
+//
+// Format produced by snf-audit-all-orders.mag:
+//   --- <order_label>  ... ---
+//   RESULT  total=N  stale=K  ...
+//     STALE: <item_label>
+//
+// Each "  STALE: " line (2-space indent) carries one stale item label.
+
+ok_f, fh := OpenTest(list_file, "r");
+if not ok_f then
+    error "ABORT: LIST_FILE not found: " * list_file;
+end if;
+delete fh;
+
+stale_labels := [];
+for line in Split(Read(list_file), "\n") do
+    if #line ge 9 and line[1..9] eq "  STALE: " then
+        lbl := Trim(line[10..#line]);
+        if #lbl gt 0 then
+            Append(~stale_labels, lbl);
+        end if;
+    end if;
+end for;
+
+tee(Sprintf("Parsed %o stale labels from %o", #stale_labels, list_file));
+if #stale_labels eq 0 then
+    tee("No stale labels found — nothing to do.");
+    tee("=======================================================");
+    tee("SUMMARY processed=0 canonicalized=0 skip_canonical=0 failures=0");
+    tee("=======================================================");
+    quit;
+end if;
+
+// ---- group stale labels by order directory ---------------------------------
+//
+// Order directory = item label minus the trailing .<pdet>.<index> components.
+// E.g. "2.1.m4.1.2.1.1.2.1.1.10.4" -> "2.1.m4.1.2.1.1.2.1.1".
+// Works for both canonical and legacy (hash-named) directories.
+
+function order_dir_of_item(item_label)
+    parts := Split(item_label, ".");
+    return Join(parts[1..#parts-2], ".");
+end function;
+
+order_to_items := AssociativeArray();
+order_list := [];
+for item in stale_labels do
+    ord := order_dir_of_item(item);
+    if not IsDefined(order_to_items, ord) then
+        order_to_items[ord] := [];
+        Append(~order_list, ord);
+    end if;
+    Append(~order_to_items[ord], item);
+end for;
+
+tee(Sprintf("Orders: %o distinct", #order_list));
+
+// ---- counters --------------------------------------------------------------
+
+n_processed      := 0;
+n_canonicalized  := 0;
+n_skip_canonical := 0;
+n_failures       := 0;
+
+data_folder := get_data_folder();
+
+// ---- main sweep ------------------------------------------------------------
+
+for ord_dir in order_list do
+    tee("");
+    tee("--- Order: " * ord_dir * " ---");
+
+    try
+        SL2O := clifford_bianchi_group(ord_dir);
+    catch e
+        tee("  ERROR loading clifford_bianchi_group(" * ord_dir * "): " * e`Object);
+        error "SWEEP ABORT: could not load clifford_bianchi_group(" * ord_dir * ").";
+    end try;
+
+    O      := clifford_order(SL2O);
+    // Performance: skip is_norm_euclidean recompute (all gamma0 orders are norm-Euclidean).
+    O`is_norm_euclidean := true;
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    sl2quo := sl2_fp(SL2O);
+
+    // Construct item directory path from the directory name (not from get_label(O),
+    // which would break legacy hash-named directories like 3.2_e.m784.rbajj).
+    item_dir := data_folder * "gamma0/" * ord_dir * "/";
+
+    for item_label in order_to_items[ord_dir] do
+
+        // RESUME_FROM skip logic.
+        if not seen_resume then
+            if item_label eq resume_from then
+                seen_resume := true;
+                tee("  RESUMED at " * item_label);
+            else
+                continue;
+            end if;
+        end if;
+
+        tee("  processing " * item_label * " ...");
+        t_start := Realtime();
+
+        fpath := item_dir * item_label;
+
+        if not file_exists(fpath) then
+            tee("  WARN: " * item_label * ": file not found at " * fpath * " — skipping.");
+            continue;
+        end if;
+
+        // Read record.
+        g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+
+        // Deserialize defining_element.
+        D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+        D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+
+        // Compute canonical SNF.
+        D_can, L_snf, _ := smith_normal_form_canonical(D, O);
+
+        // If already canonical the audit log is inconsistent — log and skip.
+        if D eq D_can then
+            tee("  SKIP_CANONICAL: " * item_label * " (already canonical — audit log inconsistency?)");
+            n_skip_canonical +:= 1;
+            n_processed      +:= 1;
+            continue;
+        end if;
+
+        // Mutate all 3 frame-dependent field groups.
+        // g0`label and g0`order are intentionally left unchanged so this record
+        // writes back to the same file path.  Label repair is a separate step (he-ce5sw).
+        g0`defining_element       := jsonify_matrix(D_can);
+        g0`defining_element_label := get_label(O, D_can);
+
+        // Conjugate fp_generators: Gamma0(D_can) = L * Gamma0(D) * L^-1 in sl2quo.
+        // img^(L_fp^-1) = L_fp * img * L_fp^-1 in Magma conjugation notation.
+        L_fp     := matrix_to_sl2_fp_element(SL2O, L_snf);
+        fp_words := g0`fp_generators;
+        imgs     := [&*[sl2quo.x : x in y] : y in fp_words];
+        imgs_D   := [img^(L_fp^-1) : img in imgs];
+        g0`fp_generators := [Eltseq(img) : img in imgs_D];
+
+        // Conjugate matrix_generators.
+        mats_snf := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+        g0`matrix_generators := jsonify_matrix_list(cl_mag, [L_snf * m * L_snf^-1 : m in mats_snf]);
+
+        // Conjugate matrix_coset_representatives.
+        T_raw := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+        T_snf := [M2 ! Eltseq(m) : m in T_raw];
+        T_D   := [L_snf * t * L_snf^-1 : t in T_snf];
+        g0`matrix_coset_representatives := jsonify_matrix_list(cl_mag, T_D);
+
+        // In-memory certify — verifies canonical form + frame consistency before any write.
+        ok_snf := certify_defining_element_canonical(SL2O, g0 : verbose := false);
+        ok_transversal := certify_gamma0_transversal(SL2O, D_can, T_D : method := "spot_check");
+        if not ok_snf then
+            n_failures +:= 1;
+            error Sprintf(
+                "SWEEP ABORT: in-memory certify_defining_element_canonical FAILED for %o.",
+                item_label);
+        end if;
+        if not ok_transversal then
+            n_failures +:= 1;
+            error Sprintf(
+                "SWEEP ABORT: in-memory certify_gamma0_transversal FAILED for %o.",
+                item_label);
+        end if;
+
+        if not dry_run then
+            // Write back to the same file — g0`label is unchanged so the path
+            // is identical to fpath.  Preserve the original timing field.
+            write_lmfdb_gamma0(g0 : overwrite := true, timing := g0`timing);
+        end if;
+
+        t_end := Realtime();
+        tag := dry_run select "[DRY_RUN] " else "";
+        tee(Sprintf("  %oCANONICALIZED label=%o secs=%.3o", tag, item_label, t_end - t_start));
+        n_canonicalized +:= 1;
+        n_processed     +:= 1;
+
+    end for;
+end for;
+
+// ---- final summary ---------------------------------------------------------
+
+tee("");
+tee("=======================================================");
+tee(Sprintf("SUMMARY  processed=%o  canonicalized=%o  skip_canonical=%o  failures=%o",
+    n_processed, n_canonicalized, n_skip_canonical, n_failures));
+tee("=======================================================");
+quit;

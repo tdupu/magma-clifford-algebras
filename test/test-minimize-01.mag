@@ -1,0 +1,178 @@
+// test-minimize-01.mag
+// Prototype: label a finite-index subgroup of PSL2(O) by its coset action.
+//
+// For each FP generator g_i, the coset action gives a permutation pi_i in S_n
+// (n = index). Relabeling cosets corresponds to simultaneous conjugation in S_n.
+// We pick the lex-minimal tuple under simultaneous conjugation as the canonical
+// label. This avoids expensive Schreier-generator computation.
+//
+// Algorithm (Adam's minimize.txt):
+//   Greedy: for j = 1, 2, ..., k, minimize perm_j under the current
+//   stabilizer Z (starts as S_n), then shrink Z to Centralizer(Z, perm_j).
+//   The free symmetry monotonically shrinks, so each earlier choice is preserved.
+//
+// Run from magma/test/:
+//   magma test-minimize-01.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// -----------------------------------------------------------------------
+// Greedy canonical form of a tuple of permutations under simultaneous S_n-conjugation.
+// Each permutation is compared in one-line notation [1^sigma, ..., n^sigma].
+// Cost: O(sum_j |Z_j|) where Z_0 = S_n, Z_j = Centralizer(Z_{j-1}, pi_j).
+// Practical for small index (n <= 6 reliably; n=7 has |S_7| = 5040).
+// -----------------------------------------------------------------------
+
+function one_line(sigma)
+    n := Degree(Parent(sigma));
+    return [i^sigma : i in [1..n]];
+end function;
+
+function canonical_coset_tuple(perms)
+    Sn := Parent(perms[1]);
+    stab := Sn;
+    cur := perms;
+    for j := 1 to #perms do
+        best_rho := Identity(Sn);
+        min_img := one_line(cur[j]);
+        for rho in stab do
+            img := one_line(rho^-1 * cur[j] * rho);
+            if img lt min_img then
+                min_img := img;
+                best_rho := rho;
+            end if;
+        end for;
+        cur := [best_rho^-1 * p * best_rho : p in cur];
+        stab := Centralizer(stab, cur[j]);
+    end for;
+    return cur;
+end function;
+
+// Encode a canonical permutation tuple as a human-readable string.
+// Format: one-line notations separated by "|", entries within each by ",".
+function coset_action_label(perms)
+    n := Degree(Parent(perms[1]));
+    canon := canonical_coset_tuple(perms);
+    s := "";
+    for j := 1 to #canon do
+        p := canon[j];
+        for i := 1 to n do
+            s cat:= IntegerToString(i^p);
+            if i lt n then s cat:= ","; end if;
+        end for;
+        if j lt #canon then s cat:= "|"; end if;
+    end for;
+    return s;
+end function;
+
+// -----------------------------------------------------------------------
+// Setup: PSL2(Z[i]), the Gaussian Bianchi group.
+// -----------------------------------------------------------------------
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+G    := fp_group(SL2O);
+ngen := Ngens(G);
+
+print "PSL2(Z[i]) FP group:";
+print "  Generators:", ngen;
+print "  Relations: ", #Relations(G);
+print "";
+
+// -----------------------------------------------------------------------
+// Test 1: Idempotency -- canonical_coset_tuple applied twice is the same.
+// -----------------------------------------------------------------------
+print "=== Test 1: Idempotency ===";
+low2 := LowIndexSubgroups(G, <2, 2>);
+print "Index-2 subgroups:", #low2;
+H := low2[1];
+phi, _ := CosetAction(G, H);
+perms := [phi(G.i) : i in [1..ngen]];
+canon1 := canonical_coset_tuple(perms);
+canon2 := canonical_coset_tuple(canon1);
+assert canon1 eq canon2;
+print "Idempotency: PASS";
+print "";
+
+// -----------------------------------------------------------------------
+// Test 2: Conjugation invariance -- relabeling cosets by a fixed permutation
+// leaves the canonical label unchanged.
+// -----------------------------------------------------------------------
+print "=== Test 2: Conjugation invariance ===";
+n   := Index(G, H);
+Sn  := Parent(perms[1]);
+// Use the transposition (1,2) as a concrete non-identity relabeling.
+seq := [1..n]; seq[1] := 2; seq[2] := 1;
+rho := Sn ! seq;
+perms_relabeled := [rho^-1 * p * rho : p in perms];
+lbl_orig      := coset_action_label(perms);
+lbl_relabeled := coset_action_label(perms_relabeled);
+assert lbl_orig eq lbl_relabeled;
+print "Original label:   ", lbl_orig;
+print "Relabeled label:  ", lbl_relabeled;
+print "Conjugation invariance: PASS";
+print "";
+
+// -----------------------------------------------------------------------
+// Test 3: Conjugacy classification -- conjugate subgroups share a label;
+// non-conjugate subgroups do not.
+// -----------------------------------------------------------------------
+print "=== Test 3: Conjugacy classification (index 3) ===";
+low3 := LowIndexSubgroups(G, <3, 3>);
+print "Index-3 subgroups:", #low3;
+labels3 := [];
+for i := 1 to #low3 do
+    Hi := low3[i];
+    phii, _ := CosetAction(G, Hi);
+    pi := [phii(G.j) : j in [1..ngen]];
+    li := coset_action_label(pi);
+    Append(~labels3, li);
+    print "  Subgroup", i, ":", li;
+end for;
+print "";
+for i := 1 to #low3 do
+    for j := i+1 to #low3 do
+        conj, _ := IsConjugate(G, low3[i], low3[j]);
+        same := labels3[i] eq labels3[j];
+        if conj then
+            assert same;
+        else
+            assert not same;
+        end if;
+    end for;
+end for;
+print "Conjugacy / label agreement: PASS";
+print "";
+
+// -----------------------------------------------------------------------
+// Test 4: Timing comparison with Schreier-based label for index 2.
+// -----------------------------------------------------------------------
+print "=== Test 4: Timing comparison (index 2, subgroup 1) ===";
+H := low2[1];
+
+t0 := Cputime();
+phi0, _ := CosetAction(G, H);
+perms0 := [phi0(G.i) : i in [1..ngen]];
+lbl_coset := coset_action_label(perms0);
+t_coset := Cputime(t0);
+
+t1 := Cputime();
+pres, incl, _ := schreier_present_sub(SL2O, H);
+gens_words := [Eltseq(incl(pres.i)) : i in [1..Ngens(pres)]];
+hash_str := integer_to_base62(Hash(gens_words));
+order_label := get_label(get_clifford_order(SL2O));
+ind := Index(G, H);
+lbl_schreier := order_label cat "." cat IntegerToString(ind) cat "." cat hash_str;
+t_schreier := Cputime(t1);
+
+print "  Coset-action label:  ", lbl_coset;
+print "  Schreier-based label:", lbl_schreier;
+print "  Time (coset):        ", t_coset;
+print "  Time (Schreier):     ", t_schreier;
+print "";
+
+print "=== All tests passed ===";

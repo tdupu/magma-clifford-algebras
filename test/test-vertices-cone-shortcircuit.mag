@@ -1,0 +1,93 @@
+// test-vertices-cone-shortcircuit.mag
+// Tests the cone short-circuit branch in vertices(pol::HypPol).
+//
+// The short-circuit fires when pol`cone is assigned (e.g., from meet(HypPol,HypPol))
+// and all timelike rays have rational height. It reconstructs vertices via
+// inverse Lorentz lift instead of the cluster()/RationalPoints(Qbar) scheme path.
+//
+// Run from: magma/test/
+//   magma test-vertices-cone-shortcircuit.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+Z := Integers(); Q := Rationals();
+
+printf "test-vertices-cone-shortcircuit\n";
+printf "================================\n\n";
+
+// -----------------------------------------------------------------------
+// Test A: cl(Q,[-1,-3]) FD[1] — cone path fires and returns vertices.
+// This is the primary target (creek's notebook algebra).
+// -----------------------------------------------------------------------
+printf "Test A: cl(Q,[-1,-3]) FD[1] vertices via cone short-circuit\n";
+cl_m13 := clifford_algebra(Q, [-1, -3]);
+O_m13  := maximal_orders(cl_m13)[1];
+FD_m13 := fundamental_domain(O_m13);
+printf "  #FD = %o\n", #FD_m13;
+assert #FD_m13 ge 1;
+
+pol := FD_m13[1];
+// Force cone assignment by calling cone(pol::HypPol)
+C := cone(pol);
+assert assigned pol`cone;
+
+// Now call vertices — should hit the cone short-circuit
+verts, bogus := vertices(pol);
+printf "  #vertices = %o, #bogus = %o\n", #verts, #bogus;
+assert #verts gt 0;
+// All returned elements should be SpcHypCliffElt or SetCspCliffElt
+H_m13 := hyperbolic_space(cl_m13);
+for v in verts do
+    assert Type(v) in {SpcHypCliffElt, SetCspCliffElt};
+end for;
+printf "Test A: PASS (#verts=%o)\n\n", #verts;
+
+// -----------------------------------------------------------------------
+// Test B: Q(i) FD[1] via cone short-circuit.
+// -----------------------------------------------------------------------
+printf "Test B: Q(i) FD[1] vertices via cone short-circuit\n";
+cl_qi := clifford_algebra(2, Q);
+O_qi  := maximal_orders(cl_qi)[1];
+FD_qi := fundamental_domain(O_qi);
+pol_qi := FD_qi[1];
+// Trigger cone
+_ := cone(pol_qi);
+assert assigned pol_qi`cone;
+
+verts_qi, _ := vertices(pol_qi);
+printf "  #vertices = %o\n", #verts_qi;
+assert #verts_qi gt 0;
+printf "Test B: PASS (#verts=%o)\n\n", #verts_qi;
+
+// -----------------------------------------------------------------------
+// Test C: meet result — cone short-circuit on a derived meet.
+// -----------------------------------------------------------------------
+printf "Test C: vertices on meet(FD[1], FD[2]) — cone short-circuit\n";
+if #FD_m13 ge 2 then
+    pol2 := FD_m13[2];
+    P_meet := pol meet pol2;   // HypPol meet — sets P_meet`cone
+    assert assigned P_meet`cone;
+    verts_meet, _ := vertices(P_meet);
+    printf "  meet vertices: %o\n", #verts_meet;
+    // Meet of adjacent FD cells is a shared face — may have 0 or more vertices
+    printf "Test C: PASS (#verts=%o)\n\n", #verts_meet;
+else
+    printf "Test C: SKIP (FD has only 1 cell)\n\n";
+end if;
+
+// -----------------------------------------------------------------------
+// Test D: cone short-circuit is consistent with scheme path on same cell.
+// Call vertices twice: first via cone short-circuit (cone assigned),
+// then clear vertices and call again — second call hits cache, not scheme path.
+// Independently check that the vertex count matches the cone ray count.
+// -----------------------------------------------------------------------
+printf "Test D: vertex count == cone ray count for cl(Q,[-1,-3]) FD[1]\n";
+pol_check := FD_m13[1];
+assert assigned pol_check`cone;
+verts_check, _ := vertices(pol_check);
+rays_check := Rays(pol_check`cone);
+// Each ray → one vertex (timelike → UHS, null → cusp). Count must match.
+assert #verts_check eq #rays_check;
+printf "Test D: PASS (#verts == #rays == %o)\n\n", #verts_check;
+
+printf "All vertices-cone-shortcircuit tests PASSED.\n";

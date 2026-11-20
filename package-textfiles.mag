@@ -1,0 +1,411 @@
+/*
+package-textfiles.mag
+
+LMFDB flat-file I/O for Clifford-Bianchi groups objects.
+Provides generic load/query/write/update operations over DATA/ directories,
+dispatching by typename string to the concrete LMFDB types defined in
+package-LMFDB.mag.  Depends on package-IO.mag and package-LMFDB.mag.
+
+Load order: after package-LMFDB.mag.
+
+Supported typenames:
+    "LMFDBCliffOrd"            -> DATA/orders/<label>
+    "LMFDBGrpSL2Cliff"         -> DATA/sl2/<label>
+    "LMFDBGrpSL2CliffGamma0"   -> DATA/gamma0/<order>/<label>
+    "LMFDBPSL2GrpCliffSub"     -> DATA/subgroups/<order>/<label>.txt
+*/
+
+//###############
+//###############
+// GENERIC OBJECT UTILITIES
+//###############
+//###############
+
+//##########################
+intrinsic clone(X::LMFDBCliffOrd) -> LMFDBCliffOrd
+//##########################
+{Shallow copy: return a new LMFDBCliffOrd with the same set attributes.}
+    Y := New(LMFDBCliffOrd);
+    for attr in DefaultAttributes(LMFDBCliffOrd) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            Y``attr := val;
+        end if;
+    end for;
+    return Y;
+end intrinsic;
+
+//##########################
+intrinsic clone(X::LMFDBGrpSL2Cliff) -> LMFDBGrpSL2Cliff
+//##########################
+{Shallow copy: return a new LMFDBGrpSL2Cliff with the same set attributes.}
+    Y := New(LMFDBGrpSL2Cliff);
+    for attr in DefaultAttributes(LMFDBGrpSL2Cliff) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            Y``attr := val;
+        end if;
+    end for;
+    return Y;
+end intrinsic;
+
+//##########################
+intrinsic clone(X::LMFDBGrpSL2CliffGamma0) -> LMFDBGrpSL2CliffGamma0
+//##########################
+{Shallow copy: return a new LMFDBGrpSL2CliffGamma0 with the same set attributes.}
+    Y := New(LMFDBGrpSL2CliffGamma0);
+    for attr in DefaultAttributes(LMFDBGrpSL2CliffGamma0) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            Y``attr := val;
+        end if;
+    end for;
+    return Y;
+end intrinsic;
+
+//##########################
+intrinsic clone(X::LMFDBPSL2GrpCliffSub) -> LMFDBPSL2GrpCliffSub
+//##########################
+{Shallow copy: return a new LMFDBPSL2GrpCliffSub with the same set attributes.}
+    Y := New(LMFDBPSL2GrpCliffSub);
+    for attr in DefaultAttributes(LMFDBPSL2GrpCliffSub) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            Y``attr := val;
+        end if;
+    end for;
+    return Y;
+end intrinsic;
+
+//##########################
+intrinsic Dictionary(X::LMFDBCliffOrd) -> Assoc
+//##########################
+{Convert to AssociativeArray, omitting unset (None) attributes.}
+    dict := AssociativeArray();
+    for attr in DefaultAttributes(LMFDBCliffOrd) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            dict[attr] := val;
+        end if;
+    end for;
+    return dict;
+end intrinsic;
+
+//##########################
+intrinsic Dictionary(X::LMFDBGrpSL2Cliff) -> Assoc
+//##########################
+{Convert to AssociativeArray, omitting unset (None) attributes.}
+    dict := AssociativeArray();
+    for attr in DefaultAttributes(LMFDBGrpSL2Cliff) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            dict[attr] := val;
+        end if;
+    end for;
+    return dict;
+end intrinsic;
+
+//##########################
+intrinsic Dictionary(X::LMFDBGrpSL2CliffGamma0) -> Assoc
+//##########################
+{Convert to AssociativeArray, omitting unset (None) attributes.}
+    dict := AssociativeArray();
+    for attr in DefaultAttributes(LMFDBGrpSL2CliffGamma0) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            dict[attr] := val;
+        end if;
+    end for;
+    return dict;
+end intrinsic;
+
+//##########################
+intrinsic Dictionary(X::LMFDBPSL2GrpCliffSub) -> Assoc
+//##########################
+{Convert to AssociativeArray, omitting unset (None) attributes.}
+    dict := AssociativeArray();
+    for attr in DefaultAttributes(LMFDBPSL2GrpCliffSub) do
+        val := Get(X, attr);
+        if Type(val) ne NoneType then
+            dict[attr] := val;
+        end if;
+    end for;
+    return dict;
+end intrinsic;
+
+//##########################
+intrinsic LMFDBObject(typename::MonStgElt, dict::Assoc) -> .
+//##########################
+{Build an LMFDB object of the given typename from an AssociativeArray of attribute values.
+Supported typenames: LMFDBCliffOrd, LMFDBGrpSL2Cliff, LMFDBGrpSL2CliffGamma0, LMFDBPSL2GrpCliffSub.}
+    if typename eq "LMFDBCliffOrd" then
+        Y := New(LMFDBCliffOrd);
+    elif typename eq "LMFDBGrpSL2Cliff" then
+        Y := New(LMFDBGrpSL2Cliff);
+    elif typename eq "LMFDBGrpSL2CliffGamma0" then
+        Y := New(LMFDBGrpSL2CliffGamma0);
+    elif typename eq "LMFDBPSL2GrpCliffSub" then
+        Y := New(LMFDBPSL2GrpCliffSub);
+    else
+        error Sprintf("LMFDBObject: unknown typename %o", typename);
+    end if;
+    for attr in Keys(dict) do
+        Y``attr := dict[attr];
+    end for;
+    return Y;
+end intrinsic;
+
+//###############
+//###############
+// DISPATCH
+//###############
+//###############
+
+//##########################
+intrinsic load_lmfdb_object(typename::MonStgElt, line::MonStgElt : version := "v2") -> .
+//##########################
+{Parse one pipe-delimited data line into the appropriate LMFDB object.
+Dispatches by typename to the concrete load functions in package-LMFDB.mag.}
+    if typename eq "LMFDBCliffOrd" then
+        return load_lmfdb_clifford_order(line);
+    elif typename eq "LMFDBGrpSL2Cliff" then
+        return load_lmfdb_sl2(line);
+    elif typename eq "LMFDBGrpSL2CliffGamma0" then
+        return load_lmfdb_gamma0(line);
+    elif typename eq "LMFDBPSL2GrpCliffSub" then
+        return load_lmfdb_psl2_grp_cliff_sub(line);
+    else
+        error Sprintf("load_lmfdb_object: unknown typename %o", typename);
+    end if;
+end intrinsic;
+
+//##########################
+intrinsic get_textfile_path(typename::MonStgElt : root := "") -> MonStgElt
+//##########################
+{Return the DATA/<subdir>/ base path (with trailing /) for the given typename.
+If root is empty, uses get_data_folder(); otherwise uses root * "DATA/".}
+    if root eq "" then
+        base := get_data_folder();
+    else
+        if root[#root] eq "/" then
+            base := root * "DATA/";
+        else
+            base := root * "/DATA/";
+        end if;
+    end if;
+    if typename eq "LMFDBCliffOrd" then
+        return base * "orders/";
+    elif typename eq "LMFDBGrpSL2Cliff" then
+        return base * "sl2/";
+    elif typename eq "LMFDBGrpSL2CliffGamma0" then
+        return base * "gamma0/";
+    elif typename eq "LMFDBPSL2GrpCliffSub" then
+        return base * "subgroups/";
+    else
+        error Sprintf("get_textfile_path: unknown typename %o", typename);
+    end if;
+end intrinsic;
+
+//###############
+//###############
+// LOAD
+//###############
+//###############
+
+//##########################
+intrinsic load_textfiles(typename::MonStgElt : source_path := "") -> SeqEnum
+//##########################
+{Load every stored object for this typename from DATA/.
+Returns a SeqEnum of LMFDB objects.}
+    if source_path eq "" then
+        dir := get_textfile_path(typename);
+    else
+        // Treat source_path as the base root (same convention as write_textfile's dump_path).
+        base := source_path;
+        if base[#base] ne "/" then base := base * "/"; end if;
+        if typename eq "LMFDBGrpSL2CliffGamma0" then
+            dir := base * "gamma0/";
+        elif typename eq "LMFDBCliffOrd" then
+            dir := base * "orders/";
+        elif typename eq "LMFDBGrpSL2Cliff" then
+            dir := base * "sl2/";
+        elif typename eq "LMFDBPSL2GrpCliffSub" then
+            dir := base * "subgroups/";
+        else
+            dir := base;
+        end if;
+    end if;
+    file_list := Pipe("find " * dir * " -maxdepth 2 -type f 2>/dev/null || true", "");
+    fnames := [H : H in Split(file_list, "\n") | #H gt 0];
+    result := [];
+    for fname in fnames do
+        lines := [H : H in Split(Read(fname), "\n") | #H gt 0];
+        for line in lines do
+            Append(~result, load_lmfdb_object(typename, line));
+        end for;
+    end for;
+    return result;
+end intrinsic;
+
+//##########################
+intrinsic query_textfiles(typename::MonStgElt, query::Assoc : source_path := "") -> SeqEnum
+//##########################
+{Load all objects for typename and return those matching every key/value pair in query.
+Matching uses string comparison via Sprint.}
+    all_objects := load_textfiles(typename : source_path := source_path);
+    result := [];
+    for X in all_objects do
+        match := true;
+        for key in Keys(query) do
+            if Sprint(Get(X, key)) ne Sprint(query[key]) then
+                match := false;
+                break;
+            end if;
+        end for;
+        if match then
+            Append(~result, X);
+        end if;
+    end for;
+    return result;
+end intrinsic;
+
+//###############
+//###############
+// WRITE
+//###############
+//###############
+
+//##########################
+intrinsic write_textfile(typename::MonStgElt, X::. : dump_path := "")
+//##########################
+{Write one LMFDB object to its canonical DATA/ path.
+If dump_path is non-empty it is used as the base instead of get_data_folder().}
+    SetColumns(0);
+    if dump_path eq "" then
+        base := get_data_folder();
+    else
+        base := dump_path;
+        if base[#base] ne "/" then
+            base := base * "/";
+        end if;
+    end if;
+    if typename eq "LMFDBPSL2GrpCliffSub" then
+        file := Sprintf("%osubgroups/%o/%o.txt", base, X`order, X`label);
+    elif typename eq "LMFDBGrpSL2CliffGamma0" then
+        file := Sprintf("%ogamma0/%o/%o", base, X`order, X`label);
+    elif typename eq "LMFDBCliffOrd" then
+        file := Sprintf("%oorders/%o", base, X`label);
+    elif typename eq "LMFDBGrpSL2Cliff" then
+        file := Sprintf("%osl2/%o", base, X`label);
+    else
+        error Sprintf("write_textfile: unknown typename %o", typename);
+    end if;
+    data := SaveLMFDBObject(X);
+    print_file(file, data : overwrite := true);
+end intrinsic;
+
+//###############
+//###############
+// UPDATE
+//###############
+//###############
+
+//##########################
+intrinsic update_lmfdb_object(X::., updater::UserProgram) -> .
+//##########################
+{Apply updater function to X and return the result. Does not mutate X.}
+    return updater(X);
+end intrinsic;
+
+//##########################
+intrinsic update_textfiles(typename::MonStgElt, updater::UserProgram : source_path := "", dump_path := "")
+//##########################
+{Load all objects of typename, apply updater to each, and write them back.
+If both source_path and dump_path are empty, writes back to the same DATA/ location.}
+    all_objects := load_textfiles(typename : source_path := source_path);
+    for X in all_objects do
+        Y := update_lmfdb_object(X, updater);
+        write_textfile(typename, Y : dump_path := dump_path);
+    end for;
+end intrinsic;
+
+//##########################
+intrinsic update_textfiles(typename::MonStgElt, attrs::SeqEnum, attr_functions::SeqEnum : source_path := "", dump_path := "")
+//##########################
+{Load all objects of typename.  For each object X, clone it and assign
+Y`attrs[i] := attr_functions[i](X) for each i, then write back.}
+    error if #attrs ne #attr_functions,
+        "update_textfiles: attrs and attr_functions must have the same length";
+    all_objects := load_textfiles(typename : source_path := source_path);
+    for X in all_objects do
+        Y := clone(X);
+        for i in [1..#attrs] do
+            a := attrs[i];
+            Y``a := attr_functions[i](X);
+        end for;
+        write_textfile(typename, Y : dump_path := dump_path);
+    end for;
+end intrinsic;
+
+//###############
+//###############
+// ORDINALS
+//###############
+//###############
+
+//##########################
+intrinsic assign_ordinals(typename::MonStgElt, group_attr::MonStgElt, sort_func::UserProgram : source_path := "", dump_path := "")
+//##########################
+{Group all stored objects by their group_attr value.  Within each group sort
+using sort_func, then replace the last dot-component of each object's label
+with a 1-based integer ordinal and write back.}
+    all_objects := load_textfiles(typename : source_path := source_path);
+
+    // Partition by group_attr value
+    groups := AssociativeArray();
+    for X in all_objects do
+        key := Sprint(Get(X, group_attr));
+        if IsDefined(groups, key) then
+            Append(~groups[key], X);
+        else
+            groups[key] := [X];
+        end if;
+    end for;
+
+    // Resolve base path (same logic as write_textfile)
+    if dump_path eq "" then
+        base := get_data_folder();
+    else
+        base := dump_path;
+        if base[#base] ne "/" then base := base * "/"; end if;
+    end if;
+
+    // For each group: sort, renumber, write, and delete stale old files
+    for key in Keys(groups) do
+        bucket := Sort(groups[key], sort_func);
+        for i in [1..#bucket] do
+            X := bucket[i];
+            Y := clone(X);
+            // Replace last dot-component of label with integer ordinal
+            parts := Split(Y`label, ".");
+            parts[#parts] := IntegerToString(i);
+            Y`label := Join(parts, ".");
+            // Delete old file if the label changed
+            if X`label ne Y`label then
+                if typename eq "LMFDBGrpSL2CliffGamma0" then
+                    old_file := base * "gamma0/" * X`order * "/" * X`label;
+                elif typename eq "LMFDBPSL2GrpCliffSub" then
+                    old_file := base * "subgroups/" * X`order * "/" * X`label * ".txt";
+                elif typename eq "LMFDBCliffOrd" then
+                    old_file := base * "orders/" * X`label;
+                elif typename eq "LMFDBGrpSL2Cliff" then
+                    old_file := base * "sl2/" * X`label;
+                else
+                    old_file := "";
+                end if;
+                if #old_file gt 0 then System("rm -f " * old_file); end if;
+            end if;
+            write_textfile(typename, Y : dump_path := dump_path);
+        end for;
+    end for;
+end intrinsic;

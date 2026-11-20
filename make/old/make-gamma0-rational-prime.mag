@@ -1,0 +1,88 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+
+//#########################
+//#########################
+
+bound_p:=20;
+do_over:=false;
+squares:=[ [-1,-1],[-1,-1,-1]];
+
+//#########################
+//#########################
+
+
+for sq in squares do
+    cl:=clifford_algebra(Q,sq);
+    
+    //check for orders that exist starting with the ones of low dimension
+    fname:=get_lmfdb_clifford_order_path(cl);
+    fname;
+    existing := OpenTest(fname, "r");//maybe we need to close this too
+    if existing then
+        //do something
+        lines := {@ H : H in Split(Read(fname), "\n") @};
+        ords:={@ clifford_order(load_lmfdb_clifford_order(line)) : line in lines @};
+    else
+        ords:={@ @};
+    end if;
+    //close the file;
+    delete existing;
+    
+    for O in ords do
+        O;
+    
+        if is_norm_euclidean(O) then
+        
+            //look for order
+            fname:=get_lmfdb_sl2_path(cl);
+            existing:=OpenTest(fname, "r");
+            
+            if existing then
+                //close the file;
+                delete existing;
+                //do something
+                lab:=get_label(O);
+                SL2O:=clifford_bianchi_group(lab);
+                O1:=clifford_order(SL2O);
+                cl1:=clifford_algebra(SL2O);
+                SL2O;
+            
+                //get the primes up to size 20
+                primes:=PrimesUpTo(bound_p);
+                primes;
+
+                //see if a gamma0 exists for that prime
+                fname:=get_lmfdb_gamma0_path(O1);
+                fname;
+                existing := OpenTest(fname, "r");
+                if existing then
+                    //extract labels:
+                    lines := {@ H : H in Split(Read(fname), "\n") @};
+                    labels:={@ load_lmfdb_gamma0(line)`label : line in lines @};
+                    //close the file;
+                    delete existing;
+                else
+                    labels:={@ @};
+                end if;
+                
+                for pi in primes do
+                    //if the individual one exists do nothing
+                    alpha:=Matrix(2,2,[cl1|pi,0,0,1]);
+                    alpha;
+                    pdet(alpha)[1];
+                    lab:=get_label(SL2O,alpha);
+                    if (not lab in labels) or do_over then
+                        T0:=Cputime();
+                        Gamma0_fp(SL2O,alpha);
+                        T1:=Sprintf("%o",Cputime(T0)); //later make this into an option, see #96
+                        gamma0_lmfdb:=create_lmfdb_object(SL2O,alpha);
+                        write_lmfdb_gamma0(gamma0_lmfdb: overwrite := do_over, timing:=T1);
+                    end if;
+                end for;
+            end if;
+        end if;
+    end for;
+end for;

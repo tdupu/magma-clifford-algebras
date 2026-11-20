@@ -1,0 +1,66 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+//SetVerbose("Clifford",2);
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+time load_gamma0_data(SL2O);
+
+lvls_by_det:=levels_by_det(SL2O);
+integer_levels:=Sort([k : k in Keys(lvls_by_det) | k ge 1]);
+alphas:=levels(SL2O);
+
+snfs:=smith_normal_form_partitions(alphas,O);
+
+alphas_by_snf:=AssociativeArray();
+snfs_by_det:=AssociativeArray();
+for x in snfs do
+    D:=smith_normal_form_canonical(x[1],O);
+    alphas_by_snf[D]:=x[2];
+    n:=Eltseq(pdet(D))[1];
+    if n in Keys(snfs_by_det) then
+        Append(~snfs_by_det[n],D);
+    else
+        snfs_by_det[n]:=[D];
+    end if;
+end for;
+
+Keys(snfs_by_det);
+
+for n in integer_levels do
+    n, #snfs_by_det[n], #lvls_by_det[n];
+end for;
+
+for n in integer_levels do
+    for D in snfs_by_det[n] do
+        for alpha in alphas_by_snf[D] do
+            PSigma:=PGamma0_fp(SL2O,[alpha]);
+            num_cusps := #cusps(SL2O, PSigma);
+            H1X, homology_rank := relative_h1(SL2O, PSigma);
+
+            aq_invs:=AQInvariants(PSigma);
+            torsion_part:=[ x : x in aq_invs | x ne 0];
+            abelian_rank:=Multiplicity(aq_invs,0);
+            MS         := modular_symbols(PSigma, SL2O);
+            MS_tf      := manin_symbols_tf(MS);
+            manin_rank := TorsionFreeRank(MS_tf);
+            expected   := homology_rank + num_cusps - 1;
+            ok         := manin_rank eq expected;
+
+            Sprintf("  n,D,alpha %o %o %o", n, D, alpha);
+            Sprintf("  torsion =%o", torsion_part );
+            Sprintf("  abelianization_rank (naive)      = %o", abelian_rank);
+            Sprintf("  homology_rank rk H_1(X)          = %o  (corrected)", homology_rank);
+            Sprintf("  num_cusps                        = %o", num_cusps);
+            Sprintf("  expected Manin rank   = %o", expected);
+            Sprintf("  actual Manin rank                = %o", manin_rank);
+            Sprintf("  formula holds?                   = %o", ok);
+        end for;
+    end for;
+end for;

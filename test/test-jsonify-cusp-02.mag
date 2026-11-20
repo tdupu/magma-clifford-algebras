@@ -1,0 +1,31 @@
+// test-jsonify-cusp-02.mag
+// Same as test-jsonify-cusp-01.mag but uses the jsonify_cusp_sequence /
+// dejsonify_cusp_sequence intrinsics from package-LMFDB.mag.
+//
+// Run from magma/test/:
+//   magma test-jsonify-cusp-02.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl  := clifford_algebra(Q, [-1,-1]);
+O   := get_maximal_orders(cl)[1];
+cl  := clifford_algebra(O);
+I   := get_I(cl);
+
+cusp_set := cusps(cl);
+c0 := infinity(cusp_set);
+c1 := cusp(cusp_set, (1/2)*I[1] + I[2]);
+
+// ---- jsonify ----
+json_seq := jsonify_cusp_sequence([c0, c1]);
+"JSON encoding of [infinity, (1/2)*I1 + I2]:";
+print json_seq;
+
+// ---- round-trip ----
+back := dejsonify_cusp_sequence(cl, json_seq);
+assert back[1] eq c0;
+assert back[2] eq c1;
+"Round-trip assertions passed.";

@@ -1,0 +1,54 @@
+// make-subs.mag
+//
+// Step 6 (per-dimension): Enumerate LowIndexSubgroups up to max_index.
+//
+// Parameters via environment variables (set by mini-crunch.sh):
+//   MAGMA_DIM   — Clifford algebra arity to process (2, 3, 4, or 5 meaning >=5)
+//   MAGMA_BOUND — maximum subgroup index to enumerate
+//   MAGMA_ORDER — (optional) if set, process only this one order label
+//
+// Prints "SUMMARY dim=N written=W skipped=S" before exiting.
+//
+// Requires Step 2 (make-sl2.mag) to have been run first.
+// Run from magma/make/ via mini-crunch.sh.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../../");
+
+target_dim   := StringToInteger(GetEnv("MAGMA_DIM"));
+max_index    := StringToInteger(GetEnv("MAGMA_BOUND"));
+order_filter := GetEnv("MAGMA_ORDER");
+do_over      := false;
+
+// Collect sl2 labels matching target_dim (or arity >= 5 when target_dim = 5).
+data_folder := get_data_folder();
+sl2_dir     := data_folder * "sl2/";
+labels      := [];
+for f in [x : x in Split(Pipe("ls " * sl2_dir * " 2>/dev/null || true", ""), "\n") | #x gt 0] do
+    fpath := sl2_dir * f;
+    ex, _ := OpenTest(fpath, "r");
+    if not ex then continue; end if;
+    for line in [l : l in Split(Read(fpath), "\n") | #l gt 0] do
+        lbl := load_lmfdb_sl2(line)`label;
+        n   := StringToInteger(Split(lbl, ".")[1]);
+        if target_dim eq 5 then
+            if n ge 5 then Append(~labels, lbl); end if;
+        else
+            if n eq target_dim then Append(~labels, lbl); end if;
+        end if;
+    end for;
+end for;
+
+n_written := 0; n_skipped := 0;
+for ord_label in labels do
+    if #order_filter gt 0 and ord_label ne order_filter then continue; end if;
+    SL2O := clifford_bianchi_group(ord_label);
+    printf "=== Order: %o  (dim=%o  max_index=%o) ===\n", ord_label, target_dim, max_index;
+    nw, ns := make_subgroups_low_index(SL2O, max_index : do_over := do_over);
+    n_written +:= nw; n_skipped +:= ns;
+end for;
+
+printf "SUMMARY dim=%o written=%o skipped=%o\n", target_dim, n_written, n_skipped;
+"All done.";

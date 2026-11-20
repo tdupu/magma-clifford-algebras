@@ -1,0 +1,108 @@
+// make-sl2.mag
+//
+// Step 2: For every norm-Euclidean, star-invariant order in the standard
+// squares lists (dim 2, 3, and 4), load the order from DATA/orders/ and
+// compute/cache the Clifford-Bianchi group in DATA/sl2/.
+//
+// Replaces make-sl2-1.mag / make-sl2-2.mag / make-sl2-3.mag.
+// Requires Step 1 (make-orders.mag) to have been run first.
+// Safe to re-run: already-cached groups are loaded (not recomputed).
+//
+// Run modes:
+//   - Worker (via bomb.sh): MAGMA_ORDER=<label> selects a single (algebra,
+//     order) pair. MAGMA_DIM may also be set (used only by the dispatcher to
+//     enumerate per-dim batches; the worker itself ignores it).
+//   - Sequential (legacy): no env vars → full sweep across all dims.
+//
+// Run from magma/make/:
+//   magma make-sl2.mag
+//   MAGMA_ORDER=3.1_1.m64.1.2.1.4.2.1.1 magma make-sl2.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../../");
+
+do_over := false;
+
+target_order := GetEnv("MAGMA_ORDER");
+target_dim_s := GetEnv("MAGMA_DIM");
+worker_mode  := #target_order gt 0;
+
+target_dim := 0;
+if worker_mode then
+    parts := Split(target_order, ".");
+    if #parts ge 1 then
+        target_dim := StringToInteger(parts[1]);
+    elif #target_dim_s gt 0 then
+        target_dim := StringToInteger(target_dim_s);
+    end if;
+end if;
+
+n_written := 0;
+n_skipped := 0;
+n_failed  := 0;
+found     := false;   // worker mode: set once we locate the target order
+
+// Sweep mode: load all orders from DATA/orders/ directly so that any
+// algebra in the database (including dim-4 and beyond) is covered.
+// Worker mode: same scan but filter by label.
+all_orders := load_textfiles("LMFDBCliffOrd");
+
+for O in all_orders do
+    lbl := O`label;
+
+    if worker_mode then
+        if lbl ne target_order then continue; end if;
+    else
+        // In sweep mode, filter by dim if MAGMA_DIM is set.
+        if #target_dim_s gt 0 then
+            parts := Split(lbl, ".");
+            if #parts lt 1 or StringToInteger(parts[1]) ne target_dim then
+                continue;
+            end if;
+        end if;
+    end if;
+
+    O_real := clifford_order(lbl);
+    if is_norm_euclidean(O_real) and is_star_invariant(O_real) then
+        try
+            try
+                // Fast path: already cached.
+                SL2O := clifford_bianchi_group(lbl);
+                n_skipped +:= 1;
+                printf "cached: %o\n", lbl;
+            catch e
+                printf "Computing SL2O for %o ...\n", lbl;
+                t0   := Time();
+                SL2O := clifford_bianchi_group(O_real);
+                T0   := Time(t0);
+                write_lmfdb_sl2(SL2O : overwrite := do_over, timing := T0);
+                n_written +:= 1;
+                printf "computed: %o (%o s)\n", lbl, T0;
+            end try;
+        catch e
+            printf "FAILED: %o — %o\n", lbl, e`Object;
+            n_failed +:= 1;
+        end try;
+    else
+        if not worker_mode then
+            printf "non-candidate: %o\n", lbl;
+        end if;
+        n_skipped +:= 1;
+    end if;
+
+    if worker_mode then found := true; break; end if;
+end for;
+
+if worker_mode and not found then
+    printf "make-sl2: target order %o not found in DATA/orders/.\n", target_order;
+    n_failed +:= 1;
+end if;
+
+if worker_mode then
+    printf "SUMMARY dim=%o written=%o skipped=%o\n", target_dim, n_written, n_skipped;
+else
+    printf "SUMMARY written=%o skipped=%o failed=%o\n", n_written, n_skipped, n_failed;
+end if;
+printf "All done.\n";

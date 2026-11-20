@@ -1,0 +1,45 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+//#########################
+//#########################
+
+d:=3;
+cl := clifford_algebra(d,Q);
+O:=load_clifford_orders(cl)[1];
+
+PSL2O:=load_clifford_bianchi_group(O);
+cl:=clifford_algebra(PSL2O);
+O:=clifford_order(PSL2O);
+
+beta := Matrix(2,2,[cl|2*(1+cl.2+cl.3),0,0,1-cl.2-cl.3]);
+Gamma0,mapp:=load_Gamma0_fp(PSL2O,beta);
+
+
+psl_fp := fp_group(PSL2O);
+SL2O_quo:=sl2_fp(PSL2O);
+quot_map:=PSL2O`sl2_to_psl2_fp;
+PGamma0:=quot_map(mapp(Gamma0));
+
+assert Index(psl_fp,PGamma0) eq 480; // 3*4*40
+MS:=modular_symbols(PGamma0,PSL2O);
+
+bound:=7;
+primes:=primes_up_to(O,bound);
+alpha_list := [Matrix(2,2,[cl|i,0,0,cl`prime(Eltseq(i))]) : i in primes];
+
+for alpha in alpha_list do
+    gamma0,map0:=load_Gamma0_fp(PSL2O,alpha);
+end for;
+
+
+t1:=Cputime();
+times:=[];
+for alpha in alpha_list do
+    hecke_matrix_tf(MS,alpha);
+end for;
+t2:=Cputime(t1);
+
+time0:=Sprintf("%o",Cputime(t2));
+write_lmfdb_hecke(MS,beta:timing:=time0,overwrite:=true);

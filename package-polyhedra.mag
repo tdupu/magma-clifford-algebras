@@ -57,14 +57,14 @@ Horosphere based at b in the boundary
 
 
 declare type HypPol;
-declare attributes HypPol: hyperbolic_space, flat_halfspaces, curved_halfspaces, vertices, polytope, faces;
+declare attributes HypPol: hyperbolic_space, flat_halfspaces, curved_halfspaces, vertices, polytope, faces, cone;
 
 /*
 Better method for vertices of HypPol: really we should have the vertices of HypPol return the vertices of the HypPolt provided they exist. This might require some careful thinking. Right now it is going to return infinity as a vertex of everything. We need to test if something is a polytope. Really, we need a non-empty cluster for the polytope to exist.
 */
 
 declare type HypPolt;
-declare attributes HypPolt: hyperbolic_space, vertices, scheme, cluster, polyhedron, faces;
+declare attributes HypPolt: hyperbolic_space, vertices, scheme, cluster, polyhedron, faces, cone;
 /*
 A hyperbolic polytope is going to be the convex hull of a finite set of points. It's sides are going to be represented by a scheme which is the union of hyperplanes that contain it. The vertices are going to be HypSpcCliffElts and they are going to be points in the splitting field of the cluster.
 
@@ -454,64 +454,34 @@ end intrinsic;
 /////////////////////////
 intrinsic 'meet'(P1::HypPol,P2::HypPol)->HypPol
 /////////////////////////
-{TEMPORARY! NEEDS TO BE FIXED.}
-    H1:=hyperbolic_space(P1);
-    H2:=hyperbolic_space(P2);
-    require H1 eq H2: "The polyhedra must be in the same hyperbolic space";
-    
-    H:=H1;
-    
-    P3:=New(HypPol);
-    P3`hyperbolic_space:=H;
-    P3`flat_halfspaces:=P1`flat_halfspaces join P2`flat_halfspaces;
-    P3`curved_halfspaces:=P1`curved_halfspaces join P2`curved_halfspaces;
-    return P3;
-    
-    /*
-    if is_flat(P1) and is_flat(P2) then
-        p1:=projection(P1);
-        p2:=projection(P2);
-        return polyhedron(H,p1 meet p2);
-    elif is_flat(P1) and is_curved(P2) then
-    
-    //For each curved halfspace and flat halfspace we need to test if the curved halfspace is contained in the flat halfspace.
-    
-    //We find the vector q such that q+center is in the plane.
-    //If the radius is less or equal to the norm of q and the center is in the halfspace then we don't need the curved halfspace.
-    
-    //If the radius is less than the norm of q and the center is not in the half space then the intersection is empty.
-    
-    //If the radius is equal to to the norm of q then the intersection is a single point.
-    
-    
-        P3:=New(HypPol);
-        P3`hyperbolic_space:=H;
-        P3`flat_halfspaces:=P1`flat_halfspaces;
-        P3`curved_halfspaces:=P2`curved_halfspaces;
-        return P3;
-    elif is_curved(P1) and is_flat(P1) then
-        return P2 meet P1;
-    elif is_curved(P1) and is_curved(P2) then
-        //We need to test if one is contained in another.
-        P3:=New(HypPol);
-        P3`hyperbolic_space:=H;
-        P3`flat_halfspaces:={};
-        P3`curved_halfspaces:=P2`curved_halfspaces join P1`curved_halfspaces;
-        return P3;
+{Set-theoretic intersection P1 ∩ P2 as a hyperbolic polyhedron. Closes #109.
+
+The HypPol-level representation is the union of halfspaces: a point lies in
+P1 ∩ P2 iff it lies in every halfspace of P1 and every halfspace of P2.
+This is exact (no pruning); redundancy is left for downstream consumers.
+
+For geometric queries — emptiness, vertex enumeration, subset tests — use
+is_empty / is_subset / hyppol_cone, which delegate to Magma's TorCon
+operations on the Lorentz cones C(P1), C(P2).
+
+Full-polyhedron identity: if P1 or P2 is_full (no halfspace constraints,
+represents all of H), the result has the other operand's halfspaces and cone.
+If both are full, the result is also full (cone left unassigned).}
+/////////////////////////
+    require hyperbolic_space(P1) eq hyperbolic_space(P2) :
+        "meet: P1 and P2 are in different hyperbolic spaces.";
+    P3 := New(HypPol);
+    P3`hyperbolic_space  := hyperbolic_space(P1);
+    P3`flat_halfspaces   := P1`flat_halfspaces   join P2`flat_halfspaces;
+    P3`curved_halfspaces := P1`curved_halfspaces join P2`curved_halfspaces;
+    if is_full(P1) then
+        if not is_full(P2) then P3`cone := cone(P2); end if;
+    elif is_full(P2) then
+        P3`cone := cone(P1);
     else
-        C1s:=curved_halfspaces(P1);
-        C2s:=curved_halfspaces(P2);
-        H1s:=flat_halfspaces(P1);
-        H2s:=flat_halfspaces(P2);
-        Cs:=C1s join C2s;
-        Hs:=H1s join H2s;
-        C:=&meet(Cs);
-        H:=&meet(Hs);
-        return C meet H;
-        
+        P3`cone := cone(P1) meet cone(P2);
     end if;
-    */
-    
+    return P3;
 end intrinsic;
 
 
@@ -687,70 +657,167 @@ intrinsic distance_squared(p1::Pt,q1::Pt)->FldRatElt
 end intrinsic;
 
 
+// Internal helper: single HypPol halfspace → TorCon halfspace cone.
+// Builds the cone {r ∈ Z^(d+3) : n_std · r ≥ 0} from the halfspace equation.
+// Flat: n_std = sgn*(c, a0, ..., ad, -c) from vertical-plane eqn c + Σ ak*uk.
+// Curved: n_std = sgn*(Q(c0)-ρ²+1, -2c00, 2*sqs[1]*c01, ..., ρ²-Q(c0)+1)
+//   from sphere eqn Q(u-c0)+t²-ρ²; derivation in spec (multiplied by delta > 0).
+// The returned integer vector is the Euclidean normal J*n of the Lorentz normal n
+// (hyperboloid.tex, prop:general-normal): {e . y >= 0} = {<n, y>_Q >= 0}.
+function halfspace_euclidean_normal(hs, H)
+    cl  := clifford_algebra(H);
+    d   := #squares(cl);
+    sqs := squares(cl);
+    AN  := affine_space(H);
+    R   := CoordinateRing(AN);
+    Q   := Rationals();
+
+    eqn := equation(hs);
+    sgn := sign(hs);
+
+    if is_flat_halfspace(hs) then
+        // Flat halfspace: vertical plane, no t-dependence.
+        // eqn = c + a0*u0 + a1*u1 + ... + ad*ud (degree 1, linear in u-vars only).
+        zeros := [Q!0 : _ in [1..Ngens(R)]];
+        c := Q ! Evaluate(eqn, zeros);
+        coeffs_u := [Q ! MonomialCoefficient(eqn, R.k) : k in [1..d+1]];
+        n_std := [sgn*c] cat [sgn*coeffs_u[k] : k in [1..d+1]] cat [sgn*(-c)];
+
+    elif is_curved_halfspace(hs) then
+        // Curved halfspace: f = λ·(Q(u)+t²) + Σ bₖ·uₖ + const.
+        // Normal extracted directly from polynomial coefficients; no center/radius.
+        // Invariant under (f,sgn) → (−f,−sgn): handles sign-flipped equations
+        // produced by the g*P Möbius pullback when Numerator has negative LC.
+        // Derivation (from Lorentz lift):
+        //   f(u,t)·sgn ≥ 0  ⟺  n·r ≥ 0  where
+        //   n = sgn·(const+λ,  b₀, b₁, ..., bₐ,  λ−const)
+        // using Q(u)+t² = t·(r₁+r_{d+3}), uₖ = t·r_{k+1}, 1/t = r₁−r_{d+3}.
+        zeros := [Q!0 : _ in [1..Ngens(R)]];
+        lam   := Q ! MonomialCoefficient(eqn, R.(d+2)^2);   // coeff of t²
+        c_val := Q ! Evaluate(eqn, zeros);                    // constant term
+        b_u   := [Q ! MonomialCoefficient(eqn, R.k) : k in [1..d+1]];
+        n_std := [sgn*(c_val + lam)] cat
+                 [sgn*b_u[k] : k in [1..d+1]] cat
+                 [sgn*(lam - c_val)];
+
+    else
+        error "halfspace_to_cone: hs is neither flat nor curved.";
+    end if;
+
+    lcm_d := LCM([Denominator(Q!x) : x in n_std]);
+    n_int := [Integers()!(lcm_d * (Q!x)) : x in n_std];
+    error if &and[x eq 0 : x in n_int], "halfspace_to_cone: zero normal vector.";
+    return n_int;
+end function;
+
+
+// Klein-chart weights (1, a_1, ..., a_d, 1) of W(z) = sum w_i z_i^2, where
+// z = (x_0, ..., x_d, t_bot) are the coordinates of the chart t_top = 1.
+function klein_weights(cl)
+    a := [-s : s in squares(cl)];
+    error if not &and[x ge 1 : x in a],
+        "klein_weights: expected Clifford generator weights a_k >= 1.";
+    return [Rationals() | 1] cat [Rationals() | x : x in a] cat [Rationals() | 1];
+end function;
+
+// The polytope Pi(P) = { z : e_i . (1, z) >= 0 for every halfspace } cut by the
+// box |z_j| <= 1.  Since every weight is >= 1, the box contains the closed
+// weighted Klein ball, so P (as a subset of H) is nonempty iff Pi(P) meets the
+// open ball W(z) < 1 (hyperboloid.tex, prop:empty(1)).
+function klein_box_polytope(P)
+    H  := hyperbolic_space(P);
+    N  := #squares(clifford_algebra(H)) + 2;
+    pieces := [];
+    for i in [1..N] do
+        e := [Integers() | 0 : j in [1..N]];
+        e[i] := 1;
+        Append(~pieces, HalfspaceToPolyhedron(e, -1));
+        Append(~pieces, HalfspaceToPolyhedron([-x : x in e], -1));
+    end for;
+    if not is_full(P) then
+        for hs in halfspaces(P) do
+            nv := halfspace_euclidean_normal(hs, H);
+            Append(~pieces, HalfspaceToPolyhedron([nv[j] : j in [2..N+1]], -nv[1]));
+        end for;
+    end if;
+    return &meet pieces;
+end function;
+
+// True iff the polytope Pi meets the open ellipsoid W(z) < 1.  Exact: W is
+// strictly convex, so its minimum over Pi is attained in the relative interior
+// of some face F, where it equals the minimum of W over the affine hull of F.
+// For each face we compute that affine-hull minimizer (a rational point) and
+// keep it if it lies in F.
+function klein_polytope_meets_ball(Pi, w)
+    if IsEmpty(Pi) then return false; end if;
+    Q := Rationals();
+    N := #w;
+    A := DiagonalMatrix(Q, w);
+    for k in [0..Dimension(Pi)] do
+        for F in Faces(Pi, k) do
+            V  := [Matrix(Q, 1, N, Eltseq(v)) : v in Vertices(F)];
+            p0 := V[1];
+            if #V eq 1 then
+                z := p0;
+            else
+                B  := BasisMatrix(RowSpace(Matrix(Q, [Eltseq(v - p0) : v in V])));
+                mu := -(p0 * A * Transpose(B)) * (B * A * Transpose(B))^-1;
+                z  := p0 + mu * B;
+            end if;
+            if (z * A * Transpose(z))[1, 1] lt 1 and
+               (Ambient(F) ! Eltseq(z)) in F then
+                return true;
+            end if;
+        end for;
+    end for;
+    return false;
+end function;
+
 /////////////////////////
 intrinsic 'subset'(P1::HypPol,P2::HypPol)->BoolElt
 /////////////////////////
-{}
+{True iff P1 is contained in P2 as subsets of H.
 
-/*
+P1 is contained in P2 iff, for every halfspace h >= 0 of P2, P1 has no point
+with h < 0 (hyperboloid.tex, prop:subset(1); the complement is OPEN).  In the
+Klein chart, with Pi_h := Pi(P1) meet (h <= 0): P1 meets (h < 0) iff Pi_h meets
+the open ball and Pi_h is not contained in the hyperplane h = 0 (a nonempty
+relatively open subset of a convex set has the same affine hull).
 
-Thoughts:
-We have that P1 is a subset of P2 if and only if P1 is contained in every halfspace of P2, so we can reduce the problem to containment of a general convex polytope into halfspaces.
-If P1 is a polytope, then we can just check membership of each of the vertices.
+Fast path (sound by prop:subset(2)): if cone(P1) is pointed and every ray of
+it satisfies every inequality of P2, then cone(P1) is in cone(P2) and P1 in P2.
+The cone comparison alone is not necessary for containment, and the old early
+return through is_empty gave wrong answers (beads he-41ptb7).
 
-If P1 is a curved halfspace and P2 is a curved halfspace then we can check the circles in the plane.
-If P1 is a curved halfspace and P2 is a flat halfspace then we can check that half-space and the sphere in the plane.
-If P1 is a flat halfspace and P2 is a curved halfspace then NO.
-If P1 is a flat halfspace and P2 is a flat halfspace then this reduces to a containment of the convex polyhedra in the plane.
-
-I think this is best handled by a linear programing problem.
-*/
-  
-    H:=hyperbolic_space(P1);
-    AN:=affine_space(H);
-    
-    if is_flat_halfspace(P1) and is_curved_halfspace(P2) then
-        sgn1:=sign(P1);
-        sng2:=sign(P2);
-        if sng2 eq -1 then
-            return false; //bounded by sphere
-        else
-            //unbounded region of sphere
-            cen2,rad_sq2:=center_and_radius_squared(P2);
-            plane1:=scheme(P1);
-            dist_sq:=distance_squared(cen2,plane1);
-            if dist_sq gt rad_sq2 then
-                return (not cen2 in P1);
-            else
-                return false;
-            end if;
+Requires both polyhedra in the same hyperbolic space.}
+//////////////////////////
+    require hyperbolic_space(P1) eq hyperbolic_space(P2) :
+        "subset: P1 and P2 are in different hyperbolic spaces.";
+    if is_full(P2) then return true; end if;
+    if is_empty(P1) then return true; end if;
+    H      := hyperbolic_space(P1);
+    cl     := clifford_algebra(H);
+    halfs2 := Setseq(halfspaces(P2));
+    normals2 := [halfspace_euclidean_normal(hs, H) : hs in halfs2];
+    dot := func<e, v | &+[e[j] * v[j] : j in [1..#e]]>;
+    if not is_full(P1) then
+        C1 := cone(P1);
+        if IsStrictlyConvex(C1) and
+           forall{r : r in Rays(C1), e in normals2 | dot(e, Eltseq(r)) ge 0} then
+            return true;
         end if;
-    elif is_flat(P1) and is_flat(P2) then
-        return projection(P1) subset projection(P2);
-    //elif is_curved_halfspace(P1) and is_curved_halfspace(P2) then
-        //This is where we need to use Adam's the MLP thing.
-    elif is_curved_halfspace(P1) and is_flat_halfspace(P2) then
-        sgn1:=sign(P1);
-        sng2:=sign(P2);
-    
-        if sgn1 eq 1 then
-            return false; //unbounded region for sphere
-        else
-            cen,rad:=center_and_radius_squared(P1);
-            plane2:=scheme(P2);
-            n2,b2:=normal_and_intercept(P2);
-            
-            if dist_sq(cen,plane2) gt rad^2 then
-                return (cen in P2);
-            else
-                return true;
-            end if;
-            
-        end if;
-    else
-        //assumes it can be made into a polytope
-        return polytope(P1) subset P2;
     end if;
+    Pi1 := klein_box_polytope(P1);
+    w   := klein_weights(cl);
+    for e in normals2 do
+        lin  := [e[j] : j in [2..#e]];
+        Pi_h := Pi1 meet HalfspaceToPolyhedron([-x : x in lin], e[1]);  // e.(1,z) <= 0
+        if klein_polytope_meets_ball(Pi_h, w) and
+           exists{v : v in Vertices(Pi_h) | e[1] + dot(lin, Eltseq(v)) ne 0} then
+            return false;
+        end if;
+    end for;
+    return true;
 end intrinsic;
 
 
@@ -816,7 +883,14 @@ end intrinsic;
 /////////////////////////
 intrinsic vertices(pol::HypPolt)->SetEnum[SpcHypCliffElt]
 /////////////////////////
-{Return the vertices of the underlying hyperbolic space.}
+{Return the assigned compactified UHS vertices of the polytope.
+cone_to_hyppolt supplies every finite and ideal vertex, using Qbar for
+irrational finite heights. Other construction paths may leave this attribute
+unassigned; extremal_rays is the uniform cone interface in that case.}
+    require assigned pol`vertices :
+        "vertices(::HypPolt): vertex set is not available. This HypPolt was " *
+        "built from a cone with irrational-height rays (typical of FD-derived " *
+        "polytopes post Reading D). Use extremal_rays(polt) or Rays(polt`cone).";
     return pol`vertices;
 end intrinsic;
 
@@ -830,7 +904,41 @@ end intrinsic;
 /////////////////////////
 intrinsic scheme(pol::HypPolt)->Sch
 /////////////////////////
-{Return the scheme associated to a convex hyperbolic polytope.}
+{Return the scheme associated to a convex hyperbolic polytope.
+If the scheme attribute is unassigned (e.g. for HypPolt produced by the
+cone-based facets/faces path), attempt to populate it lazily: when all
+vertices are cusps the existing geodesic(cusps) intrinsic gives the
+geodesic submanifold containing them; otherwise return an empty
+placeholder. Full geodesic-through-interior-vertices construction is
+deferred to Sub-issue D.}
+    if assigned pol`scheme then
+        return pol`scheme;
+    end if;
+    require assigned pol`vertices :
+        "scheme(::HypPolt): requires UHS vertex coordinates. This HypPolt has " *
+        "no vertices (irrational-height cone). Use Rays(polt`cone) to work " *
+        "in cone-land.";
+    H     := hyperbolic_space(pol);
+    aff   := affine_space(H);
+    verts := vertices(pol);
+    cusp_seq := [];
+    all_cusp := true;
+    for v in verts do
+        if is_cusp(v) then
+            Append(~cusp_seq, cusp(v));
+        else
+            all_cusp := false;
+            break;
+        end if;
+    end for;
+    if all_cusp and #cusp_seq ge 1 then
+        pol`scheme := geodesic({@ c : c in cusp_seq @});
+        return pol`scheme;
+    end if;
+    // Interior or mixed: full construction is Sub-issue D.
+    // Placeholder so downstream callers (polyhedron, etc.) receive
+    // EmptySubscheme rather than a hard crash.
+    pol`scheme := EmptySubscheme(aff);
     return pol`scheme;
 end intrinsic;
 
@@ -838,7 +946,13 @@ end intrinsic;
 intrinsic Print(polt::HypPolt)
 /////////////////////////
 {Print statement for convex hyperbolic polytopes}
-    printf "Convex hyperbolic polytope of dimension %o. Convex hull of %o.", dimension(polt),vertices(polt); //[real_algebraic_point(v) : v in vertices(polt)];
+    if assigned polt`vertices then
+        printf "Convex hyperbolic polytope of dimension %o. Convex hull of %o.", dimension(polt), vertices(polt);
+    elif assigned polt`cone then
+        printf "HypPolt with cone of dimension %o and %o rays.", Dimension(polt`cone), #Rays(polt`cone);
+    else
+        printf "HypPolt (no cone or vertices assigned).";
+    end if;
 end intrinsic;
 
 ////////////////////////////////////////
@@ -933,7 +1047,7 @@ d_i in RR \n \n
     
     delete file;
     
-    ans,value_raw,x_raw := System("python optimize.py" cat " " cat filename); //I removed div 256
+    ans,value_raw,x_raw := System("python magma/python/optimize.py" cat " " cat filename); //I removed div 256
     
     if ans eq 0 then
         return 0;
@@ -995,10 +1109,17 @@ end intrinsic;
 
 
 intrinsic polyhedral_complex(pols::SetEnum[HypPol])->PolComp
-{Given a set of hyperbolic polyhedra, create a polyhedral complex}
-/*
-Some testing needs to be added here at the top level. Polyhedra can only intersect at faces (of any codimension).
-*/
+{Given a set of hyperbolic polyhedra satisfying the intersection axiom, create a polyhedral complex.
+
+Hyperbolic-ambient only: the HypPol type constraint is enforced by the Magma type system
+at compile time. A lattice-ambient variant (accepting polyhedra in a lattice ambient space)
+was considered during the resolution of he-kkfz (gh-tdupu-hecke-111) and deferred — see
+the PolComp design note in hecke/CLAUDE.md. Option B (document and defer) was chosen over
+Option A (new constructor/type) because the cones-first architecture makes PolComp a
+polytope-fallback with lower implementation priority and a lattice-ambient variant requires
+new type design (ambient type, meet semantics, axiom-check semantics) outside this bead's scope.
+
+No axiom enforcement is added here; see he-6j5f for intersection-axiom enforcement.}
     pol_comp:=New(PolComp);
     pol_comp`ambient:=hyperbolic_space(Rep(pols));
     pol_comp`polyhedra:=pols;
@@ -1043,17 +1164,6 @@ end intrinsic;
 ////////////////////////////////////////
 ////////////////////////////////////////
 ////////////////////////////////////////
-
-intrinsic ambient_linear_polyhedron(pol::HypPol)->HypPol
-{Find the linear space containing the polyhedron.}
-    halfs:=halfspaces(pol);
-    linear_halfs:=[h : h in halfs | flip(h) in halfs];
-    if #linear_halfs eq 0 then
-        return polyhedron(hyperbolic_space(pol));
-    else
-        return &meet(linear_halfs);
-    end if;
-end intrinsic;
 
 intrinsic ambient_linear_scheme(pol::HypPol)->Sch
 {Find the minimal linear space containing the scheme of a polyhedron. The scheme of a polyhedron is the union of its sides.}
@@ -1104,6 +1214,37 @@ We also test to make sure the points are genuinely points of the polyhedron.
 }
     if not assigned pol`vertices then
         H:=hyperbolic_space(pol);
+        // Cone short-circuit: if pol`cone is assigned (e.g. from meet(HypPol,HypPol)),
+        // reconstruct vertices from Rays(pol`cone) via inverse Lorentz lift.
+        // Avoids the cluster()/RationalPoints(Qbar) scheme path, which is
+        // O(C(|hs|,n)) polynomial solves and hangs on large halfspace counts.
+        // Falls back silently to the scheme path if any timelike ray has irrational
+        // height (is_rational_height returns false). TODO: full irrational-height
+        // support pending Sub-issue A.5 (lorentz_matrix / Taylor's ray-line ∩ hyperboloid).
+        if assigned pol`cone then
+            cl_cone := clifford_algebra(H);
+            cs_cone := cusps(H);
+            all_rational_height := true;
+            verts_cone := [];
+            for r in Rays(pol`cone) do
+                nrm := lorentz_inner_product(r, r, cl_cone);
+                if nrm lt 0 then
+                    if not is_rational_height(r, cl_cone) then
+                        all_rational_height := false;
+                        break;
+                    end if;
+                    Append(~verts_cone, elt(H, r));
+                elif nrm eq 0 then
+                    Append(~verts_cone, cusp(cs_cone, r));
+                end if;
+                // spacelike (nrm > 0): skip — shouldn't appear in a valid HypPol cone
+            end for;
+            if all_rational_height then
+                pol`vertices := verts_cone;
+                return pol`vertices, [];
+            end if;
+            // Irrational-height ray found — fall through to scheme path below.
+        end if;
         AN:=affine_space(H);
         n:=dimension(H);
         X:=cluster(pol) meet ambient_linear_scheme(pol);
@@ -1221,13 +1362,20 @@ intrinsic polytope(pol::HypPol)->HypPolt
         polt`scheme:=scheme(pol_new);
         pol`polytope:=polt;
         polt`polyhedron:=pol_new;
+        _ := hyppolt_cone(polt);   // eager cone (cone-first invariant)
     end if;
         return pol`polytope;
 end intrinsic;
 
 intrinsic dimension(polt::HypPolt)->RngIntElt
-{Returns the dimension of a hyperbolic polytope. It is the dimension of the underlying scheme plus one.}
-    return Dimension(scheme(polt))+1;
+{Returns the dimension of a hyperbolic polytope. It is the dimension of the
+underlying scheme plus one. When the scheme attribute is unassigned (HypPolt
+produced by the cone-based facets/faces path), short-circuit via hyppolt_cone:
+the cone over the polt has dimension one more than the polt itself.}
+    if assigned polt`scheme then
+        return Dimension(scheme(polt))+1;
+    end if;
+    return Dimension(hyppolt_cone(polt)) - 1;
 end intrinsic;
 
 intrinsic polyhedron(polt::HypPolt : bound:=10^-10)->HypPol
@@ -1239,6 +1387,10 @@ If they are all positive we make the appropriate inequality for the associated h
 If they are all negative we make the appropriate inequality for the associated halfspace.
 }
     if not assigned polt`polyhedron then
+        require assigned polt`vertices :
+            "polyhedron(::HypPolt): requires UHS vertex coordinates. This HypPolt " *
+            "has no vertices (irrational-height cone). Halfspace reconstruction " *
+            "is unavailable — work in cone-land via hyppolt_cone(polt).";
         verts:=vertices(polt);
         H:=Parent(verts[1]);
         pts:=[real_algebraic_point(v) : v in verts];
@@ -1309,91 +1461,535 @@ end intrinsic;
 intrinsic 'eq'(polt1::HypPolt,polt2::HypPolt)->BoolElt
 {Determine if two polytopes are equal}
     return (polt1 subset polt2) and (polt2 subset polt1);
-    
+
+end intrinsic;
+
+////////////////////
+intrinsic 'meet'(P1::HypPolt, P2::HypPolt) -> HypPolt
+////////////////////
+{Cone-primary intersection of two convex hyperbolic polytopes.
+Returns a new HypPolt with cone := hyppolt_cone(P1) meet hyppolt_cone(P2).
+Vertices, faces, and halfspaces are NOT populated on construction — derived on demand.
+The cone IS the polytope; everything else is a cached derivation from it.}
+////////////////////
+    C_meet := hyppolt_cone(P1) meet hyppolt_cone(P2);
+    polt := New(HypPolt);
+    polt`hyperbolic_space := hyperbolic_space(P1);
+    polt`cone := C_meet;
+    return polt;
 end intrinsic;
 
 intrinsic facets(pol::HypPol)->SeqEnum[HypPol]
-{Return the facets of a hyperbolic polyhedron.}
-    return faces(pol,1);
+{Return the facets of a hyperbolic polyhedron, equivalent to faces(pol, dimension(pol)-1) under the dim convention.}
+    return faces(pol, dimension(pol)-1);
 end intrinsic;
 
 
 intrinsic faces(pol::HypPol,n::RngIntElt)->SeqEnum[HypPol]
-{Return the codimension n polyhedra which are faces of the given polyhedra.}
-    assert n ge 1;
-    
+{Return the dimension n polyhedra which are faces of the given polyhedra (Magma's built-in faces semantic).}
+    assert n ge 0;
+
     if not assigned pol`faces then
         pol`faces:=AssociativeArray();
     end if;
-    
+
     if not n in Keys(pol`faces) then
-        if n eq 1 then
-            amb:=ambient_linear_polyhedron(pol);
+        if n eq dimension(pol)-1 then
             sides:={(h meet flip(h)) : h in halfspaces(pol)};
             fs:={pol meet side : side in sides};
-            fs:=[ f : f in fs | dimension(f) eq dimension(pol)-1];
+            fs:=[ f : f in fs | dimension(f) eq n];
             pol`faces[n]:=fs;
         else
             fs := {};
-            for f1 in faces(pol,n-1) do
-                fs:=fs join {f2: f2 in faces(f1,1)};
+            for f1 in faces(pol, n+1) do
+                fs:=fs join {f2: f2 in facets(f1)};
             end for;
             output:=[f : f in fs];
-            assert &and[dimension(f) eq dimension(pol)-n : f in output];
+            assert &and[dimension(f) eq n : f in output];
             pol`faces[n]:=output;
         end if;
     end if;
-    
+
     return pol`faces[n];
 end intrinsic;
 
 intrinsic facets(polt::HypPolt)->SeqEnum[HypPolt]
-{return the codimension 1 faces of a polytope. This is much faster than working with polyhedra.}
-    if not assigned polt`faces then
-        polt`faces:=AssociativeArray();
-    end if;
-    
-    if not 1 in Keys(polt`faces) then
-        H:=hyperbolic_space(polt);
-        irreds:=IrreducibleComponents(scheme(polt));
-        verts:=[v : v in vertices(polt) | not is_infinite(v)];
-        pts:=[algebraic_point(v) : v in verts];
-        fs:=[];
-        for X in irreds do
-            Z:=&join[Y : Y in irreds | Y ne X];
-            sch:=Z meet X;
-            verts:=[H!Eltseq(p) : p in pts | p in sch];
-            polt0:=New(HypPolt);
-            polt0`hyperbolic_space:=H;
-            polt0`scheme:=sch;
-            polt0`vertices:=verts;
-            Append(~fs,polt0);
-        end for;
-        polt`faces[1]:=fs;
-    end if;
-    
-    return polt`faces[1];
+{Return the facets of a hyperbolic polytope, equivalent to faces(polt, dimension(polt)-1) under the dim convention. The implementation uses TorCon cone primitives.
 
+Replaces the scheme/IrreducibleComponents approach which crashed for max-dim polytopes
+(#153: &join over empty set when #IrreducibleComponents=1) and misbehaved for
+non-simplicial polytopes (#118). Uses hyppolt_cone (Sub-issue A.1) + Magma Faces(C, d-1).
+
+Cone-first: the primary computation uses hyppolt_cone and Faces(C, Dim(C)-1).
+Child HypPolt faces have cone set; vertices are populated only when the parent
+has vertices available.
+
+The ∞ null ray in hyppolt_cone (§3.7 amend) ensures Dim(C) = dim(polt)+1,
+so Faces(C, Dim(C)-1) returns genuine codim-1 facets (not codim-2 edges).}
+    facet_key := dimension(polt) - 1;
+
+    if not assigned polt`faces then
+        polt`faces := AssociativeArray();
+    end if;
+    if facet_key in Keys(polt`faces) then
+        return polt`faces[facet_key];
+    end if;
+
+    H := hyperbolic_space(polt);
+
+    // Cone is primary; hyppolt_cone short-circuits to polt`cone if cached.
+    C := hyppolt_cone(polt);
+    d := Dimension(C);
+
+    if d le 1 then
+        // 0-dim or 1-dim cone: no proper codim-1 faces
+        polt`faces[facet_key] := [];
+        return [];
+    end if;
+
+    // Codim-1 faces of C via Magma's Faces intrinsic (avoids Facets() format issue)
+    cone_facets := Faces(C, d - 1);   // SeqEnum[TorCon]
+
+    // Vertex annotation: retain finite and ideal vertices, including infinity.
+    has_verts := assigned polt`vertices;
+    all_verts := has_verts select [v : v in polt`vertices] else [];
+
+    // Primitive-form normalizer: Magma's Rays(F) returns gcd=1 form; cone_ray
+    // scales by LCM-of-denominators only. Normalize both sides before matching.
+    primitive_ray := function(seq)
+        ZZ := Integers();
+        coeffs := [ZZ | x : x in seq];
+        g := GCD(coeffs);
+        if g eq 0 then return coeffs; end if;
+        return [c div g : c in coeffs];
+    end function;
+
+    fs := [];
+    for F in cone_facets do
+        polt_F := New(HypPolt);
+        polt_F`hyperbolic_space := H;
+        polt_F`cone             := F;   // cone always set on child
+        if has_verts and #all_verts ge 1 then
+            F_ray_seqs := {primitive_ray(Eltseq(r)) : r in Rays(F)};
+            verts_F := [v : v in all_verts |
+                primitive_ray(Eltseq(cone_ray(
+                    is_infinite(v) select cusp(v) else v))) in F_ray_seqs];
+            if #verts_F ge 1 then
+                polt_F`vertices := verts_F;
+            end if;
+        end if;
+        Append(~fs, polt_F);
+    end for;
+
+    polt`faces[facet_key] := fs;
+    return fs;
 end intrinsic;
-    
+
 intrinsic faces(polt::HypPolt,n::RngIntElt)->SeqEnum[HypPolt]
-{Compute the codimension n faces of a polytope. This intrinsic is faster than the one for polyhedra.}
+{Compute the dimension n faces of a polytope (Magma's built-in faces semantic). This intrinsic is faster than the one for polyhedra.}
     if not assigned polt`faces then
         polt`faces:=AssociativeArray();
     end if;
-    
+
     if n in Keys(polt`faces) then
         return polt`faces[n];
-    elif n eq 1 then
-        polt`faces[1]:=facets(polt);
-        return polt`faces[1];
-    elif n gt 1 then
-        fs:=faces(polt,n-1);
-        fss:=&cat[facets(f) : f in fs];
-        fss_set:={@ e : e in fss@};
-        polt`faces[n]:=[f : f in fss_set];
+    elif n eq dimension(polt) - 1 then
+        polt`faces[n] := facets(polt);
         return polt`faces[n];
+    else
+        // n-dim faces = facets of (n+1)-dim faces (deduplicated by vertex-set).
+        fs := faces(polt, n+1);
+        fss := &cat[facets(f) : f in fs];
+        // Deduplicate by primitive cone rays, including the infinity ray.
+        // ({@ ... @} IndexedSet crashes for HypPolt lacking a hash intrinsic;
+        // string key via Sprint(Sort([...])) is robust and printable.)
+        seen := AssociativeArray();
+        deduped := [];
+        for f in fss do
+            key := Sort([Eltseq(r) : r in extremal_rays(f)]);
+            k := Sprint(key);
+            if not IsDefined(seen, k) then
+                seen[k] := true;
+                Append(~deduped, f);
+            end if;
+        end for;
+        assert &and[dimension(f) eq n : f in deduped];
+        polt`faces[n] := deduped;
+        return deduped;
     end if;
+end intrinsic;
+
+////////////////////
+intrinsic hyppolt_cone(P :: HypPolt) -> TorCon
+////////////////////
+{The polyhedral cone C(P) spanned by the Lorentz rays of all vertices of P.
+Finite vertices contribute timelike rays via cone_ray(v); the cusp at infinity
+contributes the null ray (1, 0, ..., 0, 1).
+
+Including the null ray for ∞ ensures Dim(C) = dim(P) + 1, which makes
+Faces(C, Dim(C)-1) return the correct codim-1 (facet) faces.
+
+Result is cached on P`cone. HypPolt has no mutators that modify vertices after
+construction, so no invalidation is needed.
+
+Use Faces(C, Dimension(C)-1) for facets of C; Facets() may not be defined
+for all cone construction formats (TorLatElt input).}
+//////////////////////////
+    if assigned P`cone then
+        return P`cone;
+    end if;
+    H         := hyperbolic_space(P);
+    cl        := clifford_algebra(H);
+    d         := #squares(cl);
+    L         := toric_lattice(H);
+    verts_all := P`vertices;   // direct attribute access: body only runs when cone
+                                // unassigned, which on Path 1 means vertices IS assigned
+    has_inf   := exists{v : v in verts_all | is_infinite(v)};
+    fin_verts := [v : v in verts_all | not is_infinite(v)];
+    require #fin_verts gt 0 or has_inf : "hyppolt_cone: HypPolt has no vertices.";
+    rays := [cone_ray(v) : v in fin_verts];   // timelike rays from finite vertices
+    if has_inf then
+        // Null ray for ∞: (1, 0, ..., 0, 1) in Z^(d+3).
+        // Verified: lorentz_vector(∞) = this ray (package-cusp.mag:1254).
+        Append(~rays, L ! ([1] cat [0 : _ in [1..d+1]] cat [1]));
+    end if;
+    C := Cone(rays);
+    P`cone := C;
+    return C;
+end intrinsic;
+
+
+////////////////////
+// Sub-issue B v2: lazy cone(::HypPol) accessor via halfspace equations.
+// No RationalPoints call — builds TorCon directly from halfspace normals.
+// Closes #109. Spec at /tmp/cusp-sub-b-v2-spec-revised.md.
+////////////////////
+
+// Internal helper: single HypPol halfspace -> TorCon halfspace cone
+// (Euclidean normal from halfspace_euclidean_normal, defined above 'subset').
+function halfspace_to_cone(hs, H)
+    L := toric_lattice(H);
+    return Dual(Cone([L ! halfspace_euclidean_normal(hs, H)]));
+end function;
+
+
+
+////////////////////
+intrinsic cone(P :: HypPol) -> TorCon
+////////////////////
+{Lazy-cached Lorentz cone of P. Built from halfspace equations on first call;
+no RationalPoints needed. Cached on P`cone after first computation.
+
+For meet-results, P`cone is set eagerly by meet(::HypPol,::HypPol) and returned
+immediately here without rebuilding.
+
+P must have at least one halfspace (use is_full to guard).}
+//////////////////////////
+    if not assigned P`cone then
+        H := hyperbolic_space(P);
+        require not is_full(P) :
+            "cone(::HypPol): P has no halfspaces (is_full returns true).";
+        halfs := Setseq(halfspaces(P));
+        P`cone := &meet [halfspace_to_cone(hs, H) : hs in halfs];
+    end if;
+    return P`cone;
+end intrinsic;
+
+////////////////////
+intrinsic hyppol_cone(P :: HypPol) -> TorCon
+////////////////////
+{Alias for cone(::HypPol). Backward-compatible wrapper.
+
+Prior to Sub-issue B v2 this routed through polytope(P) → hyppolt_cone,
+requiring RationalPoints and crashing on raw FD halfspace cells.
+Now delegates to the halfspace-based lazy accessor.}
+//////////////////////////
+    return cone(P);
+end intrinsic;
+
+////////////////////
+intrinsic is_empty(P :: HypPol) -> BoolElt
+////////////////////
+{True iff the hyperbolic polyhedron P (a subset of H, ideal points excluded)
+has no points.  A HypPol with no halfspaces is all of H and is not empty.
+
+Fast path: a future timelike ray of the cone K = cone(P) normalizes to a point
+of P.  Otherwise the answer is decided exactly in the Klein chart: P is
+nonempty iff the polytope of z with e_i . (1,z) >= 0 meets the open weighted ball
+W(z) < 1 (hyperboloid.tex, prop:empty(1)).  Rays alone do not decide it: an
+ideal polyhedron has only null rays, and a cone containing a line has none
+(beads he-p2hcnk).}
+//////////////////////////
+    if is_full(P) then
+        return false;
+    end if;
+    cl := clifford_algebra(hyperbolic_space(P));
+    for r in Rays(cone(P)) do
+        if Eltseq(r)[1] gt 0 and lorentz_inner_product(r, r, cl) lt 0 then
+            return false;
+        end if;
+    end for;
+    return not klein_polytope_meets_ball(klein_box_polytope(P), klein_weights(cl));
+end intrinsic;
+
+
+////////////////////
+// Sub-issue D: extremal_rays — uniform finite + ideal cusp ray access.
+////////////////////
+
+////////////////////
+intrinsic extremal_rays(C :: TorCon) -> SeqEnum[TorLatElt]
+////////////////////
+{The extremal rays of a polyhedral cone C, as integer TorLatElt vectors.
+Pure linear-algebra primitive — a thin wrapper over Magma's Rays(C).
+
+Rays are unordered up to scaling; Rays already returns one integer
+representative per ray class.}
+//////////////////////////
+    return Rays(C);
+end intrinsic;
+
+////////////////////
+intrinsic extremal_rays(P :: HypPolt) -> SeqEnum[TorLatElt]
+////////////////////
+{Extremal rays of the polyhedral cone C(P) associated to P.
+Delegates via hyppolt_cone(P) + Rays.
+
+Returns BOTH timelike (finite vertex) rays and null (ideal cusp) rays.
+As of the cone-first refactor, hyppolt_cone always includes the null ray
+(1,0,...,0,1) for the cusp-at-infinity when it is a vertex — this holds
+for BOTH Path 1 (polytope(::HypPol)) and Path 2 (cone_to_hyppolt).
+Unlike vertices(::HypPolt), which only exposes finite UHS coordinates,
+extremal_rays uniformly returns all cone-land directions.}
+//////////////////////////
+    return Rays(hyppolt_cone(P));
+end intrinsic;
+
+////////////////////
+intrinsic extremal_rays(P :: HypPol) -> SeqEnum[TorLatElt]
+////////////////////
+{Extremal rays of C(P), delegating via hyppol_cone(P).
+
+Inherits the cone provenance: if hyppol_cone was constructed via the
+cone-side path (cone_to_hyppolt → polyhedron), null rays for ideal
+cusps survive; if via the halfspace-vertex path, only finite rays.
+
+Closes the vertex/ideal-cusp gap noted at vertices(::HypPol):1097 for
+the cone-side construction. Fully unifying both paths is follow-up work
+on hyppol_cone itself.}
+//////////////////////////
+    return Rays(hyppol_cone(P));
+end intrinsic;
+
+////////////////////
+intrinsic cone_to_hyppolt(C :: TorCon, H :: SpcHypCliff) -> HypPolt
+////////////////////
+{Build a HypPolt from a rational cone generated by future causal rays.
+Both `cone` and the complete `vertices` attribute are set. Rational-height
+timelike rays use the direct Q-valued path; irrational-height rays use an
+exact Qbar fallback, since sqrt(-nrm) has degree at most two. Every null ray
+is converted to its compactified UHS point, including finite ideal cusps.
+
+The `scheme` attribute is NOT computed here.}
+//////////////////////////
+    cl := clifford_algebra(H);
+    cs := cusps(H);
+    Q  := Rationals();
+    require Dimension(C) gt 0 :
+        "cone_to_hyppolt: trivial cone (Dimension 0); no vertex set.";
+    require IsStrictlyConvex(C) :
+        "cone_to_hyppolt: a hyperbolic vertex cone must contain no line.";
+    finite_verts := {@ @};
+    for r in Rays(C) do
+        require Eltseq(r)[1] gt 0 :
+            "cone_to_hyppolt: every ray must be future pointing.";
+        nrm := lorentz_inner_product(r, r, cl);
+        if nrm lt 0 then
+            // Timelike: rational-height uses elt(H, r::TorLatElt) directly;
+            // irrational-height reconstructs via Qbar.
+            if is_rational_height(r, cl) then
+                Include(~finite_verts, elt(H, r));
+            else
+                d     := #squares(cl);
+                rseq  := [Q ! x : x in Eltseq(r)];
+                delta := rseq[1] - rseq[d + 3];
+                // delta = 1/t up to the ray's positive scale, so every
+                // future-pointing timelike ray has delta > 0; delta le 0 is a
+                // past-pointing or corrupted ray, and sqrt(-nrm)/delta would
+                // divide by zero or land on the negative-height sheet.
+                require delta gt 0 :
+                    "cone_to_hyppolt: Qbar fallback requires delta = r[1] - r[" *
+                    Sprint(d + 3) * "] > 0 (future-pointing timelike ray); got delta = " *
+                    Sprint(delta) * " for ray " * Sprint(Eltseq(r)) * ".";
+                Qbar  := AlgebraicClosure(Q);
+                t_alg := Sqrt(Qbar ! (-nrm)) / (Qbar ! delta);
+                u_seq_alg := [Qbar ! (rseq[k + 1] / delta) : k in [1..d + 1]];
+                Include(~finite_verts, elt(H, u_seq_alg cat [t_alg]));
+            end if;
+        elif nrm eq 0 then
+            // Null: preserve every ideal cusp in the compactified UHS list.
+            c := cusp(cs, r);
+            Include(~finite_verts, elt(H, c));
+        else
+            error "cone_to_hyppolt: spacelike ray in C (Lorentz norm " *
+                  Sprint(nrm) * " > 0); not a valid hyperbolic cone.";
+        end if;
+    end for;
+    polt := New(HypPolt);
+    polt`hyperbolic_space := H;
+    polt`cone             := C;   // ALWAYS set
+    polt`vertices         := finite_verts;   // ALWAYS set (rational + Qbar fallback)
+    return polt;
+end intrinsic;
+
+////////////////////
+intrinsic 'join'(P1 :: HypPolt, P2 :: HypPolt) -> HypPolt
+{The geodesic convex hull of two finite-generator hyperbolic polytopes
+in the same space. The cone rays, including all ideal vertices, are the
+input. A rational cone computation removes redundant generators exactly.}
+    H := hyperbolic_space(P1);
+    require H eq hyperbolic_space(P2) :
+        "join: both polytopes must belong to the same hyperbolic space.";
+    rays := extremal_rays(P1) cat extremal_rays(P2);
+    require #rays gt 0 : "join: no generating rays.";
+    return cone_to_hyppolt(Cone(rays), H);
+end intrinsic;
+
+////////////////////
+intrinsic convex_hull(verts :: SeqEnum[SpcHypCliffElt], H :: SpcHypCliff) -> HypPolt
+////////////////////
+{Convex (positive) hull HypPolt of the Lorentz lifts of the input finite UHS
+points.  Sugar over cone_ray + Cone + cone_to_hyppolt:
+
+  rays := [cone_ray(v) : v in verts];   C := Cone(rays);   return cone_to_hyppolt(C, H);
+
+All ideal cusps are retained by cone_to_hyppolt.}
+//////////////////////////
+    require #verts gt 0 : "convex_hull: empty input.";
+    rays := [cone_ray(v) : v in verts];
+    C    := Cone(rays);
+    return cone_to_hyppolt(C, H);
+end intrinsic;
+
+////////////////////
+intrinsic convex_hull(verts :: SeqEnum[SetCspCliffElt], H :: SpcHypCliff) -> HypPolt
+////////////////////
+{Convex (positive) hull HypPolt of the Lorentz lifts of the input cusps.
+
+All ideal cusps occur in both the underlying cone and vertices(::HypPolt).}
+//////////////////////////
+    require #verts gt 0 : "convex_hull: empty input.";
+    rays := [cone_ray(v) : v in verts];
+    C    := Cone(rays);
+    return cone_to_hyppolt(C, H);
+end intrinsic;
+
+////////////////////
+intrinsic convex_hull(verts :: List, H :: SpcHypCliff) -> HypPolt
+////////////////////
+{Convex (positive) hull HypPolt of mixed SpcHypCliffElt and SetCspCliffElt input.
+Use this overload when you have both finite UHS points and cusps in the same
+hull; otherwise prefer the SeqEnum overloads.
+
+Finite and ideal vertices are retained by cone_to_hyppolt.}
+//////////////////////////
+    require #verts gt 0 : "convex_hull: empty input.";
+    rays := [];
+    for v in verts do
+        require Type(v) eq SpcHypCliffElt or Type(v) eq SetCspCliffElt :
+            "convex_hull: List elements must be SpcHypCliffElt or SetCspCliffElt; got " * Sprint(Type(v));
+        Append(~rays, cone_ray(v));
+    end for;
+    C := Cone(rays);
+    return cone_to_hyppolt(C, H);
+end intrinsic;
+
+////////////////////
+intrinsic '*'(g :: AlgMatElt, P :: HypPolt) -> HypPolt
+////////////////////
+{Act on a convex hyperbolic polytope by a fractional linear transformation g.
+
+Path A (when P`vertices is assigned): applies the Mobius action to each vertex
+and null ray in P`cone, lifting each result back to a cone ray. Fast path for
+polytopes with rational-height vertices.
+
+Path B (fallback, no vertices): applies the Mobius action to each ray in
+Rays(P`cone) via UHS-point or cusp reconstruction. Irrational-height timelike
+rays (FD-derived via Reading D) are lifted over Qbar — degree <= 2 since
+-<r,r>_Q is a rational integer — using the same fallback as cone_to_hyppolt.
+
+Output: a new HypPolt with only `cone` and `hyperbolic_space` set.
+Vertices and halfspace data are cleared — derivable from the cone on demand.}
+//////////////////////////
+    require assigned P`cone :
+        "'*'(g, P::HypPolt): P`cone is not assigned. " *
+        "Construct P via cone_to_hyppolt or convex_hull.";
+    H  := hyperbolic_space(P);
+    cl := clifford_algebra(H);
+    cs := cusps(H);
+    new_rays := [];
+
+    if assigned P`vertices then
+        // Path A: act on each vertex, then pick up any non-infinity null rays
+        // from the cone that are not represented in vertices.
+        for v in P`vertices do
+            if is_infinite(v) then
+                // Infinity maps via cusp action to avoid algebraic_point error.
+                Append(~new_rays, cone_ray(g * infinity(cs)));
+            else
+                Append(~new_rays, cone_ray(g * v));
+            end if;
+        end for;
+        // Collect non-infinity null rays from the cone not already in vertices.
+        // (cone_to_hyppolt silently drops non-infinity ideal cusps from vertices.)
+        inf_ray := Eltseq(cone_ray(infinity(cs)));
+        for r in Rays(P`cone) do
+            nrm := lorentz_inner_product(r, r, cl);
+            if nrm eq 0 and Eltseq(r) ne inf_ray then
+                Append(~new_rays, cone_ray(g * cusp(cs, r)));
+            end if;
+        end for;
+    else
+        // Path B: no vertices — reconstruct from cone rays directly.
+        // Timelike rays: rational-height uses elt(H, r) directly; irrational-
+        // height reconstructs the UHS point over Qbar using the same fallback
+        // pattern as cone_to_hyppolt (degree <= 2 for FD-derived rays since
+        // -<r,r>_Q is a rational integer).
+        Q := Rationals();
+        for r in Rays(P`cone) do
+            nrm := lorentz_inner_product(r, r, cl);
+            if nrm lt 0 then
+                if is_rational_height(r, cl) then
+                    Append(~new_rays, cone_ray(g * elt(H, r)));
+                else
+                    d         := #squares(cl);
+                    rseq      := [Q ! x : x in Eltseq(r)];
+                    delta     := rseq[1] - rseq[d + 3];
+                    // Same delta > 0 invariant as the cone_to_hyppolt Qbar
+                    // fallback: delta le 0 is a past-pointing/corrupted ray.
+                    require delta gt 0 :
+                        "'*'(g, P::HypPolt): Qbar fallback requires delta = r[1] - r[" *
+                        Sprint(d + 3) * "] > 0 (future-pointing timelike ray); got delta = " *
+                        Sprint(delta) * " for ray " * Sprint(Eltseq(r)) * ".";
+                    Qbar      := AlgebraicClosure(Q);
+                    t_alg     := Sqrt(Qbar ! (-nrm)) / (Qbar ! delta);
+                    u_seq_alg := [Qbar ! (rseq[k + 1] / delta) : k in [1..d + 1]];
+                    Append(~new_rays, cone_ray(g * elt(H, u_seq_alg cat [t_alg])));
+                end if;
+            elif nrm eq 0 then
+                Append(~new_rays, cone_ray(g * cusp(cs, r)));
+            else
+                error "'*'(g, P::HypPolt): spacelike ray in P`cone (Lorentz norm " *
+                      Sprint(nrm) * "); P is not a valid hyperbolic polytope.";
+            end if;
+        end for;
+    end if;
+
+    require #new_rays gt 0 : "'*'(g, P::HypPolt): empty cone — no rays to act on.";
+    polt := New(HypPolt);
+    polt`hyperbolic_space := H;
+    polt`cone := Cone(new_rays);
+    return polt;
 end intrinsic;
 
 /*
@@ -1512,4 +2108,28 @@ end intrinsic;
 intrinsic Hash(polt::HypPolt)->RngIntElt
 {}
     return Hash(vertices(polt));
+end intrinsic;
+
+// Exact rational finite-generator volume input; see README-certified-volume.md.
+intrinsic volume_certificate_input(P::HypPolt, tau::FldRatElt) -> MonStgElt
+{Exact JSON input for certified-volume.py, using every primitive cone ray
+and the actual weighted Lorentz metric. Only full-dimensional finite-ray
+polytopes are supported; the external solver certifies its final interval.}
+    require tau gt 0 : "The requested volume tolerance must be positive.";
+    H := hyperbolic_space(P);
+    cl := clifford_algebra(H);
+    weights := [ Rationals() | 1 ] cat
+        [-x : x in squares(cl)] cat [ Rationals() | 1 ];
+    m := #weights;
+    require &and[x gt 0 : x in weights] :
+        "The spatial Lorentz metric must be positive definite.";
+    require Dimension(hyppolt_cone(P)) eq m+1 :
+        "The polytope must have full hyperbolic dimension.";
+    rows := ["[" * Join(["\"" * Sprint(i eq j select weights[i]
+        else Rationals()!0) * "\"" : j in [1..m]], ",") * "]"
+        : i in [1..m]];
+    rays := ["[" * Join(["\"" * Sprint(x) * "\"" : x in Eltseq(r)],
+        ",") * "]" : r in extremal_rays(P)];
+    return "{\"metric\":[" * Join(rows, ",") * "],\"rays\":[" *
+        Join(rays, ",") * "],\"tolerance\":\"" * Sprint(tau) * "\"}";
 end intrinsic;

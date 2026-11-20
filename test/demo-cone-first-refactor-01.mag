@@ -1,0 +1,206 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+printf "=== Demo: cone-first refactor (Reading D + null-ray + eager cone) ===\n";
+printf "Covers: cone_ray, lorentz_vector, hyppolt_cone, facets, extremal_rays\n";
+
+
+// ── Q(i) = Gaussian integers ─────────────────────────────────────────
+cl_i := clifford_algebra(Q, [-1]);
+O_i  := maximal_orders(cl_i)[1];
+H_i  := hyperbolic_space(cl_i);
+C_i  := cusps(cl_i);
+i_i  := get_I(cl_i)[1];
+SL2O_i := clifford_bianchi_group(O_i);
+printf "Q(i): #clifford_units = %o\n", #units(O_i);
+
+units;
+
+// ── Q(sqrt-7): minimal Bianchi case (only ±1 units) ──────────────────
+cl_7 := clifford_algebra(Q, [-7]);
+O_7  := maximal_orders(cl_7)[1];
+H_7  := hyperbolic_space(cl_7);
+SL2O_7 := clifford_bianchi_group(O_7);
+printf "Q(sqrt-7): #clifford_units = %o (only pm 1)\n", #units(O_7);
+
+
+// ── Hurwitz quaternions (maximal unit group, 24 elements) ────────────
+cl_h := clifford_algebra(3, Q);
+O_h  := maximal_orders(cl_h)[1];
+H_h  := hyperbolic_space(cl_h);
+SL2O_h := clifford_bianchi_group(O_h);
+assert is_norm_euclidean(O_h);
+printf "Hurwitz: #clifford_units = %o\n", #units(O_h);
+
+
+// ── cone_ray: Reading D fix (un-normalized lift, handles algebraic t) ─
+// Old formula divided by t (crashed when t irrational).
+// New formula: v = (Q_u + t^2 + 1, 2*u, Q_u + t^2 - 1) — no division.
+pt := elt(H_i, [Q!1, Q!0, Q!1]);   // UHS point u_0=1, u_1=0, t=1
+cr_pt := cone_ray(pt);
+printf "cone_ray type: %o\n", Type(cr_pt);
+printf "cone_ray coords: %o\n", Eltseq(cr_pt);
+printf "cone_ray cached: %o\n", assigned pt`cone_ray;
+
+// lorentz_vector: normalized unit timelike vector (Lorentz norm = -1)
+lv := lorentz_vector(pt);
+printf "lorentz_vector: %o\n", Eltseq(lv);
+printf "lorentz_vector cached: %o\n", assigned pt`lorentz_vector;
+
+// cone_ray on cusps (null rays, Lorentz norm = 0)
+for c in [infinity(C_i), cusp(C_i, cl_i!0), cusp(C_i, cl_i!1), cusp(C_i, i_i)] do
+    cr := cone_ray(c);
+    label := is_infinite(c) select "inf" else "finite";
+    printf "  cusp [%o]: cone_ray = %o\n", label, Eltseq(cr);
+end for;
+
+
+// ── toric_lattice: ambient lattice for all cone rays ─────────────────
+L_i := toric_lattice(H_i);
+printf "Q(i) toric_lattice: rank = %o, cached = %o\n",
+    Dimension(L_i), assigned H_i`toric_lattice;
+L_h := toric_lattice(H_h);
+printf "Hurwitz toric_lattice: rank = %o\n", Dimension(L_h);
+
+
+// ── Q(i) fundamental domain + hyppolt_cone (eager cone, no ∞ here) ──
+t0 := Cputime();
+FD_i := fundamental_domain(O_i);
+printf "Q(i) FD: %o sec, #pols = %o\n", Cputime(t0), #FD_i;
+
+for j -> pol in FD_i do
+    polt := polytope(pol);  // eager: builds cone immediately
+    C := hyppolt_cone(polt);
+    verts := vertices(polt);
+    n_inf := #[v : v in verts | is_infinite(v)];
+    n_fin := #[v : v in verts | not is_infinite(v)];
+    f := facets(polt);
+    nf_cone := #Faces(C, Dimension(C) - 1);
+    er := extremal_rays(polt);
+    printf "FD_i[%o]: dim(C)=%o, #vert_fin=%o, #vert_inf=%o, #facets=%o, #cone-codim1=%o, #rays=%o\n",
+        j, Dimension(C), n_fin, n_inf, #f, nf_cone, #er;
+    assert #f eq nf_cone;  // oracle: facets == cone codim-1 faces
+    assert forall{r : r in er | Type(r) eq TorLatElt};
+end for;
+printf "Q(i) FD oracle: PASS\n";
+
+
+// ── Q(sqrt-7) FD + low-unit-count stress test ────────────────────────
+// Only 2 units (±1) — stresses any implicit unit-group assumptions.
+t0 := Cputime();
+FD_7 := fundamental_domain(O_7);
+printf "Q(sqrt-7) FD: %o sec, #pols = %o\n", Cputime(t0), #FD_7;
+
+for j -> pol in FD_7 do
+    polt := polytope(pol);
+    C := hyppolt_cone(polt);
+    verts := vertices(polt);
+    n_inf := #[v : v in verts | is_infinite(v)];
+    n_fin := #[v : v in verts | not is_infinite(v)];
+    f := facets(polt);
+    nf_cone := #Faces(C, Dimension(C) - 1);
+    er := extremal_rays(polt);
+    printf "FD_7[%o]: dim(C)=%o, #vert_fin=%o, #vert_inf=%o, #facets=%o, #cone-codim1=%o, #rays=%o\n",
+        j, Dimension(C), n_fin, n_inf, #f, nf_cone, #er;
+    assert #f eq nf_cone;
+    // Display rays for hand-inspection
+    for r in er do
+        printf "  ray: %o\n", Eltseq(r);
+    end for;
+end for;
+printf "Q(sqrt-7) oracle: PASS\n";
+
+
+// ── Hurwitz FD: ∞ vertex + algebraic-height cone_ray (both fixes) ───
+// Hurwitz FD has 1 infinite vertex (cusp at ∞) + 5 finite vertices.
+// cone_ray on finite Hurwitz vertices: t = 1/sqrt(N(c)) — irrational height.
+// Reading D fix allows cone_ray to succeed (un-normalized, no t extraction).
+// Null-ray fix adds (1,0,...,0,1) for the ∞ vertex to hyppolt_cone.
+t0 := Cputime();
+FD_h := fundamental_domain(O_h);
+printf "Hurwitz FD: %o sec, #pols = %o\n", Cputime(t0), #FD_h;
+
+for j -> pol in FD_h do
+    polt := polytope(pol);
+    C := hyppolt_cone(polt);
+    verts := vertices(polt);
+    n_inf := #[v : v in verts | is_infinite(v)];
+    n_fin := #[v : v in verts | not is_infinite(v)];
+    f := facets(polt);
+    nf_cone := #Faces(C, Dimension(C) - 1);
+    er := extremal_rays(polt);
+    printf "FD_h[%o]: dim(C)=%o, #vert_fin=%o, #vert_inf=%o, #facets=%o, #cone-codim1=%o, #rays=%o\n",
+        j, Dimension(C), n_fin, n_inf, #f, nf_cone, #er;
+    assert #f eq nf_cone;
+    // cone_ray on each finite vertex — Reading D fix
+    fin_verts := [v : v in verts | not is_infinite(v)];
+    n_ok := 0;
+    for v in fin_verts do
+        try
+            r := cone_ray(v);
+            if Type(r) eq TorLatElt then n_ok +:= 1; end if;
+        catch e
+            printf "  CRASH on vertex: %o\n", e`Object;
+        end try;
+    end for;
+    printf "  cone_ray OK on %o/%o finite vertices (Reading D fix)\n", n_ok, #fin_verts;
+    assert n_ok eq #fin_verts;
+    // Cache check
+    printf "  polt`cone cached: %o\n", assigned polt`cone;
+end for;
+printf "Hurwitz FD: PASS (Reading D + null-ray fixes confirmed)\n";
+
+
+// ── Cache short-circuit: hyppolt_cone returns same cone on 2nd call ──
+pol := FD_i[1];
+polt := polytope(pol);  // fresh (or cached from cell 6)
+C1 := hyppolt_cone(polt);
+C2 := hyppolt_cone(polt);  // second call: must hit cache
+printf "C1 eq C2 (cache hit): %o\n", C1 eq C2;
+assert C1 eq C2;
+printf "Cache short-circuit: PASS\n";
+
+
+// ── Gamma0 smoke: construction doesn't crash ─────────────────────────
+nerr := 0;
+for p in [2, 3] do
+    alpha := Matrix(2, 2, [cl_i | p, 0, 0, 1]);
+    ok := false;
+    try
+        PSigma := Gamma0_fp(SL2O_i, alpha);
+        printf "Gamma0_i([%o,0;0,1]): GrpFP OK, #gens = %o\n", p, Ngens(PSigma);
+        ok := true;
+    catch e
+        printf "CRASH at p=%o: %o\n", p, e`Object;
+        nerr +:= 1;
+    end try;
+end for;
+for p in [2, 3] do
+    alpha_h := Matrix(2, 2, [cl_h | p, 0, 0, 1]);
+    ok := false;
+    try
+        PSigma_h := Gamma0_fp(SL2O_h, alpha_h);
+        printf "Gamma0_h([%o,0;0,1]): GrpFP OK, #gens = %o\n", p, Ngens(PSigma_h);
+        ok := true;
+    catch e
+        printf "CRASH Hurwitz p=%o: %o\n", p, e`Object;
+        nerr +:= 1;
+    end try;
+end for;
+printf "Gamma0 smoke: %o\n", nerr eq 0 select "PASS" else "FAIL";
+
+
+// ── Summary ──────────────────────────────────────────────────────────
+printf "\n=== Demo complete ===\n";
+printf "New code tested:\n";
+printf "  [R] cone_ray Reading D fix (un-normalized, algebraic height OK)\n";
+printf "  [N] null-ray for inf vertex in hyppolt_cone\n";
+printf "  [E] eager cone construction in polytope(::HypPol)\n";
+printf "  [F] facets via Faces(C, dim-1) on TorCon\n";
+printf "  [X] extremal_rays -> TorLatElt via cone\n";
+printf "  [G] Gamma0_fp construction smoke (Q(i) + Hurwitz)\n";
+
+
+FD_h[1] meet FD_h[2];

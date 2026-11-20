@@ -1,0 +1,42 @@
+// test-264-synthetic-h2.mag
+//
+// Minimal synthetic reproducer for #264 H2 (K-rational eigenvector slipping
+// past the dim guard). Lifted verbatim from the issue #264 body to confirm
+// the reachability proof still triggers the exact production error message.
+//
+// Run from magma/test/:  magma -b test-264-synthetic-h2.mag
+
+Q := Rationals();
+T1 := Matrix(Q, 2, 2, [0, 1, 1, 1]);     // char poly x^2 - x - 1
+T2 := Matrix(Q, 2, 2, [1, 1, 1, 2]);     // T1 + I; commutes with T1
+
+ces := CommonEigenspaces([T1, T2]);
+printf "#ces = %o\n", #ces;
+for E in ces do
+    printf "dim=%o BR=%o\n", Dimension(E), BaseRing(E);
+    b := Basis(E)[1];
+    printf "  b = %o\n", b;
+    printf "  Parent(b[1]) = %o\n", Parent(b[1]);
+
+    // Naive native multiply (mirrors the crash site)
+    try
+        v := (b * T1)[1];
+        printf "  native (b * T1)[1] = %o\n", v;
+    catch e
+        printf "  *** native CRASH ***  %o\n", e`Object;
+    end try;
+
+    // Candidate-fix multiply (CanChangeRing predicate from issue body)
+    ok, b_Q := CanChangeRing(b, Rationals());
+    printf "  CanChangeRing(b, Q) = %o\n", ok;
+    if ok then
+        try
+            v := (b_Q * T1)[1];
+            printf "  fixed  (b_Q * T1)[1] = %o\n", v;
+        catch e
+            printf "  *** fixed CRASH ***  %o\n", e`Object;
+        end try;
+    else
+        printf "  fixed  skipped (genuinely K-rational, continue)\n";
+    end if;
+end for;

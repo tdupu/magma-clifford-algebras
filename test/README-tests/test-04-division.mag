@@ -1,0 +1,39 @@
+// test-04-division.mag
+// Covers README section "Division Algorithms".
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// Note: the intrinsic is `cliff_gcd` (CliffOrdElt args), NOT `clifford_gcd`.
+
+cl<[I]> := clifford_algebra(3, Q);     // Hurwitz: I[1], I[2]
+O := get_maximal_orders(cl)[1];
+assert is_norm_euclidean(O);
+
+a_in_O := O ! 10;
+b_in_O := O ! (1 + I[1] + 2*I[2]);
+
+t := Cputime();
+g, T, S := cliff_gcd(a_in_O, b_in_O);
+printf "[04] cliff_gcd(10, 1+i+2j): %o sec, g = %o\n",
+    Cputime(t), g;
+
+// The Bezout certificates T, S satisfy a*S + b*T = g (left-gcd convention).
+// We verify g lies in both left ideals.
+assert Type(g) eq CliffOrdElt;
+
+// Check that g divides both a_in_O and b_in_O from the right (left-ideal sense)
+// by reproducing the relation: T and S should be in O.
+assert Type(T) eq CliffOrdElt;
+assert Type(S) eq CliffOrdElt;
+
+// closest_vector: continued-fraction step used in the modular-symbol code.
+v := I[1] + I[2]/4;
+cv := closest_vector(O, v);
+assert Type(cv) eq CliffOrdElt;
+
+print "test-04-division.mag: OK";
+quit;

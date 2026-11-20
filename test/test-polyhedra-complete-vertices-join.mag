@@ -1,0 +1,54 @@
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+Q := Rationals();
+cl := clifford_algebra(Q, [-1]);
+H := hyperbolic_space(cl);
+L := toric_lattice(H);
+rays := [L | [1,0,0,1], [1,0,0,-1], [1,1,0,0], [1,0,1,0]];
+P := cone_to_hyppolt(Cone(rays), H);
+printf "ideal tetrahedron: rays=%o vertices=%o\n",
+    #extremal_rays(P), #vertices(P);
+assert #vertices(P) eq 4;
+function primitive(r)
+    v := Eltseq(r);
+    g := GCD(v);
+    return [x div g : x in v];
+end function;
+assert {primitive(cone_ray(is_infinite(v) select cusp(v) else v))
+        : v in vertices(P)} eq
+    {primitive(r) : r in extremal_rays(P)};
+assert #facets(P) eq 4;
+assert &and[#vertices(F) eq 3 : F in facets(P)];
+assert #faces(P,1) eq 6;
+assert &and[#vertices(F) eq 2 : F in faces(P,1)];
+Q1 := cone_to_hyppolt(Cone(rays[1..2]), H);
+Q2 := cone_to_hyppolt(Cone(rays[3..4]), H);
+J := Q1 join Q2;
+assert #vertices(J) eq 4;
+assert hyppolt_cone(J) eq hyppolt_cone(P);
+assert hyppolt_cone(Q1 join Q1) eq hyppolt_cone(Q1);
+assert hyppolt_cone(Q1 join Q2) eq hyppolt_cone(Q2 join Q1);
+// A timelike ray with nonsquare norm requires the exact Qbar path.
+mixed := cone_to_hyppolt(Cone([L | [2,1,0,0], [1,0,0,-1]]), H);
+assert #vertices(mixed) eq 2;
+assert hyppolt_cone(mixed join Q1) eq
+    Cone([L | [2,1,0,0], [1,0,0,-1], [1,0,0,1]]);
+// Refuse past-oriented input instead of returning points on the wrong sheet.
+caught := false;
+try
+    bad := cone_to_hyppolt(Cone([L | [-1,0,0,-1]]), H);
+catch err
+    caught := true;
+end try;
+assert caught;
+// Cone rays alone do not detect a lineality space: reject it explicitly.
+caught := false;
+try
+    bad := cone_to_hyppolt(Cone([L |
+        [1,0,0,0], [0,1,0,0], [0,-1,0,0]]), H);
+catch err
+    caught := true;
+end try;
+assert caught;
+print "PASS: complete ideal/finite vertices, joins, irrational height, sheet.";
+quit;

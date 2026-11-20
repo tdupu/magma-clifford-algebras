@@ -1,0 +1,59 @@
+// test-bug-a-empty-fp-word.mag — regression for issue #184
+//
+// psl2_sub_group_data in package-LMFDB.mag:1040 crashed with
+// "Illegal null sequence" when a stored subgroup's generators_fp field
+// contained an inner list [] (the writer's representation of the
+// identity element of psl2). Fix: IsEmpty guard returning Id(psl2).
+//
+// Two parts:
+//   (a) Synthetic MRE -- same Magma idiom as the bug, no spec attach.
+//   (b) End-to-end -- load a real stored subgroup whose generators_fp
+//       contains [] entries, call psl2_sub_group_data, and check no crash.
+//
+// Run from magma/test/:  magma test-bug-a-empty-fp-word.mag
+
+// (a) Synthetic MRE.
+F  := FreeGroup(3);
+fp_gens_words := [[1, 2], [], [3]];
+// Pre-fix idiom (would crash on the empty inner list):
+//   imgs := [&*[F.x : x in y] : y in fp_gens_words];
+imgs := [IsEmpty(y) select Id(F) else &*[F.x : x in y] : y in fp_gens_words];
+assert imgs[1] eq F.1 * F.2;
+assert imgs[2] eq Id(F);
+assert imgs[3] eq F.3;
+
+// (b) End-to-end on a real stored subgroup with [] entries in generators_fp.
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+sub_dir := get_lmfdb_psl2_grp_cliff_sub_dir(SL2O);
+
+// Find a stored subgroup whose generators_fp (4th pipe-delimited field on
+// the first line) contains an empty inner list [].
+fnames := [f : f in Split(Pipe("ls " * sub_dir, ""), "\n") | #f gt 0];
+trigger := "";
+for f in fnames do
+    line1 := Split(Read(sub_dir * "/" * f), "\n")[1];
+    fields := Split(line1, "|");
+    if #fields lt 4 then continue; end if;
+    g_fp := fields[4];
+    if Position(g_fp, "[],") gt 0 or Position(g_fp, ",[]") gt 0
+       or (#g_fp ge 4 and g_fp[1..3] eq "[[]") then
+        trigger := f; break;
+    end if;
+end for;
+error if trigger eq "", "no stored subgroup with [] in generators_fp found";
+
+X := load_lmfdb_psl2_grp_cliff_sub(Split(Read(sub_dir * "/" * trigger), "\n")[1]);
+// Sanity-assert the trigger really has an empty fp word entry.
+assert exists{ w : w in X`generators_fp | #w eq 0 };
+// This was the crashing call pre-fix.
+d := psl2_sub_group_data(SL2O, X);
+assert "group" in Keys(d);
+assert "inclusion" in Keys(d);
+assert Ngens(d["group"]) eq #X`generators_fp;
+
+printf "test-bug-a-empty-fp-word.mag: OK (trigger = %o)\n", trigger;

@@ -1,0 +1,62 @@
+// test-17-subgroup-labels.mag — README coverage for: Subgroup label scheme
+// Exercises minimize_perm_tuple (and, if DATA/ is present, minimize_coset_tuple
+// via jsonify_coset_table).
+//
+// Run from magma/test/README-tests/:
+//   magma test-17-subgroup-labels.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- minimize_perm_tuple: same-length cycles ---
+// Two products of 2-cycles; straightforward (no mixed-length issue).
+S8 := Sym(8);
+q1 := S8![2,1,4,3,6,5,8,7];  // (1,2)(3,4)(5,6)(7,8)
+q2 := S8![3,4,1,2,7,8,5,6];  // (1,3)(2,4)(5,7)(6,8)
+cq := minimize_perm_tuple([q1, q2]);
+// idempotent
+assert minimize_perm_tuple(cq) eq cq;
+// conjugacy class preserved
+assert CycleStructure(cq[1]) eq CycleStructure(q1);
+assert CycleStructure(cq[2]) eq CycleStructure(q2);
+
+// --- minimize_perm_tuple: mixed cycle lengths (issue #171 regression) ---
+// Before the fix, this raised "easy_minimize_p: domain collision" because
+// the symmetry-group stabilizer of p1 = (1,2)(3,4)(5,6) contains (1,3)(2,4),
+// which maps the 3-cycle support {1,2,3} of p2 into the 2-cycle support {4,5}.
+S6 := Sym(6);
+p1 := S6![2,1,4,3,6,5];   // (1,2)(3,4)(5,6)
+p2 := S6![2,3,1,5,4,6];   // (1,2,3)(4,5)
+cp := minimize_perm_tuple([p1, p2]);
+// idempotent
+assert minimize_perm_tuple(cp) eq cp;
+// conjugacy class preserved
+assert CycleStructure(cp[1]) eq CycleStructure(p1);
+assert CycleStructure(cp[2]) eq CycleStructure(p2);
+// canonical: same result when applied twice (greedy canonical form, not necessarily lex-min)
+
+// --- minimize_coset_tuple via real PSL2(O) subgroup (requires DATA) ---
+// Read DATA/sl2/2.1 to get the stored LMFDB order label, then load via that.
+sl2_file := "../../DATA/sl2/2.1";
+ok, _ := OpenTest(sl2_file, "r");
+if ok then
+    lines := [l : l in Split(Read(sl2_file), "\n") | #l gt 0];
+    X_sl2 := load_lmfdb_sl2(lines[1]);
+    ord_label := X_sl2`label;
+    SL2O := clifford_bianchi_group(ord_label);
+    G    := fp_group(SL2O);
+    subs := LowIndexSubgroups(G, <3,3>);
+    if #subs ge 1 then
+        H     := subs[1];
+        canon_perms := minimize_coset_tuple(SL2O, H);
+        ct_str      := canonical_tuple_string(canon_perms);
+        assert #ct_str gt 0;
+        assert jsonify_coset_table(SL2O, H) eq ct_str;
+    end if;
+else
+    printf "  (DATA/sl2/2.1 absent — skipping live minimize_coset_tuple test)\n";
+end if;
+
+printf "test-17-subgroup-labels.mag: OK\n";

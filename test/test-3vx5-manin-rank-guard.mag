@@ -1,0 +1,129 @@
+// test-3vx5-manin-rank-guard.mag
+//
+// Structural test for the #3vx5 writer-side guard in package-make.mag.
+//
+// The guard (DISPATCH: ERROR reason=manin_rank_identity_violation) fires when
+// independently-computed manin_rank violates manin = hom + cusps - 1 in paths
+// that actually compute Manin symbols.  Gamma0 single-item rank discovery no
+// longer writes manin_rank: it computes homological_rank on the stored
+// transversal fast path and clears stale manin_rank with None().
+//
+// The guarded functions (bulk uses continue; single uses error):
+//   Bulk:   make_gamma0_ranks, make_subgroups_ranks
+//   Single: make_sub_ranks_single
+//
+// This test checks:
+//   A. The sentinel string appears exactly 3 times in package-make.mag.
+//   B. make_sub_ranks_single uses `error` after the sentinel.
+//   C. The two bulk functions use `continue` after the sentinel.
+//   D. make_gamma0_ranks_single has no sentinel and no Manin-symbol build.
+//
+// No data files required (structural grep against source).
+// Run from magma/test/:  magma test-3vx5-manin-rank-guard.mag
+
+SetColumns(0);
+
+n_pass := 0; n_fail := 0;
+
+src := Read("../package-make.mag");
+
+SENTINEL := "DISPATCH: ERROR reason=manin_rank_identity_violation";
+
+//==========================================================
+// A. Count total sentinel occurrences (must be exactly 3)
+//==========================================================
+printf "=== A. Sentinel count ===\n";
+
+n_hits := 0; pos := 1;
+while true do
+    idx := Position(src, SENTINEL, pos);
+    if idx eq 0 then break; end if;
+    n_hits +:= 1;
+    pos := idx + #SENTINEL;
+end while;
+
+if n_hits eq 3 then
+    printf "  PASS: sentinel appears 3 times (make_gamma0_ranks, make_subgroups_ranks, make_sub_ranks_single)\n";
+    n_pass +:= 1;
+else
+    printf "  FAIL: sentinel appears %o times (expected 3)\n", n_hits;
+    n_fail +:= 1;
+end if;
+
+//==========================================================
+// B. sub _single function: sentinel followed by `error`
+//==========================================================
+printf "=== B. Single-item Manin-writing function uses error ===\n";
+
+function intrinsic_window(src, name)
+    start := Position(src, "intrinsic " * name);
+    error if start eq 0, Sprintf("intrinsic %o not found in package-make.mag", name);
+    eend := Position(src, "end intrinsic;", start);
+    return src[start..eend];
+end function;
+
+fname := "make_sub_ranks_single(";
+body := intrinsic_window(src, fname);
+idx  := Position(body, SENTINEL);
+if idx eq 0 then
+    printf "  FAIL: %o missing the sentinel\n", fname;
+    n_fail +:= 1;
+else
+    window := body[idx..Min(idx + 300, #body)];
+    if Position(window, "error ") ne 0 then
+        printf "  PASS: %o — sentinel followed by error\n", fname;
+        n_pass +:= 1;
+    else
+        printf "  FAIL: %o — sentinel present but no `error` follows (expected error in single context)\n", fname;
+        n_fail +:= 1;
+    end if;
+end if;
+
+//==========================================================
+// C. Bulk functions: sentinel followed by `continue;`
+//==========================================================
+printf "=== C. Bulk functions use continue ===\n";
+
+for fname in ["make_gamma0_ranks(SL2O", "make_subgroups_ranks(SL2O"] do
+    body := intrinsic_window(src, fname);
+    idx  := Position(body, SENTINEL);
+    if idx eq 0 then
+        printf "  FAIL: %o missing the sentinel\n", fname;
+        n_fail +:= 1;
+    else
+        window := body[idx..Min(idx + 300, #body)];
+        if Position(window, "continue;") ne 0 then
+            printf "  PASS: %o — sentinel followed by continue\n", fname;
+            n_pass +:= 1;
+        else
+            printf "  FAIL: %o — sentinel present but no `continue;` follows (expected continue in bulk context)\n", fname;
+            n_fail +:= 1;
+        end if;
+    end if;
+end for;
+
+//==========================================================
+// D. Gamma0 single-item rank discovery does NOT contain the Manin guard
+//==========================================================
+printf "=== D. Gamma0 rank-discovery single path is homological-only ===\n";
+
+gamma0_single := intrinsic_window(src, "make_gamma0_ranks_single(");
+has_no_sentinel := Position(gamma0_single, SENTINEL) eq 0;
+has_no_manin_build := Position(gamma0_single, "modular_symbols(") eq 0 and
+                      Position(gamma0_single, "manin_symbols_tf") eq 0;
+clears_manin := Position(gamma0_single, "X`manin_rank := None()") ne 0;
+if has_no_sentinel and has_no_manin_build and clears_manin then
+    printf "  PASS: make_gamma0_ranks_single has no Manin guard/build and clears manin_rank\n";
+    n_pass +:= 1;
+else
+    printf "  FAIL: make_gamma0_ranks_single violates homological-only rank-discovery contract\n";
+    n_fail +:= 1;
+end if;
+
+//==========================================================
+// Summary
+//==========================================================
+printf "\n=== test-3vx5-manin-rank-guard: PASS=%o FAIL=%o ===\n", n_pass, n_fail;
+error if n_fail gt 0, "test-3vx5-manin-rank-guard FAILED";
+printf "test-3vx5-manin-rank-guard.mag: OK\n";
+quit;

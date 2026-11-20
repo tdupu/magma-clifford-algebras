@@ -1,0 +1,96 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford",0);
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+cl_mag:=get_algebra(cl);
+M2:=MatrixAlgebra(cl_mag,2);
+
+"Loading stored Gamma0 data...";
+load_gamma0_data(SL2O);
+"Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
+
+parts := AssociativeArray();   // D (AlgMatElt) -> SeqEnum of <alpha, k, L, gens_mats>
+
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    gens_mats := SL2O`gamma0fp_dict[k][3];
+    entry := <alpha, k, L, gens_mats>;
+    if IsDefined(parts, D) then
+        Append(~parts[D], entry);
+    else
+        parts[D] := [entry];
+    end if;
+end for;
+
+"SNF classes:", #Keys(parts);
+"Classes with >= 2 members:", #[D : D in Keys(parts) | #parts[D] ge 2];
+"";
+
+// For each multi-member SNF class D, compute the set of conjugated generator
+// matrices that each alpha_i contributes to Gamma0(D), then compare across
+// all pairs (i,j) to find which alphas produce identical generator sets.
+
+"=== Generator set comparison across alphas in the same SNF class ===";
+"";
+
+classes_with_match := 0;
+
+for D in Keys(parts) do
+    members := parts[D];
+    if #members lt 2 then continue; end if;
+
+    // Compute conjugated generator set for each member.
+    conj_sets := [];    // conj_sets[i] = Set of AlgMatElt generators from alpha_i
+    pdets     := [];
+
+    for entry in members do
+        alpha := entry[1]; L := entry[3]; gens_mats := entry[4];
+        L_inv     := L^(-1);
+        conj_gens := {L * g * L_inv : g in gens_mats};
+        Append(~conj_sets, conj_gens);
+        Append(~pdets, Z!Eltseq(pdet(alpha))[1]);
+    end for;
+
+    // Compare all pairs.
+    n := #members;
+    matching_pairs := [];
+    for i in [1..n] do
+        for j in [i+1..n] do
+            if conj_sets[i] eq conj_sets[j] then
+                Append(~matching_pairs, <i, j>);
+            end if;
+        end for;
+    end for;
+
+    // Report.
+    "D =", D;
+    "  members:", n, "  pdets:", pdets;
+    for i in [1..n] do
+        "  alpha[", i, "]: pdet =", pdets[i],
+            "  #conj_gens =", #conj_sets[i];
+    end for;
+    if #matching_pairs gt 0 then
+        classes_with_match +:= 1;
+        for pair in matching_pairs do
+            i := pair[1]; j := pair[2];
+            "  MATCH: alpha[", i, "] and alpha[", j, "] give identical generator sets",
+                "(pdet =", pdets[i], "and", pdets[j], ")";
+        end for;
+    else
+        "  (no two alphas give identical generator sets)";
+    end if;
+    "  ---";
+    "";
+end for;
+
+"Classes with at least one matching pair:", classes_with_match;

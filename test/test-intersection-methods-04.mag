@@ -1,0 +1,134 @@
+// test-intersection-methods-04.mag
+//
+// Compute a right transversal for Gamma0(D_alpha) cap Gamma0(D_beta') at pdet=15
+// using the diagonal BFS on T1 x T2 (plan: Alg-right-transversals-to-right-transversal).
+//
+// Input:  SL2O, D1, D2 (canonical SNF matrices), T1, T2 (stored right transversals)
+// Output: T3 (right transversal for Gamma0(D1) cap Gamma0(D2))
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+
+"Loading stored Gamma0 data...";
+t0 := Cputime();
+load_gamma0_data(SL2O);
+Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+
+add_snfs_to_gamma0(~SL2O);
+Sprintf("Dict after SNF rekeying: %o entries.", #Keys(SL2O`gamma0fp_dict));
+"";
+
+// ============================================================
+// transversal_of_intersection(SL2O, D1, D2, T1, T2)
+//
+// Implements Alg-right-transversals-to-right-transversal-of-intersection.
+// Builds rho_i(s) for each generator s via membership oracles Gamma0_mat_test,
+// then BFS on T1 x T2 from (1,1) under the diagonal generator action.
+// Returns T3: a right transversal for Gamma0(D1) cap Gamma0(D2) in SL2(O).
+// ============================================================
+function transversal_of_intersection(SL2O, D1, D2, T1, T2)
+    sl2      := sl2_fp(SL2O);
+    mat_gens := [fp_element_to_matrix(SL2O, sl2.j) : j in [1..Ngens(sl2)]];
+    ng := #mat_gens;
+    n1 := #T1;
+    n2 := #T2;
+
+    mem1 := Gamma0_mat_test(SL2O, D1);
+    mem2 := Gamma0_mat_test(SL2O, D2);
+
+    T1_inv := [T1[i]^(-1) : i in [1..n1]];
+    T2_inv := [T2[i]^(-1) : i in [1..n2]];
+
+    // rho_i[j][i] = k where T_i[i] * gen[j] * T_i[k]^{-1} in H_i.
+    rho1 := [[0 : _ in [1..n1]] : _ in [1..ng]];
+    rho2 := [[0 : _ in [1..n2]] : _ in [1..ng]];
+    for j in [1..ng] do
+        for i in [1..n1] do
+            m := T1[i] * mat_gens[j];
+            for k in [1..n1] do
+                if mem1(m * T1_inv[k]) then rho1[j][i] := k; break; end if;
+            end for;
+            error if rho1[j][i] eq 0,
+                Sprintf("rho1: no coset rep found for i=%o j=%o", i, j);
+        end for;
+        for i in [1..n2] do
+            m := T2[i] * mat_gens[j];
+            for k in [1..n2] do
+                if mem2(m * T2_inv[k]) then rho2[j][i] := k; break; end if;
+            end for;
+            error if rho2[j][i] eq 0,
+                Sprintf("rho2: no coset rep found for i=%o j=%o", i, j);
+        end for;
+    end for;
+
+    // BFS on T1 x T2 from basepoint (1,1).
+    encode := func<i,k | (i-1)*n2 + k>;
+
+    word_mat := AssociativeArray();
+    id_mat   := mat_gens[1]^0;
+    word_mat[encode(1,1)] := id_mat;
+
+    queue := [<1,1>];
+    while #queue gt 0 do
+        p := queue[1]; Remove(~queue, 1);
+        i := p[1]; k := p[2];
+        w := word_mat[encode(i,k)];
+        for j in [1..ng] do
+            ni := rho1[j][i];
+            nk := rho2[j][k];
+            c  := encode(ni, nk);
+            if not IsDefined(word_mat, c) then
+                word_mat[c] := w * mat_gens[j];
+                Append(~queue, <ni,nk>);
+            end if;
+        end for;
+    end while;
+
+    return [word_mat[c] : c in Keys(word_mat)];
+end function;
+
+// ============================================================
+// Find a level-15 collision with both factors having transversals.
+// ============================================================
+col_data := snf_collision_data(O, 20);
+Sprintf("snf_collision_data: %o composite classes at pdet <= 20.", #Keys(col_data));
+
+found := false;
+for D_n in Keys(col_data) do
+    t            := col_data[D_n];
+    D_alpha      := t[1];
+    D_beta_prime := t[3];
+    if Z ! Eltseq(pdet(D_n))[1] ne 15 then continue; end if;
+    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) then continue; end if;
+    if not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then continue; end if;
+    if #SL2O`gamma0fp_dict[D_alpha] lt 5 then continue; end if;
+    if #SL2O`gamma0fp_dict[D_beta_prime] lt 5 then continue; end if;
+    found := true;
+    break;
+end for;
+assert found, "No level-15 collision with both transversals stored.";
+
+idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
+idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+idx_expected := idx_alpha * idx_beta;
+Sprintf("idx(D_alpha)=%o  idx(D_beta')=%o  expected intersection index=%o",
+    idx_alpha, idx_beta, idx_expected);
+"";
+
+T1 := SL2O`gamma0fp_dict[D_alpha][5];
+T2 := SL2O`gamma0fp_dict[D_beta_prime][5];
+
+"Running transversal_of_intersection...";
+tE := Cputime();
+T3 := transversal_of_intersection(SL2O, D_alpha, D_beta_prime, T1, T2);
+Sprintf("  |T3| = %o  (expected %o)  %.2o s",
+    #T3, idx_expected, Cputime(tE));
+Sprintf("  Index check: %o", #T3 eq idx_expected select "PASS" else "FAIL");

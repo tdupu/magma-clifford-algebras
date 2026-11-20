@@ -1,0 +1,173 @@
+// test-264-mre.mag
+//
+// Minimal reproducing example for issue #264 against the production failure
+// `2.1.m4.1.2.1.1.2.1.1.23.1` (Gaussian, hrank=2). Walks the failing intrinsic
+// body create_lmfdb_cbmf_gamma0_eigenform with diagnostic prints on the
+// CommonEigenspaces output to discriminate H1 (parent-tag leak from cl_mag)
+// from H2 (K-rational eigenvector slipping past the dim guard).
+//
+// Production-path step list (mirrors create_lmfdb_cbmf_gamma0_eigenform):
+//   1. SL2O from stored label
+//   2. dejsonify_matrix(cl_mag, X`defining_element)
+//   3. Gamma0_fp(SL2O, D)
+//   4. modular_symbols(PSigma, SL2O : method := "farey_cycles_v2")
+//   5. hecke_matrix_tf at primes [3,5,7,11]  -> ChangeRing to Q
+//   6. CommonEigenspaces -> for each 1-dim E:
+//        inspect BaseRing(E) and Parent(b[1])  (H2 detector)
+//        inspect Parent(TmatsQ[1][1,1])         (H1 detector)
+//        attempt the native multiply (crash site)
+//        attempt the CanChangeRing-protected multiply (candidate fix)
+//
+// Cost: modular_symbols + Hecke for hrank=2 at level pdet=23 over Gaussian
+// is expected to be 30 minutes to a few hours. Production took ~2.8 h before
+// crashing on this exact item.
+//
+// Run from magma/test/:  magma -b test-264-mre.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_lbl := "2.1.m4.1.2.1.1.2.1.1";
+g0_lbl    := "2.1.m4.1.2.1.1.2.1.1.23.1";
+primes    := [3, 5, 7, 11];
+
+printf "===================================================================\n";
+printf "MRE for #264: order=%o gamma0=%o primes=%o\n", order_lbl, g0_lbl, primes;
+printf "===================================================================\n";
+
+t_load := Cputime();
+SL2O := clifford_bianchi_group(order_lbl);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+printf "[load] SL2O loaded in %o s; cl_mag = %o\n", Cputime(t_load), cl_mag;
+
+fpath := "../DATA/gamma0/" * order_lbl * "/" * g0_lbl;
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+printf "[load] stored hrank = %o, manin = %o\n",
+       X`homological_rank, X`manin_rank;
+assert X`homological_rank ge 2;
+
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_     := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok;
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+printf "[gamma0] PSigma index = %o\n", Index(SL2O`psl2_fp_group, PSigma);
+
+t_ms := Cputime();
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+n  := TorsionFreeRank(manin_symbols_tf(MS));
+nc := #cusps(SL2O, PSigma);
+printf "[MS] n=%o cusps=%o in %o s\n", n, nc, Cputime(t_ms);
+
+alpha_list := [M2 ! [cl_mag | p, 0, 0, 1] : p in primes];
+
+t_hk := Cputime();
+TmatsQ := [ChangeRing(hecke_matrix_tf(MS, a), Rationals()) : a in alpha_list];
+printf "[hecke] %o Hecke matrices over Q in %o s\n", #TmatsQ, Cputime(t_hk);
+
+// H1 spot check: are TmatsQ entries truly in Rationals() after ChangeRing?
+printf "\n[H1 check] TmatsQ entry parents (4 corners of each matrix):\n";
+for k in [1..#TmatsQ] do
+    T := TmatsQ[k];
+    for ij in [<1,1>, <1, Ncols(T)>, <Nrows(T),1>, <Nrows(T), Ncols(T)>] do
+        i, j := Explode(ij);
+        p := Parent(T[i,j]);
+        if p cmpne Rationals() then
+            printf "  !! H1 LEAK at TmatsQ[%o][%o,%o]: parent = %o\n", k, i, j, p;
+        end if;
+    end for;
+end for;
+printf "[H1 check] TmatsQ entries all match Rationals() (no leak printed above means clean)\n";
+
+t_ces := Cputime();
+ces := CommonEigenspaces(TmatsQ);
+printf "\n[ces] %o eigenspaces in %o s\n", #ces, Cputime(t_ces);
+
+// Inspect each eigenspace
+n_crash_native := 0; n_crash_fixed := 0; n_ok_native := 0; n_ok_fixed := 0;
+n_dim1 := 0; n_dim_high := 0; n_K_rational := 0; n_Q_rational := 0;
+
+for i in [1..#ces] do
+    E := ces[i];
+    d := Dimension(E);
+    BR := BaseRing(E);
+    printf "\n  ces[%o]: dim=%o BR=%o\n", i, d, BR;
+
+    if d ne 1 then
+        n_dim_high +:= 1;
+        printf "    (skipped: dim != 1; current intrinsic also skips)\n";
+        continue;
+    end if;
+    n_dim1 +:= 1;
+
+    b_K := Basis(E)[1];
+    P_b := Parent(b_K[1]);
+    printf "    Parent(b[1]) = %o\n", P_b;
+    printf "    b = %o\n", b_K;
+
+    coerce_ok, b_Q := CanChangeRing(b_K, Rationals());
+    printf "    CanChangeRing(b, Q) = %o\n", coerce_ok;
+    if coerce_ok then
+        n_Q_rational +:= 1;
+    else
+        n_K_rational +:= 1;
+    end if;
+
+    j0 := Min({k : k in [1..n] | b_K[k] ne 0});
+
+    // (A) Native multiply (the production crash site)
+    try
+        ev_vec := [(b_K * TmatsQ[k])[j0] / b_K[j0] : k in [1..#TmatsQ]];
+        n_ok_native +:= 1;
+        printf "    [native] OK: eigs = %o\n", ev_vec;
+    catch e
+        n_crash_native +:= 1;
+        printf "    [native] *** CRASH ***  %o\n", e`Object;
+    end try;
+
+    // (B) Fixed multiply (candidate fix from issue body)
+    if coerce_ok then
+        try
+            ev_vec_Q := [(b_Q * TmatsQ[k])[j0] / b_Q[j0] : k in [1..#TmatsQ]];
+            n_ok_fixed +:= 1;
+            printf "    [fixed]  OK: eigs = %o\n", ev_vec_Q;
+        catch e
+            n_crash_fixed +:= 1;
+            printf "    [fixed]  *** CRASH ***  %o\n", e`Object;
+        end try;
+    else
+        printf "    [fixed]  skipped (genuinely K-rational; defer to future K-coding path)\n";
+    end if;
+end for;
+
+printf "\n";
+printf "===================================================================\n";
+printf "SUMMARY\n";
+printf "===================================================================\n";
+printf "  total eigenspaces:           %o\n", #ces;
+printf "  dim == 1:                    %o\n", n_dim1;
+printf "  dim > 1 (skipped):           %o\n", n_dim_high;
+printf "  dim 1 & Q-rational basis:    %o\n", n_Q_rational;
+printf "  dim 1 & K-rational basis:    %o\n", n_K_rational;
+printf "  native multiply  OK / CRASH: %o / %o\n", n_ok_native, n_crash_native;
+printf "  fixed  multiply  OK / CRASH: %o / %o\n", n_ok_fixed, n_crash_fixed;
+printf "\n";
+printf "VERDICT:\n";
+if n_crash_native gt 0 and n_K_rational gt 0 then
+    printf "  H2 confirmed: K-rational basis triggers crash on native multiply.\n";
+end if;
+if n_crash_native gt 0 and n_K_rational eq 0 then
+    printf "  H1 candidate: native crash happens despite Q-rational basis.\n";
+    printf "  Inspect TmatsQ entry parents above for leak fingerprint.\n";
+end if;
+if n_crash_native eq 0 then
+    printf "  No reproduction on this item. Try .10.1 (Q(sqrt(-2)) hrank=3) next.\n";
+end if;
+if n_crash_fixed eq 0 and n_crash_native gt 0 then
+    printf "  Candidate fix from issue body resolves all observed crashes.\n";
+end if;

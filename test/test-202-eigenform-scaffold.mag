@@ -1,0 +1,49 @@
+// test-202-eigenform-scaffold.mag — smoke test for LMFDBCBMFGamma0Eigenform Steps 1-7
+// Run from magma/test/: magma test-202-eigenform-scaffold.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// Step 1 sanity: ATTRS via get_typename_attrs is sorted and has 11 entries
+attrs := get_typename_attrs("LMFDBCBMFGamma0Eigenform");
+assert attrs eq Sort(attrs);
+assert #attrs eq 11;
+
+// Steps 2-4: New, Print, eq
+X := New(LMFDBCBMFGamma0Eigenform);
+X`label := "2.1.m4.1.2.1.1.2.1.1-2.1-a";
+X`order := "2.1.m4.1.2.1.1.2.1.1";
+X`hecke_primes := "[]";
+X`hecke_eigs := "[]";
+X`hecke_eigs_dict := "{}";
+X`hecke_field_label := "";
+X`hecke_field_poly := "[]";
+X`hecke_galois_group_label := "";
+X`hecke_ring_index := "1";
+X`lmfdb_associated_objects := "[]";
+X`timing := "0";
+Print(X);
+
+Y := New(LMFDBCBMFGamma0Eigenform);
+Y`label := "2.1.m4.1.2.1.1.2.1.1-2.1-b";
+assert not (X eq Y);
+assert X eq X;
+
+// Steps 5-7: path functions (no disk I/O needed for shape check)
+cl := clifford_algebra(2, Q);
+O  := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+assert #dir gt 0;
+path_label := get_lmfdb_cbmf_gamma0_eigenform_path(SL2O, X`label);
+assert #path_label gt 0;
+path_X := get_lmfdb_cbmf_gamma0_eigenform_path(X);
+assert path_X eq path_label;
+
+// read_lmfdb_cbmf_gamma0_eigenforms returns empty set when dir absent
+subs := read_lmfdb_cbmf_gamma0_eigenforms(SL2O);
+assert Type(subs) eq SetIndx;
+
+printf "test-202-eigenform-scaffold.mag: OK\n";

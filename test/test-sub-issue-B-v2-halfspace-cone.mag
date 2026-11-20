@@ -1,0 +1,133 @@
+// Sub-issue B v2: cone(::HypPol) via halfspaces produces correct ray sets.
+// Verifies that the meet of k halfspace cones gives the same rays as the
+// vertex-based hyppolt_cone, using known Q(i) FD cell ray sets.
+// Note: individual halfspace cones are non-pointed (Rays=[]) and live in
+// DualLattice(L); we test via meet results and integer ray comparisons.
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+printf "=== Sub-issue B v2: halfspace cone ray validation ===\n";
+
+// ── Q(i) setup ────────────────────────────────────────────────────────
+cl := clifford_algebra(Q, [-1]);   // d=1, sqs=[-1], Z^4 toric lattice
+O  := maximal_orders(cl)[1];
+H  := hyperbolic_space(cl);
+C  := cusps(cl);
+L  := toric_lattice(H);   // Z^4: [top, u0, u1, bot]
+AN := affine_space(H);
+R  := CoordinateRing(AN);
+i1 := get_I(cl)[1];
+
+// ── Individual halfspace cones: non-pointed, full ambient dim ─────────
+// (Dimension = d+3, Rays = {} — they're half-spaces, not pointed cones.)
+
+bub := bubble(H);
+C_bub := cone(bub);
+printf "bubble cone: Dim=%o, #Rays=%o (expected: 4, 0)\n",
+    Dimension(C_bub), #Rays(C_bub);
+require Dimension(C_bub) eq 4 : "bubble cone should have full ambient dim 4";
+require #Rays(C_bub) eq 0 : "halfspace cone should be non-pointed (#Rays=0)";
+
+hs_flat := flat_halfspace(H, R.1, 1);   // u0 >= 0
+C_flat := cone(hs_flat);
+printf "flat u0>=0 cone: Dim=%o, #Rays=%o (expected: 4, 0)\n",
+    Dimension(C_flat), #Rays(C_flat);
+require Dimension(C_flat) eq 4 and #Rays(C_flat) eq 0 :
+    "flat halfspace cone: expected Dim=4, #Rays=0";
+
+printf "Individual halfspace geometry check: PASS\n";
+
+// ── Meet of all FD halfspaces gives expected pointed cone ─────────────
+// Q(i) FD cell: 5 halfspaces (1 bubble + 4 flat). Expected: Dim=4, 5 rays.
+FD := fundamental_domain(O);
+require #FD gt 0 : "FD should be nonempty";
+pol1 := FD[1];
+require #halfspaces(pol1) eq 5 : "Q(i) FD cell should have 5 halfspaces";
+
+C1 := cone(pol1);
+printf "Q(i) FD cell 1 (halfspace path): Dim=%o, #Rays=%o\n",
+    Dimension(C1), #Rays(C1);
+require Dimension(C1) eq 4 : "FD cone should have dim 4 (ambient dim for H^3)";
+require #Rays(C1) eq 5 : "Q(i) FD cell should give 5-ray cone (1 bubble + 4 flat hs)";
+
+// ── Compare halfspace-path rays vs known cusp rays ────────────────────
+// The Q(i) FD cell contains cusps: infinity, 0, 1, i, 1+i (or subset).
+// cone_ray values: [top, u0, u1, bot]:
+//   infinity:  (1,0,0,1)
+//   cusp 0:    (1,0,0,-1)
+//   cusp 1:    (2,2,0,0)      [Q(1)=1, r=(1+1+1,2,0,1+1-1)=(3,2,0,1) wait...]
+// Actually compute them directly:
+
+function normalize_ray(r)
+    // Normalize to coprime non-negative first nonzero coordinate.
+    seq := Eltseq(r);
+    g := GCD(seq);
+    if g ne 0 then seq := [x div g : x in seq]; end if;
+    fnz := [k : k in [1..#seq] | seq[k] ne 0];
+    if #fnz gt 0 and seq[fnz[1]] lt 0 then
+        seq := [-x : x in seq];
+    end if;
+    return seq;
+end function;
+
+// Rays from new halfspace-based path (in DualLattice(L), same integer coords).
+hs_rays := {normalize_ray(r) : r in Rays(C1)};
+printf "Q(i) FD cell 1 ray set (halfspace path): %o\n", hs_rays;
+
+// Compare against vertex-based cone on the same cell.
+// polytope() calls RationalPoints — only works if vertices are rational. Try it.
+polt1 := polytope(pol1);   // may use vertices
+C1_verts := hyppolt_cone(polt1);  // HypPolt cone in L (primal)
+verts_rays := {normalize_ray(r) : r in Rays(C1_verts)};
+printf "Q(i) FD cell 1 ray set (vertex path):    %o\n", verts_rays;
+
+require hs_rays eq verts_rays :
+    "halfspace path rays != vertex path rays for Q(i) FD cell 1";
+printf "Q(i) halfspace vs vertex ray comparison: PASS (%o rays)\n", #hs_rays;
+
+// ── Second FD cell ────────────────────────────────────────────────────
+if #FD ge 2 then
+    pol2 := FD[2];
+    C2 := cone(pol2);
+    polt2 := polytope(pol2);
+    C2_verts := hyppolt_cone(polt2);
+    hs2_rays := {normalize_ray(r) : r in Rays(C2)};
+    v2_rays  := {normalize_ray(r) : r in Rays(C2_verts)};
+    require hs2_rays eq v2_rays :
+        "halfspace path rays != vertex path rays for Q(i) FD cell 2";
+    printf "Q(i) cell 2 ray comparison: PASS (%o rays)\n", #hs2_rays;
+end if;
+
+// ── Q(i) unit sphere explicitly ───────────────────────────────────────
+// Bubble at origin, radius 1: n_std = (0,0,0,2), TorCon halfspace = {r:r[4]>=0}.
+// Meet with 4 flat halfspaces should give FD cone.
+// Just verify the bubble halfspace is consistent with the FD cone: bubble cone
+// must be a "supercone" containing the FD cone (all FD rays satisfy r[4] >= 0).
+// We check this via: DualLattice(L) coercion of each FD ray.
+// Actually easier: check that the integer ray coordinates satisfy the halfspace.
+// n_bub = (0,0,0,2): n_bub . r = 2*r[4] for any r. FD rays should have r[4] >= 0.
+printf "Checking all Q(i) FD rays satisfy bubble halfspace (r[4] >= 0):\n";
+for r in Rays(C1) do
+    seq := Eltseq(r);
+    g := GCD(seq);
+    r4 := seq[4] div g;
+    require r4 ge 0 : "FD ray has r[4] < 0; fails bubble halfspace condition: " * Sprint(seq);
+end for;
+printf "All Q(i) FD rays satisfy bubble (r[4]>=0): PASS\n";
+
+// ── Hurwitz: 6 halfspaces → 6 rays ───────────────────────────────────
+cl_h := clifford_algebra(3, Q);
+O_h  := maximal_orders(cl_h)[1];
+FD_h := fundamental_domain(O_h);
+pol_h := FD_h[1];
+require #halfspaces(pol_h) eq 6 : "Hurwitz FD cell should have 6 halfspaces";
+C_h := cone(pol_h);
+printf "Hurwitz FD cell (halfspace path): Dim=%o, #Rays=%o (expected: 5, 6)\n",
+    Dimension(C_h), #Rays(C_h);
+require Dimension(C_h) eq 5 : "Hurwitz cone dim should be 5 (ambient for H^4)";
+require #Rays(C_h) eq 6 : "Hurwitz FD cell should give 6-ray cone";
+printf "Hurwitz cone check: PASS\n";
+
+printf "=== PASS ===\n";

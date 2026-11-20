@@ -1,0 +1,212 @@
+// make-p137-gaussian.mag
+//
+// Compute and store Γ₀(p_137) Manin symbols + Hecke eigensystem for the
+// Gaussian order 2.1.m4.1.2.1.1.2.1.1 (ℤ[i]).
+//
+// Level: p_137 = 11+4i ∈ ℤ[i], N(p_137) = 137 (prime), index = 138.
+//
+// Context (he-tu7e.4, parent GH #68):
+//   The hecke DB has no Γ₀(p_137) data for the Gaussian order. This script
+//   fills the gap. Expected results:
+//     manin_rank = 2  (1 Eisenstein + 1 SL₂-cuspidal class)
+//     num_cusps  = 2
+//     homological_rank = 1  (= manin_rank - (num_cusps - 1))
+//   The non-Eisenstein eigensystem must match ±Trace(Frob_π) of LMFDB
+//   isogeny class 2.0.4.1-2192.1-a (conductor (1+i)⁴·(11+4i)).
+//   Verification: magma/DATA/fake-elliptic/verify_p137_traces.py
+//
+// Environment variables:
+//   DRY_RUN=1     compute in memory, verify ranks+one eigenvalue, skip writes
+//
+// Run from magma/make/one-offs/:
+//   DRY_RUN=1 magma make-p137-gaussian.mag   (verify first)
+//   magma make-p137-gaussian.mag             (live write)
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+dry_run := GetEnv("DRY_RUN") eq "1";
+
+// ---- logging ---------------------------------------------------------------
+
+System("mkdir -p logs");
+log_path := "logs/make-p137-gaussian.log";
+System("rm -f " * log_path);
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open("logs/make-p137-gaussian.log", "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=======================================================");
+tee("make-p137-gaussian.mag");
+tee(dry_run select "DRY_RUN=1 (in-memory verify, no writes)" else "LIVE (writes to DATA/)");
+tee("he-tu7e.4: Gamma_0(p_137) Gaussian order compute");
+tee("=======================================================");
+
+// ---- setup -----------------------------------------------------------------
+
+d    := 2;
+cl   := clifford_algebra(d, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+cl_m := get_algebra(cl);
+M2   := MatrixAlgebra(cl_m, 2);
+
+order_label := get_label(O);
+tee(Sprintf("Order: %o", order_label));
+
+// Construct beta = diag(1, 11+4i) for Gamma0(p_137)
+// In the d=2 Clifford algebra, Eltseq(a+bi) = [a, b], so [11,4] = 11+4i.
+beta := Matrix(2, 2, [cl | 1, 0, 0, [11,4]]);
+
+// ---- DRY_RUN: in-memory rank + eigenvalue check ----------------------------
+
+if dry_run then
+    tee("");
+    tee("--- DRY_RUN: in-memory verification ---");
+
+    // Gamma0_fp returns 5 values: (group, inclusion, matrix_generators, index, right_transversal_matrix)
+    // group     = abstract GrpFP (quotient of a new free group — NOT a subgroup of sl2_fp_group)
+    // inclusion = map: abstract group -> sl2_fp_group
+    // index     = integer index (directly available, no Index() call needed)
+    Gamma0_p, Gamma0_incl, _, gamma0_idx, _ :=
+        Gamma0_fp(SL2O, beta : batch_size := 10000, num_rels := 100000, len := 50);
+
+    // Index check: use 4th return value directly (avoids Index(GrpFP,GrpFP) subgroup requirement)
+    idx := gamma0_idx;
+    tee(Sprintf("Index in SL2(O): %o  (expected 138 = N(p_137)+1)", idx));
+    error if idx ne 138, Sprintf("Index wrong: got %o, expected 138", idx);
+
+    // Establish Gamma0_p as a proper subgroup of sl2_fp_group via Image(),
+    // then apply quot_map to the whole group (mirrors test-hecke-qi-4 pattern).
+    quot_map := SL2O`sl2_to_psl2_fp;
+    Gamma0_sub_sl2 := Image(Gamma0_incl);    // proper subgroup of sl2_fp_group
+    PSigma         := quot_map(Gamma0_sub_sl2); // proper subgroup of psl2_fp
+
+    // Modular symbols — use default "farey_cycles_v2" (only correct method)
+    MS := modular_symbols(PSigma, SL2O);
+    n  := TorsionFreeRank(manin_symbols_tf(MS));
+    nc := #cusps(SL2O, PSigma);
+    hrank := n - (nc - 1);
+
+    tee(Sprintf("manin_rank       = %o  (expected 2)", n));
+    tee(Sprintf("num_cusps        = %o  (expected 2)", nc));
+    tee(Sprintf("homological_rank = %o  (expected 1)", hrank));
+    assert n     eq 2;
+    assert nc    eq 2;
+    assert hrank eq 1;
+
+    // Hecke eigenvalue check: T_{1+2i} (N=5)
+    // Eisenstein eigenvalue = N(1+2i)+1 = 6
+    // rt2 eigenvalue (from test-hecke-qi-4.mag) = 2
+    Qi   := QuadraticField(-1);
+    pi5  := Qi ! [1, 2];  // 1+2i
+    gen5 := cl_m ! Eltseq(pi5);
+    T5   := Matrix(2, 2, [cl_m | gen5, cl_m ! 0, cl_m ! 0, cl_m ! 1]);
+    T5mat := hecke_matrix(MS, T5);
+    TFQ, tfmap := FreeAbelianQuotient(manin_symbols_tf(MS));
+    rows := [];
+    for i in [1..Ngens(TFQ)] do
+        v    := TFQ.i;
+        pre  := tfmap(manin_symbols_tf(MS) ! Eltseq(Vector(Eltseq(v @@ tfmap)) * T5mat));
+        Append(~rows, Eltseq(pre));
+    end for;
+    T5_tf := Matrix(rows);
+    chpol := CharacteristicPolynomial(T5_tf);
+    Px    := PolynomialRing(Q).1;
+    // Remove Eisenstein factor (x - 6)
+    cusp_chpol := ExactQuotient(chpol, Px - 6);
+    rt := Roots(cusp_chpol);
+    error if #rt ne 1, Sprintf("Expected 1 cuspidal root for T_{1+2i}, got %o", rt);
+    tee(Sprintf("T_{1+2i} cuspidal eigenvalue: %o  (expected 2)", rt[1][1]));
+    assert rt[1][1] eq 2;
+
+    tee("");
+    tee("DRY_RUN: all checks PASSED");
+    tee("Run without DRY_RUN=1 to write to DATA/");
+    quit;
+end if;
+
+// ---- LIVE: Step 1 — make_gamma0_single -------------------------------------
+
+tee("");
+tee("--- Step 1: make_gamma0_single ---");
+T0 := Cputime();
+
+// Get canonical SNF form (dispatch-gamma0.mag pattern)
+alpha_can, _, _ := smith_normal_form_canonical(beta, O);
+tee(Sprintf("SNF canonical: %o", alpha_can));
+
+if gamma0_fp_exists(SL2O, alpha_can) then
+    tee("gamma0 already exists — skipping Step 1 (use do_over if needed)");
+else
+    nw := make_gamma0_single(SL2O, alpha_can);
+    tee(Sprintf("make_gamma0_single: wrote %o file(s)  [%.1os]", nw, Cputime(T0)));
+    error if nw ne 1, "Expected 1 file written";
+end if;
+
+// ---- LIVE: Step 2 — make_gamma0_ranks_single --------------------------------
+
+tee("");
+tee("--- Step 2: make_gamma0_ranks_single ---");
+T0 := Cputime();
+
+fpath  := get_lmfdb_gamma0_path(SL2O, alpha_can);
+ok, _  := OpenTest(fpath, "r");
+error if not ok, Sprintf("gamma0 file missing: %o", fpath);
+
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+make_gamma0_ranks_single(SL2O, X);
+
+X2 := read_lmfdb_gamma0(fpath : single := true)[1];
+tee(Sprintf("manin_rank       = %o  (expected 2)  [%.1os]", X2`manin_rank,  Cputime(T0)));
+tee(Sprintf("num_cusps        = %o  (expected 2)", X2`num_cusps));
+tee(Sprintf("homological_rank = %o  (expected 1)", X2`homological_rank));
+assert X2`manin_rank       eq 2;
+assert X2`num_cusps        eq 2;
+assert X2`homological_rank eq 1;
+
+// ---- LIVE: Step 3 — make_cbmf_gamma0_eigenforms_single ----------------------
+
+tee("");
+tee("--- Step 3: make_cbmf_gamma0_eigenforms_single ---");
+T0 := Cputime();
+
+X3   := read_lmfdb_gamma0(fpath : single := true)[1];
+n_ef := make_cbmf_gamma0_eigenforms_single(SL2O, X3);
+tee(Sprintf("Eigenforms written: %o  [%.1os]", n_ef, Cputime(T0)));
+error if n_ef lt 1, "Expected at least 1 eigenform (the SL2-cuspidal class)";
+
+// Print eigenform summary
+gamma0_label := get_gamma0_label(SL2O, alpha_can);
+ef_dir       := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+ef_files     := [f : f in Split(Pipe("ls " * ef_dir * " 2>/dev/null || true", ""), "\n")
+                 | #f gt 0 and #f ge #gamma0_label + 1
+                   and f[1..#gamma0_label] eq gamma0_label];
+for ef_file in ef_files do
+    ef := read_lmfdb_cbmf_gamma0_eigenform(ef_dir * "/" * ef_file);
+    tee(Sprintf("Eigenform: %o", ef`label));
+    if Type(ef`hecke_eigs) ne NoneType then
+        tee(Sprintf("  hecke_eigs: %o", ef`hecke_eigs));
+    end if;
+    if Type(ef`hecke_primes) ne NoneType then
+        tee(Sprintf("  hecke_primes: %o", ef`hecke_primes));
+    end if;
+end for;
+
+// ---- Summary ---------------------------------------------------------------
+
+tee("");
+tee("=======================================================");
+tee("SUMMARY — LIVE RUN COMPLETE");
+tee(Sprintf("Level p_137 = 11+4i, index 138 — manin_rank=2, hrank=1: VERIFIED"));
+tee("Data written to DATA/gamma0/ and DATA/cbmf_gamma0_eigenforms/");
+tee("");
+tee("Verification command (from repo root):");
+tee("  python3 magma/DATA/fake-elliptic/verify_p137_traces.py");
+tee("=======================================================");

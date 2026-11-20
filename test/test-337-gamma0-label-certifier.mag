@@ -1,0 +1,77 @@
+/*
+test-337-gamma0-label-certifier.mag
+
+Regression coverage for Gamma0 label drift after filename-only relabels.
+
+The tracked #334 fixture sits in the duplicated ...12.5 / ...12.6 class.  Local
+and server DATA may disagree about which duplicate is currently canonical until
+the SNF cache/data repair has run, so this test does not assert that exact data
+truth.  It asserts the package contract: once the canonical label for the stored
+defining_element is known, the alternate duplicate filename and serialized label
+must be rejected without mutating live DATA.
+
+Run from magma/test/: magma -b test-337-gamma0-label-certifier.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.1_2.m64.32.16.1.4.2.1.1";
+bad_label   := order_label * ".12.5";
+good_label  := order_label * ".12.6";
+
+printf "=== test-337-gamma0-label-certifier ===\n";
+printf "fixture=%o duplicate_candidate=%o\n", bad_label, good_label;
+
+SL2O := clifford_bianchi_group(order_label);
+fpath := "fixtures/gamma0/" * order_label * "/" * bad_label;
+require OpenTest(fpath, "r") :
+    "fixture not found: " * fpath;
+
+X_bad := read_lmfdb_gamma0(fpath : single := true)[1];
+ok_good, reason_good, expected_good := certify_gamma0_label_consistency(
+    SL2O, X_bad, bad_label : verbose := true);
+printf "canonical duplicate: ok=%o reason=%o expected=%o stored=%o def=%o\n",
+    ok_good, reason_good, expected_good, X_bad`label, X_bad`defining_element_label;
+require ok_good :
+    "stored fixture label should certify against the current local SNF cache";
+require reason_good eq "ok" :
+    "expected ok reason for current canonical duplicate label";
+
+wrong_label := expected_good eq bad_label select good_label else bad_label;
+wrong_suffix := wrong_label[#order_label + 2..#wrong_label];
+X_filename_only := read_lmfdb_gamma0(fpath : single := true)[1];
+X_filename_only`label := wrong_label;
+X_filename_only`defining_element_label := wrong_suffix;
+ok_fileonly, reason_fileonly, expected_fileonly := certify_gamma0_label_consistency(
+    SL2O, X_filename_only, expected_good : verbose := true);
+printf "filename-only relabel: ok=%o reason=%o expected=%o stored=%o def=%o\n",
+    ok_fileonly, reason_fileonly, expected_fileonly, X_filename_only`label,
+    X_filename_only`defining_element_label;
+require not ok_fileonly :
+    "filesystem-only relabel with stale serialized fields should not certify";
+require reason_fileonly eq "label_mismatch" :
+    "expected label_mismatch for stale serialized fields";
+require expected_fileonly eq expected_good :
+    Sprintf("expected canonical label %o, got %o", expected_good, expected_fileonly);
+
+X_wrong := read_lmfdb_gamma0(fpath : single := true)[1];
+X_wrong`label := wrong_label;
+X_wrong`defining_element_label := wrong_suffix;
+ok_wrong, reason_wrong, expected_wrong := certify_gamma0_label_consistency(
+    SL2O, X_wrong, wrong_label : verbose := true);
+printf "alternate duplicate: ok=%o reason=%o expected=%o stored=%o def=%o\n",
+    ok_wrong, reason_wrong, expected_wrong, X_wrong`label,
+    X_wrong`defining_element_label;
+require not ok_wrong :
+    "alternate duplicate filename/serialized fields should not certify";
+require reason_wrong eq "label_mismatch" :
+    "expected label_mismatch for alternate duplicate label";
+require expected_wrong eq expected_good :
+    Sprintf("expected canonical label %o, got %o", expected_good, expected_wrong);
+
+print "test-337-gamma0-label-certifier: PASS";
+quit;

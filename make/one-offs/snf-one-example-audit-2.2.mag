@@ -1,0 +1,323 @@
+// snf-one-example-audit-2.2.mag
+//
+// Audit script for the SNF canonicalization bug (he-n8x5):
+// The records written between 2026-06-04 and 2026-06-11 for the 2.2.m8 order
+// have defining_elements that were canonical under the old smith_normal_form_canonical
+// (before the diagonal-swap orbit was added) but are NOT canonical under the current
+// algorithm.
+//
+// Concrete example:
+//   2.2.m8.2.4.1.2.4.1.1.9.6  — stale:    defining_element = diag(-1+2e1, -1-2e1)
+//   2.2.m8.2.4.1.2.4.1.1.9.5  — canonical: defining_element = diag(-1-2e1, -1+2e1)
+//
+// These two are related by conjugation by S = [[0,1],[-1,0]], which swaps diagonal
+// entries.  The new SNF algorithm includes the diagonal-swap orbit, so it picks
+// diag(-1-2e1, -1+2e1) as the lex-minimum — that is .9.5, not .9.6.
+//
+// This script:
+//   Step 2 — Verifies .9.6 fails the canonicality test and that the canonical form
+//             equals .9.5's defining_element.
+//   Step 3 — Sanity check: .9.5 passes the canonicality test.
+//   Step 4 — Verifies the diagonal swap: S * D96 * S^{-1} = D95.
+//   Step 5 — Verifies all stored matrix_generators of .9.6 lie in Gamma0(D96).
+//   Step 6 — Verifies that conjugating those generators by S gives elements of Gamma0(D95).
+//   Step 7 — Verifies the stored relations of .9.6 hold when evaluated in the
+//             S-conjugated generators.
+//
+// Audit only — no data files are modified.
+//
+// Run from magma/make/one-offs/:
+//   magma snf-one-example-audit-2.2.mag
+
+// ---------------------------------------------------------------------------
+// Boilerplate
+// ---------------------------------------------------------------------------
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+printf "=======================================================\n";
+printf "SNF one-example audit: 2.2.m8  .9.5 vs .9.6  (he-n8x5)\n";
+printf "=======================================================\n\n";
+
+// ---------------------------------------------------------------------------
+// Load algebra and order.
+//
+// clifford_order(SL2O) returns the stored order but does NOT persist the
+// is_norm_euclidean flag through the LMFDB load path (clifford_order(X::LMFDBCliffOrd)
+// only sets is_maximal, not is_norm_euclidean).  Set it explicitly so that
+// smith_normal_form_canonical does not error out.
+// ---------------------------------------------------------------------------
+ord_lbl := "2.2.m8.2.4.1.2.4.1.1";
+printf "Loading SL2O for %o ...\n", ord_lbl;
+T_load := Cputime();
+SL2O   := clifford_bianchi_group(ord_lbl);
+O      := clifford_order(SL2O);
+O`is_norm_euclidean := true;    // required by smith_normal_form_canonical
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+printf "Loaded in %.1fs CPU\n\n", Cputime(T_load);
+
+// ---------------------------------------------------------------------------
+// Read both records.
+//
+// The v2 per-file format stores one record per file named by its full label
+// inside the order subdirectory.
+// ---------------------------------------------------------------------------
+data_folder := get_data_folder();
+dir := data_folder * "gamma0/" * ord_lbl * "/";
+
+lbl96 := ord_lbl * ".9.6";   // stale (non-canonical defining_element)
+lbl95 := ord_lbl * ".9.5";   // canonical
+
+printf "Reading records from %o ...\n", dir;
+g96 := read_lmfdb_gamma0(dir * lbl96 : single := true)[1];
+g95 := read_lmfdb_gamma0(dir * lbl95 : single := true)[1];
+printf "  .9.6: index=%o, #matrix_generators=%o\n", g96`index, #g96`matrix_generators;
+printf "  .9.5: index=%o, #matrix_generators=%o\n\n", g95`index, #g95`matrix_generators;
+
+// ---------------------------------------------------------------------------
+// Parse defining_elements.
+//
+// dejsonify_matrix returns an element of GL(2, cl_mag).  Coerce to M2
+// (MatrixAlgebra) so that all subsequent matrix operations (multiplication,
+// inverse, membership test) use a consistent type.
+//
+// D96 = diag(-1+2*e1, -1-2*e1)   [stale]
+// D95 = diag(-1-2*e1, -1+2*e1)   [canonical]
+//
+// where e1 is the first generator of the 2.2.m8 Clifford algebra (e1^2 = -8).
+// ---------------------------------------------------------------------------
+D96_grp := dejsonify_matrix(cl_mag, g96`defining_element);
+D96     := M2 ! [D96_grp[i][j] : i in [1..2], j in [1..2]];
+
+D95_grp := dejsonify_matrix(cl_mag, g95`defining_element);
+D95     := M2 ! [D95_grp[i][j] : i in [1..2], j in [1..2]];
+
+printf "=== Step 1: Parsed defining_elements ===\n";
+printf "  D96 (stale .9.6):     %o\n", D96;
+printf "  D95 (canonical .9.5): %o\n\n", D95;
+
+// ---------------------------------------------------------------------------
+// Step 2: SNF canonicality of .9.6.
+//
+// smith_normal_form_canonical(D96, O) should return D95 (not D96) because the
+// current algorithm includes the diagonal-swap orbit: it considers both
+// diag(a,b) and diag(b,a) when computing the lex-minimum.
+// ---------------------------------------------------------------------------
+printf "=== Step 2: SNF canonicality of .9.6 (expected: NOT canonical) ===\n";
+D96_can, L96, R96 := smith_normal_form_canonical(D96, O);
+printf "  smith_normal_form_canonical(D96, O) = %o\n", D96_can;
+printf "  L96 (left cert):  %o\n", L96;
+printf "  R96 (right cert): %o\n", R96;
+printf "  Verify: L96 * D96 * R96 eq D96_can: %o\n", L96 * D96 * R96 eq D96_can;
+printf "\n";
+printf "  D96 eq D96_can (should be FALSE — D96 is NOT canonical): %o\n", D96 eq D96_can;
+printf "  D96_can eq D95 (should be TRUE  — canonical form is D95): %o\n\n", D96_can eq D95;
+
+step2_pass := (D96 ne D96_can) and (D96_can eq D95) and (L96 * D96 * R96 eq D96_can);
+printf "Step 2: %o\n\n", step2_pass select "PASS" else "FAIL";
+
+// ---------------------------------------------------------------------------
+// Step 3: SNF canonicality of .9.5 (sanity check).
+//
+// D95 is the canonical form so smith_normal_form_canonical(D95, O) = D95.
+// ---------------------------------------------------------------------------
+printf "=== Step 3: SNF canonicality of .9.5 (expected: IS canonical) ===\n";
+D95_can, _, _ := smith_normal_form_canonical(D95, O);
+printf "  D95 eq D95_can (should be TRUE — D95 IS canonical): %o\n\n", D95 eq D95_can;
+
+step3_pass := (D95 eq D95_can);
+printf "Step 3: %o\n\n", step3_pass select "PASS" else "FAIL";
+
+// ---------------------------------------------------------------------------
+// Step 4: S-conjugation swaps the diagonal.
+//
+// The matrix S = [[0,1],[-1,0]] lies in SL2*(O) (integer entries, det* = 1).
+// Direct computation: S * diag(a,b) * S^{-1} = diag(b,a).
+// Therefore S * D96 * S^{-1} = D95.
+//
+// S^{-1} = [[0,-1],[1,0]]  (since S^2 = -I, so S^{-1} = -S = [[0,-1],[1,0]]).
+// Verification: S * S_inv should be the identity.
+// ---------------------------------------------------------------------------
+printf "=== Step 4: Diagonal-swap S * D96 * S^{-1} = D95 ===\n";
+S     := M2 ! Matrix(2, 2, [cl_mag | cl_mag!0,  cl_mag!1, -(cl_mag!1), cl_mag!0]);
+S_inv := M2 ! Matrix(2, 2, [cl_mag | cl_mag!0, -(cl_mag!1),  cl_mag!1, cl_mag!0]);
+
+I2 := One(M2);
+
+printf "  S:     %o\n", S;
+printf "  S_inv: %o\n", S_inv;
+printf "  S * S_inv eq I2 (should be TRUE): %o\n", (S * S_inv) eq I2;
+printf "  S_inv * S eq I2 (should be TRUE): %o\n", (S_inv * S) eq I2;
+
+D96_swapped := S * D96 * S_inv;
+printf "  S * D96 * S_inv: %o\n", D96_swapped;
+printf "  Equals D95 (should be TRUE): %o\n\n", D96_swapped eq D95;
+
+step4_pass := ((S * S_inv) eq I2) and ((S_inv * S) eq I2) and (D96_swapped eq D95);
+printf "Step 4: %o\n\n", step4_pass select "PASS" else "FAIL";
+
+// ---------------------------------------------------------------------------
+// Step 5: The stored matrix_generators of .9.6 lie in Gamma0(D96).
+//
+// Gamma0(alpha) = { g in SL2(O) | alpha^{-1} * g * alpha in M2(O) }.
+// Gamma0_mat_test returns a function that checks this condition.
+//
+// This verifies internal consistency of the .9.6 record: its generators
+// should define a subgroup of Gamma0(D96).
+// ---------------------------------------------------------------------------
+printf "=== Step 5: .9.6 matrix_generators lie in Gamma0(D96) ===\n";
+test_in_D96 := Gamma0_mat_test(SL2O, D96);
+
+// Parse matrix_generators: dejsonify_matrix_list returns SeqEnum[AlgMatElt] in GL(2,cl_mag);
+// coerce each to M2 for consistent matrix operations.
+raw96 := dejsonify_matrix_list(cl_mag, g96`matrix_generators);
+mats96 := [M2 ! [m[i][j] : i in [1..2], j in [1..2]] : m in raw96];
+ng96 := #mats96;
+
+printf "  Number of matrix generators: %o\n", ng96;
+fail5 := 0;
+for k in [1..ng96] do
+    ok := test_in_D96(mats96[k]);
+    if not ok then
+        printf "  FAIL: generator %o NOT in Gamma0(D96):\n    %o\n", k, mats96[k];
+        fail5 +:= 1;
+    end if;
+end for;
+printf "  In Gamma0(D96): %o / %o  (expected: all pass)\n\n", ng96 - fail5, ng96;
+
+step5_pass := (fail5 eq 0);
+printf "Step 5: %o\n\n", step5_pass select "PASS" else "FAIL";
+
+// ---------------------------------------------------------------------------
+// Step 6: S-conjugated generators lie in Gamma0(D95).
+//
+// If g in Gamma0(D96) and h = S*g*S^{-1}, then h in Gamma0(S*D96*S^{-1}) = Gamma0(D95).
+//
+// Proof: D95^{-1} * h * D95
+//      = (S * D96 * S^{-1})^{-1} * (S * g * S^{-1}) * (S * D96 * S^{-1})
+//      = S * D96^{-1} * S^{-1} * S * g * S^{-1} * S * D96 * S^{-1}
+//      = S * (D96^{-1} * g * D96) * S^{-1}.
+// Since g in Gamma0(D96), D96^{-1}*g*D96 has entries in O.  Since S and S^{-1}
+// have integer entries (Z ⊂ O), the conjugate S*(D96^{-1}*g*D96)*S^{-1}
+// also has entries in O.  Hence h in Gamma0(D95).
+// ---------------------------------------------------------------------------
+printf "=== Step 6: S-conjugated generators lie in Gamma0(D95) ===\n";
+test_in_D95 := Gamma0_mat_test(SL2O, D95);
+
+conj_mats := [S * mats96[k] * S_inv : k in [1..ng96]];
+
+fail6 := 0;
+for k in [1..ng96] do
+    ok := test_in_D95(conj_mats[k]);
+    if not ok then
+        printf "  FAIL: conjugated generator %o NOT in Gamma0(D95):\n    %o\n", k, conj_mats[k];
+        fail6 +:= 1;
+    end if;
+end for;
+printf "  S-conjugated gens in Gamma0(D95): %o / %o  (expected: all pass)\n\n",
+       ng96 - fail6, ng96;
+
+step6_pass := (fail6 eq 0);
+printf "Step 6: %o\n\n", step6_pass select "PASS" else "FAIL";
+
+// ---------------------------------------------------------------------------
+// Step 7: Relations of .9.6 hold in the S-conjugated generators.
+//
+// The stored relations are words in the FP-group generators of Gamma0(D96),
+// stored as integer sequences where entry k > 0 means generator k and
+// k < 0 means generator |k|^{-1}.  (See jsonify_relations for the encoding.)
+//
+// Conjugation is a group isomorphism: if the word w evaluates to the identity
+// in the original generators g_1, ..., g_n, it also evaluates to the identity
+// in the conjugated generators h_i = S * g_i * S^{-1}, because
+//   w(h_1,...,h_n) = S * w(g_1,...,g_n) * S^{-1} = S * I * S^{-1} = I.
+//
+// We accept ±I as the identity since these are PSL2 relations (the group is
+// defined up to ±1).
+// ---------------------------------------------------------------------------
+printf "=== Step 7: .9.6 relations hold in S-conjugated generators ===\n";
+rels96 := g96`relations;
+n_rels := #rels96;
+printf "  Number of relations: %o\n", n_rels;
+
+I2mat   := One(M2);
+neg_I2  := -I2mat;
+
+fail7 := 0;
+for r_idx in [1..n_rels] do
+    word := rels96[r_idx];
+
+    // Evaluate the word in the conjugated generators.
+    // Start from identity and multiply left-to-right.
+    prod := I2mat;
+    for k in word do
+        ki := Z ! k;   // coerce from whatever integer type LoadJsonb returned
+        if ki gt 0 then
+            prod := prod * conj_mats[ki];
+        elif ki lt 0 then
+            // For SL2 matrices the 2x2 inverse [[a,b],[c,d]]^{-1} = [[d,-b],[-c,a]]
+            // since det = ad - bc = 1 (these are SL2 generators).
+            // Using Magma's built-in m^{-1} for AlgMatElt; valid because the
+            // Clifford algebra cl_mag is a division ring over Q.
+            m := conj_mats[-ki];
+            prod := prod * m^-1;
+        end if;
+        // ki eq 0 would mean identity; ignore (shouldn't appear in normalized words)
+    end for;
+
+    // Check product is ±I (PSL2 identity).
+    is_id := (prod eq I2mat) or (prod eq neg_I2);
+    if not is_id then
+        printf "  FAIL: relation %o  word=%o\n  result=%o\n", r_idx, word, prod;
+        fail7 +:= 1;
+    end if;
+end for;
+printf "  Relations satisfied in conjugated generators: %o / %o  (expected: all pass)\n\n",
+       n_rels - fail7, n_rels;
+
+step7_pass := (fail7 eq 0);
+printf "Step 7: %o\n\n", step7_pass select "PASS" else "FAIL";
+
+// ---------------------------------------------------------------------------
+// Audit summary
+// ---------------------------------------------------------------------------
+printf "=======================================================\n";
+printf "AUDIT SUMMARY (he-n8x5, 2.2.m8, .9.5 vs .9.6)\n";
+printf "=======================================================\n";
+printf "Step 2  D96 non-canonical, D96_can = D95:               %o\n",
+       step2_pass select "PASS" else "FAIL";
+printf "Step 3  D95 is canonical (sanity):                      %o\n",
+       step3_pass select "PASS" else "FAIL";
+printf "Step 4  S * D96 * S^-1 = D95 (diagonal swap):          %o\n",
+       step4_pass select "PASS" else "FAIL";
+printf "Step 5  .9.6 generators in Gamma0(D96):                 %o\n",
+       step5_pass select "PASS" else "FAIL";
+printf "Step 6  S-conjugated generators in Gamma0(D95):         %o\n",
+       step6_pass select "PASS" else "FAIL";
+printf "Step 7  .9.6 relations hold in conjugated generators:   %o\n",
+       step7_pass select "PASS" else "FAIL";
+printf "\n";
+
+all_pass := step2_pass and step3_pass and step4_pass and step5_pass and step6_pass and step7_pass;
+if all_pass then
+    printf "OVERALL: ALL CHECKS PASSED.\n\n";
+    printf "Conclusion:\n";
+    printf "  Record .9.6 has a non-canonical defining_element under the current SNF\n";
+    printf "  algorithm (post diagonal-swap fix).  Its defining_element D96 is the\n";
+    printf "  diagonal swap of the canonical D95 from record .9.5.  The conjugating\n";
+    printf "  matrix S = [[0,1],[-1,0]] satisfies S*D96*S^{-1} = D95.\n\n";
+    printf "  The stored generators of .9.6 are valid for Gamma0(D96), and the\n";
+    printf "  S-conjugated generators are valid for Gamma0(D95), with the same\n";
+    printf "  group structure (same relations up to this isomorphism).\n\n";
+    printf "  This confirms the bug: .9.6 needs its defining_element relabelled to\n";
+    printf "  D95 (and generators conjugated by S) to be canonical under the new SNF.\n";
+else
+    printf "OVERALL: SOME CHECKS FAILED — see output above.\n";
+end if;
+printf "=======================================================\n";
+
+quit;

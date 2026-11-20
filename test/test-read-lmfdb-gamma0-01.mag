@@ -1,0 +1,164 @@
+// test-read-lmfdb-gamma0-01.mag
+//
+// Verify that read_lmfdb_gamma0(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) correctly
+// reads single per-file v2 gamma0 entries from DATA/gamma0/<order_label>/.
+//
+// After the fix that makes get_gamma0_label delegate to get_label(sl2o, beta)
+// (returning <order_lmfdb>.<pdet>.<index>), the path should match stored files.
+//
+// Run from magma/test/:
+//   magma test-read-lmfdb-gamma0-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+SetVerbose("LMFDB", 0);
+
+n_pass := 0;
+n_fail := 0;
+
+procedure ok(~n_pass, ~n_fail, cond, msg)
+    if cond then
+        printf "  PASS: %o\n", msg;
+        n_pass +:= 1;
+    else
+        printf "  FAIL: %o\n", msg;
+        n_fail +:= 1;
+    end if;
+end procedure;
+
+// ---------------------------------------------------------------------------
+// Setup: Gaussian order SL2(Z[i])
+// ---------------------------------------------------------------------------
+cl   := clifford_algebra(Q, [-1]);
+ords := load_clifford_orders(cl);
+O    := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+order_lmfdb := get_label(O);   // "2.1.m4.1.2.1.1.2.1.1"
+
+// ---------------------------------------------------------------------------
+// Get canonical SNF representatives for pdet = 2 and pdet = 3.
+// snfs_up_to returns an AssociativeArray keyed by integer pdet.
+// Identify each rep by the label get_label(O, alpha) returns -- this is the
+// ground truth; we avoid re-sorting here to keep the test independent of the
+// sort implementation.
+// ---------------------------------------------------------------------------
+snfs_by_det, _ := snfs_up_to(O, 3);
+
+// pdet = 2: two SNF classes.  Find which rep carries each label.
+reps2 := snfs_by_det[2];
+assert #reps2 eq 2;
+lbl_a := get_label(O, reps2[1] : method := "lmfdb");
+lbl_b := get_label(O, reps2[2] : method := "lmfdb");
+// alpha_2_1 is the one labelled "2.1", alpha_2_2 is "2.2"
+if lbl_a eq "2.1" then
+    alpha_2_1 := reps2[1];  alpha_2_2 := reps2[2];
+else
+    alpha_2_1 := reps2[2];  alpha_2_2 := reps2[1];
+end if;
+
+// pdet = 3: one SNF class.
+reps3 := snfs_by_det[3];
+assert #reps3 eq 1;
+alpha_3_1 := reps3[1];   // pdet=3, index=1
+
+// ---------------------------------------------------------------------------
+// Test: get_gamma0_label returns the correct LMFDB format
+// ---------------------------------------------------------------------------
+printf "\nTest 1: get_gamma0_label returns <order_lmfdb>.<pdet>.<index>\n";
+
+lbl_2_1 := get_gamma0_label(SL2O, alpha_2_1);
+ok(~n_pass, ~n_fail, lbl_2_1 eq order_lmfdb cat ".2.1",
+    "get_gamma0_label(2.1) = order_lmfdb.2.1");
+
+lbl_2_2 := get_gamma0_label(SL2O, alpha_2_2);
+ok(~n_pass, ~n_fail, lbl_2_2 eq order_lmfdb cat ".2.2",
+    "get_gamma0_label(2.2) = order_lmfdb.2.2");
+
+lbl_3_1 := get_gamma0_label(SL2O, alpha_3_1);
+ok(~n_pass, ~n_fail, lbl_3_1 eq order_lmfdb cat ".3.1",
+    "get_gamma0_label(3.1) = order_lmfdb.3.1");
+
+// ---------------------------------------------------------------------------
+// Test: get_lmfdb_gamma0_path returns the path matching stored files
+// ---------------------------------------------------------------------------
+printf "\nTest 2: get_lmfdb_gamma0_path matches stored file paths\n";
+
+path_2_1 := get_lmfdb_gamma0_path(SL2O, alpha_2_1);
+ok(~n_pass, ~n_fail,
+    path_2_1 eq get_data_folder() cat "gamma0/" cat order_lmfdb cat "/" cat lbl_2_1,
+    "path for 2.1 is correct");
+
+path_3_1 := get_lmfdb_gamma0_path(SL2O, alpha_3_1);
+ok(~n_pass, ~n_fail,
+    path_3_1 eq get_data_folder() cat "gamma0/" cat order_lmfdb cat "/" cat lbl_3_1,
+    "path for 3.1 is correct");
+
+// ---------------------------------------------------------------------------
+// Test: read_lmfdb_gamma0(SL2O, alpha) returns a valid object
+// ---------------------------------------------------------------------------
+printf "\nTest 3: read_lmfdb_gamma0(SL2O, alpha_2_1) reads stored entry\n";
+
+G_2_1 := read_lmfdb_gamma0(SL2O, alpha_2_1);
+
+ok(~n_pass, ~n_fail, Type(G_2_1) eq LMFDBGrpSL2CliffGamma0,
+    "result is LMFDBGrpSL2CliffGamma0");
+ok(~n_pass, ~n_fail, Get(G_2_1, "label") eq lbl_2_1,
+    "label field = " cat lbl_2_1);
+ok(~n_pass, ~n_fail, Get(G_2_1, "order") eq order_lmfdb,
+    "order field = " cat order_lmfdb);
+ok(~n_pass, ~n_fail, Get(G_2_1, "defining_element_label") eq "2.1",
+    "defining_element_label = 2.1");
+ok(~n_pass, ~n_fail, Get(G_2_1, "index") eq 6,
+    "index field = 6 (known stored value)");
+
+printf "\nTest 4: read_lmfdb_gamma0(SL2O, alpha_2_2) reads stored entry\n";
+
+G_2_2 := read_lmfdb_gamma0(SL2O, alpha_2_2);
+
+ok(~n_pass, ~n_fail, Type(G_2_2) eq LMFDBGrpSL2CliffGamma0,
+    "result is LMFDBGrpSL2CliffGamma0");
+ok(~n_pass, ~n_fail, Get(G_2_2, "label") eq lbl_2_2,
+    "label field = " cat lbl_2_2);
+ok(~n_pass, ~n_fail, Get(G_2_2, "defining_element_label") eq "2.2",
+    "defining_element_label = 2.2");
+
+printf "\nTest 5: read_lmfdb_gamma0(SL2O, alpha_3_1) reads stored entry\n";
+
+G_3_1 := read_lmfdb_gamma0(SL2O, alpha_3_1);
+
+ok(~n_pass, ~n_fail, Type(G_3_1) eq LMFDBGrpSL2CliffGamma0,
+    "result is LMFDBGrpSL2CliffGamma0");
+ok(~n_pass, ~n_fail, Get(G_3_1, "label") eq lbl_3_1,
+    "label field = " cat lbl_3_1);
+ok(~n_pass, ~n_fail, Get(G_3_1, "defining_element_label") eq "3.1",
+    "defining_element_label = 3.1");
+ok(~n_pass, ~n_fail, Get(G_3_1, "index") eq 10,
+    "index field = 10 (known stored value)");
+
+// ---------------------------------------------------------------------------
+// Test: round-trip consistency — label from object matches label from alpha
+// ---------------------------------------------------------------------------
+printf "\nTest 6: round-trip label consistency\n";
+
+ok(~n_pass, ~n_fail,
+    Get(G_2_1, "label") eq get_gamma0_label(SL2O, alpha_2_1),
+    "round-trip: object label matches get_gamma0_label(SL2O, alpha_2_1)");
+ok(~n_pass, ~n_fail,
+    Get(G_3_1, "label") eq get_gamma0_label(SL2O, alpha_3_1),
+    "round-trip: object label matches get_gamma0_label(SL2O, alpha_3_1)");
+
+// ---------------------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------------------
+printf "\n=== test-read-lmfdb-gamma0-01: %o passed, %o failed ===\n", n_pass, n_fail;
+if n_fail eq 0 then
+    printf "=== All tests passed ===\n";
+else
+    printf "=== FAILURES: %o ===\n", n_fail;
+    error "Tests failed";
+end if;

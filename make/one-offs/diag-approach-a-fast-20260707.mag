@@ -1,0 +1,581 @@
+// diag-approach-a-fast-20260707.mag
+//
+// Fast version of Approach A: generator-order recovery for corrupt Gamma0 records
+// (hecke#335).  Benchmarks FAST-READ + A-CANDIDATE + MOD-P-VERIFY.
+//
+// KEY DIFFERENCES FROM prior diag-approach-a-generators-order.mag:
+//   1. FAST READ: parses only fp_generators, matrix_generators, relations from the
+//      raw stored pipe-delimited line.  Completely skips matrix_coset_representatives
+//      (the bottleneck: e.g. 64000 Clifford matrix deserializations for index=16000
+//      records) and all other unneeded fields.
+//   2. STREAM PARSE: relations is kept as raw JSON string; individual relators are
+//      extracted one-by-one via a bracket-depth scanner, calling LoadJsonb only on
+//      each small sub-string.  Avoids the O(n^2) string-copying cost of a single
+//      LoadJsonb on a 12-16 MB relations blob.
+//   3. MOD-P VERIFY: candidates are checked via the left-regular representation
+//      (lrm: cl_mag -> M_{2k}(Q)) reduced to GF(p) for two primes, with
+//      FAIL-FAST (relators sorted shortest-first, abort on first failing relator).
+//      This replaces exact Clifford matrix evaluation (~1000-2000s for large records)
+//      with a ~1-10s mod-p check.
+//   4. EXACT SPOT-CHECK: if a candidate passes all mod-p checks, exactly verify the
+//      3 shortest relators over Q (via lrm, not Clifford).  Guards against mod-p
+//      flukes; if those 3 pass, we declare the result (false positive probability is
+//      negligible with two primes + exact spot-check).
+//
+// TEST SET: 27 target labels + 4 controls + 2 A-fails-B-solves labels (10.6, 14.6).
+//
+// READ-ONLY: no DATA writes, no repair calls, no UPF.
+// Run from magma/make/one-offs/ :
+//   magma diag-approach-a-fast-20260707.mag
+//
+// Output: logs/approach-a-fast-20260707.md
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+DATE_TAG := "20260707";
+LOG_PATH  := "logs/approach-a-fast-" * DATE_TAG * ".md";
+
+// ===================================================================
+// Sorted attribute lists (same as package-LMFDB.mag constants)
+// ===================================================================
+ATTRS17 := Sort(["abelianization","defining_element","defining_element_label",
+    "fp_coset_representatives","fp_generators","homological_rank","index","label",
+    "level_norm","manin_rank","matrix_coset_representatives","matrix_generators",
+    "num_cusps","order","rank","relations","timing"]);
+
+ATTRS14 := Sort(["abelianization","defining_element","defining_element_label",
+    "fp_coset_representatives","fp_generators","index","label","level_norm",
+    "matrix_coset_representatives","matrix_generators","order","rank","relations","timing"]);
+
+function gamma0_attrs(nfields)
+    return (nfields eq 14) select ATTRS14 else ATTRS17;
+end function;
+
+
+// ===================================================================
+// stream_parse_rels: walk raw_rels string and collect integer arrays
+// without a single large LoadJsonb call on the full blob.
+// Returns (rels_seqs, rel_lens) where rels_seqs[i] is SeqEnum[RngIntElt].
+// ===================================================================
+function stream_parse_rels(raw_rels)
+    rels := [];
+    lens := [];
+    i := 1; k := #raw_rels;
+    // Skip leading whitespace and outer "["
+    while i le k and raw_rels[i] eq " " do i +:= 1; end while;
+    if i gt k or raw_rels[i] ne "[" then return rels, lens; end if;
+    i +:= 1;  // consume outer [
+
+    while i le k do
+        // Skip whitespace and commas between relators
+        while i le k and (raw_rels[i] eq " " or raw_rels[i] eq ",") do i +:= 1; end while;
+        if i gt k or raw_rels[i] eq "]" then break; end if;
+        if raw_rels[i] ne "[" then i +:= 1; continue; end if;
+
+        // Find matching ] via bracket depth
+        start := i; level := 0; finish := 0;
+        for j in [i..k] do
+            c := raw_rels[j];
+            if c eq "[" then level +:= 1;
+            elif c eq "]" then
+                level -:= 1;
+                if level eq 0 then finish := j; break; end if;
+            end if;
+        end for;
+        if finish eq 0 then break; end if;
+
+        // Parse individual relator (small JSON sub-string, fast)
+        sub := raw_rels[start..finish];
+        w := [Z ! x : x in LoadJsonb(sub)];
+        Append(~rels, w);
+        Append(~lens, #w);
+        i := finish + 1;
+    end while;
+
+    return rels, lens;
+end function;
+
+
+// ===================================================================
+// fast_approach_a: the main per-label function
+//
+// Returns: result_str, ng, nrels, total_rel_letters,
+//          read_s, sigma_s, verify_s, sigma_is_id
+//
+// result_str in: CLEAN, PASS_INV_SIGMA, PASS_SIGMA, FAIL,
+//               NG_MISMATCH, ELTSEQ_BAD, SIGMA_BAD, TIMEOUT
+// ===================================================================
+function fast_approach_a(SL2O, label : WALL_BUDGET := 110.0)
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    T_wall := Realtime();
+
+    // ------------------------------------------------------------------
+    // 1. FAST READ: raw line -> split -> parse only 3 small fields
+    // ------------------------------------------------------------------
+    T_read := Cputime();
+    fpath    := get_lmfdb_gamma0_path(O) * label;
+    raw_line := Split(Read(fpath), "\n")[1];
+    data     := Split(raw_line, "|" : IncludeEmpty := true);
+    nfields  := #data;
+    attrs    := gamma0_attrs(nfields);
+
+    fp_idx  := Index(attrs, "fp_generators");
+    mat_idx := Index(attrs, "matrix_generators");
+    rel_idx := Index(attrs, "relations");
+
+    // fp_generators: tiny JSON (~1-2 KB) -> just need count
+    fp_gens_json := LoadJsonb(data[fp_idx]);
+    ng           := #fp_gens_json;
+
+    // matrix_generators: tiny JSON -> deserialize as Clifford matrices
+    mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+
+    // relations: keep as raw string, DO NOT LoadJsonb the full blob
+    raw_rels := data[rel_idx];
+    read_s   := Cputime(T_read);
+
+    if ng ne #mat_gens then
+        return "NG_MISMATCH", ng, 0, 0, read_s, 0.0, 0.0, false;
+    end if;
+
+    // ------------------------------------------------------------------
+    // 2. STREAM-PARSE RELATIONS: extract relator arrays one at a time
+    // ------------------------------------------------------------------
+    T_sigma := Cputime();
+
+    rels_seqs, rel_lens := stream_parse_rels(raw_rels);
+    nrels        := #rels_seqs;
+    total_letters := (nrels gt 0) select &+rel_lens else 0;
+
+    if Realtime() - T_wall gt WALL_BUDGET then
+        return "TIMEOUT", ng, nrels, total_letters, read_s, Cputime(T_sigma), 0.0, false;
+    end if;
+
+    // ------------------------------------------------------------------
+    // 3. BUILD FP QUOTIENT AND EXTRACT SIGMA
+    // ------------------------------------------------------------------
+    F := FreeGroup(ng);
+
+    // Convert each int-array relator to an explicit FP group word
+    // (avoids relying on implicit coercion of SeqEnum[SeqEnum[RngIntElt]] in quo<>)
+    fp_words := [];
+    for ri in [1..nrels] do
+        w := rels_seqs[ri];
+        if #w eq 0 then
+            Append(~fp_words, Id(F));
+        else
+            wfp := Id(F);
+            for x in w do
+                j := Abs(x);
+                wfp *:= (x gt 0) select F.j else F.j^(-1);
+            end for;
+            Append(~fp_words, wfp);
+        end if;
+    end for;
+
+    gamma0   := quo< F | fp_words >;
+    gens_G   := [g : g in Generators(gamma0)];
+
+    sigma := [0 : dummy in [1..ng]];
+    bad_elt := false;
+    for k in [1..ng] do
+        elt := Eltseq(gens_G[k]);
+        if #elt ne 1 or elt[1] le 0 or elt[1] gt ng then
+            bad_elt := true; break;
+        end if;
+        sigma[k] := elt[1];
+    end for;
+
+    if bad_elt then
+        return "ELTSEQ_BAD", ng, nrels, total_letters, read_s, Cputime(T_sigma), 0.0, false;
+    end if;
+    if {sigma[k] : k in [1..ng]} ne {1..ng} then
+        return "SIGMA_BAD", ng, nrels, total_letters, read_s, Cputime(T_sigma), 0.0, false;
+    end if;
+
+    sigma_is_id := (sigma eq [i : i in [1..ng]]);
+    inv_sigma   := [0 : dummy in [1..ng]];
+    for k in [1..ng] do inv_sigma[sigma[k]] := k; end for;
+
+    sigma_s := Cputime(T_sigma);
+
+    if Realtime() - T_wall gt WALL_BUDGET then
+        return "TIMEOUT", ng, nrels, total_letters, read_s, sigma_s, 0.0, sigma_is_id;
+    end if;
+
+    // ------------------------------------------------------------------
+    // 4. MOD-P VERIFY: left-regular representation -> two GF(p) layers
+    // ------------------------------------------------------------------
+    T_verify := Cputime();
+
+    // Build lrm: cl_mag -> M_dimk(Q), hatQ: M_2(cl_mag) -> M_{2k}(Q)
+    dimk := Dimension(cl_mag);
+    Bs   := Basis(cl_mag);
+    QQ   := Rationals(); ZZ := Integers();
+    lrm  := func< x | Transpose(Matrix(QQ, dimk, dimk, [Eltseq(x*b) : b in Bs])) >;
+    MQ   := MatrixAlgebra(QQ, 2*dimk);
+    hatQ := func< m | MQ ! BlockMatrix(2, 2,
+                [lrm(m[1][1]), lrm(m[1][2]), lrm(m[2][1]), lrm(m[2][2])]) >;
+
+    gQ    := [hatQ(m)     : m in mat_gens];
+    gQinv := [hatQ(m^-1)  : m in mat_gens];
+    oneQ  := MQ ! 1;
+
+    // Find two primes not dividing any coordinate denominator
+    den := LCM([LCM([Denominator(e) : e in Eltseq(m)]) : m in gQ cat gQinv]);
+    MZ  := MatrixAlgebra(ZZ, 2*dimk);
+
+    pp := 101; good_pp := [];
+    while #good_pp lt 2 do
+        if den mod pp ne 0 then Append(~good_pp, pp); end if;
+        pp := NextPrime(pp);
+    end while;
+    pp1 := good_pp[1]; pp2 := good_pp[2];
+
+    // Build GF(p) matrices for both primes
+    Fp1 := GF(pp1); MP1 := MatrixAlgebra(Fp1, 2*dimk);
+    scl1 := (Fp1 ! den)^-1;
+    gP1    := [scl1 * (MP1 ! (MZ ! (den*m))) : m in gQ];
+    gP1inv := [scl1 * (MP1 ! (MZ ! (den*m))) : m in gQinv];
+    oneP1  := MP1 ! 1;
+
+    Fp2 := GF(pp2); MP2 := MatrixAlgebra(Fp2, 2*dimk);
+    scl2 := (Fp2 ! den)^-1;
+    gP2    := [scl2 * (MP2 ! (MZ ! (den*m))) : m in gQ];
+    gP2inv := [scl2 * (MP2 ! (MZ ! (den*m))) : m in gQinv];
+    oneP2  := MP2 ! 1;
+
+    // Sort relator indices shortest-first for fail-fast
+    sorted_order := [1..nrels];
+    Sort(~sorted_order, func<a,b | rel_lens[a] - rel_lens[b]>);
+
+    // eval_perm_modp(perm): perm[i] = which stored matrix to use for generator i
+    // Returns true iff all relators pass at both primes.
+    eval_perm_modp := function(perm)
+        // Prime 1
+        for ri in sorted_order do
+            w := rels_seqs[ri];
+            if #w eq 0 then continue; end if;
+            m := oneP1;
+            for x in w do
+                j := perm[Abs(x)];
+                m *:= (x gt 0) select gP1[j] else gP1inv[j];
+            end for;
+            if (m ne oneP1) and (m ne -oneP1) then return false; end if;
+        end for;
+        // Prime 2
+        for ri in sorted_order do
+            w := rels_seqs[ri];
+            if #w eq 0 then continue; end if;
+            m := oneP2;
+            for x in w do
+                j := perm[Abs(x)];
+                m *:= (x gt 0) select gP2[j] else gP2inv[j];
+            end for;
+            if (m ne oneP2) and (m ne -oneP2) then return false; end if;
+        end for;
+        return true;
+    end function;
+
+    // exact_spot_check(perm): verify 3 shortest relators exactly over Q (via lrm)
+    // lrm is faithful, so pass here means exact Clifford matrices also pass.
+    exact_spot := function(perm)
+        nspot := Min(3, nrels);
+        for ii in [1..nspot] do
+            ri := sorted_order[ii];
+            w  := rels_seqs[ri];
+            if #w eq 0 then continue; end if;
+            m := oneQ;
+            for x in w do
+                j := perm[Abs(x)];
+                m *:= (x gt 0) select gQ[j] else gQinv[j];
+            end for;
+            if (m ne oneQ) and (m ne -oneQ) then return false; end if;
+        end for;
+        return true;
+    end function;
+
+    // Evaluate candidates
+    id_perm  := [i : i in [1..ng]];
+
+    result := "FAIL";
+    if eval_perm_modp(id_perm) and exact_spot(id_perm) then
+        result := "CLEAN";
+    elif eval_perm_modp(inv_sigma) and exact_spot(inv_sigma) then
+        result := "PASS_INV_SIGMA";
+    elif eval_perm_modp(sigma) and exact_spot(sigma) then
+        result := "PASS_SIGMA";
+    end if;
+
+    verify_s := Cputime(T_verify);
+
+    return result, ng, nrels, total_letters, read_s, sigma_s, verify_s, sigma_is_id;
+end function;
+
+
+// ===================================================================
+// Label lists
+// ===================================================================
+
+// Controls: small records covering expected CLEAN, FAIL, PASS_INV_SIGMA
+control_items := [
+    // Expected CLEAN (identity ordering already works)
+    <"2.1.m4.1.2.1.1.2.1.1", "2.1.m4.1.2.1.1.2.1.1.2.1",  "ctrl_clean">,
+    // Expected FAIL (neither ordering works — corrupt in a way A can't fix)
+    <"2.1.m4.1.2.1.1.2.1.1", "2.1.m4.1.2.1.1.2.1.1.3.1",  "ctrl_fail">,
+    // Expected PASS_INV_SIGMA (prior script confirmed)
+    <"2.2.m8.2.4.1.2.4.1.1", "2.2.m8.2.4.1.2.4.1.1.3.1",  "ctrl_pass_inv">,
+    // Expected FAIL (large-ish: prior showed FAIL at read=386s, a=1204s)
+    <"3.1_7.m784.112.56.1.49.7.1.1", "3.1_7.m784.112.56.1.49.7.1.1.10.1", "ctrl_fail_big">
+];
+
+// 27 target labels (all from gamma0-recover-diag-targets-27.txt)
+target_items := [
+    // --- 2.1 order ---
+    <"2.1.m4.1.2.1.1.2.1.1","2.1.m4.1.2.1.1.2.1.1.36.1","ternary_timeout">,
+    <"2.1.m4.1.2.1.1.2.1.1","2.1.m4.1.2.1.1.2.1.1.39.1","shave_timeout">,
+    <"2.1.m4.1.2.1.1.2.1.1","2.1.m4.1.2.1.1.2.1.1.43.1","shave_timeout">,
+    // --- 2.2 order ---
+    <"2.2.m8.2.4.1.2.4.1.1","2.2.m8.2.4.1.2.4.1.1.12.1","phase_b_timeout">,
+    <"2.2.m8.2.4.1.2.4.1.1","2.2.m8.2.4.1.2.4.1.1.23.1","phase_b_timeout">,
+    <"2.2.m8.2.4.1.2.4.1.1","2.2.m8.2.4.1.2.4.1.1.30.2","phase_b_timeout">,
+    // --- 2.3 order ---
+    <"2.3.m3.12.6.1.3.3.1.1","2.3.m3.12.6.1.3.3.1.1.44.1","phase_b_timeout">,
+    // --- 2.7 order ---
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.8.3","contradiction">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.11.1","e_timeout">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.15.1","e_timeout">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.16.10","contradiction">,
+    <"2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.24.3","phase_b_timeout">,
+    // --- 3.1_1 order ---
+    <"3.1_1.m64.1.2.1.4.2.1.1","3.1_1.m64.1.2.1.4.2.1.1.17.1","b_solved">,
+    <"3.1_1.m64.1.2.1.4.2.1.1","3.1_1.m64.1.2.1.4.2.1.1.19.2","setup_timeout">,
+    <"3.1_1.m64.1.2.1.4.2.1.1","3.1_1.m64.1.2.1.4.2.1.1.21.4","setup_timeout">,
+    // --- 3.1_2 order ---
+    <"3.1_2.m64.32.16.1.4.2.1.1","3.1_2.m64.32.16.1.4.2.1.1.19.1","b_solved">,
+    <"3.1_2.m64.32.16.1.4.2.1.1","3.1_2.m64.32.16.1.4.2.1.1.21.5","setup_timeout">,
+    // --- 3.1_3 order ---
+    <"3.1_3.m144.48.24.1.9.3.1.1","3.1_3.m144.48.24.1.9.3.1.1.14.6","b_solved">,
+    <"3.1_3.m144.48.24.1.9.3.1.1","3.1_3.m144.48.24.1.9.3.1.1.16.9","setup_timeout">,
+    <"3.1_3.m144.48.24.1.9.3.1.1","3.1_3.m144.48.24.1.9.3.1.1.21.1","setup_timeout">,
+    <"3.1_3.m144.48.24.1.9.3.1.2","3.1_3.m144.48.24.1.9.3.1.2.19.4","setup_timeout">,
+    // --- 3.1_7 order: 10.6 and 16.2 ---
+    // 10.6 = A-fails-B-solves; 16.2 = setup_timeout
+    <"3.1_7.m784.112.56.1.49.7.1.1","3.1_7.m784.112.56.1.49.7.1.1.10.6","b_solved">,
+    <"3.1_7.m784.112.56.1.49.7.1.1","3.1_7.m784.112.56.1.49.7.1.1.16.2","setup_timeout">,
+    // --- 3.1_a order ---
+    <"3.1_a.m1600.160.80.1.100.10.1.1","3.1_a.m1600.160.80.1.100.10.1.1.9.7","setup_timeout">,
+    <"3.1_a.m1600.160.80.1.100.10.1.1","3.1_a.m1600.160.80.1.100.10.1.1.18.8","shave_timeout">,
+    // --- 3.2_2 order ---
+    <"3.2_2.m64.64.8.1.4.2.1.1","3.2_2.m64.64.8.1.4.2.1.1.19.1","setup_timeout">,
+    // --- 3.2_6 order ---
+    <"3.2_6.m576.192.24.1.36.6.1.1","3.2_6.m576.192.24.1.36.6.1.1.11.5","setup_timeout">
+];
+
+// 2 additional A-fails-B-solves labels (different order from 10.6 above):
+// 3.1_3.m144.48.24.1.9.3.1.1.14.6 is already in target_items.
+// The other from the task text:
+// 3.1_7.m784.112.56.1.49.7.1.1.10.6 is already in target_items.
+
+// Collect and group by order
+order_seq  := [];
+order_items := AssociativeArray();
+
+for item in control_items do
+    ord := item[1]; lbl := item[2]; typ := item[3];
+    if not IsDefined(order_items, ord) then
+        Append(~order_seq, ord);
+        order_items[ord] := [];
+    end if;
+    Append(~order_items[ord], <lbl, typ, true>);
+end for;
+
+for item in target_items do
+    ord := item[1]; lbl := item[2]; typ := item[3];
+    if not IsDefined(order_items, ord) then
+        Append(~order_seq, ord);
+        order_items[ord] := [];
+    end if;
+    Append(~order_items[ord], <lbl, typ, false>);
+end for;
+
+
+// ===================================================================
+// Main loop
+// ===================================================================
+printf "=== Approach A Fast (%o) ===\n", DATE_TAG;
+printf "Fast-read + stream-parse + mod-p verify + exact spot-check.\n\n";
+
+rows := [];   // <label, typ, is_ctrl, ng, nrels, total_letters, res, sig_id, read_s, sigma_s, verify_s, wall_s>
+
+for ord_key in order_seq do
+    printf "\n=== Order: %o ===\n", ord_key;
+    T_load := Cputime();
+    SL2O := clifford_bianchi_group(ord_key);
+    printf "[SL2O loaded %.2os]\n", Cputime(T_load);
+
+    for item in order_items[ord_key] do
+        lbl     := item[1];
+        typ     := item[2];
+        is_ctrl := item[3];
+
+        tag := is_ctrl select "CTRL" else "TARG";
+        printf "\n  [%o] %o  (%o)\n", tag, lbl, typ;
+
+        T_wall := Realtime();
+        res, ng, nrels, totl, read_s, sigma_s, verify_s, sig_id :=
+            fast_approach_a(SL2O, lbl);
+        wall_s := Realtime() - T_wall;
+
+        sig_id_s := sig_id select "yes" else "no";
+        printf "    result=%-18o  ng=%o  nrels=%o  letters=%o\n",
+            res, ng, nrels, totl;
+        printf "    read=%.3os  sigma=%.3os  verify=%.3os  wall=%.2os  sig_id=%o\n",
+            read_s, sigma_s, verify_s, wall_s, sig_id_s;
+
+        Append(~rows, <lbl, typ, is_ctrl, ng, nrels, totl,
+            res, sig_id_s, read_s, sigma_s, verify_s, wall_s>);
+    end for;
+end for;
+
+
+// ===================================================================
+// Summary stats
+// ===================================================================
+printf "\n=== Summary ===\n";
+
+ctrl_clean  := 0; ctrl_fail := 0; ctrl_pass_inv := 0;
+targ_pass_inv := 0; targ_pass_sig := 0; targ_clean := 0; targ_fail := 0; targ_timeout := 0;
+setup_timeout_pass := 0; setup_timeout_fail := 0; setup_timeout_to := 0;
+contradiction_pass := 0; contradiction_fail := 0;
+b_solved_pass := 0; b_solved_fail := 0;
+
+for row in rows do
+    res    := row[7];
+    typ    := row[2];
+    is_ctl := row[3];
+    is_pass := (res eq "PASS_INV_SIGMA") or (res eq "PASS_SIGMA");
+    is_fail := res eq "FAIL";
+    if is_ctl then
+        if res eq "CLEAN" then ctrl_clean +:= 1;
+        elif is_pass then ctrl_pass_inv +:= 1;
+        else ctrl_fail +:= 1;
+        end if;
+    else
+        if res eq "PASS_INV_SIGMA" then targ_pass_inv +:= 1;
+        elif res eq "PASS_SIGMA"    then targ_pass_sig +:= 1;
+        elif res eq "CLEAN"         then targ_clean +:= 1;
+        elif res eq "TIMEOUT"       then targ_timeout +:= 1;
+        else targ_fail +:= 1;
+        end if;
+        if typ eq "setup_timeout" then
+            if is_pass then setup_timeout_pass +:= 1;
+            elif res eq "TIMEOUT" then setup_timeout_to +:= 1;
+            else setup_timeout_fail +:= 1;
+            end if;
+        elif typ eq "contradiction" then
+            if is_pass then contradiction_pass +:= 1; else contradiction_fail +:= 1; end if;
+        elif typ eq "b_solved" then
+            if is_pass then b_solved_pass +:= 1; else b_solved_fail +:= 1; end if;
+        end if;
+    end if;
+end for;
+
+printf "Controls (%o): CLEAN=%o  PASS_INV/SIGMA=%o  FAIL=%o\n",
+    ctrl_clean + ctrl_fail + ctrl_pass_inv,
+    ctrl_clean, ctrl_pass_inv, ctrl_fail;
+printf "Targets (27): PASS_INV_SIGMA=%o  PASS_SIGMA=%o  CLEAN=%o  FAIL=%o  TIMEOUT=%o\n",
+    targ_pass_inv, targ_pass_sig, targ_clean, targ_fail, targ_timeout;
+printf "  setup_timeout (10): PASS=%o  FAIL=%o  TIMEOUT=%o\n",
+    setup_timeout_pass, setup_timeout_fail, setup_timeout_to;
+printf "  contradiction  (2): PASS=%o  FAIL=%o\n", contradiction_pass, contradiction_fail;
+printf "  b_solved       (4): PASS=%o  FAIL=%o\n", b_solved_pass, b_solved_fail;
+
+
+// ===================================================================
+// Write summary .md
+// ===================================================================
+printf "\n=== Writing %o ===\n", LOG_PATH;
+
+md := "# Approach A Fast — " * DATE_TAG * "\n\n";
+md *:= "Fast-read + stream-parse relations + mod-p verify (two GF(p) primes) + exact 3-relator spot-check.\n\n";
+
+md *:= "## Per-label results\n\n";
+md *:= "| label | typ | ctrl | ng | nrels | letters | result | sig_id | read_s | sigma_s | verify_s | wall_s |\n";
+md *:= "|---|---|:---:|---:|---:|---:|---|---|---:|---:|---:|---:|\n";
+
+for row in rows do
+    ctrl_s := row[3] select "Y" else "";
+    md *:= Sprintf("| `%o` | %o | %o | %o | %o | %o | **%o** | %o | %.2o | %.2o | %.2o | %.1o |\n",
+        row[1], row[2], ctrl_s,
+        row[4], row[5], row[6],
+        row[7], row[8],
+        row[9], row[10], row[11], row[12]);
+end for;
+
+md *:= "\n## Aggregate\n\n";
+md *:= Sprintf("Controls: CLEAN=%o  PASS_INV/SIGMA=%o  FAIL=%o\n\n",
+    ctrl_clean, ctrl_pass_inv, ctrl_fail);
+md *:= Sprintf("Targets (27):\n- PASS_INV_SIGMA: %o\n- PASS_SIGMA: %o\n- CLEAN: %o\n- FAIL: %o\n- TIMEOUT: %o\n\n",
+    targ_pass_inv, targ_pass_sig, targ_clean, targ_fail, targ_timeout);
+md *:= Sprintf("Sub-buckets:\n- setup_timeout (10): PASS=%o  FAIL=%o  TIMEOUT=%o\n",
+    setup_timeout_pass, setup_timeout_fail, setup_timeout_to);
+md *:= Sprintf("- contradiction (2): PASS=%o  FAIL=%o\n", contradiction_pass, contradiction_fail);
+md *:= Sprintf("- b_solved (4): PASS=%o  FAIL=%o\n", b_solved_pass, b_solved_fail);
+
+md *:= "\n## Prior (slow) vs fast read comparison\n\n";
+md *:= "Prior script bottleneck: `read_lmfdb_gamma0` deserializes `matrix_coset_representatives`\n";
+md *:= "(up to 64000 Clifford matrix constructions for index=16000 records) + relations JSON.\n";
+md *:= "Fast-read skips coset reps entirely; streams relations one relator at a time.\n\n";
+md *:= "| label | prior_read_s | prior_wall_s | fast_read_s | fast_sigma_s | fast_verify_s | fast_wall_s | result |\n";
+md *:= "|---|---:|---:|---:|---:|---:|---:|---|\n";
+
+// Hard-coded prior times from approach-a-stdout-20260707.txt (selected labels)
+prior_data := AssociativeArray();
+prior_data["3.1_1.m64.1.2.1.4.2.1.1.21.4"]  := <2287.1, 4122.3>;
+prior_data["3.1_1.m64.1.2.1.4.2.1.1.19.2"]  := <122.9,  146.9>;
+prior_data["3.1_1.m64.1.2.1.4.2.1.1.17.1"]  := <65.8,    81.9>;
+prior_data["3.1_7.m784.112.56.1.49.7.1.1.16.2"] := <441.8, 1230.9>;
+prior_data["3.1_7.m784.112.56.1.49.7.1.1.10.6"] := <61.3,   139.4>;
+prior_data["3.1_3.m144.48.24.1.9.3.1.1.16.9"]  := <207.6,  273.4>;
+prior_data["3.1_3.m144.48.24.1.9.3.1.1.21.1"]  := <0.0,    0.0>;   // not reached
+prior_data["3.1_3.m144.48.24.1.9.3.1.1.14.6"]  := <90.3,   108.3>;
+prior_data["3.1_2.m64.32.16.1.4.2.1.1.21.5"]   := <506.3,  529.5>;
+prior_data["3.1_2.m64.32.16.1.4.2.1.1.19.1"]   := <99.5,   104.7>;
+prior_data["2.1.m4.1.2.1.1.2.1.1.43.1"]         := <29.3,    52.7>;
+prior_data["2.1.m4.1.2.1.1.2.1.1.39.1"]         := <22.6,    36.8>;
+prior_data["2.1.m4.1.2.1.1.2.1.1.36.1"]         := <11.3,    14.0>;
+
+for row in rows do
+    lbl := row[1];
+    if IsDefined(prior_data, lbl) then
+        pd := prior_data[lbl];
+        md *:= Sprintf("| `%o` | %.1o | %.1o | %.2o | %.2o | %.2o | %.1o | **%o** |\n",
+            lbl, pd[1], pd[2],
+            row[9], row[10], row[11], row[12],
+            row[7]);
+    end if;
+end for;
+
+md *:= "\n## Notes\n\n";
+md *:= "- `sigma_is_id=yes` means `Generators(quo<F|rels>)` returned generators in original index order.\n";
+md *:= "- `CLEAN` = stored ordering satisfies all relators at both mod-p primes + 3-exact.\n";
+md *:= "- `PASS_INV_SIGMA` = inv_sigma reordering satisfies all relators (Approach A success).\n";
+md *:= "- `PASS_SIGMA` = sigma forward ordering satisfies (unexpected direction).\n";
+md *:= "- `FAIL` = neither candidate satisfies (mod-p prunes immediately for wrong perms).\n";
+md *:= "- `TIMEOUT` = exceeded 110s wall budget before completing.\n";
+md *:= "- Mod-p primes: first two primes > 100 not dividing coord denominators.\n";
+md *:= "- Exact spot-check: 3 shortest relators over Q via lrm (faithful ring hom).\n";
+
+f := Open(LOG_PATH, "w");
+fprintf f, "%o", md;
+delete f;
+
+printf "Wrote %o\n", LOG_PATH;
+printf "Total CPU = %.2os  Wall = %.1os\n", Cputime(), Realtime();
+quit;

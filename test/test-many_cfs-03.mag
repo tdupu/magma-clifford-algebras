@@ -1,0 +1,184 @@
+// test-many_cfs-03.mag
+// Converted from test-many_cfs-03.ipynb
+// Tests the many_cf / modular symbols pipeline for the Hurwitz order (d=3).
+// Computes Manin symbols via path relations from many_cf and torsion relations,
+// then checks the rank formula: rank Manin = rank AbelianQuotient + #cusps - 1.
+
+// AML: the problem with this example is that when everything is 0 it's
+// hard to say that we don't have spurious relations.
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+
+// ---- d=3: Hurwitz order ----------------------------------------------------
+// Build the Clifford algebra with two generators squaring to -1 (label 3.1_1),
+// get its maximal order, and construct the Clifford-Bianchi group PSL2(O).
+cl   := clifford_algebra(Q, [-1,-1]);
+O3   := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O3));
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+// ---- Low-index subgroups ---------------------------------------------------
+// Take the FP presentation of PSL2(O) and enumerate subgroups up to index 15.
+// PSigma is the second subgroup in the list (index 2).
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+PSigma   := low_subs[2];
+
+// Compute the right transversal R of PSigma in psl2.
+// get_rep maps an FP element to its representative coset element.
+Index(psl2, PSigma);
+R, get_rep := RightTransversal(psl2, PSigma);
+
+// Free abelian group on the cosets — will become the Manin symbol module.
+Zn := FreeAbelianGroup(#R);
+
+// ---- Helper: matrix element -> free abelian group generator ----------------
+// Converts a matrix in SL2(O) to the corresponding generator of Zn via the
+// coset representative lookup.
+// I was able to speed this up by caching the output of matrix_to_fp_element.
+function mat_to_free(Zn, g_mat,aa)
+    if g_mat in Keys(aa) then
+        i := aa[g_mat];
+    else
+        g_fp := matrix_to_fp_element(SL2O, g_mat);
+	r_g  := get_rep(g_fp);
+        i    := Index(R, r_g);
+	aa[g_mat] := i;
+    end if;
+    return Zn.i,aa;
+end function;
+
+// ---- Torsion elements and their paths --------------------------------------
+// Get torsion representatives and build a path from infty to tau(infty) for
+// each torsion element tau using get_convergents (continued fraction expansion).
+reps, pairs, gr := torsion(O);
+
+ord          := func<x | rep{i : i in [1..1000] | IsScalar(x^i)}>;
+// why not take more?
+torsion_reps := {@y^-1*x*y: x in reps, y in Generators(SL2O)@};
+// torsion_reps := reps;
+infty        := infinity(cusps(cl));
+
+torsion_path_mats := [];
+for tau in torsion_reps do
+    if tau(infty) eq infty then
+        // tau fixes infinity; the path is just the identity.
+        // AML: I think it's the empty path.  See comment in test-qi-again.mag.
+	// path := [IdentityMatrix(cl, 2)];
+	path := [];
+    else
+        // Compute convergents (continued fraction matrices) to tau(infty).
+        path := get_convergents(SL2O, clifford_vector(tau(infty)));
+    end if;
+    Append(~torsion_path_mats, path);
+end for;
+
+// ---- Helper: continued fractions -> Zn relations ---------------------------
+// Given a list of continued fraction sequences (each a list of matrices),
+// build Zn relations saying all paths give the same Manin symbol.
+aa := AssociativeArray();
+function cfs_to_rels(Zn, cfs,aa)
+    if #cfs eq 0 then return []; 
+    else 
+    	 prodss := [cf_to_mats(O,i) : i in cfs]; 
+	 znims := [];
+	 for p in prodss do
+	     zn := [];
+	     for i in p do
+	         m,aa := mat_to_free(Zn,i,aa);
+		 Append(~zn,m);
+	     end for;
+	     Append(~znims,&+zn);
+	 end for;
+	 rels := [z - znims[1] : z in znims];
+	 return rels,aa;
+    end if; 
+end function;
+
+// ---- Torsion relations in Zn -----------------------------------------------
+// For each torsion element and each coset representative, sum over the orbit
+// of the torsion element and all path matrices to get a relation in Zn.
+R_mat    := [fp_element_to_matrix(SL2O, r) : r in R];
+/*tor_rels := [[&+[mat_to_free(Zn, r * torsion_reps[i]^j * k,aa)
+                 : j in [0..ord(torsion_reps[i])-1], k in torsion_path_mats[i]]
+              : r in R_mat]
+             : i in [1..#torsion_reps]];*/
+tor_rels :=  [[&+[Zn|mat_to_free(Zn, r * torsion_reps[i]^j * &*[torsion_path_mats[i,l]^(-1):l in [1..k]],aa): j in [0..ord(torsion_reps[i])-1], k in [1..#torsion_path_mats[i]]]: r in R_mat]: i in [1..#torsion_reps]];
+
+
+// ---- Mesh of small Clifford vectors ----------------------------------------
+// Build a set of rational points with small numerator/denominator in each
+// coordinate direction, then form all Clifford vectors from them.
+// These serve as the cusps whose continued fraction expansions give path relations.
+I       := get_I(cl);
+d       := #I + 1;
+d_bound := 5;
+
+mesh_1ds  := [{s*a/b : s in [-1,1], a in [1..b div 2] | GCD(a,b) eq 1} : b in [1..d_bound]];
+small_elts := {x[1] + &+[x[i+1]*I[i] : i in [1..d-1]]
+               : x in CartesianPower(m, d), m in mesh_1ds};
+
+// ---- Compute many continued fractions --------------------------------------
+// For each small element, run many_cf to get all (branching) CF sequences.
+many_cfs := [many_cf(O, x) : x in small_elts];
+
+// ---- Assemble and quotient -------------------------------------------------
+// Flatten all CF sequences into a single list, build path relations, then
+// quotient Zn by torsion relations and path relations to get Manin symbols.
+
+// AML: this looks wrong to me.  Continued fractions for different elements
+// don't give us relations.
+// cfs        := &cat(many_cfs);
+// path_rels  := cfs_to_rels(Zn, cfs);
+
+// With the given parameters, this is already slow.
+// The problem is that elements of the form (+-2 +-2i +-2j)/5 have 
+// no fewer than 11167 continued fractions.
+// But it does work, if you just take the first few, and more relations
+// will just make the quotient even more trivial.
+path_rels := [];
+for i in many_cfs do
+    pr,aa := cfs_to_rels(Zn,i,aa);
+    Append(~path_rels,pr);
+end for;
+// path_rels,aa := [cfs_to_rels(Zn,i,aa): i in many_cfs];
+man_symb, quot_map := quo<Zn | &cat(tor_rels), &cat(path_rels)>;
+
+// ---- Rank check (correctness criterion) ------------------------------------
+// Verify: rank Manin(PSigma) = rank AbelianQuotient(PSigma) + #cusps(SL2O,PSigma) - 1
+manin_rank         := TorsionFreeRank(man_symb);
+aq_invs            := AQInvariants(PSigma);
+abelianization_rank := Multiplicity(aq_invs, 0);
+num_cusps          := #cusps(SL2O, PSigma);
+"Manin symbol rank:", manin_rank;
+"Abelianization rank:", abelianization_rank;
+"Number of cusps:", num_cusps;
+"Discrepancy (should be 0):", manin_rank-abelianization_rank-num_cusps+1;
+// manin_rank, abelianization_rank + num_cusps - 1, abelianization_rank, num_cusps;
+
+// ---- (Stub) Test against Cremona -------------------------------------------
+// The cells below were exploratory/unfinished in the notebook.
+// The quotients() function and the Cremona comparison loop are left here
+// for reference but are not yet fully wired up.
+
+/*
+function quotients(Zn, tor_rels, path_rels, many_cfs)
+    q, toq := quo<Zn | &cat tor_rels, &cat path_rels>;
+    return q, toq;
+end function;
+
+ps := [x : x in PrimesUpTo(200, Qr) | IsPrime(Norm(x))];
+ps := ps[1..#ps by 2];
+for p in ps do
+    q   := quotients([p], many_cfs);
+    tfr := TorsionFreeRank(q);
+    if tfr ge 1 then
+        <tfr-1, Norm(p)>;
+    else
+        printf ".";
+    end if;
+end for;
+// expected: hits at primes 79, 163
+*/

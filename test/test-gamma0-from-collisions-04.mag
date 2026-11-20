@@ -1,0 +1,127 @@
+// test-gamma0-from-collisions-03.mag
+//
+// Phase 2 prototype: compute Gamma0(D_n) for composite non-prime-power SNF classes
+// using Formula (***) from notes.tex subsec:gamma0-composite, without any new
+// Reidemeister-Schreier computation.
+//
+// Requires D_alpha and D_beta_prime to already be keys in gamma0fp_dict.
+// Run test-gamma0-snf-populate-01.mag first (Phase 1) to ensure this.
+//
+// Formula (***): given the 6-tuple <D_n, D_alpha, L_alpha, D_beta', L_beta', L_ab>
+// from snf_collision_data, define
+//   C1 = L_ab * L_alpha^{-1},   C2 = L_ab * L_beta'^{-1}
+// Then (using H^g = g^{-1}*H*g in Magma):
+//   Gamma0(D_n) = sg_alpha ^ C1  meet  sg_beta ^ C2
+// The ba-side collision (beta'*alpha') gives an equivalent result and could be used
+// if its generators are smaller; we always use the ab-side here.
+//
+// Verification: Index(Gamma0(D_n)) must equal Index(Gamma0(D_alpha)) * Index(Gamma0(D_beta')).
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+
+"Loading stored Gamma0 data...";
+load_gamma0_data(SL2O);
+"Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
+
+sl2 := sl2_fp(SL2O);
+
+// ---- Phase 1 inline: populate canonical SNF keys from stored data ----
+"Phase 1: populating canonical SNF keys...";
+cl_obj := get_clifford_algebra(O);
+cl_mag := get_algebra(cl_obj);
+M2     := MatrixAlgebra(cl_mag, 2);
+
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+    gens_mats := SL2O`gamma0fp_dict[k][3];
+    L_inv     := L^(-1);
+    conj_gens := [L * g * L_inv : g in gens_mats];
+    if #conj_gens eq 0 then
+        sg, sgto := sub<sl2 | [sl2.0]>;
+    else
+        sl2_gens := [matrix_to_sl2_fp_element(SL2O, m) : m in conj_gens];
+        sg, sgto := sub<sl2 | sl2_gens>;
+    end if;
+    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
+end for;
+"Dict now has", #Keys(SL2O`gamma0fp_dict), "entries after Phase 1.";
+"";
+
+// ---- Phase 2: collision-based intersection ----
+"Computing snf_collision_data...";
+bound_det := 50;
+col_data  := snf_collision_data(O, bound_det);
+Sprintf("  %o composite SNF classes at pdet <= %o.", #Keys(col_data), bound_det);
+"";
+
+all_pass := true;
+n_tested := 0; n_skipped := 0;
+
+for key in Keys(col_data) do
+    t            := col_data[key];
+    D_n          := t[1];
+    D_alpha      := t[2];   L_alpha      := t[3];
+    D_beta_prime := t[4];   L_beta_prime := t[5];
+    L_ab         := t[6];
+
+    n := Z ! Eltseq(pdet(D_n))[1];
+
+    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) then
+        Sprintf("  n=%o: SKIP — D_alpha not in dict", n);
+        n_skipped +:= 1; continue;
+    end if;
+    if not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then
+        Sprintf("  n=%o: SKIP — D_beta_prime not in dict", n);
+        n_skipped +:= 1; continue;
+    end if;
+
+    sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
+    sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+
+    idx_alpha := Index(sl2, sg_alpha);
+    idx_beta  := Index(sl2, sg_beta);
+
+    // C1 = L_ab * L_alpha^{-1}, C2 = L_ab * L_beta'^{-1}
+    // Magma: H^g = g^{-1}*H*g, so sg_alpha ^ C1_sl2 = C1_sl2^{-1}*sg_alpha*C1_sl2
+    //            = (L_alpha*L_ab^{-1}) * sg_alpha * (L_ab*L_alpha^{-1})
+    // which is exactly the contribution of D_alpha to Gamma0(D_n).
+    C1 := L_ab * L_alpha^(-1);
+    C2 := L_ab * L_beta_prime^(-1);
+
+    C1_sl2 := matrix_to_sl2_fp_element(SL2O, C1);
+    C2_sl2 := matrix_to_sl2_fp_element(SL2O, C2);
+
+    gamma0_Dn := (sg_alpha ^ C1_sl2) meet (sg_beta ^ C2_sl2);
+
+    idx_Dn   := Index(sl2, gamma0_Dn);
+    expected := idx_alpha * idx_beta;
+    pass     := (idx_Dn eq expected);
+    if not pass then all_pass := false; end if;
+    n_tested +:= 1;
+
+    Sprintf("  n=%o: idx(D_alpha)=%o * idx(D_beta')=%o = %o, got %o => %o",
+        n, idx_alpha, idx_beta, expected, idx_Dn,
+        pass select "PASS" else "FAIL");
+end for;
+
+"";
+Sprintf("Tested %o, skipped %o.", n_tested, n_skipped);
+if n_tested eq 0 then
+    "WARNING: nothing tested — run make-gamma0 scripts to populate DATA/.";
+elif all_pass then
+    "All composite levels: PASS.";
+else
+    "FAIL: at least one index mismatch.";
+end if;

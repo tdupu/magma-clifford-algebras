@@ -1,0 +1,160 @@
+/*
+test-tp-commutativity-q7-level13.mag — sweep item 3 of 5 for he-8d8.
+
+Extends he-9x3 to a DIFFERENT LEVEL in the same field Q(sqrt(-7)): level=13
+vs the original level=12. Checks whether the NEW criterion holds for T_7 at
+a different conductor with a different prime factorization (13 is prime, vs
+12 = 2^2 * 3).
+
+Question (he-8d8): does the NEW bad-primes criterion (p | pdet only) hold
+universally across different orders, disc primes, and levels?
+
+Background:
+  OLD bad-primes criterion: p | pdet(alpha) * |Disc(O)|
+  NEW bad-primes criterion: p | pdet(alpha) only
+he-9x3 confirmed NEW for Q(sqrt(-7)), p=7, level=12 (pdet=12, 7∤12).
+
+Setup:
+  Order:        2.7.m7.28.14.1.7.7.1.1  (Q(sqrt(-7)); |disc(O)| = 7)
+  Item:         2.7.m7.28.14.1.7.7.1.1.13.1  (level=13, pdet=13)
+  Level primes:    {13}   (13 is prime)
+  Disc(O) primes:  {7}    (|disc(O)| = 7)
+  Old conductor:  level * |disc(O)| = 13 * 7 = 91   (old "bad primes" = {7, 13})
+  New conductor:  level             = 13             (new "bad primes" = {13})
+
+The interesting case is p = 7:
+  - 7 | |disc(O)| = 7 and 7 | cond_old = 91, so OLD criterion says T_7 is bad.
+  - 7 does NOT divide pdet = 13, so NEW criterion says T_7 is good.
+  - This is the SAME disc prime as he-9x3, but at a DIFFERENT level (13 vs 12).
+    Different prime factorization of the conductor validates independence of result.
+
+Experimental protocol:
+  Compute T_7, T_3, T_5 via hecke_matrix_tf.
+  T_3 and T_5 are good under both criteria (3,5 do not divide 91).
+  Form commutators [T_3, T_5], [T_7, T_3], [T_7, T_5] over Q.
+  [T_3, T_5] = 0 is the sanity check.
+
+Interpretation:
+  [T_7, T_3] = 0 AND [T_7, T_5] = 0
+      -> T_7 lies in the commutative Hecke algebra alongside T_3, T_5.
+      -> NEW criterion confirmed at level=13 for Q(sqrt(-7)), consistent with he-9x3.
+
+  [T_7, T_3] != 0 OR [T_7, T_5] != 0
+      -> T_7 does NOT commute; OLD criterion was right.
+      -> Surprising given he-9x3 — report full commutator entries.
+
+DATA REQUIREMENT:
+  magma/DATA/orders/2.7.m7.28.14.1.7.7.1.1/
+  magma/DATA/gamma0/2.7.m7.28.14.1.7.7.1.1/2.7.m7.28.14.1.7.7.1.1.13.1
+Pull from UPF via the pull-data-from-upf skill if not present.
+
+Run from magma/test/:  magma test-tp-commutativity-q7-level13.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+printf "=== test-tp-commutativity-q7-level13 started: CPU=%os wall=%os ===\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.13.1";
+
+// ─── DATA guard ──────────────────────────────────────────────────────────────
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+if not OpenTest(fpath, "r") then
+    printf "SKIP: DATA file not found: %o\n", fpath;
+    printf "      Pull from UPF: use pull-data-from-upf skill.\n";
+    quit;
+end if;
+
+// ─── Setup ───────────────────────────────────────────────────────────────────
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+disc_abs   := AbsoluteValue(Integers() ! discriminant(O));
+level_norm := 13;
+cond_old   := level_norm * disc_abs;
+cond_new   := level_norm;
+printf "Order: %o\n", order_label;
+printf "  |disc(O)|         = %o   (primes: %o)\n", disc_abs,  Factorization(disc_abs);
+printf "  level_norm        = %o   (primes: %o)\n", level_norm, Factorization(level_norm);
+printf "  cond_old (level*|disc|) = %o   (primes: %o)\n", cond_old, Factorization(cond_old);
+printf "  cond_new (level only)   = %o   (primes: %o)\n", cond_new, Factorization(cond_new);
+printf "  -> p=7: divides cond_old=%o (via |disc|=7) but NOT cond_new=%o.\n", cond_old, cond_new;
+printf "  -> Under NEW criterion, p=7 is a good prime here.\n";
+printf "  -> Cross-check with he-9x3 (same p=7, same order, different level 12 vs 13).\n";
+printf "CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Load gamma0 from disk (fast path) ────────────────────────────────────────
+printf "Loading Gamma0 from disk (fast path)...\n";
+Sigma, incl, _ := load_Gamma0_fp_from_label(SL2O, gamma0_label);
+PSigma := SL2O`sl2_to_psl2_fp(incl(Sigma));
+printf "Gamma0 loaded. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "Hecke space built. CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Hecke matrices ───────────────────────────────────────────────────────────
+a7 := M2 ! [cl_mag | 7, 0, 0, 1];
+a3 := M2 ! [cl_mag | 3, 0, 0, 1];
+a5 := M2 ! [cl_mag | 5, 0, 0, 1];
+
+printf "Building T_7  (p=7, BAD by OLD criterion / GOOD by NEW criterion)...\n";
+T7  := ChangeRing(hecke_matrix_tf(MS, a7), Q);
+printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
+    Nrows(T7), Ncols(T7), Cputime(T0_cpu), Realtime() - T0_wall;
+
+printf "Building T_3  (p=3, good by both criteria)...\n";
+T3  := ChangeRing(hecke_matrix_tf(MS, a3), Q);
+printf "  done: dim=%o x %o, CPU=%os wall=%os\n",
+    Nrows(T3), Ncols(T3), Cputime(T0_cpu), Realtime() - T0_wall;
+
+printf "Building T_5  (p=5, good by both criteria)...\n";
+T5  := ChangeRing(hecke_matrix_tf(MS, a5), Q);
+printf "  done: dim=%o x %o, CPU=%os wall=%os\n\n",
+    Nrows(T5), Ncols(T5), Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Commutators ─────────────────────────────────────────────────────────────
+n := Nrows(T7);
+total := n * n;
+
+C7_3  := T7*T3  - T3*T7;
+C7_5  := T7*T5  - T5*T7;
+C3_5  := T3*T5  - T5*T3;
+
+nz7_3  := #[1 : i in [1..n], j in [1..n] | C7_3[i][j]  ne 0];
+nz7_5  := #[1 : i in [1..n], j in [1..n] | C7_5[i][j]  ne 0];
+nz3_5  := #[1 : i in [1..n], j in [1..n] | C3_5[i][j]  ne 0];
+
+printf "=== Commutator results ===\n";
+printf "[T_7,  T_3]  = T_7 T_3  - T_3 T_7:   %o / %o entries nonzero\n", nz7_3,  total;
+printf "[T_7,  T_5]  = T_7 T_5  - T_5 T_7:   %o / %o entries nonzero\n", nz7_5,  total;
+printf "[T_3,  T_5]  = T_3 T_5  - T_5 T_3:   %o / %o entries nonzero  (sanity check: must be 0)\n",
+    nz3_5, total;
+printf "\n";
+
+assert IsZero(C3_5);
+
+if IsZero(C7_3) and IsZero(C7_5) then
+    printf "RESULT: T_7 commutes with both T_3 and T_5.\n";
+    printf "  -> T_7 belongs to the commutative Hecke algebra for %o.\n", gamma0_label;
+    printf "  -> NEW criterion confirmed for this item (Q(sqrt(-7)), level=13, disc-prime=7).\n";
+    printf "  -> Consistent with he-9x3 result at level=12. Level independence validated.\n";
+else
+    printf "RESULT: T_7 does NOT commute with at least one of T_3, T_5.\n";
+    printf "  Nonzero entries: [T_7,T_3]=%o, [T_7,T_5]=%o.\n", nz7_3, nz7_5;
+    printf "  -> Contradicts he-9x3 (level=12). Level=13 anomaly — check stored data.\n";
+    printf "  -> OLD criterion needed for this item; re-examine he-2zv / he-b31.\n";
+end if;
+
+printf "\n=== test-tp-commutativity-q7-level13 done: CPU=%os wall=%os ===\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+quit;

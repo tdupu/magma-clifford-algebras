@@ -1,0 +1,534 @@
+// repair-gamma0-labels.mag
+//
+// Classify every gamma0 file across all orders and generate action lists:
+//
+//   DELETE    -- file's D_can equals another file's canonical D, so this file
+//                is a duplicate. Non-canonical holder is deleted; the canonical
+//                holder (D == D_can) is kept at the label computed by reindexing.
+//   RENAME    -- file holds the canonical D but sits at the wrong label slot
+//                (displaced by a deleted duplicate above it in the lex order).
+//   COMPUTE   -- a canonical SNF class appears in DATA/order_snfs but has no
+//                corresponding Gamma0 defining element in the data.
+//   CACHE ERR -- a Gamma0 file points to a pdet/class outside DATA/order_snfs.
+//                Extend/repair DATA/order_snfs first; live repair aborts.
+//
+// Algorithm per (order, pdet) cohort:
+//   1. For every file: load defining_element, compute D_can via
+//      smith_normal_form_canonical(D, O).
+//   2. Group files by their D_can value.
+//   3. Load the expected pdet cohort from DATA/order_snfs, canonicalize it,
+//      and sort it to assign correct 1-based indices within the pdet.
+//   4. In each group: if a canonical holder exists, delete only stale
+//      non-canonical duplicates for that class; if no canonical holder exists,
+//      hold the stale files and emit an exact COMPUTE label.
+//   5. For each unique class: if its canonical holder's filename does not
+//      match the expected cached label -> RENAME list.
+//   6. If an expected cache is loaded: for any cache entry not found among the
+//      unique D_cans -> exact COMPUTE label.
+//
+// Env vars:
+//   DRY_RUN=1            classify + print, no files touched (safe to run first)
+//   I_HAVE_A_BACKUP=1    required for live run (performs deletions + renames)
+//   ORDER_FILTER=<lbl>   process only this order label
+//   PRIME_POWER_ONLY=1   process only prime-power pseudo-determinants
+//   PDET_MAX=<n>         process only pseudo-determinants <= n
+//   PDET_FILTER=<n>      process only this pseudo-determinant
+//
+// Run from magma/make/one-offs/:
+//   DRY_RUN=1 magma repair-gamma0-labels.mag
+//   I_HAVE_A_BACKUP=1 magma repair-gamma0-labels.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+System("mkdir -p logs");
+
+dry_run    := GetEnv("DRY_RUN") eq "1";
+i_have_bak := GetEnv("I_HAVE_A_BACKUP") eq "1";
+ord_filter := Trim(GetEnv("ORDER_FILTER"));
+prime_power_only := GetEnv("PRIME_POWER_ONLY") eq "1";
+pdet_max_s       := Trim(GetEnv("PDET_MAX"));
+pdet_filter_s    := Trim(GetEnv("PDET_FILTER"));
+pdet_max_filter  := (#pdet_max_s gt 0) select StringToInteger(pdet_max_s) else -1;
+pdet_filter      := (#pdet_filter_s gt 0) select StringToInteger(pdet_filter_s) else -1;
+
+if dry_run then
+    printf "DRY_RUN=1: classify only -- no files will be touched.\n\n";
+elif not i_have_bak then
+    error "Live run requires I_HAVE_A_BACKUP=1. Run DRY_RUN=1 first.";
+end if;
+
+ts := Trim(Pipe("date '+%Y%m%d-%H%M%S'", ""));
+
+delete_list  := [];            // [label_string]
+rename_list  := [];            // [<old_label, new_label>]
+compute_list := [];            // [label_string]
+
+// ---- lex sort key for a canonical diagonal SNF matrix -----------------------
+
+function snf_sort_key(O, D)
+    cl := get_algebra(get_clifford_algebra(O));
+    return [Integers() ! x : x in
+        Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])))];
+end function;
+
+function lex_cmp(a, b)
+    for i in [1..Min(#a, #b)] do
+        if a[i] lt b[i] then return -1; end if;
+        if a[i] gt b[i] then return 1; end if;
+    end for;
+    if #a lt #b then return -1; end if;
+    if #a gt #b then return 1; end if;
+    return 0;
+end function;
+
+function pdet_is_in_scope(pd)
+    if pdet_filter ge 0 and pd ne pdet_filter then return false; end if;
+    if pdet_max_filter ge 0 and pd gt pdet_max_filter then return false; end if;
+    if prime_power_only and not IsPrimePower(pd) then return false; end if;
+    return true;
+end function;
+
+procedure append_string_once(~lst, item, ~n)
+    if not exists{x : x in lst | x eq item} then
+        Append(~lst, item);
+        n +:= 1;
+    end if;
+end procedure;
+
+// ---- parse pdet from item filename (suffix after order_label + ".") ---------
+
+function parse_pdet(order_label, item_label)
+    n := #order_label;
+    if #item_label le n + 1 then return -1; end if;
+    suffix := item_label[n+2..#item_label];   // "pdet.idx"
+    dot := Index(suffix, ".");
+    if dot le 1 then return -1; end if;
+    return StringToInteger(suffix[1..dot-1]);
+end function;
+
+// ---- load snfs cache entries for an order (pdet -> [AlgMatElt]) -------------
+
+procedure canonical_sorted_snf_sequence(O, reps, pd, ~out, ~n_cache_stale,
+                                        ~n_cache_duplicate, ~n_cache_bad_pdet)
+    out := [];
+    seen := {};
+    for D in reps do
+        D_can, _, _ := smith_normal_form_canonical(D, O);
+        if D ne D_can then n_cache_stale +:= 1; end if;
+        if Z ! Eltseq(pdet(D_can))[1] ne pd then
+            n_cache_bad_pdet +:= 1;
+            continue;
+        end if;
+        if D_can in seen then
+            n_cache_duplicate +:= 1;
+            continue;
+        end if;
+        Include(~seen, D_can);
+        Append(~out, D_can);
+    end for;
+    Sort(~out, func<A, B | lex_cmp(snf_sort_key(O, A), snf_sort_key(O, B))>);
+end procedure;
+
+procedure load_snfs_cache(order_label, O, ~snfs_lookup, ~cache_pdet_max,
+                          ~n_cache_stale, ~n_cache_duplicate,
+                          ~n_cache_bad_pdet, ~n_cache_error)
+    snfs_lookup := AssociativeArray();
+    cache_pdet_max := -1;
+
+    order_snfs_path := get_lmfdb_order_snfs_path(O);
+    ok_order_snfs, _ := OpenTest(order_snfs_path, "r");
+    if not ok_order_snfs then
+        printf "  ERROR missing order_snfs cache file=%o\n", order_snfs_path;
+        n_cache_error +:= 1;
+        return;
+    end if;
+
+    X := read_lmfdb_order_snfs(order_snfs_path);
+    if X`label ne order_label then
+        printf "  ERROR order_snfs label mismatch file=%o stored=%o\n",
+            order_label, X`label;
+        n_cache_error +:= 1;
+        return;
+    end if;
+
+    attach_lmfdb_order_snfs(O, X);
+    for pd in Sort(SetToSequence(Keys(O`snfs_by_det))) do
+        if not pdet_is_in_scope(pd) then continue; end if;
+        reps := [];
+        canonical_sorted_snf_sequence(O, O`snfs_by_det[pd], pd, ~reps,
+            ~n_cache_stale, ~n_cache_duplicate, ~n_cache_bad_pdet);
+        snfs_lookup[pd] := reps;
+    end for;
+    cache_pdet_max := X`pdet_max;
+end procedure;
+
+// ---- main sweep -------------------------------------------------------------
+
+data_folder := get_data_folder();
+gamma0_base := data_folder * "gamma0/";
+
+order_dirs := [f : f in Split(Pipe("ls '" * gamma0_base * "' 2>/dev/null", ""), "\n") | #f gt 0];
+
+n_total := 0; n_correct := 0; n_delete := 0; n_rename := 0; n_compute := 0;
+n_hold := 0; n_outside_cache := 0;
+n_cache_stale := 0; n_cache_duplicate := 0; n_cache_bad_pdet := 0; n_cache_error := 0;
+
+for order_label in order_dirs do
+    if ord_filter ne "" and order_label ne ord_filter then continue; end if;
+
+    printf "\n=== %o ===\n", order_label;
+
+    O      := clifford_order(order_label);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+
+    item_dir   := gamma0_base * order_label * "/";
+    item_files := [f : f in Split(Pipe("ls '" * item_dir * "' 2>/dev/null", ""), "\n") | #f gt 0];
+    n_total +:= #item_files;
+    printf "  %o gamma0 files\n", #item_files;
+
+    // Load expected SNF cache. DATA/order_snfs is the entire label universe.
+    snfs_lookup := AssociativeArray();
+    cache_max := -1;
+    load_snfs_cache(order_label, O, ~snfs_lookup, ~cache_max, ~n_cache_stale,
+        ~n_cache_duplicate, ~n_cache_bad_pdet, ~n_cache_error);
+    if cache_max ge 0 then
+        n_cached := 0;
+        if #Keys(snfs_lookup) gt 0 then
+            n_cached := &+ [#snfs_lookup[pd] : pd in Keys(snfs_lookup)];
+        end if;
+        printf "  order_snfs cache pdet_max=%o in_scope_classes=%o\n",
+            cache_max, n_cached;
+    else
+        printf "  SKIP no order_snfs cache\n";
+        continue;
+    end if;
+
+    // Group item files by pdet.
+    pdet_files := AssociativeArray();
+    for f in item_files do
+        pd := parse_pdet(order_label, f);
+        if pd lt 0 then printf "  PARSE ERROR: %o\n", f; continue; end if;
+        if not IsDefined(pdet_files, pd) then pdet_files[pd] := []; end if;
+        Append(~pdet_files[pd], f);
+    end for;
+
+    // DATA/order_snfs is the full universe.  In-scope Gamma0 files outside it
+    // mean the cache is too small/incomplete; do not infer labels from data.
+    for pd in Sort(SetToSequence(Keys(pdet_files))) do
+        if pdet_is_in_scope(pd) and not IsDefined(snfs_lookup, pd) then
+            n_outside_cache +:= #pdet_files[pd];
+            n_cache_error +:= 1;
+            for item_label in pdet_files[pd] do
+                if cache_max ge 0 and pd gt cache_max then
+                    printf "  CACHE TOO SMALL (pdet absent from order_snfs cache) file=%o pdet=%o cache_pdet_max=%o\n",
+                        item_label, pd, cache_max;
+                else
+                    printf "  CACHE MISSING PDET (pdet absent from order_snfs cache) file=%o pdet=%o cache_pdet_max=%o\n",
+                        item_label, pd, cache_max;
+                end if;
+            end for;
+        end if;
+    end for;
+
+    // Process only cached pdet cohorts.
+    for pd in Sort(SetToSequence(Keys(snfs_lookup))) do
+        files := IsDefined(pdet_files, pd) select pdet_files[pd] else [];
+
+        // Step 1: load D_can for every file.
+        // records: [<item_label, D_can, is_canonical>]  where is_canonical = (D eq D_can)
+        records := [];
+        for item_label in files do
+            fpath := item_dir * item_label;
+            raw := Read(fpath);
+            // Fast-parse: find the defining_element JSON (between pipes 1 and 2).
+            p1 := 0; p2 := 0;
+            for k := 1 to #raw do
+                if raw[k] eq "|" then
+                    if p1 eq 0 then p1 := k;
+                    elif p2 eq 0 then p2 := k; break;
+                    end if;
+                end if;
+            end for;
+            error if p2 eq 0, "Cannot parse pipe fields in: " * item_label;
+            de_json := raw[p1+1..p2-1];
+            D_grp := dejsonify_matrix(cl_mag, LoadJsonb(de_json));
+            D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+            D_can, _, _ := smith_normal_form_canonical(D, O);
+            Append(~records, <item_label, D_can, D eq D_can>);
+        end for;
+
+        // Step 2: group by D_can.
+        unique_cans := [];    // distinct D_can values seen
+        groups      := [];    // parallel: seq of records with that D_can
+
+        for r in records do
+            found := false;
+            for i in [1..#unique_cans] do
+                if unique_cans[i] eq r[2] then
+                    Append(~groups[i], r);
+                    found := true; break;
+                end if;
+            end for;
+            if not found then
+                Append(~unique_cans, r[2]);
+                Append(~groups, [r]);
+            end if;
+        end for;
+
+        // Step 3: build the full expected label map for this pdet from the
+        // complete cached cohort.
+        expected_reps := snfs_lookup[pd];
+
+        label_by_D := AssociativeArray();
+        for k in [1..#expected_reps] do
+            label_by_D[expected_reps[k]] :=
+                order_label * "." * IntegerToString(pd) * "." * IntegerToString(k);
+        end for;
+
+        // Step 4: classify duplicates within each group.
+        // Build: group_canon_record[i] = the canonical-holder record (D==D_can) if any.
+        group_canon := [];   // [<exists_canon, canon_record_or_dummy>]
+        for i in [1..#groups] do
+            cans := [r : r in groups[i] | r[3]];   // r[3] = is_canonical
+            if #cans ge 1 then
+                Append(~group_canon, <true, cans[1]>);
+                // Delete any excess canonical copies (should not happen but be safe).
+                for j in [2..#cans] do
+                    Append(~delete_list, cans[j][1]);
+                    n_delete +:= 1;
+                    printf "  DELETE dup-canon %o\n", cans[j][1];
+                end for;
+            else
+                Append(~group_canon, <false, records[1]>);   // dummy
+            end if;
+        end for;
+
+        // Step 5: assign correct labels and detect safe deletes / renames /
+        // computes.  Do not delete a stale non-canonical holder unless a
+        // canonical keeper already exists for the same D_can.
+        for i in [1..#groups] do
+            D_can := unique_cans[i];
+            if not IsDefined(label_by_D, D_can) then
+                n_outside_cache +:= 1;
+                n_cache_error +:= 1;
+                printf "  CACHE MISSING CLASS (canonical D not in order_snfs cache) file=%o pdet=%o\n",
+                    groups[i][1][1], pd;
+                continue;
+            end if;
+
+            correct_label := label_by_D[D_can];
+            gc := group_canon[i];
+            has_canon := gc[1];
+            if has_canon then
+                for r in groups[i] do
+                    if not r[3] then
+                        Append(~delete_list, r[1]);
+                        n_delete +:= 1;
+                        printf "  DELETE stale-dup %o  (canonical keeper %o)\n",
+                            r[1], gc[2][1];
+                    end if;
+                end for;
+
+                canon_rec := gc[2];
+                if canon_rec[1] eq correct_label then
+                    n_correct +:= 1;
+                else
+                    Append(~rename_list, <canon_rec[1], correct_label>);
+                    n_rename +:= 1;
+                    printf "  RENAME %o -> %o\n", canon_rec[1], correct_label;
+                end if;
+            else
+                append_string_once(~compute_list, correct_label, ~n_compute);
+                n_hold +:= #groups[i];
+                printf "  COMPUTE (no canonical holder; stale files held) %o\n",
+                    correct_label;
+                for r in groups[i] do
+                    printf "  HOLD stale-no-canonical-holder %o\n", r[1];
+                end for;
+            end if;
+        end for;
+
+        // Step 6: missing detection using the expected SNF cache.
+        for D_snf in expected_reps do
+            in_data := exists{D_can : D_can in unique_cans | D_can eq D_snf};
+            if not in_data then
+                correct_label := label_by_D[D_snf];
+                append_string_once(~compute_list, correct_label, ~n_compute);
+                printf "  COMPUTE (in order_snfs cache, absent from canonicalized Gamma0 data) %o\n",
+                    correct_label;
+            end if;
+        end for;
+
+    end for;  // per pdet cohort
+
+end for;  // per order
+
+// ---- Write output lists -----------------------------------------------------
+
+procedure write_list(fname, lst, desc)
+    f := Open(fname, "w");
+    for item in lst do
+        if Type(item) eq MonStgElt then
+            Puts(f, item);
+        else
+            Puts(f, item[1] * "|" * item[2]);
+        end if;
+    end for;
+    delete f;
+    printf "Wrote %o %o entries to %o\n", #lst, desc, fname;
+end procedure;
+
+function order_dir_for_item_label(lbl, dirs)
+    best := "";
+    for od in dirs do
+        if #lbl gt #od and lbl[1..#od] eq od then
+            if #od gt #best then best := od; end if;
+        end if;
+    end for;
+    return best;
+end function;
+
+function label_in_string_list(lbl, lst)
+    return exists{x : x in lst | x eq lbl};
+end function;
+
+function label_in_rename_sources(lbl, pairs)
+    return exists{p : p in pairs | p[1] eq lbl};
+end function;
+
+del_out := "logs/g0label-delete-"  * ts * ".txt";
+ren_out := "logs/g0label-rename-"  * ts * ".txt";
+cmp_out := "logs/g0label-compute-" * ts * ".txt";
+
+printf "\n=== SUMMARY ===\n";
+printf "total=%o  correct=%o  delete=%o  rename=%o  compute=%o  hold=%o  outside_cache=%o\n",
+    n_total, n_correct, n_delete, n_rename, n_compute, n_hold, n_outside_cache;
+printf "cache_stale=%o  cache_duplicate=%o  cache_bad_pdet=%o  cache_error=%o\n",
+    n_cache_stale, n_cache_duplicate, n_cache_bad_pdet, n_cache_error;
+
+write_list(del_out, delete_list, "delete");
+write_list(ren_out, rename_list, "rename");
+write_list(cmp_out, compute_list, "compute");
+
+// ---- Apply changes (live run) -----------------------------------------------
+
+if not dry_run then
+    if n_cache_error gt 0 or n_cache_bad_pdet gt 0 or n_outside_cache gt 0 then
+        error "Unsafe Gamma0 label repair classification; inspect dry-run logs before live apply.";
+    end if;
+
+    printf "\nApplying changes...\n";
+
+    // Rename preflight.  Materialize rewritten records in temp files before
+    // deleting or moving anything, so occupied-target cycles are safe.
+    rename_moves := [];  // [<tmp_path, old_path, new_path, old_lbl, new_lbl>]
+    rename_ok := true;
+    for i := 1 to #rename_list do
+        pair := rename_list[i];
+        old_lbl := pair[1]; new_lbl := pair[2];
+        olbl := order_dir_for_item_label(old_lbl, order_dirs);
+        new_olbl := order_dir_for_item_label(new_lbl, order_dirs);
+        if olbl eq "" or new_olbl ne olbl then
+            printf "RENAME ERROR (order mismatch): %o -> %o\n", old_lbl, new_lbl;
+            rename_ok := false;
+            continue;
+        end if;
+        if label_in_string_list(old_lbl, delete_list) then
+            printf "RENAME ERROR (source also scheduled for delete): %o -> %o\n",
+                old_lbl, new_lbl;
+            rename_ok := false;
+            continue;
+        end if;
+
+        old_path := gamma0_base * olbl * "/" * old_lbl;
+        new_path := gamma0_base * olbl * "/" * new_lbl;
+        old_exists := Trim(Pipe("test -f '" * old_path * "' && echo yes || echo no", ""));
+        if old_exists ne "yes" then
+            printf "RENAME ERROR (source missing): %o -> %o\n", old_lbl, new_lbl;
+            rename_ok := false;
+            continue;
+        end if;
+        clash := Trim(Pipe("test -f '" * new_path * "' && echo yes || echo no", ""));
+        if clash eq "yes" and not label_in_string_list(new_lbl, delete_list)
+                and not label_in_rename_sources(new_lbl, rename_list) then
+            printf "RENAME ABORT (target exists): %o -> %o\n", old_lbl, new_lbl;
+            rename_ok := false;
+            continue;
+        end if;
+
+        g0 := read_lmfdb_gamma0(old_path : single := true)[1];
+        new_suffix := new_lbl[#olbl+2..#new_lbl];
+        g0`label := new_lbl;
+        g0`defining_element_label := new_suffix;
+
+        tmp_path := gamma0_base * olbl * "/.tmp-g0label-" * ts * "-"
+            * IntegerToString(i);
+        print_file(tmp_path, SaveLMFDBObject(g0) : overwrite := true);
+
+        reread := read_lmfdb_gamma0(tmp_path : single := true)[1];
+        if reread`label ne new_lbl then
+            printf "VERIFY FAIL (serialized label): path=%o stored=%o expected=%o\n",
+                tmp_path, reread`label, new_lbl;
+            error "Serialized label verification failed after Gamma0 relabel.";
+        end if;
+        if reread`defining_element_label ne new_suffix then
+            printf "VERIFY FAIL (serialized defining_element_label): path=%o stored=%o expected=%o\n",
+                tmp_path, reread`defining_element_label, new_suffix;
+            error "Serialized defining_element_label verification failed after Gamma0 relabel.";
+        end if;
+
+        Append(~rename_moves, <tmp_path, old_path, new_path, old_lbl, new_lbl>);
+    end for;
+
+    if not rename_ok then
+        error "Rename preflight failed; no Gamma0 label changes applied.";
+    end if;
+
+    // Deletions.
+    for lbl in delete_list do
+        olbl := order_dir_for_item_label(lbl, order_dirs);
+        if olbl eq "" then printf "DELETE ERROR (order not found): %o\n", lbl; continue; end if;
+        fpath := gamma0_base * olbl * "/" * lbl;
+        chk := Trim(Pipe("test -f '" * fpath * "' && echo yes || echo no", ""));
+        if chk ne "yes" then printf "DELETE SKIP (already gone): %o\n", lbl; continue; end if;
+        _ := Pipe("rm -f '" * fpath * "'", "");
+        printf "DELETED: %o\n", lbl;
+    end for;
+
+    // Remove all rename sources before placing targets.  This makes occupied
+    // target cycles safe after every replacement record has been verified.
+    for mv in rename_moves do
+        old_path := mv[2];
+        old_lbl := mv[4];
+        _ := Pipe("rm -f '" * old_path * "'", "");
+        printf "REMOVED RENAME SOURCE: %o\n", old_lbl;
+    end for;
+
+    // Renames.
+    for mv in rename_moves do
+        tmp_path := mv[1]; new_path := mv[3];
+        old_lbl := mv[4]; new_lbl := mv[5];
+        olbl := order_dir_for_item_label(new_lbl, order_dirs);
+        _ := Pipe("mv -f '" * tmp_path * "' '" * new_path * "'", "");
+        reread := read_lmfdb_gamma0(new_path : single := true)[1];
+        if reread`label ne new_lbl then
+            printf "VERIFY FAIL (final serialized label): path=%o stored=%o expected=%o\n",
+                new_path, reread`label, new_lbl;
+            error "Final serialized label verification failed after Gamma0 relabel.";
+        end if;
+        new_suffix := new_lbl[#olbl+2..#new_lbl];
+        if reread`defining_element_label ne new_suffix then
+            printf "VERIFY FAIL (final serialized defining_element_label): path=%o stored=%o expected=%o\n",
+                new_path, reread`defining_element_label, new_suffix;
+            error "Final serialized defining_element_label verification failed after Gamma0 relabel.";
+        end if;
+        printf "RENAMED+REWROTE: %o -> %o\n", old_lbl, new_lbl;
+    end for;
+
+    printf "Done.\n";
+end if;

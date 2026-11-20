@@ -1,0 +1,144 @@
+// test-249-make-sl2-typed-label.mag
+//
+// MRE for issue #249: make-sl2 workers for dim-3 orders crashed with
+//   Runtime error in 'get_label': Bad argument types
+//   Argument types given: LMFDBCliffOrd
+//
+// Root cause: code paths that iterate LMFDBCliffOrd objects (e.g.
+// make_lmfdb_sl2_all's `for X in read_lmfdb_clifford_orders(cl)` loop)
+// could accidentally hand an LMFDBCliffOrd to get_label, which previously
+// had no LMFDBCliffOrd overload.
+//
+// Fix: add get_label(X::LMFDBCliffOrd) -> MonStgElt that extracts the raw
+// CliffOrd via clifford_order(X) and delegates to get_label(O::CliffOrd).
+// This is the canonical pattern documented at package-LMFDB.mag:2542.
+//
+// Run from magma/test/:  magma test-249-make-sl2-typed-label.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+// Default to the worktree's parent magma/, but allow override via env
+// var LMFDB_ROOT (useful when running from a worktree where DATA/ lives
+// in the canonical repo checkout, not the worktree).
+override_root := GetEnv("LMFDB_ROOT");
+if #override_root gt 0 then
+    SetLMFDBRootFolder(override_root);
+else
+    SetLMFDBRootFolder("../");
+end if;
+
+printf "===== Issue #249 MRE: get_label(LMFDBCliffOrd) =====\n\n";
+
+// ----------------------------------------------------------------------
+// Step 1: load a dim-3 algebra and obtain LMFDB-wrapped orders.
+// ----------------------------------------------------------------------
+// Use a small dim-3 algebra signature that has stored data. clifford_algebra
+// here matches the "3.X_Y" labels in DATA/orders/. We try a few signatures
+// until one returns at least one LMFDBCliffOrd; if none has stored data the
+// test exits gracefully (DATA-gated).
+
+// Dim-3 means clifford_algebra(Q, [a, b]) with 2 squares (arity = 2,
+// dim = arity + 1 = 3). Issue #249 specifically affects dim-3 orders like
+// 3.2_3, 3.2_6, 3.2_q, ... — start with [-2, -3] (label 3.2_3) per the
+// MRE recipe, then fall through to other 3.2_* / 3.1_* signatures.
+candidate_sqs := [
+    [-2, -3],    // 3.2_3
+    [-1, -1],    // 3.1_1 (Hurwitz)
+    [-1, -2],    // 3.1_2
+    [-1, -3],    // 3.1_3
+    [-2, -2],    // 3.2_2
+    [-2, -6],    // 3.2_6
+    [-1, -6],    // 3.1_6
+    [-1, -7]     // 3.1_7
+];
+
+lmfdb_ords := [];
+chosen_sq  := candidate_sqs[1];
+for sq in candidate_sqs do
+    cl_try := clifford_algebra(Q, sq);
+    try
+        ords_try := read_lmfdb_clifford_orders(cl_try);
+        if #ords_try gt 0 then
+            lmfdb_ords := [o : o in ords_try];
+            chosen_sq  := sq;
+            break;
+        end if;
+    catch e
+        // No stored data for this signature — try the next one.
+        continue;
+    end try;
+end for;
+
+if #lmfdb_ords eq 0 then
+    printf "SKIP: no stored dim-3 orders found under DATA/orders/.\n";
+    printf "      This test is data-gated; ensure make-orders has run for\n";
+    printf "      at least one dim-3 signature before re-running.\n";
+    quit;
+end if;
+
+printf "Using algebra signature %o; %o LMFDB order(s) loaded.\n\n",
+       chosen_sq, #lmfdb_ords;
+
+// ----------------------------------------------------------------------
+// Step 2: pick the first LMFDB order and confirm its type.
+// ----------------------------------------------------------------------
+lmfdb_ord := lmfdb_ords[1];
+require Type(lmfdb_ord) eq LMFDBCliffOrd
+    : "Expected LMFDBCliffOrd from read_lmfdb_clifford_orders";
+
+printf "Loaded LMFDBCliffOrd; label attribute: %o\n", lmfdb_ord`label;
+printf "Type assertion: Type(lmfdb_ord) = %o (expected LMFDBCliffOrd)\n\n",
+       Type(lmfdb_ord);
+
+// ----------------------------------------------------------------------
+// Step 3: BUGGY PATTERN — pass LMFDBCliffOrd directly to get_label.
+//   Pre-fix: raised "Runtime error in 'get_label': Bad argument types".
+//   Post-fix: returns a string (the LMFDB order label).
+// ----------------------------------------------------------------------
+printf "Test A: get_label(LMFDBCliffOrd) — exercise the buggy pattern.\n";
+
+label_from_lmfdb := get_label(lmfdb_ord);
+require Type(label_from_lmfdb) eq MonStgElt
+    : "get_label(LMFDBCliffOrd) must return a MonStgElt";
+require #label_from_lmfdb gt 0
+    : "get_label(LMFDBCliffOrd) returned empty string";
+
+printf "  PASS: get_label(lmfdb_ord) returned %o\n\n", label_from_lmfdb;
+
+// ----------------------------------------------------------------------
+// Step 4: CANONICAL PATTERN — extract raw CliffOrd first, then get_label.
+//   This is the pattern documented in package-LMFDB.mag:2542 and the
+//   user-facing fix recipe. Must agree with Step 3.
+// ----------------------------------------------------------------------
+printf "Test B: O_raw := clifford_order(lmfdb_ord); get_label(O_raw).\n";
+
+O_raw := clifford_order(lmfdb_ord);
+require Type(O_raw) eq CliffOrd
+    : "clifford_order(LMFDBCliffOrd) must return CliffOrd";
+
+label_from_cliffOrd := get_label(O_raw);
+require Type(label_from_cliffOrd) eq MonStgElt
+    : "get_label(CliffOrd) must return a MonStgElt";
+require label_from_cliffOrd eq label_from_lmfdb
+    : Sprintf("get_label disagreement: LMFDBCliffOrd path = %o, CliffOrd path = %o",
+              label_from_lmfdb, label_from_cliffOrd);
+
+printf "  PASS: get_label(O_raw) returned %o (matches Step 3)\n\n",
+       label_from_cliffOrd;
+
+// ----------------------------------------------------------------------
+// Step 5: stored-attribute consistency — the labels above must also
+//   match the LMFDB object's `label` attribute (which is what the file
+//   on disk recorded).
+// ----------------------------------------------------------------------
+printf "Test C: returned label matches lmfdb_ord`label attribute.\n";
+require label_from_lmfdb eq lmfdb_ord`label
+    : Sprintf("get_label result %o does not match lmfdb_ord`label %o",
+              label_from_lmfdb, lmfdb_ord`label);
+printf "  PASS: get_label result equals stored label %o\n\n",
+       lmfdb_ord`label;
+
+printf "===== Issue #249 MRE: ALL CHECKS PASS =====\n";
+quit;

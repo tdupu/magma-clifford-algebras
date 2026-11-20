@@ -1,0 +1,66 @@
+// test-14-data-generation.mag — README coverage for: Data Generation Scripts
+// Run from magma/test/README-tests/:  magma test-14-data-generation.mag
+// Tests candidate_squares and make_lmfdb_orders using /tmp/ only.
+// The slow intrinsics (make_gamma0, make_lmfdb_sl2_all) are verified to exist
+// but not invoked.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+//------------------------------------------------------------
+// candidate_squares
+//------------------------------------------------------------
+cs1 := candidate_squares(1, 15);
+assert #cs1 ge 5;
+assert [-1]  in cs1;
+assert [-11] in cs1;
+assert not ([-4] in cs1);    // -4 not squarefree
+
+cs2 := candidate_squares(2, 6);
+assert [-1,-1] in cs2;       // repeats allowed
+assert [-1,-2] in cs2;
+assert [-2,-3] in cs2;
+assert not ([-1,-7] in cs2); // product 7 > 6
+printf "[14] candidate_squares: OK\n";
+
+//------------------------------------------------------------
+// make_lmfdb_orders — Gaussian integers only, to /tmp/
+//------------------------------------------------------------
+tmp := "/tmp/readme_gen_" * IntegerToString(Random(1, 999999));
+System("mkdir -p " * tmp * "/DATA/orders");
+SetLMFDBRootFolder(tmp);
+
+make_lmfdb_orders([[-1]]);
+
+fnames := [f : f in Split(Pipe("ls " * tmp * "/DATA/orders/ 2>/dev/null", ""), "\n") | #f gt 0];
+assert #fnames ge 1;
+
+// Skip-if-written: second call must not add files.
+make_lmfdb_orders([[-1]]);
+fnames2 := [f : f in Split(Pipe("ls " * tmp * "/DATA/orders/ 2>/dev/null", ""), "\n") | #f gt 0];
+assert #fnames2 eq #fnames;
+
+System("rm -rf " * tmp);
+SetLMFDBRootFolder("../../");
+printf "[14] make_lmfdb_orders (Gaussian, /tmp/): OK\n";
+
+// candidate_squares and make_lmfdb_orders above already confirm
+// package-make.mag loaded correctly.
+
+//------------------------------------------------------------
+// crunch.sh exists and is executable
+//------------------------------------------------------------
+crunch_check := Split(Pipe("test -x ../../../magma/scripts/crunch.sh && echo OK || echo MISSING", ""), "\n");
+crunch_check := [s : s in crunch_check | #s gt 0];
+assert #crunch_check gt 0 and crunch_check[1] eq "OK";
+printf "[14] crunch.sh exists and is executable: OK\n";
+
+// crunch-config.sh.example exists
+example_check := Split(Pipe("test -f ../../../magma/scripts/crunch-config.sh.example && echo OK || echo MISSING", ""), "\n");
+example_check := [s : s in example_check | #s gt 0];
+assert #example_check gt 0 and example_check[1] eq "OK";
+printf "[14] crunch-config.sh.example exists: OK\n";
+
+printf "test-14-data-generation.mag: OK\n";

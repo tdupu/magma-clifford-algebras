@@ -1,0 +1,191 @@
+// test-repair-gamma0-335.mag
+//
+// Integration test for repair_gamma0_generators (he-b43l, hecke#335).
+//
+// Tests that:
+//   (1) certify_gamma0_presentation reports CORRUPT on two known-bad records.
+//   (2) repair_gamma0_generators returns true and repairs each record.
+//   (3) certify_gamma0_presentation reports CLEAN after repair.
+//   (4) An additional scan finds one more corrupt entry in a different order
+//       directory, repairs it, and certifies it.
+//   (5) Running repair on an already-clean record returns false.
+//
+// Run from magma/test/:   magma test-repair-gamma0-335.mag
+//
+// Note: this test MODIFIES on-disk DATA/gamma0/ files.  It is safe to re-run
+// because repair_gamma0_generators is idempotent (returns false for clean records).
+// Backup copies of the two known-corrupt files are NOT made here because the
+// repair is itself verified by certify_gamma0_presentation.
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "=== test-repair-gamma0-335 ===\n\n";
+
+// =====================================================================
+// Helper: load SL2O for a given order label
+// =====================================================================
+function load_sl2o(order_lbl)
+    return clifford_bianchi_group(order_lbl);
+end function;
+
+
+// =====================================================================
+// CASE 1: Known corrupt record in order 3.1_3.m144.48.24.1.9.3.1.1
+//   label  = "3.1_3.m144.48.24.1.9.3.1.1.8.6"
+//   6 generators, 19 relations — expected (false, 3, 16) pre-repair.
+// =====================================================================
+printf "--- Case 1: 3.1_3.m144.48.24.1.9.3.1.1.8.6 ---\n";
+order_lbl_1 := "3.1_3.m144.48.24.1.9.3.1.1";
+label_1     := "3.1_3.m144.48.24.1.9.3.1.1.8.6";
+SL2O_1 := load_sl2o(order_lbl_1);
+
+// Pre-repair certify (should be corrupt or already fixed by a previous run).
+is_clean_1a, npass_1a, nfail_1a := certify_gamma0_presentation(SL2O_1, label_1 : verbose := false);
+printf "  Pre-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
+    is_clean_1a, npass_1a, nfail_1a;
+
+// Repair.
+T0 := Cputime();
+repaired_1 := repair_gamma0_generators(SL2O_1, label_1 : verbose := true);
+printf "  repair returned: %o  (CPU=%.2os)\n", repaired_1, Cputime(T0);
+if is_clean_1a then
+    // Already clean — repair should return false.
+    assert not repaired_1;
+    printf "  (already clean before this run — repair correctly skipped)\n";
+else
+    // Was corrupt — repair should return true.
+    assert repaired_1;
+end if;
+
+// Post-repair certify (must be clean regardless).
+is_clean_1b, npass_1b, nfail_1b := certify_gamma0_presentation(SL2O_1, label_1 : verbose := false);
+printf "  Post-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
+    is_clean_1b, npass_1b, nfail_1b;
+assert is_clean_1b;
+printf "  Case 1: PASS\n\n";
+
+
+// =====================================================================
+// CASE 2: Known corrupt record in order 3.1_7.m784.112.56.1.49.7.1.1
+//   label  = "3.1_7.m784.112.56.1.49.7.1.1.16.3"
+//   15 generators, 77 relations — expected (false, 2, 75) pre-repair.
+// =====================================================================
+printf "--- Case 2: 3.1_7.m784.112.56.1.49.7.1.1.16.3 ---\n";
+order_lbl_2 := "3.1_7.m784.112.56.1.49.7.1.1";
+label_2     := "3.1_7.m784.112.56.1.49.7.1.1.16.3";
+SL2O_2 := load_sl2o(order_lbl_2);
+
+is_clean_2a, npass_2a, nfail_2a := certify_gamma0_presentation(SL2O_2, label_2 : verbose := false);
+printf "  Pre-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
+    is_clean_2a, npass_2a, nfail_2a;
+
+T0 := Cputime();
+repaired_2 := repair_gamma0_generators(SL2O_2, label_2 : verbose := true);
+printf "  repair returned: %o  (CPU=%.2os)\n", repaired_2, Cputime(T0);
+if is_clean_2a then
+    assert not repaired_2;
+    printf "  (already clean before this run — repair correctly skipped)\n";
+else
+    assert repaired_2;
+end if;
+
+is_clean_2b, npass_2b, nfail_2b := certify_gamma0_presentation(SL2O_2, label_2 : verbose := false);
+printf "  Post-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
+    is_clean_2b, npass_2b, nfail_2b;
+assert is_clean_2b;
+printf "  Case 2: PASS\n\n";
+
+
+// =====================================================================
+// CASE 3: Idempotency — re-running repair on Case 1 (now clean) returns false.
+// =====================================================================
+printf "--- Case 3: idempotency check on already-clean Case 1 record ---\n";
+// Evict any cache so we re-read from disk.
+O1 := clifford_order(SL2O_1);
+cl_mag_1 := get_algebra(get_clifford_algebra(O1));
+M2_1 := MatrixAlgebra(cl_mag_1, 2);
+g0_1 := read_lmfdb_gamma0(get_lmfdb_gamma0_path(O1) * label_1 : single := true)[1];
+D_1   := M2_1 ! [dejsonify_matrix(cl_mag_1, g0_1`defining_element)[i][j] : i in [1..2], j in [1..2]];
+alpha_can_1, _, _ := smith_normal_form_canonical(D_1, O1);
+// Guard: repair short-circuits on clean records BEFORE assigning gamma0fp_dict
+// (he-e5kv: Cases 1-2 above no longer assign it once the data is repaired).
+if assigned SL2O_1`gamma0fp_dict and IsDefined(SL2O_1`gamma0fp_dict, alpha_can_1) then
+    Remove(~SL2O_1`gamma0fp_dict, alpha_can_1);
+end if;
+repaired_1b := repair_gamma0_generators(SL2O_1, label_1 : verbose := false);
+assert not repaired_1b;
+printf "  repair on already-clean record returned false: PASS\n\n";
+
+
+// =====================================================================
+// CASE 4: Scan for one additional corrupt entry in the DATA/gamma0/ tree
+//         (any order, any label).  Repair it and certify.
+// =====================================================================
+printf "--- Case 4: scan for an additional corrupt entry ---\n";
+
+data_dir := GetLMFDBRootFolder();
+if data_dir[#data_dir] ne "/" then data_dir := data_dir * "/"; end if;
+gamma0_root := data_dir * "DATA/gamma0/";
+order_dirs := Split(Pipe("ls " * gamma0_root * " 2>/dev/null || true", ""), "\n");
+order_dirs := [d : d in order_dirs | #d gt 0];
+
+found_extra := false;
+extra_label := "";
+extra_order_lbl := "";
+extra_SL2O := SL2O_1;  // placeholder; reassigned below
+
+// Search order dirs, skip the two already tested.
+tested_orders := {order_lbl_1, order_lbl_2};
+for od in order_dirs do
+    if od in tested_orders then continue; end if;
+    item_dir := gamma0_root * od * "/";
+    items := Split(Pipe("ls " * item_dir * " 2>/dev/null || true", ""), "\n");
+    items := [f : f in items | #f gt 0];
+    if #items eq 0 then continue; end if;
+    // Load SL2O for this order (fast path via stored sl2 data).
+    try
+        sl2o_test := load_sl2o(od);
+    catch e
+        continue;  // order may not be loadable; skip
+    end try;
+    for it in items do
+        is_c, np, nf := certify_gamma0_presentation(sl2o_test, it : verbose := false);
+        if not is_c then
+            found_extra   := true;
+            extra_label   := it;
+            extra_order_lbl := od;
+            extra_SL2O    := sl2o_test;
+            printf "  Found additional corrupt entry: %o (nfail=%o/%o)\n",
+                it, nf, np + nf;
+            break;
+        end if;
+    end for;
+    if found_extra then break; end if;
+end for;
+
+if found_extra then
+    printf "  Repairing %o...\n", extra_label;
+    T0 := Cputime();
+    repaired_extra := repair_gamma0_generators(extra_SL2O, extra_label : verbose := true);
+    printf "  repair returned: %o  (CPU=%.2os)\n", repaired_extra, Cputime(T0);
+    assert repaired_extra;
+    is_clean_e, np_e, nf_e := certify_gamma0_presentation(extra_SL2O, extra_label : verbose := false);
+    printf "  Post-repair certify: is_clean=%o, npass=%o, nfail=%o\n",
+        is_clean_e, np_e, nf_e;
+    assert is_clean_e;
+    printf "  Case 4: PASS (repaired %o)\n\n", extra_label;
+else
+    printf "  No additional corrupt entries found in scanned orders — Case 4: SKIP (no corrupt record to repair)\n";
+    printf "  (This is expected if all records have already been repaired.)\n\n";
+end if;
+
+
+// =====================================================================
+// Summary
+// =====================================================================
+printf "=== test-repair-gamma0-335: ALL PASS ===\n";
+quit;

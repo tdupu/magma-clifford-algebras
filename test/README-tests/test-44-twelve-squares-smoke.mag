@@ -1,0 +1,101 @@
+// test-44-twelve-squares-smoke.mag — README coverage for: Fundamental Domains
+// For Stabilizers Of Infinity — "twelve squares" smoke sweep (issue #132).
+// Run from magma/test/README-tests/:  magma test-44-twelve-squares-smoke.mag
+//
+// SLOW (~1.5 min; 67 sec CPU measured): runs the full FD → side-pairing →
+// stabilizer pipeline on every maximal order of every norm-Euclidean dim-2
+// signature.
+//
+// History (issue #132, 2025-09): of the 12 signature pairs then listed as
+// norm-Euclidean, only [-1,-1] and [-1,-2] survived the FD-infty pipeline —
+// every other pair had a maximal order hitting the codimension-2 cell bug.
+// After the codim-2 neighbor-search fix the pipeline must complete for every
+// star-invariant norm-Euclidean maximal order. This sweep pins that.
+//
+// The sweep list = the historic 12 + [-2,-2] (added to SQUARES_DIM2 after
+// being confirmed eucl+star). Keep in sync with SQUARES_DIM2 and
+// SQUARES_NOT_STAR_DIM2 in package-make.mag; those lists are package-file
+// scope (not visible to scripts, he-cid4), so the test hardcodes them.
+//
+// Landscape pinned by this test (see he-ma01 for the open discrepancy):
+//   - 8 signatures have star-invariant maximal orders; all 13 such orders
+//     complete the pipeline with every relation ±id in PSL₂.
+//   - 5 signatures ([-2,-3], [-2,-6], [-1,-10], [-2,-5], [-1,-6]) have only
+//     non-star-invariant maximal orders, so the PSL₂(O) pipeline does not
+//     apply and each order is skipped. The first three ARE in SQUARES_DIM2,
+//     whose header claims a star-invariant maximal order exists — he-ma01.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// The 13 dim-2 signatures with norm-Euclidean maximal orders:
+// SQUARES_DIM2 cat SQUARES_NOT_STAR_DIM2 from package-make.mag.
+squares := [
+    [-1,-1],[-1,-2],[-1,-3],[-2,-2],[-2,-3],
+    [-2,-6],[-1,-7],[-1,-10],[-2,-10],
+    [-2,-14],[-2,-26],
+    [-2,-5],[-1,-6]
+];
+assert #squares eq 13;
+
+t_total   := Cputime();
+n_ran     := 0;  // orders that completed the full pipeline
+n_skipped := 0;  // norm-Euclidean orders skipped (not star-invariant)
+n_sigs    := 0;  // signatures with at least one pipeline run
+
+for sq in squares do
+    cl := clifford_algebra(Q, sq);
+    orders := get_maximal_orders(cl);
+    assert #orders ge 1;
+    ran_this_sig := false;
+    for i in [1..#orders] do
+        O := orders[i];
+        assert is_norm_euclidean(O);   // defining property of the sweep list
+        if not is_star_invariant(O) then
+            // No star structure => no extended unit action on the lattice;
+            // the PSL₂(O) pipeline does not apply. Honest skip, pinned below.
+            n_skipped +:= 1;
+            printf "[44] %o order %o/%o: SKIP (norm-Euclidean, not star-invariant)\n",
+                sq, i, #orders;
+            continue;
+        end if;
+
+        t := Cputime();
+        FD := fundamental_domain_infty(O : include_inv:=false, inv_stable:=true);
+        assert #FD ge 1;
+
+        side_pair := side_pairing_infty(O, FD);
+        assert #Keys(side_pair) ge 1;
+        // Side pairing is an involution on facets: paired steps compose to ±id.
+        assert forall{F : F in Keys(side_pair) |
+            order_in_psl2(side_pair[F][1] * side_pair[side_pair[F][2]][1]) eq 1};
+
+        stab, gens := stabilizer_infty(O, FD, side_pair);
+        rels := [Eltseq(rel[1]*rel[2]^-1) : rel in Relations(stab)];
+        // Every relation evaluates to ±id in PSL₂ (no torsion in stab_infty).
+        assert forall{r : r in rels | order_in_psl2(evaluate_relation(gens, r)) eq 1};
+
+        n_ran +:= 1;
+        ran_this_sig := true;
+        printf "[44] %o order %o/%o: #FD=%o #facets=%o #gens=%o #rels=%o (%o sec)\n",
+            sq, i, #orders, #FD, #Keys(side_pair),
+            #Generators(stab), #Relations(stab), Cputime(t);
+    end for;
+    if ran_this_sig then n_sigs +:= 1; end if;
+end for;
+
+printf "[44] pipeline ran on %o orders over %o signatures; %o orders skipped (not star-invariant); total %o sec\n",
+    n_ran, n_sigs, n_skipped, Cputime(t_total);
+
+// Pin the current coverage. If any count changes, the norm-Euclidean
+// landscape changed — a star order was found or reclassified (he-ma01), a
+// signature was added to the lists in package-make.mag, or the FD pipeline
+// regressed. Update these counts deliberately in the same commit.
+assert n_ran eq 13;
+assert n_sigs eq 8;
+assert n_skipped eq 10;
+
+printf "test-44-twelve-squares-smoke.mag: OK\n";
+quit;

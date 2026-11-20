@@ -1,0 +1,201 @@
+// test-involutions-05.mag
+//
+// PREAMBLE: Q1 vs Q4 apparent contradiction.
+// Q4 gave f_i o f_j o f_i = f_j for all covariant pairs.
+// This is not contradicted by Q1 (f_i o f_j not in list): it is a trivial
+// consequence of commutativity (Q2).  Since f_i and f_j commute:
+//   f_i o f_j o f_i = f_j o f_i o f_i = f_j o id = f_j.
+// So Q4 = Q2 in disguise.  No new information.
+//
+// ORBITS UNDER COVARIANT GROUP ACTION ON CONTRAVARIANT INVOLUTIONS:
+//
+// Covariant:     P (prime_mat),  sigma (transported-parity),  theta (Cartan)
+// Contravariant: adj,            tau (transported-reversal),   rt (reversal-transpose)
+//
+// The covariant group G = <P, sigma, theta> (each of order 2, abelian by Q2)
+// acts on contravariant involutions in two natural ways:
+//
+//  (A) CONJUGATION:   g . f = g o f o g   (trivial iff everything commutes)
+//  (B) LEFT ACTION:   g . f = g o f
+//      (covariant o contravariant = contravariant, so this maps contra -> contra)
+//
+// For (B) we close {adj, tau, rt} under the action of all 8 group elements
+// g in G = {id, P, sigma, theta, Psigma, Ptheta, sigtheta, Psigtheta}
+// and report the full orbits.
+//
+// Run from magma/test/:
+//   magma test-involutions-05.mag
+
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+P32<a0,a1,a2,a12, b0,b1,b2,b12, c0,c1,c2,c12, d0,d1,d2,d12,
+    e0,e1,e2,e12, f0,f1,f2,f12, g0,g1,g2,g12, h0,h1,h2,h12>
+    := PolynomialRing(Q, 32);
+F32 := FieldOfFractions(P32);
+cl32 := CliffordAlgebra(F32, DiagonalMatrix([F32!(-1), F32!(-1)]));
+function mk(x0,x1,x2,x12) return cl32![F32!x0,F32!x1,F32!x2,F32!x12]; end function;
+
+// Generic matrix (first 16 vars only — enough for orbit/equality tests)
+A := Matrix(2,2,[cl32|
+    mk(a0,a1,a2,a12), mk(b0,b1,b2,b12),
+    mk(c0,c1,c2,c12), mk(d0,d1,d2,d12)]);
+
+// Second matrix (for multiplicativity sanity checks)
+B := Matrix(2,2,[cl32|
+    mk(e0,e1,e2,e12), mk(f0,f1,f2,f12),
+    mk(g0,g1,g2,g12), mk(h0,h1,h2,h12)]);
+
+// ---------------------------------------------------------------------------
+// Involutions
+// ---------------------------------------------------------------------------
+function P_fn(M)
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|prime(a),prime(b),prime(cc),prime(d)]);
+end function;
+function sigma_fn(M)
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|prime(a),-prime(b),-prime(cc),prime(d)]);
+end function;
+function theta_fn(M)
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|prime(d),-prime(cc),-prime(b),prime(a)]);
+end function;
+function adj_fn(M)
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|star(d),-star(b),-star(cc),star(a)]);
+end function;
+function tau_fn(M)
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|bar(d),bar(b),bar(cc),bar(a)]);
+end function;
+function rt_fn(M)
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|star(a),star(cc),star(b),star(d)]);
+end function;
+function id_fn(M) return M; end function;
+
+// ---------------------------------------------------------------------------
+// Build the full covariant group G = <P, sigma, theta> (order divides 8)
+// Each element stored as a function and a name
+// ---------------------------------------------------------------------------
+function compose(f, g) return func<M | f(g(M))>; end function;
+
+Psig   := compose(P_fn,   sigma_fn);
+Pth    := compose(P_fn,   theta_fn);
+sigth  := compose(sigma_fn, theta_fn);
+Psigth := compose(P_fn,   compose(sigma_fn, theta_fn));
+
+G_fns   := [id_fn, P_fn, sigma_fn, theta_fn, Psig, Pth, sigth, Psigth];
+G_names := ["id", "P", "sigma", "theta", "P*sigma", "P*theta",
+            "sigma*theta", "P*sigma*theta"];
+
+// Verify these 8 are distinct on A
+"=== Verifying the 8 covariant group elements are distinct ===";
+imgs := [g(A) : g in G_fns];
+all_distinct := #{ i : i in [1..8], j in [1..8] | i lt j and imgs[i] eq imgs[j] } eq 0;
+Sprintf("All 8 elements distinct: %o  (group order = %o)",
+    all_distinct, #{imgs[i] : i in [1..8]});
+
+// ---------------------------------------------------------------------------
+// Verify G is closed under composition (check on A)
+// ---------------------------------------------------------------------------
+"=== Verifying G is closed (Cayley table consistency) ===";
+closed := true;
+for i in [1..8] do
+    for j in [1..8] do
+        comp_img := G_fns[i](G_fns[j](A));
+        if not exists{k : k in [1..8] | imgs[k] eq comp_img} then
+            closed := false;
+            Sprintf("  NOT CLOSED: %o o %o", G_names[i], G_names[j]);
+        end if;
+    end for;
+end for;
+Sprintf("G closed under composition: %o", closed);
+
+// ---------------------------------------------------------------------------
+// (A) CONJUGATION ACTION  g . f_con = g o f_con o g
+// ---------------------------------------------------------------------------
+"\n=== (A) Conjugation action: g . f_con = g o f_con o g ===";
+
+con_fns   := [adj_fn, tau_fn, rt_fn];
+con_names := ["adj",  "tau",  "rt"];
+
+for ci in [1..3] do
+    Sprintf("Orbit of %o under conjugation:", con_names[ci]);
+    orbit := {@ con_fns[ci](A) @};   // track orbit as set of matrix images on A
+    for gi in [1..8] do
+        g := G_fns[gi];
+        conj := g(con_fns[ci](g(A)));  // g o f_con o g applied to A
+        // name it
+        name := "NEW";
+        for cj in [1..3] do
+            if conj eq con_fns[cj](A) then name := con_names[cj]; break; end if;
+        end for;
+        if name eq "NEW" then
+            for gj in [1..8] do
+                if conj eq G_fns[gj](A) then name := "COV:" cat G_names[gj]; break; end if;
+            end for;
+        end if;
+        Include(~orbit, conj);
+        Sprintf("  g=%o: g.%o = %o", G_names[gi], con_names[ci], name);
+    end for;
+    Sprintf("  Orbit size: %o", #orbit);
+end for;
+
+// ---------------------------------------------------------------------------
+// (B) LEFT-MULTIPLICATION ACTION  g . f_con = g o f_con
+// ---------------------------------------------------------------------------
+"\n=== (B) Left-multiplication action: g . f_con = g o f_con ===";
+
+// Collect image of each (g, f_con) pair as a matrix value on A; name it
+function name_mat(img, con_fns, con_names, G_fns, G_names, A)
+    for ci in [1..#con_fns] do
+        if img eq con_fns[ci](A) then return con_names[ci]; end if;
+    end for;
+    for gi in [1..#G_fns] do
+        if img eq G_fns[gi](A) then return "COV:" cat G_names[gi]; end if;
+    end for;
+    return "NEW";
+end function;
+
+// Collect orbit labels (as name-strings) for each starting contravariant
+orbit_labels := [[] : i in [1..3]];   // orbit_labels[ci] = seq of name strings
+orbit_imgs   := [[] : i in [1..3]];   // orbit_imgs[ci]   = seq of matrix images on A
+
+for ci in [1..3] do
+    Sprintf("Orbit of %o under left multiplication:", con_names[ci]);
+    for gi in [1..8] do
+        img := G_fns[gi](con_fns[ci](A));
+        nm  := name_mat(img, con_fns, con_names, G_fns, G_names, A);
+        Append(~orbit_labels[ci], nm);
+        Append(~orbit_imgs[ci],   img);
+        Sprintf("  %o . %o = %o", G_names[gi], con_names[ci], nm);
+    end for;
+    // Distinct orbit elements (by matrix equality)
+    distinct := 0;
+    seen := [];
+    for img in orbit_imgs[ci] do
+        if not exists{s : s in seen | s eq img} then
+            distinct +:= 1; Append(~seen, img);
+        end if;
+    end for;
+    Sprintf("  Distinct orbit elements: %o", distinct);
+end for;
+
+// Check which pairs of orbits coincide (same set of matrix images)
+"\n=== Orbit equality under left multiplication ===";
+for ci in [1..3] do
+    for cj in [ci+1..3] do
+        // orbit_ci subset of orbit_cj and vice versa
+        ci_in_cj := &and[exists{img2 : img2 in orbit_imgs[cj] | img eq img2}
+                         : img in orbit_imgs[ci]];
+        cj_in_ci := &and[exists{img1 : img1 in orbit_imgs[ci] | img eq img1}
+                         : img in orbit_imgs[cj]];
+        same := ci_in_cj and cj_in_ci;
+        Sprintf("orbit(%o) = orbit(%o): %o", con_names[ci], con_names[cj], same);
+    end for;
+end for;
+
+"\nDone.";

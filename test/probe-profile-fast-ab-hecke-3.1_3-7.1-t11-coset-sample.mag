@@ -1,0 +1,163 @@
+/*
+probe-profile-fast-ab-hecke-3.1_3-7.1-t11-coset-sample.mag
+
+Profile a bounded sample of the p=11 stored-transversal coset lookup used by
+the fast abelianization Hecke route for
+
+  Gamma0 label: 3.1_3.m144.48.24.1.9.3.1.1.7.1
+
+The full T_11 probe stalls inside the p=11 delta coset_table.  This file
+samples the same lookup path so Magma can report where the time goes without
+waiting for the full 1464-row table.
+
+Run from magma/test/:
+  magma probe-profile-fast-ab-hecke-3.1_3-7.1-t11-coset-sample.mag
+*/
+
+SetColumns(0);
+Z := Integers();
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+ORDER_LABEL := "3.1_3.m144.48.24.1.9.3.1.1";
+P_HEC       := 11;
+SAMPLE_ROWS := 50;
+SAMPLE_GENS := 10;
+
+printf "=== profile p=%o delta coset lookup sample ===\n", P_HEC;
+printf "order = %o\n", ORDER_LABEL;
+printf "target_sample_rows=%o target_sample_gens=%o\n\n", SAMPLE_ROWS, SAMPLE_GENS;
+
+SL2O   := clifford_bianchi_group(ORDER_LABEL);
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+procedure tick(label, ~last)
+    now := Cputime();
+    printf "CHECKPOINT %-34o step=%.2os total=%.2os\n", label, now-last, now-T0;
+    last := now;
+end procedure;
+
+function coerce_mats(M2, S)
+    return [M2 ! Eltseq(M) : M in S];
+end function;
+
+function gamma0_diag_1_p_mat_test(SL2O, p)
+    O_loc := clifford_order(SL2O);
+    return func<m | (m[2][1] / p) in O_loc>;
+end function;
+
+function transversal_with_identity_first_mem(mem, T_in)
+    T   := T_in;
+    id  := T[1]^0;
+    pos := 0;
+    for i in [1..#T] do
+        if mem(T[i]) then
+            pos := i;
+            break;
+        end if;
+    end for;
+    assert pos ne 0;
+    T[pos] := id;
+    if pos ne 1 then
+        tmp := T[1];
+        T[1] := T[pos];
+        T[pos] := tmp;
+    end if;
+    return T;
+end function;
+
+last := Cputime();
+delta := M2 ! [cl_mag | 1, 0, 0, P_HEC];
+_, _, _ := load_Gamma0_fp(SL2O, delta);
+if not IsDefined(SL2O`gamma0fp_dict, delta) then
+    _, _, _ := Gamma0_fp(SL2O, delta);
+end if;
+assert IsDefined(SL2O`gamma0fp_dict, delta);
+tick("load/derive delta Gamma0", ~last);
+
+d_delta := SL2O`gamma0fp_dict[delta];
+mem_delta := gamma0_diag_1_p_mat_test(SL2O, P_HEC);
+T_delta := coerce_mats(M2, d_delta["right_transversal_matrix"]);
+T_delta := transversal_with_identity_first_mem(mem_delta, T_delta);
+T_delta_inv := [t^(-1) : t in T_delta];
+mat_gens := coerce_mats(M2, matrix_generators(SL2O));
+assert mem_delta(T_delta[1]);
+
+if #T_delta lt SAMPLE_ROWS then
+    SAMPLE_ROWS := #T_delta;
+end if;
+if #mat_gens lt SAMPLE_GENS then
+    SAMPLE_GENS := #mat_gens;
+end if;
+if SAMPLE_ROWS le 1 then
+    sample_idxs := [Z | 1];
+else
+    sample_idxs := Sort(SetToSequence({
+        1 + ((s - 1) * (#T_delta - 1)) div (SAMPLE_ROWS - 1)
+        : s in [1..SAMPLE_ROWS]
+    }));
+end if;
+SAMPLE_ROWS := #sample_idxs;
+
+printf "delta ambient index=%o matrix_gens=%o\n", #T_delta, #mat_gens;
+printf "actual_sample_rows=%o actual_sample_gens=%o\n", SAMPLE_ROWS, SAMPLE_GENS;
+tick("coerce transversals/gens", ~last);
+
+printf "\n=== Current package lookup sample ===\n";
+rep_delta := right_transversal_rep_func(SL2O, mem_delta, T_delta);
+m0 := GetMemoryUsage();
+t_current := Cputime();
+
+SetProfile(true);
+current_hits := 0;
+for j in [1..SAMPLE_GENS] do
+    for i in sample_idxs do
+        rep := rep_delta(T_delta[i] * mat_gens[j]);
+        idx := Index(T_delta, rep);
+        assert idx ne 0;
+        current_hits +:= idx;
+    end for;
+end for;
+SetProfile(false);
+
+t_current := Cputime(t_current);
+m1 := GetMemoryUsage();
+printf "current lookup checksum=%o cpu=%.2os memory_delta=%o MB\n",
+    current_hits, t_current, (m1-m0) div (1024*1024);
+
+printf "\n=== Profile top 20 by total time: current lookup ===\n";
+ProfilePrintByTotalTime(:Max := 20);
+
+printf "\n=== Inverse-precomputed lookup timing sample ===\n";
+t_fast := Cputime();
+fast_hits := 0;
+for j in [1..SAMPLE_GENS] do
+    for i in sample_idxs do
+        M := T_delta[i] * mat_gens[j];
+        found := 0;
+        for k in [1..#T_delta] do
+            if mem_delta(M * T_delta_inv[k]) then
+                found := k;
+                break;
+            end if;
+        end for;
+        assert found ne 0;
+        fast_hits +:= found;
+    end for;
+end for;
+t_fast := Cputime(t_fast);
+if t_fast gt 0 then
+    printf "inverse-precomputed checksum=%o cpu=%.2os speedup=%.2ox\n",
+        fast_hits, t_fast, t_current / t_fast;
+else
+    printf "inverse-precomputed checksum=%o cpu=%.2os speedup=undefined\n",
+        fast_hits, t_fast;
+end if;
+
+printf "\nDONE total=%.2os\n", Cputime(T0);
+quit;

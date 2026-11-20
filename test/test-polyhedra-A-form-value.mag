@@ -1,0 +1,95 @@
+// test-polyhedra-A-form-value.mag
+// lorentz_form_value(u::CliffOrdElt) matches reduced norm: a^2+b^2 for Gaussian,
+// a^2+7*b^2 for Q(sqrt(-7)), a^2+b^2+c^2 for Hurwitz.
+// Run from magma/test/ with:  magma test-polyhedra-A-form-value.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+Q := Rationals();
+
+printf "=== test-polyhedra-A-form-value ===\n";
+nerr := 0;
+
+//----------------------------------------------------------------------
+// 1. Gaussian order (a_1=1): Q(a+b*i) = a^2 + b^2
+printf "--- Gaussian Z[i] ---\n";
+cl_g := clifford_algebra(Q, [-1]);
+O_g  := maximal_orders(cl_g)[1];
+I_g  := get_I(cl_g)[1];   // generator i with i^2=-1
+
+cases_g := [
+    <O_g ! (cl_g!0),              Q!0,  "0">,
+    <O_g ! (cl_g!1),              Q!1,  "1: 1">,
+    <O_g ! I_g,                   Q!1,  "i: 1">,
+    <O_g ! (cl_g!1 + I_g),        Q!2,  "1+i: 2">,
+    <O_g ! (3*cl_g!1 + 4*I_g),    Q!25, "3+4i: 25">
+];
+
+for c in cases_g do
+    got := lorentz_form_value(c[1]);
+    if got ne c[2] then
+        printf "FAIL [%o]: got %o, expected %o\n", c[3], got, c[2];
+        nerr +:= 1;
+    else
+        printf "  pass: %o  Q=%o\n", c[3], got;
+    end if;
+end for;
+
+//----------------------------------------------------------------------
+// 2. Q(sqrt(-7)) order (a_1=7): Q(a+b*sqrt(-7)) = a^2 + 7*b^2
+printf "--- Q(sqrt(-7)) ---\n";
+cl_7 := clifford_algebra(Q, [-7]);
+O_7  := maximal_orders(cl_7)[1];
+I_7  := get_I(cl_7)[1];   // generator with square -7
+
+cases_7 := [
+    <O_7 ! (cl_7!0),             Q!0,  "0">,
+    <O_7 ! (cl_7!1),             Q!1,  "1">,
+    <O_7 ! I_7,                  Q!7,  "sqrt(-7): 7">,
+    <O_7 ! (cl_7!1 + I_7),       Q!8,  "1+sqrt(-7): 8">,
+    <O_7 ! (2*cl_7!1 + I_7),     Q!11, "2+sqrt(-7): 11">
+];
+
+for c in cases_7 do
+    got := lorentz_form_value(c[1]);
+    if got ne c[2] then
+        printf "FAIL [%o]: got %o, expected %o\n", c[3], got, c[2];
+        nerr +:= 1;
+    else
+        printf "  pass: %o  Q=%o\n", c[3], got;
+    end if;
+end for;
+
+//----------------------------------------------------------------------
+// 3. Hurwitz order (a_1=a_2=1): Q(a+b*i+c*j) = a^2+b^2+c^2
+printf "--- Hurwitz (a_1=a_2=1) ---\n";
+cl_h := clifford_algebra(Q, [-1,-1]);
+O_h  := maximal_orders(cl_h)[1];
+I1   := get_I(cl_h)[1];   // first generator
+I2   := get_I(cl_h)[2];   // second generator
+
+cases_h := [
+    <O_h ! (cl_h!0),                   Q!0,  "0">,
+    <O_h ! (cl_h!1),                   Q!1,  "1">,
+    <O_h ! I1,                         Q!1,  "i">,
+    <O_h ! I2,                         Q!1,  "j">,
+    <O_h ! (cl_h!1 + I1 + I2),         Q!3,  "1+i+j: 3">,
+    <O_h ! (2*cl_h!1 + 3*I1 + I2),     Q!14, "2+3i+j: 14">
+];
+
+for c in cases_h do
+    got := lorentz_form_value(c[1]);
+    if got ne c[2] then
+        printf "FAIL [%o]: got %o, expected %o\n", c[3], got, c[2];
+        nerr +:= 1;
+    else
+        printf "  pass: %o  Q=%o\n", c[3], got;
+    end if;
+end for;
+
+if nerr eq 0 then
+    printf "ALL PASS\n";
+else
+    printf "%o FAILURES\n", nerr;
+    error "test-polyhedra-A-form-value FAILED";
+end if;

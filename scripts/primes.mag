@@ -1,0 +1,58 @@
+function cg_up_to(ord, upper:lower:=1)
+    bb:=basis(ord);
+    cl:=clifford_algebra(ord);
+    // lat:=get_cliff_lattice(ord);
+    diag := DiagonalMatrix([AbsoluteValue(Eltseq(cl.i^2)[1]): i in [1..Dimension(cl)]]);
+    scale := LCM([Denominator(i): i in Eltseq(b), b in bb]);
+    diaglat := LatticeWithGram(diag);
+    ord_basis := [diaglat|Eltseq(scale*i): i in bb];
+    subdiag := sub<diaglat|ord_basis>;
+    shorts := ShortVectors(subdiag,lower*scale^2,upper*scale^2);
+    elts := [];
+    for s in shorts do
+      coords := Solution(Matrix(ord_basis),Vector(s[1]));
+      cdiv := &+[coords[i]*bb[i]: i in [1..#bb]];
+      assert cdiv in ord and nm(cdiv) eq s[2]/scale^2;
+      Append(~elts,<cdiv,Z!(s[2]/scale^2)>);
+    end for;
+    return elts;
+    /* M:=Matrix([Eltseq(x) : x in basis(ord)]);
+    lat:=Lattice(M);
+    
+    shorts:=ShortVectors(lat,lower,upper);
+    shorts_cg:=[];
+    for short in shorts do
+        elt:=&+[Coordinates(short[1])[i]*bb[i] : i in [1..#bb]];
+        if in_clifford_group(cl!elt) then
+            Append(~shorts_cg,<elt,short[2]>);
+        end if;
+    end for;
+    return shorts_cg;*/
+end function;
+
+function cg_of_norm(ord,p)
+    return [x[1] : x  in cg_up_to(ord,p:lower:=p)];
+end function;
+
+function partition(B0,test)
+    partitions:=[];
+    B:=B0;
+    while #B ne 0 do
+        x:=B[1];
+        A:={@ y : y in B| test(x,y) @};
+        B:={@ y : y in B| not y in A @};
+        Append(~partitions,A);
+    end while;
+    return partitions;
+end function;
+
+function primes_of_size(ord,p)
+    primes:=cg_of_norm(ord,p);
+    test:=func<x,y|x*y^(-1) in ord>;
+    sets:=partition(primes,test);
+    return [x[1] : x in sets];
+end function;
+
+function primes_up_to(ord,n)
+    return &cat[primes_of_size(ord,p) : p in PrimesUpTo(n)];
+end function;

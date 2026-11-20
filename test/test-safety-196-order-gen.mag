@@ -1,0 +1,52 @@
+// test-safety-196-order-gen.mag
+// Safety check: verify maximal_orders still generates correct output after #196.
+// Writes to DATA/test-safety-196/ instead of DATA/ to avoid touching live data.
+// Run from magma/:  magma test/test-safety-196-order-gen.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("hecke.spec");
+SetLMFDBRootFolder(".");
+SetVerbose("Clifford", 0);
+
+// Use a custom root so writes go to the test directory.
+// get_data_folder() appends DATA/ to the root, so ROOT/DATA/orders/ is the write target.
+DATA_ROOT := "safety-196-root";
+
+// --- Hurwitz order: Cl(Q, [-1,-1,-1]) ---
+// Expected: 1 maximal order (the Hurwitz quaternions), discriminant -64, is_maximal = t.
+
+cl := clifford_algebra(Q, [-1,-1,-1]);
+T0 := Cputime();
+ords := maximal_orders(cl);
+T1 := Sprintf("%o", Cputime(T0));
+
+printf "Found %o order(s) for [-1,-1,-1] in %o sec\n", #ords, T1;
+assert #ords eq 1;
+
+O := ords[1];
+printf "  discriminant: %o\n", discriminant(O);
+printf "  is_maximal (attr): %o\n", O`is_maximal;
+printf "  is_maximal (recomputed): %o\n", is_maximal(O);
+assert O`is_maximal;
+assert is_maximal(O);
+
+// Write to the test directory
+SetLMFDBRootFolder(DATA_ROOT);
+expected_path := get_lmfdb_clifford_order_path(cl);
+printf "Writing to: %o\n", expected_path;
+write_lmfdb_clifford_orders(cl, ords: timing := T1);
+
+// Verify the file was written
+f := Open(expected_path, "r");
+line := Gets(f);
+delete f;
+printf "Written line (first 120 chars): %o\n", line[1..Min(120,#line)];
+assert #line gt 0;
+
+// Read it back and check is_maximal
+loaded := read_lmfdb_clifford_orders(cl);
+assert #loaded eq 1;
+printf "  loaded is_maximal: %o\n", loaded[1]`is_maximal;
+assert loaded[1]`is_maximal;
+
+printf "test-safety-196-order-gen.mag: OK\n";

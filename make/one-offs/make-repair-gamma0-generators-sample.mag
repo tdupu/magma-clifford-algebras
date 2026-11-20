@@ -1,0 +1,168 @@
+// make-repair-gamma0-generators-sample.mag
+//
+// Bounded local-only repair trial for hecke#335.
+//
+// This script repairs only the labels listed in TARGETS. It never enumerates
+// all Gamma0 records and never recomputes Gamma0_fp. The repair intrinsic
+// writes active DATA/gamma0 records, so this is intentionally a trial driver,
+// not an audit.
+//
+// Run from magma/make/one-offs/:
+//   magma make-repair-gamma0-generators-sample.mag
+//
+// Optional:
+//   TARGETS=logs/gamma0-repair-sample-100.txt magma make-repair-gamma0-generators-sample.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+System("mkdir -p logs");
+log_path := "logs/make-repair-gamma0-generators-sample.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+procedure sample_summary(processed, repaired, already_clean, postcheck_failed, exceptions)
+    tee(Sprintf("SUMMARY processed=%o repaired=%o already_clean=%o postcheck_failed=%o exceptions=%o",
+                processed, repaired, already_clean, postcheck_failed, exceptions));
+end procedure;
+
+env_targets := Trim(GetEnv("TARGETS"));
+targets_path := (env_targets ne "") select env_targets
+                else "logs/gamma0-repair-sample-100.txt";
+
+tee("=======================================================");
+tee("make-repair-gamma0-generators-sample.mag");
+tee("=======================================================");
+tee("TARGETS=" * targets_path);
+tee("Log: " * log_path);
+tee("Guardrails: local DATA only; no UPF pull/push; no broad sweep; no Gamma0_fp recompute.");
+
+exists_targets := Trim(Pipe("test -f " * targets_path * " && echo yes || echo no", ""));
+error if exists_targets ne "yes", "TARGETS file not found: " * targets_path;
+
+target_lines := Split(Read(targets_path), "\n");
+targets := [];
+
+for raw_line in target_lines do
+    line := Trim(raw_line);
+    if #line eq 0 then continue; end if;
+    if line[1] eq "#" then continue; end if;
+
+    split_at := Index(line, " ");
+    if split_at eq 0 then
+        split_at := Index(line, CodeToString(9));
+    end if;
+    if split_at eq 0 then
+        error "Malformed target line: " * raw_line;
+    end if;
+
+    order_label := Trim(line[1..split_at-1]);
+    item_label  := Trim(line[split_at+1..#line]);
+    if #order_label eq 0 or #item_label eq 0 then
+        error "Malformed target line: " * raw_line;
+    end if;
+    Append(~targets, <order_label, item_label>);
+end for;
+
+tee(Sprintf("Loaded %o targets", #targets));
+error if #targets ne 100, Sprintf("Expected exactly 100 targets; got %o", #targets);
+
+data_folder := get_data_folder();
+gamma0_dir  := data_folder * "gamma0/";
+
+n_processed        := 0;
+n_repaired         := 0;
+n_already_clean    := 0;
+n_postcheck_failed := 0;
+n_exception        := 0;
+
+current_order := "";
+SL2O := 0;  // placeholder; assigned after each order load.
+
+T0_cpu  := Cputime();
+T0_wall := Realtime();
+
+for pair in targets do
+    order_label := pair[1];
+    item_label  := pair[2];
+    item_path   := gamma0_dir * order_label * "/" * item_label;
+
+    exists_item := Trim(Pipe("test -f " * item_path * " && echo yes || echo no", ""));
+    error if exists_item ne "yes", "Target file not found in active DATA: " * item_path;
+
+    if order_label ne current_order then
+        tee("");
+        tee("--- Order: " * order_label * " ---");
+        try
+            SL2O := clifford_bianchi_group(order_label);
+            current_order := order_label;
+        catch e
+            n_exception +:= 1;
+            tee("EXCEPTION order_load " * order_label * " error=" * e`Object);
+            sample_summary(n_processed, n_repaired, n_already_clean, n_postcheck_failed, n_exception);
+            error "SAMPLE ABORT: could not load order " * order_label;
+        end try;
+    end if;
+
+    tee("processing " * item_label * " ...");
+
+    try
+        pre_ok, pre_np, pre_nf, pre_first :=
+            certify_gamma0_stored_matrix_presentation(SL2O, item_label
+                : verbose := false, fail_fast := true);
+
+        if pre_ok then
+            n_processed +:= 1;
+            n_already_clean +:= 1;
+            tee(Sprintf("ALREADY_CLEAN %o pre_npass=%o pre_nfail=%o",
+                        item_label, pre_np, pre_nf));
+            continue;
+        end if;
+
+        was_repaired := repair_gamma0_generators(SL2O, item_label : verbose := false);
+
+        post_ok, post_np, post_nf, post_first :=
+            certify_gamma0_stored_matrix_presentation(SL2O, item_label
+                : verbose := false, fail_fast := false);
+
+        n_processed +:= 1;
+
+        if post_ok then
+            if was_repaired then
+                n_repaired +:= 1;
+                tee(Sprintf("REPAIRED %o pre_first_fail=%o post_npass=%o post_nfail=%o",
+                            item_label, pre_first, post_np, post_nf));
+            else
+                n_already_clean +:= 1;
+                tee(Sprintf("ALREADY_CLEAN %o pre_first_fail=%o post_npass=%o post_nfail=%o",
+                            item_label, pre_first, post_np, post_nf));
+            end if;
+        else
+            n_postcheck_failed +:= 1;
+            tee(Sprintf("POSTCHECK_FAILED %o pre_first_fail=%o post_npass=%o post_nfail=%o post_first_fail=%o",
+                        item_label, pre_first, post_np, post_nf, post_first));
+            sample_summary(n_processed, n_repaired, n_already_clean, n_postcheck_failed, n_exception);
+            error "SAMPLE ABORT: postcheck failed for " * item_label;
+        end if;
+
+    catch e
+        n_exception +:= 1;
+        tee(Sprintf("EXCEPTION %o error=%o", item_label, e`Object));
+        sample_summary(n_processed, n_repaired, n_already_clean, n_postcheck_failed, n_exception);
+        error "SAMPLE ABORT: exception while processing " * item_label;
+    end try;
+end for;
+
+tee("");
+tee("=======================================================");
+sample_summary(n_processed, n_repaired, n_already_clean, n_postcheck_failed, n_exception);
+tee(Sprintf("Runtime cpu=%os wall=%os", Cputime(T0_cpu), Realtime() - T0_wall));
+tee("Result: COMPLETE");
+tee("=======================================================");

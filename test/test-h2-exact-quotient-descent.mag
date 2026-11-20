@@ -1,0 +1,81 @@
+// A rational change of basis of three degree-two generators plus acyclic pairs.
+SetQuitOnError(true);
+SetAssertions(3);
+for name in ["FEATURE_SPEC", "FEATURE_DATA_ROOT", "FEATURE_REPO_ROOT",
+             "FEATURE_TEST_ROOT", "FEATURE_SOURCE_ROOT"] do
+    assert #GetEnv(name) gt 0;
+end for;
+assert GetEnv("FEATURE_SOURCE_ROOT") eq GetEnv("FEATURE_REPO_ROOT");
+AttachSpec(GetEnv("FEATURE_SPEC"));
+SetLMFDBRootFolder(GetEnv("FEATURE_DATA_ROOT"));
+assert GetLMFDBRootFolder() eq GetEnv("FEATURE_DATA_ROOT");
+Q := Rationals();
+Z := func<r,c | ZeroMatrix(Q,r,c)>;
+D1 := Matrix(Q,1,2,[1,0]);
+oldD2 := Matrix(Q,2,5,[0,0,0,0,0, 1,0,0,0,0]);
+oldD3 := Matrix(Q,5,1,[0,0,0,0,1]);
+P := Matrix(Q,5,5,[1,1/2,0,0,1/3, 0,1,2/3,0,0,
+                   0,0,1,3/5,0, 0,0,0,1,5/7, 0,0,0,0,1]);
+assert Determinant(P) eq 1;
+D2 := oldD2*P;
+D3 := P^-1*oldD3;
+assert D1*D2 eq Z(1,5) and D2*D3 eq Z(2,1);
+C := RationalChainComplex(D1,D2,D3);
+H := CohomologyQuotient(C,2);
+assert CohomologyDimension(H) eq 3;
+assert Dimension(CocycleSpace(H)) eq 4;
+assert Dimension(CoboundarySpace(H)) eq 1;
+assert BaseRing(CohomologyRepresentatives(H)) eq Q;
+// Pair with the three explicitly known homology cycles, not returned coordinates.
+selector := Matrix(Q,5,3,[0,0,0, 1,0,0, 0,1,0, 0,0,1, 0,0,0]);
+cycles := P^-1*selector;
+assert D2*cycles eq Z(2,3);
+U := CohomologyRepresentatives(H);
+periods := U*cycles;
+assert Determinant(periods) ne 0;
+assert U*D3 eq Z(3,1);
+for z0 in [Vector(Q,[17/19,2/3,-5/7,11/13,0]),
+           Vector(Q,[1/1000000007,0,1/1000000009,-1/1000000033,0])] do
+    z := z0*P;
+    expected := Vector(Q,[z0[2],z0[3],z0[4]]);
+    coords := CohomologyCoordinates(H,z);
+    assert coords*periods eq expected;
+    assert CohomologyCoordinates(H,z+(23/29)*Rows(P)[1]) eq coords;
+    // Lift a class specified by independently computed periods.
+    lift := CohomologyRepresentative(H,expected*periods^-1);
+    oldlift := lift*P^-1;
+    assert Vector(Q,[oldlift[2],oldlift[3],oldlift[4]]) eq expected;
+    assert oldlift[5] eq 0;
+end for;
+assert CohomologyCoordinates(H,Rows(P)[1]) eq Vector(Q,[0,0,0]);
+M := (1/7)*Matrix(Q,3,3,[2,1,0, 0,3,1, 1,0,5]);
+oldF2 := Z(5,5);
+oldF2[1,1] := 13;
+oldF2[5,5] := 17;
+for i,j in [1..3] do oldF2[i+1,j+1] := M[i,j]; end for;
+for i in [1..3] do oldF2[i+1,1] := Q!i/(2*i+9); end for;
+F0 := Matrix(Q,1,1,[11]);
+F1 := DiagonalMatrix(Q,[11,13]);
+F2 := P^-1*oldF2*P;
+F3 := Matrix(Q,1,1,[17]);
+assert D1*F1 eq F0*D1;
+assert D2*F2 eq F1*D2 and D3*F3 eq F2*D3;
+A := HeckeOnH2(H,F1,F2,F3);
+T := CohomologyMatrix(A);
+assert T*periods eq periods*M;
+assert Trace(T) eq 10/7;
+assert Determinant(T) eq 31/343;
+assert CohomologyMatrix(InducedH2Map(H,F1,F2,F3)) eq T;
+B := Matrix(Q,1,5,Eltseq(Basis(CoboundarySpace(H))[1]));
+assert U*F2 eq CoboundaryCorrection(A)*B+T*U;
+assert Nrows(CoboundaryCorrection(A)) eq 3;
+assert Ncols(CoboundaryCorrection(A)) eq 1;
+// Explicit chain homotopy: add K*D2 in degree 2 and D2*K in degree 1.
+K := Z(5,2); K[3,2] := 19/23;
+A2 := HeckeOnH2(H,F1+D2*K,F2+K*D2,F3);
+assert CohomologyMatrix(A2) eq T;
+// Zero and rationally rescaled operators must not be silently normalized.
+assert CohomologyMatrix(HeckeOnH2(H,Z(2,2),Z(5,5),Z(1,1))) eq Z(3,3);
+assert CohomologyMatrix(HeckeOnH2(H,F1/37,F2/37,F3/37)) eq T/37;
+print "FEATURE_TEST_OK h2-exact-quotient-descent";
+quit;

@@ -1,0 +1,135 @@
+/*
+test-q7-level12-full-data.mag
+
+Full data for Q(√-7) Γ₀(12) at items .12.2, .12.3, .12.4 (skipping .12.1
+which has index=360 and requires hours of computation).
+
+For each item computes stored vs. first-principles values for:
+  manin_rank, homological_rank, num_cusps, index, defining_matrix.
+Checks the formula: manin_rank = homological_rank + #cusps - 1.
+Also computes Hecke eigenvalues at good primes (gcd(p,84)=1).
+
+NOTE: relative_h1 must be passed right_transversal_matrix from the
+gamma0fp_dict or it returns wrong results (recomputes with different ordering).
+
+Run from magma/test/:  magma test-q7-level12-full-data.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+printf "=== Q(sqrt(-7)) Gamma_0(12) full data ===\n";
+printf "Start: CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime()-T0_wall;
+
+order_label := "2.7.m7.28.14.1.7.7.1.1";
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_mag, 2);
+
+good_primes := [5, 11, 13, 17, 19, 23];
+conductor   := 84;  // 12 * 7
+printf "Order: %o  (disc=%o)\n", order_label,
+    AbsoluteValue(Integers() ! discriminant(O));
+printf "Level: 12  conductor: %o = 2^2 * 3 * 7\n", conductor;
+printf "Good primes: %o\n\n", good_primes;
+
+// .12.1 has index=360 — too slow for this script, skip it.
+items := ["2.7.m7.28.14.1.7.7.1.1.12.2",
+          "2.7.m7.28.14.1.7.7.1.1.12.3",
+          "2.7.m7.28.14.1.7.7.1.1.12.4"];
+
+for gamma0_label in items do
+    printf "============================================================\n";
+    printf "ITEM: %o\n", gamma0_label;
+    printf "============================================================\n";
+
+    fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+    X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+
+    D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+    D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+
+    printf "\n1. DEFINING MATRIX:\n";
+    printf "   D = [[%o, %o], [%o, %o]]\n",
+        D[1][1], D[1][2], D[2][1], D[2][2];
+    printf "   level_norm = %o\n", X_stored`level_norm;
+
+    // --- Build PSigma (uses cached gamma0fp_dict after first call) ---
+    _ := Gamma0_fp(SL2O, D);
+    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+    assert ok;
+    T_mat := d_entry["right_transversal_matrix"];  // SeqEnum[AlgMatElt]
+    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    printf "   [SL2(O) : Gamma_0(D)] index = %o  (stored: %o)\n",
+        d_entry["index"], X_stored`index;
+    printf "   CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime()-T0_wall;
+
+    // --- Manin rank from first principles ---
+    MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2",
+        gamma0_defining_matrix := D, right_transversal := T_mat);
+    manin_computed := rank(MS);
+
+    // --- Homological rank from relative_h1 (must pass right_transversal) ---
+    _, hom_computed := relative_h1(SL2O, PSigma
+        : gamma0_defining_matrix := D, right_transversal := T_mat);
+
+    // --- Cusps (must pass right_transversal for consistent result) ---
+    cusp_reps := cusps(SL2O, PSigma
+        : gamma0_defining_matrix := D, right_transversal := T_mat);
+    cusps_computed := #cusp_reps;
+
+    printf "   CPU=%os wall=%os\n", Cputime(T0_cpu), Realtime()-T0_wall;
+
+    // --- Structured comparison table ---
+    printf "\n=== STORED vs COMPUTED (bug localization table) ===\n";
+    printf "  Stored values (from DATA/gamma0/):\n";
+    printf "    stored manin_rank       = %o\n", X_stored`manin_rank;
+    printf "    stored homological_rank = %o\n", X_stored`homological_rank;
+    printf "    stored num_cusps        = %o\n", X_stored`num_cusps;
+    printf "  Computed from scratch:\n";
+    printf "    computed manin (rank(MS))   = %o\n", manin_computed;
+    printf "    computed hom (relative_h1)  = %o\n", hom_computed;
+    printf "    computed cusps              = %o\n", cusps_computed;
+    formula_val := hom_computed + cusps_computed - 1;
+    printf "  Formula: hom + cusps - 1 = %o + %o - 1 = %o  vs manin = %o  [%o]\n",
+        hom_computed, cusps_computed, formula_val, manin_computed,
+        formula_val eq manin_computed select "OK" else "MISMATCH";
+    printf "  Discrepancies:\n";
+    printf "    stored manin (%o) vs computed (%o): %o\n",
+        X_stored`manin_rank, manin_computed,
+        X_stored`manin_rank eq manin_computed select "MATCH" else "MISMATCH";
+    printf "    stored hom (%o) vs computed (%o): %o\n",
+        X_stored`homological_rank, hom_computed,
+        X_stored`homological_rank eq hom_computed select "MATCH" else "MISMATCH";
+    printf "    stored cusps (%o) vs computed (%o): %o\n",
+        X_stored`num_cusps, cusps_computed,
+        X_stored`num_cusps eq cusps_computed select "MATCH" else "MISMATCH";
+
+    // --- Hecke eigenvalues ---
+    printf "\n5. HECKE EIGENVALUES at good primes (conductor=%o):\n", conductor;
+    printf "   NOTE: eigenvalues may be unreliable due to #316 bug.\n";
+    printf "   p     gcd   eigenvalues\n";
+    printf "   -----+-----+--------------------------------------------------\n";
+    for p in good_primes do
+        alpha_p := M2 ! [cl_mag | p, 0, 0, 1];
+        Tp := ChangeRing(hecke_matrix_tf(MS, alpha_p), Q);
+        chpoly := CharacteristicPolynomial(Tp);
+        rts := Roots(chpoly);
+        if #rts gt 0 then
+            eig_str := Join([Sprintf("%o (x%o)", ev[1], ev[2]) : ev in rts], ", ");
+        else
+            eig_str := Sprintf("char poly=%o (no rational roots)", chpoly);
+        end if;
+        printf "   p=%o  gcd=%o  %o\n", p, GCD(p, conductor), eig_str;
+    end for;
+    printf "   CPU=%os wall=%os\n\n", Cputime(T0_cpu), Realtime()-T0_wall;
+end for;
+
+printf "=== done: CPU=%os wall=%os ===\n", Cputime(T0_cpu), Realtime()-T0_wall;
+quit;

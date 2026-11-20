@@ -1,0 +1,56 @@
+/*
+store-cbmf-ab-hecke-3.1_3-7.1.mag
+
+Persist the two Q-line Hecke eigenvalue systems found by the fast
+abelianization-only computation for
+
+  3.1_3.m144.48.24.1.9.3.1.1.7.1
+
+Run from magma/make/one-offs/hecke-ab/:
+  magma store-cbmf-ab-hecke-3.1_3-7.1.mag
+*/
+
+SetColumns(0);
+Z := Integers();
+
+AttachSpec("../../../hecke.spec");
+SetLMFDBRootFolder("../../../");
+SetVerbose("Clifford", 0);
+
+ORDER_LABEL  := "3.1_3.m144.48.24.1.9.3.1.1";
+GAMMA0_LABEL := "3.1_3.m144.48.24.1.9.3.1.1.7.1";
+PRIMES       := [2, 3, 5, 11, 13];
+
+records := [
+    <"a", [3, 10, 12, 96, 148]>,
+    <"b", [10, 10, 26, 194, 120]>
+];
+
+SL2O := clifford_bianchi_group(ORDER_LABEL);
+dir  := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+_ := Pipe("mkdir -p " * dir, "");
+
+for rec in records do
+    suffix := rec[1];
+    eigs   := rec[2];
+    label  := GAMMA0_LABEL * "-" * suffix;
+
+    ef := New(LMFDBCBMFGamma0Eigenform);
+    ef`label                    := label;
+    ef`order                    := ORDER_LABEL;
+    ef`hecke_eigs               := [[Z ! v] : v in eigs];
+    ef`hecke_eigs_dict          := [];
+    ef`hecke_field_label        := "";
+    ef`hecke_field_poly         := [0, 1];
+    ef`hecke_galois_group_label := "";
+    ef`hecke_primes             := PRIMES;
+    ef`hecke_ring_index         := 1;
+    ef`lmfdb_associated_objects := [];
+    ef`timing                   :=
+        "manual fast abelianization Hecke; T11 total 313.41s; T13 total 1107.94s";
+
+    write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := true);
+    printf "wrote %o  eigs=%o\n", label, eigs;
+end for;
+
+quit;

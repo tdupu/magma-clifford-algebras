@@ -1,0 +1,160 @@
+// test-05-snf.mag
+// Covers README section "Smith Normal Forms".
+//
+// The current package returns SNF in a form related to (gcd, lcm) but
+// scaled by units and with the ordering reversed from the textbook
+// convention.  The contract we test here is:
+//   - L * A * R = D (the certificates work)
+//   - D is diagonal
+//   - D has entries in O
+// We do not assert specific scalar values, since those depend on the
+// unit-normalization conventions in the package and may change.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// d=2: Gaussian integers Z[i]
+cl_g<[Ig]> := clifford_algebra(2, Q);
+Og := get_maximal_orders(cl_g)[1];
+
+A_g := Matrix(2, 2, [cl_g | 3 + Ig[1], cl_g!2, cl_g!1, 1 + Ig[1]]);
+t := Cputime();
+Dg, Lg, Rg := smith_normal_form(A_g, Og);
+printf "[05] smith_normal_form Gaussian non-diag: %o sec\n", Cputime(t);
+assert Lg * A_g * Rg eq Dg;
+assert Dg[1][2] eq cl_g ! 0;
+assert Dg[2][1] eq cl_g ! 0;
+
+// Diagonal normalization
+A_diag := Matrix(2, 2, [cl_g | cl_g!2, cl_g!0, cl_g!0, cl_g!3]);
+Dn, Ln, Rn := smith_normal_form(A_diag, Og);
+assert Ln * A_diag * Rn eq Dn;
+assert Dn[1][2] eq cl_g ! 0;
+assert Dn[2][1] eq cl_g ! 0;
+
+print "[05] Gaussian SNF (diag + non-diag) certs verified: OK";
+
+// d=3: Hurwitz quaternion order.
+//
+// For Hurwitz, `snf_reduce_to_diagonal` works on a non-diagonal Hurwitz
+// matrix, but the gcd/lcm normalization step `snf_normalize_diagonal`
+// requires that the lcm `a*b*gcd(a,b)^(-1)` and its SL2(O) certificates
+// be integral in O.  This fails (currently it does not return) for
+// generic Hurwitz entries such as 2+i and 1+j, so we only test the
+// reduce-to-diagonal step on non-diagonal Hurwitz input and reserve
+// full SNF for rational-entry diagonals.
+cl_h<[Ih]> := clifford_algebra(3, Q);
+Oh := get_maximal_orders(cl_h)[1];
+
+A_h := Matrix(2, 2, [cl_h | 2 + Ih[1], cl_h!1, cl_h!0, 1 + Ih[2]]);
+t := Cputime();
+D1, L1, R1 := snf_reduce_to_diagonal(A_h, Oh);
+printf "[05] snf_reduce_to_diagonal Hurwitz: %o sec\n", Cputime(t);
+assert L1 * A_h * R1 eq D1;
+assert D1[1][2] eq cl_h ! 0;
+assert D1[2][1] eq cl_h ! 0;
+
+// Diagonal-only SNF over Hurwitz works for rational entries.
+A_h_diag := Matrix(2, 2, [cl_h | cl_h!2, cl_h!0, cl_h!0, cl_h!3]);
+t := Cputime();
+D2, L2, R2 := smith_normal_form(A_h_diag, Oh);
+printf "[05] smith_normal_form Hurwitz diag(2,3): %o sec\n", Cputime(t);
+assert L2 * A_h_diag * R2 eq D2;
+
+print "[05] Hurwitz SNF certs verified: OK";
+
+// --- snfs_up_to: collision certificates for composite levels ---
+snfs, collisions := snfs_up_to(Og, 10);
+
+// Every SNF representative D satisfies L*D*R = D (trivially) and is diagonal.
+assert #snfs[2] ge 1;
+assert #snfs[6] ge 1;   // composite: 6 = 2*3
+
+// collisions[D] is a SeqEnum of 6-tuples
+// <D_alpha, L_alpha, D_beta, L_beta, L1, L2> (issue #176, #182)
+// for each composite canonical SNF D with pdet in [2..10].
+assert #Keys(collisions) ge 1;
+D6 := [k : k in Keys(collisions)][1];
+cands := collisions[D6];
+assert Type(cands) eq SeqEnum;
+assert #cands ge 1;
+assert #cands[1] eq 6;   // 6-tuple per candidate
+
+// snf_collision_data is the convenience wrapper.
+col := snf_collision_data(Og, 6);
+assert #Keys(col) ge 1;
+print "[05] snfs_up_to and snf_collision_data: OK";
+
+// --- Persisting SNF caches: LMFDBOrderSnfs (#301) ---
+X05 := create_lmfdb_order_snfs(Og, 10 : timing := "0.0");
+assert X05`label    eq get_label(Og);
+assert X05`pdet_max eq 10;
+path05 := get_lmfdb_order_snfs_path(Og);
+_ := Pipe("rm -f " * path05, "");
+write_lmfdb_order_snfs(X05 : overwrite := true);
+Y05 := read_lmfdb_order_snfs(Og);
+assert Y05 eq X05;
+// Attach to a fresh Magma order — runtime AssocArray keys must match the live ones.
+Og_fresh := get_maximal_orders(cl_g)[1];
+attach_lmfdb_order_snfs(Og_fresh, Y05);
+snfs_live05, _ := snfs_up_to(Og_fresh, 10);
+assert Sort([k : k in Keys(snfs_live05)]) eq Sort([k : k in Keys(Og_fresh`snfs_by_det)]);
+_ := Pipe("rm -f " * path05, "");
+print "[05] LMFDBOrderSnfs round-trip: OK";
+
+// --- Canonical SNF: orbit vs class ---
+// canonical_snf_of_diagonal is orbit-canonical; smith_normal_form_canonical
+// is class-canonical. snfs_by_det is keyed by the class-canonical form, so
+// callers of get_label / get_gamma0_label must use smith_normal_form_canonical.
+cl_m_g := get_algebra(cl_g);
+M2g := MatrixAlgebra(cl_m_g, 2);
+alpha_raw := M2g ! [cl_m_g!1, cl_m_g!0, cl_m_g!0, cl_m_g!2];
+alpha_orb := canonical_snf_of_diagonal(alpha_raw, Og);
+alpha_cls, _, _ := smith_normal_form_canonical(alpha_raw, Og);
+
+// Both pass orbit-canonical fixed-point check (necessary but not sufficient
+// for cache lookup).
+assert canonical_snf_of_diagonal(alpha_orb, Og) eq alpha_orb;
+assert canonical_snf_of_diagonal(alpha_cls, Og) eq alpha_cls;
+
+// Only class-canonical matches the snfs_by_det cache rep.
+assert alpha_cls in snfs[2];
+
+// get_label accepts the class-canonical form.
+lbl_class := get_label(Og, alpha_cls);
+assert #lbl_class gt 0;
+
+// get_label rejects orbit-only-canonical when it differs from class-canonical.
+if alpha_orb ne alpha_cls then
+    rejected := false;
+    try
+        _ := get_label(Og, alpha_orb);
+    catch e
+        rejected := true;
+    end try;
+    assert rejected;
+end if;
+print "[05] canonical_snf_of_diagonal vs smith_normal_form_canonical: OK";
+
+// --- Prime-power snfs_up_to reps are class-canonical (#339) ---
+SL2O_7 := clifford_bianchi_group("3.1_7.m784.112.56.1.49.7.1.1");
+O_7 := clifford_order(SL2O_7);
+snfs_7, _ := snfs_up_to(O_7, 16);
+assert IsDefined(snfs_7, 16);
+assert #snfs_7[16] eq 25;
+
+seen_7 := [];
+for D in snfs_7[16] do
+    D_can, _, _ := smith_normal_form_canonical(D, O_7);
+    assert D eq D_can;
+    key := Sprint(D_can);
+    assert not exists{x : x in seen_7 | x eq key};
+    Append(~seen_7, key);
+end for;
+print "[05] prime-power snfs_up_to class-canonical reps: OK";
+
+print "test-05-snf.mag: OK";
+quit;

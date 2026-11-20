@@ -1,0 +1,91 @@
+// test-canonical-coset-fix.mag
+// Verify canonical_coset_tuple fix (minimize_perms delegation):
+//   (A) conjugate subgroups produce the same coset_table, non-conjugate differ
+//   (B) degree-20 coset_table completes quickly
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+n_pass := 0; n_fail := 0;
+procedure check(lbl, cond, ~np, ~nf)
+    if cond then printf "PASS  %o\n", lbl; np +:= 1;
+    else printf "FAIL  %o\n", lbl; nf +:= 1; end if;
+end procedure;
+
+// --- Setup ---
+ok_sl2, SL2O := try_clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+check("SL2O loaded", ok_sl2, ~n_pass, ~n_fail);
+if not ok_sl2 then printf "Cannot load SL2O\n"; quit; end if;
+G := fp_group(SL2O);
+
+// --- (A) Correctness: check all pairs at index 4 ---
+subs4 := LowIndexSubgroups(G, 4);
+idx4  := [k : k in [1..#subs4] | Index(G, subs4[k]) eq 4];
+printf "Index-4 subgroups: %o\n", #idx4;
+check("has index-4 subs", #idx4 ge 1, ~n_pass, ~n_fail);
+
+n_ok := 0; n_bad := 0;
+tables4 := [jsonify_coset_table(SL2O, subs4[idx4[i]]) : i in [1..#idx4]];
+for a := 1 to #idx4 do
+    for b := a+1 to #idx4 do
+        conj, _ := IsConjugate(G, subs4[idx4[a]], subs4[idx4[b]]);
+        if conj then
+            if tables4[a] eq tables4[b] then n_ok +:= 1;
+            else n_bad +:= 1; printf "  BAD: conjugate pair (%o,%o) got different tables\n", a, b; end if;
+        else
+            if tables4[a] ne tables4[b] then n_ok +:= 1;
+            else n_bad +:= 1; printf "  BAD: non-conj pair (%o,%o) got same table\n", a, b; end if;
+        end if;
+    end for;
+end for;
+printf "Index-4 pair checks: %o ok, %o bad\n", n_ok, n_bad;
+check("all index-4 conjugacy/table pairs consistent", n_bad eq 0, ~n_pass, ~n_fail);
+
+// --- Idempotency: same subgroup twice gives same table ---
+if #idx4 ge 1 then
+    t_a := jsonify_coset_table(SL2O, subs4[idx4[1]]);
+    t_b := jsonify_coset_table(SL2O, subs4[idx4[1]]);
+    check("coset_table idempotent", t_a eq t_b, ~n_pass, ~n_fail);
+end if;
+
+// --- (B) Performance: first index-20 subgroup under 30s ---
+T0 := Cputime();
+subs20 := LowIndexSubgroups(G, 20);
+idx20  := [k : k in [1..#subs20] | Index(G, subs20[k]) eq 20];
+printf "Index-20 subgroups: %o (enum: %.2os)\n", #idx20, Cputime(T0);
+check("has index-20 subs", #idx20 gt 0, ~n_pass, ~n_fail);
+
+if #idx20 gt 0 then
+    T1 := Cputime();
+    ct := jsonify_coset_table(SL2O, subs20[idx20[1]]);
+    elapsed := Cputime(T1);
+    printf "coset_table first index-20: %.3os, len=%o\n", elapsed, #ct;
+    check("degree-20 coset_table under 30s", elapsed lt 30.0, ~n_pass, ~n_fail);
+end if;
+
+// --- Check a few index-20 conjugate pairs ---
+if #idx20 ge 2 then
+    n_ok20 := 0; n_bad20 := 0;
+    // sample first 6 pairs only (LowIndexSubgroups at 20 is slow)
+    lim := Min(4, #idx20);
+    tabs20 := [jsonify_coset_table(SL2O, subs20[idx20[i]]) : i in [1..lim]];
+    for a := 1 to lim do
+        for b := a+1 to lim do
+            conj, _ := IsConjugate(G, subs20[idx20[a]], subs20[idx20[b]]);
+            if conj then
+                if tabs20[a] eq tabs20[b] then n_ok20 +:= 1;
+                else n_bad20 +:= 1; end if;
+            else
+                if tabs20[a] ne tabs20[b] then n_ok20 +:= 1;
+                else n_bad20 +:= 1; end if;
+            end if;
+        end for;
+    end for;
+    printf "Index-20 pair checks (first %o subs): %o ok, %o bad\n", lim, n_ok20, n_bad20;
+    check("index-20 conjugacy/table pairs consistent", n_bad20 eq 0, ~n_pass, ~n_fail);
+end if;
+
+printf "\n%o passed, %o failed\n", n_pass, n_fail;
+quit;

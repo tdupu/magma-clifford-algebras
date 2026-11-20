@@ -1,0 +1,180 @@
+// test-extremal-rays.mag
+// Sub-issue D: extremal_rays for TorCon, HypPolt, HypPol.
+// Confirms uniform finite + ideal cusp ray exposure (the
+// vertices(::HypPol):1097 finite-only gap is closed via cone-side construction).
+//
+// Run from magma/test/:
+//   /Applications/Magma/magma test-extremal-rays.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+Q := Rationals();
+Z := Integers();
+
+printf "=== test-extremal-rays ===\n";
+nerr := 0;
+
+// ---------------------------------------------------------------
+// Group 1: toy 3D cone (round-trip).
+// extremal_rays(C) must equal Rays(C).
+// ---------------------------------------------------------------
+printf "--- Group 1: toy 3D cone wrapper ---\n";
+t := Cputime();
+C3 := Cone([[1,0,0], [0,1,0], [0,0,1], [1,1,1]]);  // 4 inputs, 3 extremal
+rs := extremal_rays(C3);
+printf "  #extremal_rays = %o  (expected 3 — [1,1,1] is interior)\n", #rs;
+if #rs ne 3 then nerr +:= 1; printf "  FAIL\n"; end if;
+if Sort([Eltseq(r) : r in rs]) ne Sort([Eltseq(r) : r in Rays(C3)]) then
+    printf "  FAIL: extremal_rays ne Rays\n"; nerr +:= 1;
+else
+    printf "  pass: extremal_rays = Rays\n";
+end if;
+printf "  Time: %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Group 2: Gaussian H^3 — finite-vertex HypPolt.
+// Construct a HypPolt with finite vertices via cone_to_hyppolt;
+// check extremal_rays returns the same rays we put in.
+// ---------------------------------------------------------------
+printf "--- Group 2: Gaussian H^3 finite-vertex HypPolt ---\n";
+t := Cputime();
+cl_g := clifford_algebra(2, Q);   // Gaussian: d = #squares = 1
+H_g  := hyperbolic_space(cl_g);
+cs_g := cusps(H_g);
+
+// Three timelike rays (finite UHS points). Pick simple normalised lifts
+// (Q+t^2+1, 2u_k, Q+t^2-1) at t=1, u=0,1,i.
+// u=0+0i, t=1: Q=0, lift = (2, 0, 0, 0)
+// u=1+0i, t=1: Q=1, lift = (3, 2, 0, 1)
+// u=0+i,  t=1: Q=1, lift = (3, 0, 2, 1)
+finite_rays := [[2,0,0,0], [3,2,0,1], [3,0,2,1]];
+C_fin := Cone(finite_rays);
+polt_fin := cone_to_hyppolt(C_fin, H_g);
+
+er_polt := extremal_rays(polt_fin);
+printf "  #extremal_rays(polt) = %o  (expected 3)\n", #er_polt;
+if #er_polt ne 3 then
+    nerr +:= 1; printf "  FAIL\n";
+else
+    printf "  pass\n";
+end if;
+
+// Also check the lattice / dimension are sane: ambient is Z^(d+3) = Z^4.
+L_g := toric_lattice(H_g);
+printf "  ambient lattice dim = %o (expected 4)\n", Dimension(L_g);
+if Dimension(L_g) ne 4 then nerr +:= 1; end if;
+printf "  Time: %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Group 3 — CRITICAL: HypPolt with vertices {∞, 0, 1, i} (Gaussian).
+// All 4 are null rays (ideal cusps). vertices(::HypPolt) only stores
+// the ∞ one (per the cone_to_hyppolt finite_verts restriction); but
+// extremal_rays must return all 4, because the cone preserves them.
+// This is the gap that closes vertices(::HypPol):1097 from the cone side.
+// ---------------------------------------------------------------
+printf "--- Group 3: CRITICAL Gaussian {infinity, 0, 1, i} ideal cusps ---\n";
+t := Cputime();
+I_g   := get_I(cl_g)[1];                 // imaginary unit i with i^2 = -1
+c_inf := infinity(cs_g);
+c_0   := cusp(cs_g, cl_g ! 0);
+c_1   := cusp(cs_g, cl_g ! 1);
+c_i   := cusp(cs_g, I_g);
+
+ray_inf := cone_ray(c_inf);
+ray_0   := cone_ray(c_0);
+ray_1   := cone_ray(c_1);
+ray_i   := cone_ray(c_i);
+
+printf "  cone_ray(infinity) = %o\n", Eltseq(ray_inf);
+printf "  cone_ray(0)        = %o\n", Eltseq(ray_0);
+printf "  cone_ray(1)        = %o\n", Eltseq(ray_1);
+printf "  cone_ray(i)        = %o\n", Eltseq(ray_i);
+
+C_ideal := Cone([ray_inf, ray_0, ray_1, ray_i]);
+printf "  dim(C_ideal) = %o (expected 4)\n", Dimension(C_ideal);
+if Dimension(C_ideal) ne 4 then nerr +:= 1; end if;
+printf "  #Rays(C_ideal) = %o (expected 4)\n", #Rays(C_ideal);
+if #Rays(C_ideal) ne 4 then nerr +:= 1; end if;
+
+polt_ideal := cone_to_hyppolt(C_ideal, H_g);
+
+// vertices(polt) only holds finite ones — for this all-ideal cusp set,
+// only ∞ survives (as infinity(H_g)).
+verts := vertices(polt_ideal);
+printf "  #vertices(polt) = %o (expected 1 — only infinity; non-infinite cusps dropped)\n", #verts;
+if #verts ne 1 then nerr +:= 1; printf "  FAIL: vertices count off\n"; end if;
+
+// extremal_rays must return all 4, regardless of which made it into vertices().
+er := extremal_rays(polt_ideal);
+printf "  #extremal_rays(polt) = %o (expected 4 — uniform finite+ideal)\n", #er;
+if #er ne 4 then
+    nerr +:= 1;
+    printf "  FAIL: this is the vertices(:1097) gap; extremal_rays did NOT close it\n";
+else
+    printf "  pass: ideal cusp gap closed via cone-side construction\n";
+end if;
+
+// Verify the rays from extremal_rays match (as sets) the input rays,
+// comparing primitive (GCD-reduced) representatives — Cone() reduces.
+function primitive(s)
+    g := GCD([Z!x : x in s]);
+    return g eq 0 select s else [Z!x div g : x in s];
+end function;
+input_set  := Sort([primitive(Eltseq(r)) : r in [ray_inf, ray_0, ray_1, ray_i]]);
+output_set := Sort([primitive(Eltseq(r)) : r in er]);
+if input_set ne output_set then
+    nerr +:= 1;
+    printf "  FAIL: extremal_rays set mismatch.\n";
+    printf "    input:  %o\n", input_set;
+    printf "    output: %o\n", output_set;
+else
+    printf "  pass: ray sets match input\n";
+end if;
+printf "  Time: %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Group 4: HypPol delegate.
+// extremal_rays(::HypPol) routes via hyppol_cone(P) → polytope(P) →
+// cached polt`cone (set by cone_to_hyppolt). We build a HypPol with
+// polytope pre-cached to polt_ideal — the cone-side construction —
+// so hyppol_cone returns the same cone holding all 4 ideal cusp rays.
+//
+// Going through polyhedron(polt_ideal) instead would require a built
+// scheme attribute (cone_to_hyppolt deliberately doesn't compute it);
+// the polytope-cache route exercises the delegate without that detour.
+// ---------------------------------------------------------------
+printf "--- Group 4: HypPol delegate via pre-cached polytope ---\n";
+t := Cputime();
+pol_ideal := New(HypPol);
+pol_ideal`hyperbolic_space := H_g;
+pol_ideal`polytope         := polt_ideal;
+
+er_pol := extremal_rays(pol_ideal);
+printf "  #extremal_rays(pol) = %o (expected 4)\n", #er_pol;
+if #er_pol ne 4 then
+    nerr +:= 1;
+    printf "  FAIL\n";
+else
+    printf "  pass: HypPol delegate captures all 4 rays\n";
+end if;
+
+// Sanity: delegate returns same rays as the polt-level call.
+er_pol_set  := Sort([Eltseq(r) : r in er_pol]);
+er_polt_set := Sort([Eltseq(r) : r in extremal_rays(polt_ideal)]);
+if er_pol_set ne er_polt_set then
+    nerr +:= 1; printf "  FAIL: HypPol delegate disagrees with HypPolt level\n";
+else
+    printf "  pass: HypPol delegate matches HypPolt level\n";
+end if;
+printf "  Time: %o s\n\n", Cputime(t);
+
+// ---------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------
+if nerr eq 0 then
+    printf "ALL PASS\n";
+else
+    printf "%o FAILURES\n", nerr;
+    error "test-extremal-rays FAILED";
+end if;
+quit;

@@ -1,0 +1,266 @@
+// test-many-cfs-12-gamma0-hurwitz.mag
+// Like test-many-cfs-11-gamma0-qi but for the Hurwitz order (d=3).
+// Uses Gamma0(alpha) congruence subgroups loaded with the group from DATA.
+// Adam expects NO rank discrepancies here; compare with test-10 (LowIndex).
+//
+// Run from magma/test/:
+//   magma test-many-cfs-12-gamma0-hurwitz.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+
+// ---- d=3: Hurwitz quaternions -----------------------------------------------
+cl   := clifford_algebra(3, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+
+reps_t, pairs_t, gr_t := torsion(O);
+"Number of torsion reps:", #reps_t;
+ord_t          := func<x|finite_projective_order(x)>;
+torsion_reps_t := {@ y^-1*x*y : x in reps_t, y in Generators(SL2O) @};
+tors_path_mats := [];
+infty_c := infinity(cusps(cl));
+for tau in torsion_reps_t do
+  path := (tau(infty_c) eq infty_c) select []
+          else get_convergents(SL2O, clifford_vector(tau(infty_c)));
+  Append(~tors_path_mats, path);
+end for;
+
+fp_tors := [matrix_to_fp_element(SL2O, tau) : tau in torsion_reps_t];
+
+// ---- Build list of Gamma0 subgroups from small rational prime levels -------
+quot_map := SL2O`sl2_to_psl2_fp;
+// Use small rational primes as levels: p=2,3,5
+prime_levels := [2, 3, 5];
+betas := [Matrix(2,2,[cl|p,0,0,1]) : p in prime_levels];
+
+"Building Gamma0 subgroups for", #betas, "levels...";
+sub_list := [];
+for k in [1..#betas] do
+    beta := betas[k];
+    gamma0, g0_map := Gamma0_fp(SL2O, beta: batch_size:=2500, num_rels:=40000, len:=30);
+    PGamma0 := quot_map(g0_map(gamma0));
+    Append(~sub_list, <beta, PGamma0>);
+    Sprintf("  level p=%o: index %o", prime_levels[k], Index(fp_group(SL2O), PGamma0));
+end for;
+
+// ---- mat_to_free ------------------------------------------------------------
+function mat_to_free(S, g_mat, aa, SL2O_arg, R_arg, get_rep_arg, PSigma)
+    if g_mat in Keys(aa) then
+        i := aa[g_mat];
+    else
+        g_fp := matrix_to_fp_element(SL2O_arg, g_mat);
+        r_g := rep{r: r in R_arg|r*g_fp^-1 in PSigma};
+        i    := Index(R_arg, r_g);
+        aa[g_mat] := i;
+    end if;
+    return S.i, aa;
+end function;
+
+// ---- update_data ------------------------------------------------------------
+procedure update_data(~cusp_set, ~matrix_dict, ~G, p, q, A)
+    if not p in cusp_set then Include(~cusp_set, p); AddVertex(~G); end if;
+    if not q in cusp_set then Include(~cusp_set, q); AddVertex(~G); end if;
+    i := Index(cusp_set, p); j := Index(cusp_set, q);
+    AddEdge(~G, i, j);
+    if not ([i,j] in Keys(matrix_dict)) and not ([j,i] in Keys(matrix_dict)) then
+        matrix_dict[[i,j]] := A;
+        matrix_dict[[j,i]] := A*Parent(A)![0,1,-1,0];
+    end if;
+end procedure;
+
+// ---- get_matrix -------------------------------------------------------------
+function get_matrix(matrix_dict, i, j)
+    if [i,j] in Keys(matrix_dict) then return matrix_dict[[i,j]];
+    elif [j,i] in Keys(matrix_dict) then return matrix_dict[[j,i]];
+    else error "No matrix found for edge", [i,j];
+    end if;
+end function;
+
+// ---- matrix_for_v -----------------------------------------------------------
+function matrix_for_v(SL2O_arg, v)
+    mats := get_convergents(SL2O_arg, clifford_vector(v));
+    return &*Reverse(mats);
+end function;
+
+// ---- farey_adjacent_to ------------------------------------------------------
+function farey_adjacent_to(O_arg, SL2O_arg, v, ws)
+    if is_infinite(v) then
+        return [w : w in ws | not is_infinite(w) and clifford_vector(w) in O_arg];
+    else
+        Mv := matrix_for_v(SL2O_arg, v);
+        assert is_infinite(Mv(v));
+        nbrs := [w: w in ws|(not is_infinite(u) and clifford_vector(u) in O_arg) where u is Mv(w)];
+        return nbrs;
+    end if;
+end function;
+
+init_mesh := [[<infinity(cusps(cl)),IdentityMatrix(cl,2)>]];
+function next_mesh(mesh,I,cl,SL2O)
+  cs := cusps(cl); n := #mesh;
+  vec_gens := [cl|1] cat I;
+  new_cusps := {@@};
+  for i in [1..n] do
+    ints_i := [&+[v[j]*vec_gens[j]: j in [1..#vec_gens]]: v in CartesianPower({i-n..n-i},#vec_gens)|exists{k: k in [1..#vec_gens]|v[k] in [n-i,i-n]}];
+    new_cusps join:= {@(x[2]^-1)(cs!c): c in ints_i, x in mesh[i]@};
+  end for;
+  known_cusps := {@x[1]: x in &cat mesh@};
+  Append(~mesh,[<x,matrix_for_v(SL2O,x)>: x in new_cusps diff known_cusps]);
+  return mesh;
+end function;
+
+// ---- expand_tree ------------------------------------------------------------
+function expand_tree(T_old, G_new)
+    T_new := T_old;
+    n_old := #Vertices(T_old); n_new := #Vertices(G_new);
+    AddVertices(~T_new, n_new - n_old);
+    old_verts := [VertexSet(T_new)|i : i in [1..n_old]];
+    new_verts := [VertexSet(T_new)|i : i in [n_old+1..n_new]];
+    if n_old eq 0 then components := [[v] : v in new_verts];
+    else components := [old_verts] cat [[v] : v in new_verts]; end if;
+    for edge in Edges(G_new) do
+        ends := [VertexSet(T_new) ! Index(v) : v in EndVertices(edge)];
+        v := ends[1]; w := ends[2];
+        cv := rep{c : c in components | v in c};
+        cw := rep{c : c in components | w in c};
+        if cv ne cw then
+            AddEdge(~T_new, Index(v), Index(w));
+            components := [c : c in components | c ne cv and c ne cw] cat [cv cat cw];
+        end if;
+        if #components eq 1 then assert IsTree(T_new); return T_new; end if;
+    end for;
+    return T_new;
+end function;
+
+// ---- new_cycles -------------------------------------------------------------
+function new_cycles(G_new, T_new, G_old)
+    cycles := []; n_old := #Vertices(G_old);
+    for e in Edges(G_new) do
+        ends := [v : v in EndVertices(e)];
+        v1 := ends[1]; v2 := ends[2];
+        in_tree := (VertexSet(T_new) ! Index(v2)) in Neighbours(VertexSet(T_new) ! Index(v1));
+        in_old  := (Index(v1) le n_old) and (Index(v2) le n_old)
+                   and ((VertexSet(G_old) ! Index(v2)) in Neighbours(VertexSet(G_old) ! Index(v1)));
+        if not in_tree and not in_old then
+            w1 := VertexSet(T_new) ! v1; w2 := VertexSet(T_new) ! v2;
+            cycle := [VertexSet(G_new)!Index(v) : v in Geodesic(w1, w2)];
+            Append(~cycles, cycle);
+        end if;
+    end for;
+    return cycles;
+end function;
+
+// ---- cycle_to_rel -----------------------------------------------------------
+function cycle_to_rel(cycle, matrix_dict, SL2O_arg, R_arg, get_rep_arg, S, aa, PSigma)
+    edges := Append([[Index(cycle[i]), Index(cycle[i+1])] : i in [1..#cycle - 1]],
+                    [Index(cycle[#cycle]),Index(cycle[1])]);
+    rel := S ! 0;
+    for edge in edges do
+        A          := get_matrix(matrix_dict, edge[1], edge[2]);
+        zn_elt, aa := mat_to_free(S, A, aa, SL2O_arg, R_arg, get_rep_arg, PSigma);
+        rel       +:= zn_elt;
+    end for;
+    return rel, aa;
+end function;
+
+// ---- manin_symbols_farey ----------------------------------------------------
+function manin_symbols_farey(SL2O_arg, PSigma, torsion_reps_t, tors_path_mats: use_torsion := true)
+    psl2_arg := fp_group(SL2O_arg);
+    O_arg    := clifford_order(SL2O_arg);
+    cl_arg   := clifford_algebra(O_arg);
+    I_arg    := get_I(cl_arg);
+    my_cusps := cusps(cl_arg);
+    infty_c  := infinity(my_cusps);
+
+    R_transv, get_rep := RightTransversal(psl2_arg, PSigma);
+    S  := FreeAbelianGroup(#R_transv);
+    aa := AssociativeArray();
+
+    ab_rank    := Multiplicity(AQInvariants(PSigma), 0);
+    num_cusps  := #cusps(SL2O_arg, PSigma);
+    manin_rank := ab_rank + num_cusps - 1;
+
+    R_mat_t    := [fp_element_to_matrix(SL2O_arg, r) : r in R_transv];
+    tor_rels_t := (use_torsion select &cat[
+        [&+[S | mat_to_free(S, r * torsion_reps_t[i]^j *
+                  &*[tors_path_mats[i,l]^(-1) : l in [1..k]], aa,
+                  SL2O_arg, R_transv, get_rep, PSigma)
+            : j in [0..ord_t(torsion_reps_t[i])-1],
+              k in [1..#tors_path_mats[i]]]
+         : r in R_mat_t]
+        : i in [1..#torsion_reps_t]] else []);
+
+    cusp_set_f    := {@ infty_c @};
+    matrix_dict_f := AssociativeArray();
+    G_f           := Graph<1 | >;
+    cusp_dict_f   := AssociativeArray();
+    cusp_dict_f[1] := infty_c;
+    T_f     := SpanningTree(G_f);
+    G_old_f := G_f;
+
+    corank   := TorsionFreeRank(quo<S | tor_rels_t>);
+    farey_rels := [];
+    iter := 0;
+    mesh := init_mesh;
+    while iter le 4 do
+        mesh := next_mesh(mesh,I_arg,cl_arg,SL2O_arg);
+        new_elts := {@x[1]: x in mesh[#mesh]@};
+        for x in new_elts do
+            x_c := my_cusps ! (cl_arg ! x);
+            assert x_c notin cusp_set_f;
+            Include(~cusp_set_f, x_c); AddVertex(~G_f);
+            cusp_dict_f[#Vertices(G_f)] := x_c;
+            existing := [cusp_dict_f[j] : j in [1..#Vertices(G_f) - 1]];
+            nbrs     := farey_adjacent_to(O_arg, SL2O_arg, x_c, existing);
+            for w_c in nbrs do
+                Mv := matrix_for_v(SL2O_arg, x_c);
+                u  := clifford_vector(Mv(w_c));
+                B  := Matrix(2, 2, [cl_arg | cl_arg!u, -(cl_arg!1), cl_arg!1, cl_arg!0]);
+                A  := Mv^(-1) * B;
+                update_data(~cusp_set_f, ~matrix_dict_f, ~G_f, x_c, w_c, A);
+            end for;
+        end for;
+        T_new_f := expand_tree(T_f, G_f);
+        for cyc in new_cycles(G_f, T_new_f, G_old_f) do
+            rel, aa := cycle_to_rel(cyc, matrix_dict_f, SL2O_arg, R_transv, get_rep, S, aa, PSigma);
+            Append(~farey_rels, rel);
+        end for;
+        G_old_f := G_f; T_f := T_new_f;
+        corank  := TorsionFreeRank(quo<S | farey_rels>);
+        iter +:= 1;
+    end while;
+
+    ps_mats := [fp_element_to_matrix(SL2O,PSigma.i): i in [1..Ngens(PSigma)]];
+    im_inf := [m*infty_c: m in ps_mats];
+    paths := [get_convergents(SL2O,clifford_vector(i)): i in im_inf|i ne infty_c];
+    paths_S := [&+[S|mat_to_free(S,&*[p[l]^-1: l in [1..k]],aa,SL2O_arg,R_transv,get_rep,PSigma): k in [1..#p]]: p in paths];
+    q,toq := quo<S|tor_rels_t cat farey_rels>;
+    im_gamma := toq(sub<S|paths_S>);
+
+    return [quo<S | i>: i in [tor_rels_t,farey_rels,tor_rels_t cat farey_rels]], im_gamma;
+end function;
+
+// ---- Test loop --------------------------------------------------------------
+"Testing manin_symbols_farey on Gamma0 subgroups of SL2(Hurwitz) (Adam: should always pass)...";
+"idx | exp | rk (tor) | rk (cf) | rk (all) | cusps | ab. rk | rk Im G | #tors |  ok?";
+"----|-----|----------|---------|----------|-------|--------|---------|-------|-----";
+
+for k in [1..#sub_list] do
+    beta, PSigma := Explode(sub_list[k]);
+    MS, im_gamma := manin_symbols_farey(SL2O, PSigma, torsion_reps_t, tors_path_mats);
+
+    tor_rank, cf_rank, full_rank := Explode([TorsionFreeRank(i): i in MS]);
+    aq_invs             := AQInvariants(PSigma);
+    abelianization_rank := Multiplicity(aq_invs, 0);
+    num_cusps           := #cusps(SL2O, PSigma);
+    expected            := abelianization_rank + num_cusps - 1;
+
+    tors_count := #{t : t in fp_tors | t in PSigma};
+
+    ok := full_rank eq expected;
+
+    Sprintf("%3o%6o%11o%10o%11o%8o%9o%10o%8o%7o",
+        k, expected, tor_rank, cf_rank, full_rank, num_cusps,
+        abelianization_rank, TorsionFreeRank(im_gamma), tors_count, ok);
+end for;

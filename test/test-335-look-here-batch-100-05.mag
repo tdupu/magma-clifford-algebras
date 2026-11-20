@@ -1,0 +1,166 @@
+// test-335-look-here-batch-100-05.mag
+//
+// For the 2 ALL-FAIL entries from test-04 (entries where no power of the
+// LOOK HERE permutation fixes the stored relators), try ALL sigma in
+// SymmetricGroup(ng).  Answers: is there ANY permutation of the stored
+// matrix_generators that satisfies the stored relations?
+//
+// If NO: the entry is genuinely corrupt — the stored matrices cannot be
+//        assembled into a valid generator set by any reordering.
+// If YES: reports the fixing sigma and which power it is of perm.
+//
+// The two targets (from test-04 PASS 3):
+//   2.7.m7.28.14.1.7.7.1.1.8.3   ng=9,  |Sym(9)|  = 362880
+//   2.7.m7.28.14.1.7.7.1.1.16.10  ng=10, |Sym(10)| = 3628800
+//
+// Run from magma/test/:
+//   magma test-335-look-here-batch-100-05.mag
+//
+// Optional env:
+//   CORPUS=<path>   (default: ../make/one-offs/logs/gamma0-repair-sample-100.txt)
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ============================================================
+// Targets: the 2 ALL-FAIL entries from test-04
+// ============================================================
+target_set := {"2.7.m7.28.14.1.7.7.1.1.8.3", "2.7.m7.28.14.1.7.7.1.1.16.10"};
+
+// ============================================================
+// Parse corpus (same as -02/-04); filter to targets only
+// ============================================================
+corpus_path := Trim(GetEnv("CORPUS"));
+if corpus_path eq "" then
+    corpus_path := "../make/one-offs/logs/gamma0-repair-sample-100.txt";
+end if;
+
+raw := Pipe("awk 'NF && $0 !~ /^#/ {print $1, $2}' " * corpus_path, "");
+entries := [];
+for line in Split(raw, "\n") do
+    s := Trim(line);
+    if #s eq 0 then continue; end if;
+    parts := Split(s, " ");
+    if #parts lt 2 then continue; end if;
+    lbl := Trim(parts[2]);
+    if lbl in target_set then
+        Append(~entries, <Trim(parts[1]), lbl>);
+    end if;
+end for;
+
+printf "test-335-look-here-batch-100-05.mag\n";
+printf "Targets: %o  found %o in corpus\n\n", target_set, #entries;
+
+if #entries eq 0 then
+    printf "ERROR: no target entries found in corpus.\n";
+    quit;
+end if;
+
+// Field indices
+legacy_attrs := Sort(["abelianization", "defining_element", "defining_element_label",
+    "fp_coset_representatives", "fp_generators", "index", "label",
+    "level_norm", "matrix_coset_representatives", "matrix_generators",
+    "order", "rank", "relations", "timing"]);
+new_attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+
+sl2o_cache := AssociativeArray();
+
+// ============================================================
+// Main loop: for each target, sweep ALL of Sym(ng)
+// ============================================================
+for ent in entries do
+    order_lbl := ent[1]; item_lbl := ent[2];
+    printf "=== %o ===\n", item_lbl;
+
+    if not IsDefined(sl2o_cache, order_lbl) then
+        sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+    end if;
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+    raw_line := Split(Read(fpath), "\n")[1];
+    data     := Split(raw_line, "|" : IncludeEmpty := true);
+    if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
+    mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[Index(attrs, "matrix_generators")]));
+    rels     := LoadJsonb(data[Index(attrs, "relations")]);
+
+    ng := #mat_gens;
+    printf "  ng=%o  #rels=%o  |Sym(%o)|=%o\n", ng, #rels, ng, Factorial(ng);
+
+    one       := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+
+    // Sanity: verify original mat_gens is indeed corrupt
+    orig_ok := true;
+    for ri in [1..#rels] do
+        w := [Integers() ! x : x in rels[ri]];
+        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        if not (m eq one or m eq minus_one) then orig_ok := false; break; end if;
+    end for;
+    printf "  original mat_gens satisfies all rels: %o\n", orig_ok;
+
+    // Compute LOOK HERE perm for reference
+    F    := FreeGroup(ng);
+    G, _ := quo< F | rels >;
+    gens  := [G.i : i in [1..Ngens(G)]];
+    perm  := SymmetricGroup(ng) ! [Index(gens, g) : g in Generators(G)];
+    ord_p := Order(perm);
+    printf "  LOOK HERE perm order: %o\n", ord_p;
+    printf "  Sweeping all %o elements of Sym(%o)...\n", Factorial(ng), ng;
+
+    Sym := SymmetricGroup(ng);
+    fixing_sigma := Sym ! 1;
+    found        := false;
+    n_checked    := 0;
+
+    for sigma in Sym do
+        n_checked +:= 1;
+        mat_s    := [mat_gens[i^sigma] : i in [1..ng]];
+        all_pass := true;
+        for ri in [1..#rels] do
+            w := [Integers() ! x : x in rels[ri]];
+            m := (#w eq 0) select one else evaluate_relation(mat_s, w);
+            if not (m eq one or m eq minus_one) then all_pass := false; break; end if;
+        end for;
+        if all_pass then
+            fixing_sigma := sigma;
+            found        := true;
+            break;
+        end if;
+        // Progress update every 50000 permutations
+        if n_checked mod 50000 eq 0 then
+            printf "  ... checked %o / %o\n", n_checked, Factorial(ng);
+        end if;
+    end for;
+
+    if found then
+        // Check if fixing_sigma is a power of perm
+        is_power_of_perm := false;
+        curr := Sym ! 1;
+        for k in [0..ord_p-1] do
+            if curr eq fixing_sigma then
+                is_power_of_perm := true;
+                printf "  [FIXED] sigma found at index %o of Sym(%o)  (= perm^%o)\n",
+                    n_checked, ng, k;
+                break;
+            end if;
+            curr := curr * perm;
+        end for;
+        if not is_power_of_perm then
+            printf "  [FIXED] sigma found at index %o of Sym(%o)  (NOT a power of perm)\n",
+                n_checked, ng;
+        end if;
+        printf "  fixing sigma = %o\n", fixing_sigma;
+    else
+        printf "  [NO-VALID-PERMUTATION] checked all %o  -- entry is genuinely corrupt\n",
+            n_checked;
+    end if;
+    printf "\n";
+end for;
+
+printf "test-335-look-here-batch-100-05.mag: DONE\n";

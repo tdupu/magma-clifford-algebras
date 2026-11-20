@@ -1,0 +1,134 @@
+// diag-he-rujz-domains.mag — probe domain sizes after exact AC-3
+// Run from magma/make/one-offs/:  magma diag-he-rujz-domains.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+ord_lbl := "2.2.m8.2.4.1.2.4.1.1";
+label   := "2.2.m8.2.4.1.2.4.1.1.9.6";
+
+SL2O := clifford_bianchi_group(ord_lbl);
+O    := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+
+fpath := get_lmfdb_gamma0_path(O) * label;
+g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+
+// Replicate _gamma0_from_record locally (it's a non-intrinsic)
+sl2quo := sl2_fp(SL2O);
+fp_gens   := g0`fp_generators;
+relations := g0`relations;
+F := FreeGroup(#fp_gens);
+gamma0 := quo< F | relations >;
+imgs := [&*[sl2quo.x : x in y] : y in fp_gens];
+inclusion := hom< gamma0 -> sl2quo | imgs >;
+mat_gens := [fp_element_to_matrix(SL2O, inclusion(gamma0.i)) : i in [1..Ngens(gamma0)]];
+ng   := Ngens(gamma0);
+rels := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(gamma0)];
+
+printf "ng=%o, nrels=%o\n", ng, #rels;
+
+// Classify
+unary := []; binary := []; ternary := []; longr := [];
+for w in rels do
+    gs := Sort(Setseq({Abs(x) : x in w}));
+    if   #gs eq 1 then Append(~unary,   <gs[1], w>);
+    elif #gs eq 2 then Append(~binary,  <gs[1], gs[2], w>);
+    elif #gs eq 3 then Append(~ternary, <gs[1], gs[2], gs[3], w>);
+    else               Append(~longr,   w);
+    end if;
+end for;
+printf "  unary=%o binary=%o ternary=%o longr=%o\n",
+    #unary, #binary, #ternary, #longr;
+printf "  Long relator gen-counts: %o\n",
+    Sort([#{Abs(x) : x in w} : w in longr]);
+
+// Build exact Q-representations
+dimk := Dimension(cl_mag);
+Bs   := Basis(cl_mag);
+QQ   := Rationals();
+lrm  := func< x | Transpose(Matrix(QQ, dimk, dimk, [Eltseq(x*b) : b in Bs])) >;
+MQ   := MatrixAlgebra(QQ, 2*dimk);
+hatQ := func< m | MQ ! BlockMatrix(2, 2,
+    [lrm(m[1][1]), lrm(m[1][2]), lrm(m[2][1]), lrm(m[2][2])]) >;
+gQ    := [hatQ(m) : m in mat_gens];
+gQinv := [hatQ(m^(-1)) : m in mat_gens];
+oneQ  := MQ ! 1;
+
+holds_bin_exact := function(w, a, p, b, q)
+    m := oneQ;
+    for x in w do
+        j := (Abs(x) eq a select p else q);
+        m := m * ((x gt 0) select gQ[j] else gQinv[j]);
+    end for;
+    return (m eq oneQ) or (m eq -oneQ);
+end function;
+
+T0 := Cputime();
+// Unary filter
+D := [{1..ng} : i in [1..ng]];
+for u in unary do
+    a := u[1]; w := u[2];
+    D[a] := {p : p in D[a] | holds_bin_exact(w, a, p, a, p)};
+end for;
+printf "After unary (%.3os): gen%o domain size=%o\n",
+    Cputime(T0), unary[1][1], #D[unary[1][1]];
+
+// Binary support tables (exact)
+T1 := Cputime();
+supp_a := []; supp_b := [];
+for k in [1..#binary] do
+    a := binary[k][1]; b := binary[k][2]; w := binary[k][3];
+    ok := [[(p ne q and holds_bin_exact(w, a, p, b, q)) : q in [1..ng]] : p in [1..ng]];
+    Append(~supp_a, [{q : q in [1..ng] | ok[p][q]} : p in [1..ng]]);
+    Append(~supp_b, [{p : p in [1..ng] | ok[p][q]} : q in [1..ng]]);
+end for;
+printf "Binary tables built: %.3os\n", Cputime(T1);
+
+// Binary AC-3
+binadj := [[k : k in [1..#binary] | binary[k][1] eq i or binary[k][2] eq i]
+           : i in [1..ng]];
+work := {<k, d> : k in [1..#binary], d in [0..1]};
+while #work gt 0 do
+    arc := Rep(work); Exclude(~work, arc);
+    k := arc[1];
+    if arc[2] eq 0 then
+        a := binary[k][1]; b := binary[k][2]; sup := supp_a[k];
+    else
+        a := binary[k][2]; b := binary[k][1]; sup := supp_b[k];
+    end if;
+    newa := {p : p in D[a] | #(sup[p] meet D[b]) gt 0};
+    if newa ne D[a] then
+        if #newa eq 0 then printf "CONTRADICTION!\n"; break; end if;
+        D[a] := newa;
+        for kk in binadj[a] do
+            Include(~work, <kk, 0>); Include(~work, <kk, 1>);
+        end for;
+    end if;
+end while;
+// All-different propagation
+repeat
+    changed := false;
+    for i in [1..ng] do
+        if #D[i] eq 1 then
+            v := Rep(D[i]);
+            for j in [1..ng] do
+                if j ne i and v in D[j] then
+                    D[j] := D[j] diff {v};
+                    changed := true;
+                end if;
+            end for;
+        end if;
+    end for;
+until not changed;
+
+dsizes := Sort([#D[i] : i in [1..ng]]);
+printf "After binary AC-3 + all-diff (%.3os total):\n", Cputime(T0);
+printf "  Domain size distribution: %o\n", dsizes;
+printf "  Singletons: %o/%o  product(all-sizes): %o\n",
+    #{i : i in [1..ng] | #D[i] eq 1}, ng, &*[#D[i] : i in [1..ng]];
+
+quit;

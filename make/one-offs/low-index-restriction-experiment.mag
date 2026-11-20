@@ -1,0 +1,151 @@
+// low-index-restriction-experiment.mag
+//
+// he-j7en: Low-index subgroup restriction sub-experiment.
+//
+// Research question: does restricting to low-index subgroups of the new
+// special Clifford orders reduce compute cost, and does it yield positive
+// homological ranks?
+//
+// Methodology:
+//   1. Load each candidate special order.
+//   2. Time SL2 group construction (if not cached) — this IS the first cost.
+//   3. Enumerate LowIndexSubgroups up to MAX_INDEX.
+//   4. For each subgroup, compute homological rank (via make_sub_ranks_single).
+//   5. Report: index, count, pos_rank, timing per item.
+//
+// Run from magma/make/:  magma one-offs/low-index-restriction-experiment.mag
+//
+// Output lines match:
+//   EXPERIMENT | <order> | step=<step> | item=<k> | elapsed=<t> | <details>
+//   SUMMARY | <order> | n_subs=<n> | ranked=<r> | pos_hrank=<p> | sl2_time=<t>
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+SetColumns(0);
+
+// -----------------------------------------------------------------------
+// Configuration
+// -----------------------------------------------------------------------
+
+// Special orders to probe (those with existing order files in DATA/orders/).
+// Cl(-1)^3 = [-1,-1,-1] = 4.1_1_1.* is the one with a pre-existing order file.
+// Cl(-1)^4 and Cl(-1)^5 depend on he-vdoi completing first.
+probe_orders := [
+    "4.1_1_1.4096.64.4.1.16.2.1.1"   // Cl(-1)^3 — Clifford-Bianchi over Hurwitz-type cubic
+    // "5.1_1_1_1.*"   // Cl(-1)^4 — not yet constructed (he-vdoi)
+    // "6.1_1_1_1_1.*" // Cl(-1)^5 — not yet constructed (he-vdoi)
+];
+
+MAX_INDEX := 4;   // stay small for timing; increase after SL2 cost is known
+
+printf "=== low-index-restriction-experiment.mag ===\n";
+printf "MAX_INDEX=%o\n\n", MAX_INDEX;
+
+T_global := Cputime();
+
+for ord_lbl in probe_orders do
+    printf "--- Order: %o ---\n", ord_lbl;
+
+    // -----------------------------------------------------------------------
+    // Step A: SL2 group construction
+    // -----------------------------------------------------------------------
+    sl2_ok := false;
+    sl2_time := -1.0;
+    SL2O := false;
+
+    // Try fast path: cached sl2 data
+    try
+        T0 := Cputime();
+        SL2O := clifford_bianchi_group(ord_lbl);
+        sl2_time := Cputime(T0);
+        sl2_ok := true;
+        printf "EXPERIMENT | %o | step=sl2_load | elapsed=%.3o | note=cached\n",
+            ord_lbl, sl2_time;
+    catch e_load
+        // Not cached — attempt computation from order file
+        printf "EXPERIMENT | %o | step=sl2_compute | starting\n", ord_lbl;
+        T0 := Cputime();
+        try
+            O    := clifford_order(ord_lbl);
+            SL2O := clifford_bianchi_group(O);
+            sl2_time := Cputime(T0);
+            sl2_ok := true;
+            // Cache the result so future runs are instant
+            write_lmfdb_sl2(SL2O : overwrite := false,
+                             timing := Sprintf("%.3o", sl2_time));
+            printf "EXPERIMENT | %o | step=sl2_compute | elapsed=%.3o | note=written\n",
+                ord_lbl, sl2_time;
+        catch e_compute
+            sl2_time := Cputime(T0);
+            printf "EXPERIMENT | %o | step=sl2_compute | elapsed=%.3o | ERROR=%o\n",
+                ord_lbl, sl2_time, e_compute`Object;
+        end try;
+    end try;
+
+    if not sl2_ok then
+        printf "SUMMARY | %o | FAILED step=sl2\n", ord_lbl;
+        continue;
+    end if;
+
+    // -----------------------------------------------------------------------
+    // Step B: Low-index subgroup enumeration
+    // -----------------------------------------------------------------------
+    printf "EXPERIMENT | %o | step=low_index_enum | MAX_INDEX=%o\n",
+        ord_lbl, MAX_INDEX;
+
+    psl2 := fp_group(SL2O);
+    T0   := Cputime();
+    subs := LowIndexSubgroups(psl2, MAX_INDEX);
+    enum_time := Cputime(T0);
+    n_subs := #subs;
+
+    printf "EXPERIMENT | %o | step=low_index_enum | elapsed=%.3o | n_subs=%o\n",
+        ord_lbl, enum_time, n_subs;
+
+    // -----------------------------------------------------------------------
+    // Step C: For each subgroup, compute Schreier presentation + rank
+    // -----------------------------------------------------------------------
+    n_ranked   := 0;
+    n_pos_rank := 0;
+    T_rank_sum := 0.0;
+
+    for k in [1..n_subs] do
+        PSigma := subs[k];
+        idx    := Index(psl2, PSigma);
+
+        T0 := Cputime();
+        try
+            pres, incl, _ := schreier_present_sub(SL2O, PSigma);
+            X := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl
+                 : timing := Sprintf("%.3o", 0.0),
+                   low_index_number := k);
+            make_sub_ranks_single(SL2O, X : do_over := true);
+            t_item := Cputime(T0);
+            T_rank_sum +:= t_item;
+            n_ranked +:= 1;
+
+            hrank := X`homological_rank;
+            pos   := not (hrank cmpeq None()) and hrank gt 0;
+            if pos then
+                n_pos_rank +:= 1;
+                printf "EXPERIMENT | %o | step=rank | item=%o | idx=%o | hrank=%o | elapsed=%.3o | *** POS_RANK ***\n",
+                    ord_lbl, k, idx, hrank, t_item;
+            else
+                printf "EXPERIMENT | %o | step=rank | item=%o | idx=%o | hrank=%o | elapsed=%.3o\n",
+                    ord_lbl, k, idx, (hrank cmpeq None() select "None" else hrank), t_item;
+            end if;
+        catch e_rank
+            t_item := Cputime(T0);
+            printf "EXPERIMENT | %o | step=rank | item=%o | idx=%o | ERROR=%o | elapsed=%.3o\n",
+                ord_lbl, k, idx, e_rank`Object, t_item;
+        end try;
+    end for;
+
+    printf "SUMMARY | %o | n_subs=%o | ranked=%o | pos_hrank=%o | sl2_time=%.3o | enum_time=%.3o | rank_total=%.3o\n",
+        ord_lbl, n_subs, n_ranked, n_pos_rank, sl2_time, enum_time, T_rank_sum;
+end for;
+
+printf "\n=== Total elapsed: %.3o s ===\n", Cputime(T_global);
+quit;

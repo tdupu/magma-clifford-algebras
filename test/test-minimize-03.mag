@@ -1,0 +1,322 @@
+// test-minimize-03.mag
+// New encoding scheme + permutation string round-trip + tuple comparison.
+//
+// Encoding changes from test-minimize-02.mag:
+//   {len}x1       -> {len}          (single cycle: drop count)
+//   {len}x{n}     -> {len}e{n}      (multi-cycle: x -> e)
+//   "id"          -> "1"            (identity)
+//   X-X-...-X     -> X e{run}       (consecutive identical labels: run-length)
+//   "." within perm, "-" between gens: unchanged
+//
+// Run from magma/test/:
+//   magma test-minimize-03.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// -----------------------------------------------------------------------
+// Encoding helpers
+// -----------------------------------------------------------------------
+
+function cycle_structure_label_v2(sigma)
+    cs := CycleStructure(sigma);
+    parts := [<c[1], c[2]> : c in cs | c[1] gt 1];
+    if #parts eq 0 then return "1"; end if;
+    Sort(~parts, func<a,b | b[1] - a[1]>);
+    s := "";
+    for i := 1 to #parts do
+        if parts[i][2] eq 1 then
+            s cat:= IntegerToString(parts[i][1]);
+        else
+            s cat:= IntegerToString(parts[i][1]) cat "e" cat IntegerToString(parts[i][2]);
+        end if;
+        if i lt #parts then s cat:= "."; end if;
+    end for;
+    return s;
+end function;
+
+// Pre-label with run-length encoding for consecutive identical entries.
+function coset_prelabel_v2(perms)
+    raw := [cycle_structure_label_v2(p) : p in perms];
+    result := [];
+    i := 1;
+    while i le #raw do
+        j := i;
+        while j lt #raw and raw[j+1] eq raw[i] do
+            j +:= 1;
+        end while;
+        run := j - i + 1;
+        if run eq 1 then
+            Append(~result, raw[i]);
+        else
+            Append(~result, raw[i] cat "e" cat IntegerToString(run));
+        end if;
+        i := j + 1;
+    end while;
+    s := "";
+    for k := 1 to #result do
+        s cat:= result[k];
+        if k lt #result then s cat:= "-"; end if;
+    end for;
+    return s;
+end function;
+
+// -----------------------------------------------------------------------
+// Permutation <-> string round-trip
+// -----------------------------------------------------------------------
+
+function perms_to_strings(seq_of_perms)
+    return [Sprint(pi) : pi in seq_of_perms];
+end function;
+
+function trim(s)
+    i := 1;
+    while i le #s and s[i] eq " " do i +:= 1; end while;
+    j := #s;
+    while j ge i and s[j] eq " " do j -:= 1; end while;
+    if i gt j then return ""; end if;
+    return s[i..j];
+end function;
+
+function string_to_perm(s, d)
+    S := Sym(d);
+    if #s ge 2 and s[1..2] eq "Id" then return Identity(S); end if;
+    p := Identity(S);
+    i := 1;
+    while i le #s do
+        if s[i] eq "(" then
+            j := i + 1;
+            while j le #s and s[j] ne ")" do j +:= 1; end while;
+            inner := s[i+1..j-1];
+            raw_parts := Split(inner, ",");
+            cycle := [StringToInteger(trim(part)) : part in raw_parts];
+            imgs := [k : k in [1..d]];
+            for k := 1 to #cycle - 1 do
+                imgs[cycle[k]] := cycle[k+1];
+            end for;
+            imgs[cycle[#cycle]] := cycle[1];
+            p *:= S ! imgs;
+            i := j + 1;
+        else
+            i +:= 1;
+        end if;
+    end while;
+    return p;
+end function;
+
+function strings_to_perms(seq_of_strings, d)
+    return [string_to_perm(s, d) : s in seq_of_strings];
+end function;
+
+// -----------------------------------------------------------------------
+// Tuple comparison (for .N index assignment within a pre-label bucket)
+// -----------------------------------------------------------------------
+
+// Reuse from test-minimize-02.mag (no load; copy here to stay self-contained).
+function one_line(sigma)
+    n := Degree(Parent(sigma));
+    return [i^sigma : i in [1..n]];
+end function;
+
+function canonical_coset_tuple(perms)
+    Sn := Parent(perms[1]);
+    stab := Sn;
+    cur := perms;
+    for j := 1 to #perms do
+        best_rho := Identity(Sn);
+        min_img := one_line(cur[j]);
+        for rho in stab do
+            img := one_line(rho^-1 * cur[j] * rho);
+            if img lt min_img then
+                min_img := img;
+                best_rho := rho;
+            end if;
+        end for;
+        cur := [best_rho^-1 * p * best_rho : p in cur];
+        stab := Centralizer(stab, cur[j]);
+    end for;
+    return cur;
+end function;
+
+function canonical_tuple_string(perms)
+    n := Degree(Parent(perms[1]));
+    canon := canonical_coset_tuple(perms);
+    s := "";
+    for j := 1 to #canon do
+        p_ := canon[j];
+        for k := 1 to n do
+            s cat:= IntegerToString(k^p_);
+            if k lt n then s cat:= ","; end if;
+        end for;
+        if j lt #canon then s cat:= "|"; end if;
+    end for;
+    return s;
+end function;
+
+// Returns -1, 0, or 1 comparing two permutation tuples.
+// Comparison is on the canonical (conjugation-minimised) one-line string.
+// Use to assign .N indices: sort a list of tuples with this comparator,
+// then N = position in sorted list.
+function compare_perm_tuples(t1, t2)
+    s1 := canonical_tuple_string(t1);
+    s2 := canonical_tuple_string(t2);
+    if s1 lt s2 then return -1;
+    elif s1 gt s2 then return 1;
+    else return 0;
+    end if;
+end function;
+
+// -----------------------------------------------------------------------
+// Test 1: New encoding on the 6-generator example from test-minimize-02.mag
+// Old: 6x2.2x4-2x10-2x10-6x2.2x4-id-2x10
+// New: 6e2.2e4-2e10e2-6e2.2e4-1-2e10  (gen2+gen3 consecutive, run=2)
+// -----------------------------------------------------------------------
+print "=== Test 1: Encoding on test-minimize-02 example ===";
+S20 := Sym(20);
+example_perms := [
+    S20![2,4,11,10,1,3,6,5,12,8,13,9,16,17,18,7,14,15,20,19],
+    S20![3,6,1,7,11,2,4,13,14,16,5,17,8,9,20,10,12,19,18,15],
+    S20![2,1,6,5,4,3,11,10,15,8,7,18,16,19,9,13,20,12,14,17],
+    S20![5,1,6,2,8,7,16,10,12,4,3,9,11,17,18,13,14,15,20,19],
+    S20![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20],
+    S20![2,1,6,9,12,3,14,10,4,8,17,5,16,7,18,13,11,15,20,19]
+];
+expected_old := "6x2.2x4-2x10-2x10-6x2.2x4-id-2x10";
+expected_new := "6e2.2e4-2e10e2-6e2.2e4-1-2e10";
+got_new := coset_prelabel_v2(example_perms);
+print "Expected:", expected_new;
+print "Got:     ", got_new;
+assert got_new eq expected_new;
+print "Test 1: PASS";
+
+// -----------------------------------------------------------------------
+// Test 2: Four encoding examples from the task specification
+// -----------------------------------------------------------------------
+print "=== Test 2: Four encoding examples ===";
+
+// Example 1 (corrected): 10x1-2x4-2x5-10x1-id-2x5 -> 10-2e4-2e5-10-1-2e5
+S20b := Sym(20);
+ex1 := [
+    S20b![2,3,4,5,6,7,8,9,10,1, 11,12,13,14,15,16,17,18,19,20],  // (1..10)
+    S20b![2,1,4,3,6,5,8,7, 9,10,11,12,13,14,15,16,17,18,19,20],  // (1,2)(3,4)(5,6)(7,8)
+    S20b![2,1,4,3,6,5,8,7,10,9, 11,12,13,14,15,16,17,18,19,20],  // (1,2)(3,4)(5,6)(7,8)(9,10)
+    S20b![2,3,4,5,6,7,8,9,10,1, 11,12,13,14,15,16,17,18,19,20],  // (1..10) again
+    Identity(S20b),
+    S20b![2,1,4,3,6,5,8,7,10,9, 11,12,13,14,15,16,17,18,19,20]   // (1,2)(3,4)(5,6)(7,8)(9,10)
+];
+lbl1 := coset_prelabel_v2(ex1);
+print "Example 1:", lbl1;
+assert lbl1 eq "10-2e4-2e5-10-1-2e5";
+
+// Example 2: 10x1-2x5-2x5-10x1-id-2x5 -> 10-2e5e2-10-1-2e5
+ex2 := [
+    S20b![2,3,4,5,6,7,8,9,10,1, 11,12,13,14,15,16,17,18,19,20],   // (1..10)
+    S20b![2,1,4,3,6,5,8,7,10,9, 11,12,13,14,15,16,17,18,19,20],   // 5 two-cycles
+    S20b![2,1,4,3,6,5,8,7,10,9, 11,12,13,14,15,16,17,18,19,20],   // 5 two-cycles (same)
+    S20b![2,3,4,5,6,7,8,9,10,1, 11,12,13,14,15,16,17,18,19,20],   // (1..10)
+    Identity(S20b),
+    S20b![2,1,4,3,6,5,8,7,10,9, 11,12,13,14,15,16,17,18,19,20]    // 5 two-cycles
+];
+lbl2 := coset_prelabel_v2(ex2);
+print "Example 2:", lbl2;
+assert lbl2 eq "10-2e5e2-10-1-2e5";
+
+// Example 3: 2x2-2x5-2x2-2x2-id-2x2 -> 2e2-2e5-2e2e2-1-2e2
+S10 := Sym(10);
+tc2 := S10![2,1,4,3, 5,6,7,8,9,10];    // (1,2)(3,4): 2 two-cycles
+tc5 := S10![2,1,4,3,6,5,8,7,10,9];     // 5 two-cycles
+ex3 := [tc2, tc5, tc2, tc2, Identity(S10), tc2];
+lbl3 := coset_prelabel_v2(ex3);
+print "Example 3:", lbl3;
+assert lbl3 eq "2e2-2e5-2e2e2-1-2e2";
+
+// Example 4: 2x3-2x3-2x3-2x3-id-2x3 -> 2e3e4-1-2e3
+S6 := Sym(6);
+tc3 := S6![2,1,4,3,6,5];   // (1,2)(3,4)(5,6): 3 two-cycles
+ex4 := [tc3, tc3, tc3, tc3, Identity(S6), tc3];
+lbl4 := coset_prelabel_v2(ex4);
+print "Example 4:", lbl4;
+assert lbl4 eq "2e3e4-1-2e3";
+
+print "Test 2: PASS";
+
+// -----------------------------------------------------------------------
+// Test 3: perms_to_strings / strings_to_perms round-trip
+// Uses the 8-element tuple from the task description (permutations in S12).
+// -----------------------------------------------------------------------
+print "=== Test 3: Round-trip perms_to_strings / strings_to_perms ===";
+S12 := Sym(12);
+seq12 := [
+    // (1, 2, 3)(4, 5, 6)(7, 8, 9)(10, 11, 12)
+    S12 ! [2,3,1, 5,6,4, 8,9,7, 11,12,10],
+    // (1, 4)(2, 5)(3, 7)(6, 10)(8, 11)(9, 12)
+    S12 ! [4,5,7, 1,2,10, 3,11,12, 6,8,9],
+    // (2, 12)(3, 10)(5, 9)(6, 7)
+    S12 ! [1,12,10, 4,9,7, 6,8,5, 3,11,2],
+    // (1, 3, 2)(4, 6, 5)(7, 9, 8)(10, 12, 11)
+    S12 ! [3,1,2, 6,4,5, 9,7,8, 12,10,11],
+    // (1, 10, 2)(3, 12, 11)(4, 7, 5)(6, 9, 8)
+    S12 ! [10,1,12, 7,4,9, 5,6,8, 2,3,11],
+    // (1, 2, 10)(3, 11, 12)(4, 5, 7)(6, 8, 9)
+    S12 ! [2,10,11, 5,7,8, 4,9,6, 1,12,3],
+    // Id
+    Identity(S12),
+    // (1, 4)(2, 5)(3, 7)(6, 10)(8, 11)(9, 12)
+    S12 ! [4,5,7, 1,2,10, 3,11,12, 6,8,9]
+];
+
+strs := perms_to_strings(seq12);
+print "Strings:";
+for s in strs do print "  ", s; end for;
+
+recovered := strings_to_perms(strs, 12);
+assert seq12 eq recovered;
+print "Test 3: PASS";
+
+// -----------------------------------------------------------------------
+// Test 4: compare_perm_tuples gives a total order on coset-action tuples
+// Uses index-3 subgroups of PSL2(Z[i]).
+// -----------------------------------------------------------------------
+print "=== Test 4: compare_perm_tuples on index-3 subgroups ===";
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+G    := fp_group(SL2O);
+
+low3 := LowIndexSubgroups(G, <3, 3>);
+print "Index-3 subgroups:", #low3;
+
+tuples3 := [];
+for i := 1 to #low3 do
+    phi, _ := CosetAction(G, low3[i]);
+    Append(~tuples3, [phi(G.j) : j in [1..Ngens(G)]]);
+end for;
+
+// Sort by compare_perm_tuples.
+sorted_tuples := tuples3;
+for i := 1 to #sorted_tuples do
+    for j := i+1 to #sorted_tuples do
+        if compare_perm_tuples(sorted_tuples[i], sorted_tuples[j]) gt 0 then
+            tmp := sorted_tuples[i];
+            sorted_tuples[i] := sorted_tuples[j];
+            sorted_tuples[j] := tmp;
+        end if;
+    end for;
+end for;
+
+// Verify sort is non-decreasing.
+for i := 1 to #sorted_tuples - 1 do
+    assert compare_perm_tuples(sorted_tuples[i], sorted_tuples[i+1]) le 0;
+end for;
+
+print "Sorted pre-labels (v2):";
+for i := 1 to #sorted_tuples do
+    print "  N =", i, ":", coset_prelabel_v2(sorted_tuples[i]);
+end for;
+print "Test 4: PASS";
+
+print "";
+print "All tests passed.";

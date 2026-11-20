@@ -1,0 +1,115 @@
+// test-229-homological-rank.mag
+//
+// For each group that produced an eigenform (issue #229), report:
+//   n          = TorsionFreeRank(manin_symbols_tf(MS))  (full modular symbols space)
+//   num_cusps  = #cusps(SL2O, PSigma)
+//   hom_rank   = n - (num_cusps - 1)                   (cuspidal dimension)
+//   eis_dim    = num_cusps - 1                          (Eisenstein dimension)
+//
+// When eis_dim > 0, CommonEigenspaces runs on a space mixing cuspidal and
+// Eisenstein eigenvectors — source of false-positive "cusp forms".
+// When eis_dim = 0, the full modular symbols space IS the cuspidal space.
+//
+// Run from magma/test/:  magma -b test-229-homological-rank.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+function rank_report(SL2O, PSigma)
+    MS      := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+    n       := TorsionFreeRank(manin_symbols_tf(MS));
+    nc      := #cusps(SL2O, PSigma);
+    hrank   := n - (nc - 1);
+    eis_dim := nc - 1;
+    return n, nc, hrank, eis_dim;
+end function;
+
+procedure report(label, n, nc, hrank, eis_dim)
+    flag := (eis_dim gt 0) select "  <-- Eisenstein dims" else "";
+    printf "  %-64o n=%-2o cusps=%-2o hrank=%-2o eis=%-2o%o\n",
+        label, n, nc, hrank, eis_dim, flag;
+end procedure;
+
+// Helper: load a Gamma0 PSigma from a stored entry
+function load_gamma0_psigma(SL2O, order_lbl, g0_label)
+    O      := get_clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    fpath  := "../DATA/gamma0/" * order_lbl * "/" * g0_label;
+    X      := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+    D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    _      := Gamma0_fp(SL2O, D);
+    _, entry := IsDefined(SL2O`gamma0fp_dict, D);
+    return SL2O`sl2_to_psl2_fp(entry["inclusion"](entry["group"]));
+end function;
+
+// Helper: load a sub PSigma from a stored entry
+function load_sub_psigma(SL2O, order_lbl, sub_label)
+    fpath := "../DATA/subgroups/" * order_lbl * "/" * sub_label;
+    X     := read_lmfdb_psl2_grp_cliff_sub(fpath);
+    grp, inclusion, _, _, _ := subgroup_fp(SL2O, X);
+    return inclusion(grp);
+end function;
+
+// ── Gamma0 groups: 2.1 (Gaussian integers, stored sl2 data) ─────────────────
+
+printf "\n=== Gamma0 groups: Q(i) ===\n";
+
+SL21 := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+for g0 in ["2.1.m4.1.2.1.1.2.1.1.10.1", "2.1.m4.1.2.1.1.2.1.1.11.1"] do
+    PSigma := load_gamma0_psigma(SL21, "2.1.m4.1.2.1.1.2.1.1", g0);
+    n, nc, hr, ed := rank_report(SL21, PSigma);
+    report(g0, n, nc, hr, ed);
+end for;
+
+// ── Gamma0 groups: 2.3 (Q(sqrt(-3)), no stored sl2, build from scratch) ──────
+
+printf "\n=== Gamma0 groups: Q(sqrt(-3)) ===\n";
+
+cl23 := clifford_algebra(Q, [-3]);
+O23  := [O : O in maximal_orders(cl23) | get_label(O) eq "2.3.m3.12.6.1.3.3.1.1"][1];
+SL23 := clifford_bianchi_group(O23);
+for g0 in ["2.3.m3.12.6.1.3.3.1.1.10.1",
+           "2.3.m3.12.6.1.3.3.1.1.11.1",
+           "2.3.m3.12.6.1.3.3.1.1.13.1"] do
+    PSigma := load_gamma0_psigma(SL23, "2.3.m3.12.6.1.3.3.1.1", g0);
+    n, nc, hr, ed := rank_report(SL23, PSigma);
+    report(g0, n, nc, hr, ed);
+end for;
+
+// ── Sub groups: 1 cusp (no Eisenstein contamination) ─────────────────────────
+
+printf "\n=== Sub groups: 1 cusp (no Eisenstein contamination) ===\n";
+
+for tup in [
+    <"2.2.m8.2.4.1.2.4.1.1",     "2.2.m8.2.4.1.2.4.1.1.6.6-1e2-6-1-2e3.a">,
+    <"2.2.m8.2.4.1.2.4.1.1",     "2.2.m8.2.4.1.2.4.1.1.8.4e2-2e4e2-4e2-1-2e4.b">,
+    <"2.7.m7.28.14.1.7.7.1.1",   "2.7.m7.28.14.1.7.7.1.1.6.3e2-6e4-3e2-1-2e2.a">,
+    <"2.b.m11.44.22.1.11.11.1.1","2.b.m11.44.22.1.11.11.1.1.9.3e3-9e4-3e3-1-2e2.a">
+] do
+    order_lbl, sub_lbl := Explode(tup);
+    SL2O   := clifford_bianchi_group(order_lbl);
+    PSigma := load_sub_psigma(SL2O, order_lbl, sub_lbl);
+    n, nc, hr, ed := rank_report(SL2O, PSigma);
+    report(sub_lbl, n, nc, hr, ed);
+end for;
+
+// ── Sub groups: 2 cusps (1 Eisenstein dim) ───────────────────────────────────
+
+printf "\n=== Sub groups: 2 cusps (1 Eisenstein dim) ===\n";
+
+for tup in [
+    <"3.1_1.m64.1.2.1.4.2.1.1",  "3.1_1.m64.1.2.1.4.2.1.1.12.3e3-2e6e2-3e3e3-1-2e6.t">,
+    <"3.1_2.m64.32.16.1.4.2.1.1","3.1_2.m64.32.16.1.4.2.1.1.10.3e3e2-1-3e3e2-1-2e4.e">
+] do
+    order_lbl, sub_lbl := Explode(tup);
+    SL2O   := clifford_bianchi_group(order_lbl);
+    PSigma := load_sub_psigma(SL2O, order_lbl, sub_lbl);
+    n, nc, hr, ed := rank_report(SL2O, PSigma);
+    report(sub_lbl, n, nc, hr, ed);
+end for;
+
+printf "\ntest-229-homological-rank.mag: done.\n";

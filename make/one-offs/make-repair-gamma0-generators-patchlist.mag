@@ -1,0 +1,132 @@
+// make-repair-gamma0-generators-patchlist.mag
+//
+// Targeted follow-up to make-repair-gamma0-generators.mag (he-66vr / hecke#335).
+//
+// Idempotent mop-up for the order directories that had inflight
+// gamma0-record-writing dispatch workers during the main sweep. The MAIN sweep
+// (make-repair-gamma0-generators.mag) does NOT exclude whole orders — it sweeps
+// every order and skips only the SPECIFIC entries a live ranks-gamma0 worker is
+// rewriting (read from inflight.txt at runtime). The still-running workers
+// (started 2026-06-24, pre-b6e51b7 buggy in-memory code) keep writing corrupt
+// records — the skipped ranks entries plus NEW gamma0-pp/comp items whose labels
+// are not known until computed — until they finish (~2026-07-16).
+//
+// This script re-sweeps the affected orders AFTER those workers finish, when
+// there is no writer to race. repair_gamma0_generators is idempotent, so it
+// only actually redoes the entries that are still corrupt (clean items are
+// ~0.1s no-ops); i.e. exactly the specific inflight entries get redone.
+//
+// Run after the inflight workers have finished — approximately 2026-07-16:
+//   cd magma/make/one-offs
+//   magma make-repair-gamma0-generators-patchlist.mag
+//
+// Affected orders RE-VERIFIED 2026-07-03 ~13:35 HST from
+// ~/hecke/dispatch/inflight.txt (see he-66vr, he-t5uq beads):
+//   3.1_1.m64.1.2.1.4.2.1.1      (2  gamma0-pp)
+//   3.1_2.m64.32.16.1.4.2.1.1    (10 ranks-gamma0)          <-- ADDED 2026-07-03
+//   3.1_3.m144.48.24.1.9.3.1.1   (9  gamma0-comp + 7 gamma0-pp + 6 ranks-gamma0)
+//   3.1_7.m784.112.56.1.49.7.1.1 (1  gamma0-comp + 37 gamma0-pp + 6 ranks-gamma0)
+// (cbmf-gamma0 workers on 3.1_7 write DATA/cbmf, not gamma0 records — not a race.)
+//
+// Related: he-66vr (main sweep), he-t5uq (this script), he-b43l (repair fn),
+//          he-gos5 (certify fn), hecke#335
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---- logging setup -----------------------------------------------------------
+
+System("mkdir -p logs");
+log_path := "logs/make-repair-gamma0-generators-patchlist.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=======================================================");
+tee("make-repair-gamma0-generators-patchlist.mag");
+tee("Targeted repair for inflight worker output (he-t5uq)");
+tee("=======================================================");
+
+// ---- hardcoded order list (inflight workers only) ----------------------------
+
+patchlist_orders := [
+    "3.1_1.m64.1.2.1.4.2.1.1",
+    "3.1_2.m64.32.16.1.4.2.1.1",       // added 2026-07-03: 10 inflight ranks-gamma0 workers
+    "3.1_3.m144.48.24.1.9.3.1.1",
+    "3.1_7.m784.112.56.1.49.7.1.1"
+];
+
+// ---- main loop ---------------------------------------------------------------
+
+data_folder := get_data_folder();
+gamma0_dir  := data_folder * "gamma0/";
+
+n_processed := 0;
+n_repaired  := 0;
+n_clean     := 0;
+n_skipped   := 0;   // order directories not yet present on disk
+// No failure counter: any repair/certify/load failure aborts (he-66vr).
+
+for order_label in patchlist_orders do
+    tee("");
+    tee("--- Order: " * order_label * " ---");
+
+    item_dir := gamma0_dir * order_label * "/";
+
+    // Check the order directory exists.
+    dir_check := Pipe("test -d " * item_dir * " && echo yes || echo no", "");
+    if Trim(dir_check) ne "yes" then
+        tee("  directory not found — order not yet written, skipping");
+        n_skipped +:= 1;
+        continue;
+    end if;
+
+    // Abort on load failure (he-66vr solver-only/no-fallback policy).
+    try
+        SL2O := clifford_bianchi_group(order_label);
+    catch e
+        tee("  ERROR loading clifford_bianchi_group for " * order_label * ": " * e`Object);
+        error "PATCHLIST ABORT: could not load clifford_bianchi_group(" * order_label *
+              ") — investigate before re-running (he-66vr).";
+    end try;
+
+    item_files := [f : f in Split(Pipe("ls " * item_dir * " 2>/dev/null || true", ""), "\n")
+                   | #f gt 0];
+    tee(Sprintf("  %o items in directory", #item_files));
+
+    for item_label in item_files do
+        // NO try/catch (he-66vr solver-only, no fallback): a solver failure
+        // aborts so a human investigates rather than being logged-and-skipped.
+        was_repaired := repair_gamma0_generators(SL2O, item_label : verbose := false);
+        ok, np, nf   := certify_gamma0_presentation(SL2O, item_label : verbose := false);
+
+        error if not ok,
+            Sprintf("PATCHLIST ABORT: %o still fails certify after repair (%o/%o). Investigate (he-66vr).",
+                    item_label, nf, np + nf);
+
+        tee(Sprintf("  %o: repaired=%o  npass=%o nfail=%o  [OK]",
+                    item_label, was_repaired, np, nf));
+
+        n_processed +:= 1;
+        if was_repaired then n_repaired +:= 1;
+        else                 n_clean   +:= 1;
+        end if;
+    end for;
+end for;
+
+// ---- summary -----------------------------------------------------------------
+
+tee("");
+tee("=======================================================");
+tee(Sprintf("SUMMARY  processed=%o  repaired=%o  already_clean=%o  orders_missing=%o  failures=0 (abort-on-failure)",
+            n_processed, n_repaired, n_clean, n_skipped));
+tee("Result: CLEAN");
+tee("=======================================================");
+tee("");
+tee("Done.");

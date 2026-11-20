@@ -1,0 +1,62 @@
+// test-MS-gamma0-01.mag
+// Converted from test-MS-gamma0-01.ipynb.
+//
+// Reproduces the "Arguments are not compatible" runtime error that occurs when
+// calling modular_symbols on a Gamma0 subgroup constructed via Gamma0_fp +
+// quot_map.  The PSigma elements live in a different GrpFP universe than the
+// coset representatives R built inside modular_symbols, so the multiplication
+//   r * g_fp^-1
+// at package-modular-symbols.mag:379 crashes.
+//
+// Run from magma/test/:
+//   magma test-MS-gamma0-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+// ---- Setup ------------------------------------------------------------------
+cl    := clifford_algebra(Q, [-1]);
+O     := load_clifford_orders(cl)[1];
+PSL2O := load_clifford_bianchi_group(O);
+O     := clifford_order(PSL2O);
+cl    := clifford_algebra(O);
+
+psl2O_fp := fp_group(PSL2O);
+sl2O_fp  := sl2_fp(PSL2O);
+quot_map := PSL2O`sl2_to_psl2_fp;
+
+// ---- Load Gamma0 level data -------------------------------------------------
+load_gamma0_data(PSL2O);
+
+lvls_by_det      := levels_by_det(PSL2O);
+levels           := [k : k in Keys(lvls_by_det)];
+Sort(~levels);
+levels_positive  := [n : n in levels | n ge 1];
+low_alpha        := &cat[ lvls_by_det[k] : k in levels_positive ];
+
+"Number of Gamma0 levels:", #low_alpha;
+
+// ---- Build PSigma subgroups via Gamma0_fp -----------------------------------
+low_Pgamma0_subgroups := [];
+for alpha in low_alpha do
+    Sigma_abs, map_abs := Gamma0_fp(PSL2O, alpha);
+    Sigma  := map_abs(Sigma_abs);
+    assert Sigma subset sl2O_fp;
+    PSigma := quot_map(Sigma);
+    assert PSigma subset psl2O_fp;
+    Append(~low_Pgamma0_subgroups, <PSigma, alpha>);
+end for;
+
+"Number of Pgamma0 subgroups built:", #low_Pgamma0_subgroups;
+
+// ---- Reproduce the error on the first subgroup ------------------------------
+PSigma, alpha0 := Explode(low_Pgamma0_subgroups[1]);
+"Testing modular_symbols on first Gamma0 subgroup...";
+"Expect: Runtime error -- Arguments are not compatible (elements in different GrpFP universes)";
+
+MS         := modular_symbols(PSigma, PSL2O);
+MS_tf      := manin_symbols_tf(MS);
+manin_rank := TorsionFreeRank(MS_tf);
+"manin_rank:", manin_rank;

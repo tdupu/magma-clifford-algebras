@@ -1,0 +1,48 @@
+// test-gamma0-large-index-no-segfault.mag
+//
+// Regression test for GH#169 / he-azh3: the deprecated method := "random"
+// stored an empty right_transversal_matrix in gamma0fp_dict, which silently
+// broke the fast cusp-count path in modular_symbols and caused segfaults on
+// large-index subgroups (cross-ref GH#158).  After sub-B (he-azh3), the
+// default method := "rs_fp" always computes and stores a non-empty transversal.
+//
+// This test verifies that Gamma0_fp(SL2O, diag(11,1)) completes without
+// segfault under method := "rs_fp" and that the cached right_transversal_matrix
+// is non-empty.  diag(11,1) has norm 11 (prime, 11 ≡ 3 mod 4 so prime in Z[i]),
+// giving a Gamma0 subgroup of index 12 — large enough to have previously hit
+// the segfault path.
+//
+// Note: full validation (non-SKIP path) requires DATA/gamma0/2.1.*/...
+// populated on a machine with compute access.  CI always exercises the SKIP
+// path only.
+//
+// Run from magma/test/:  magma test-gamma0-large-index-no-segfault.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl     := clifford_algebra(2, Q);
+O      := get_maximal_orders(cl)[1];
+SL2O   := clifford_bianchi_group(O);
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+alpha_can := M2 ! [cl_mag | 11, 0, 0, 1];
+
+// DATA guard: norm-11 Gamma0 entry requires precomputed data.
+probe := "../DATA/gamma0/2.1.m4.1.2.1.1.2.1.1/2.1.m4.1.2.1.1.2.1.1.11.1";
+if not OpenTest(probe, "r") then
+    printf "test-gamma0-large-index-no-segfault.mag: SKIP (DATA absent)\n";
+    quit;
+end if;
+
+G, _, _ := Gamma0_fp(SL2O, alpha_can);
+
+assert Type(G) eq GrpFP;
+assert #(SL2O`gamma0fp_dict[alpha_can]["right_transversal_matrix"]) gt 0;
+
+printf "test-gamma0-large-index-no-segfault.mag: OK\n";
+quit;

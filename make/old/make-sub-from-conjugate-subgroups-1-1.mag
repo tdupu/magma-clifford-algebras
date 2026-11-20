@@ -1,0 +1,108 @@
+// make-sub-from-conjugate-subgroups-1-1.mag
+// For PSL2(Hurwitz): for each stored LMFDBPSL2GrpCliffSub with positive
+// homological rank, compute conjugate_intersection with alpha = diag(p,1)
+<<<<<<< HEAD
+// for p in {2,3,5,7}, then write each result as a new LMFDBPSL2GrpCliffSub.
+=======
+// for p in primes, then write each result as a new LMFDBPSL2GrpCliffSub.
+//
+// Segfault avoidance (issue #158): rebuild SL2O every batch_size outer-loop
+// iterations to reset accumulated coset table state. Already-written entries
+// are skipped so restarts resume safely.
+//
+// To expand scope: add more primes to the primes list, or increase max_index
+// in make-sub-from-low-index-1-1.mag to generate more input subgroups.
+// For a Gaussian-integers version see issue #160.
+>>>>>>> ccf49dc3f75253aea8e44a1ea39e2f20d3aa371e
+//
+// Run from magma/make/:
+//   magma make-sub-from-conjugate-subgroups-1-1.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+do_over    := false;
+primes     := [2, 3, 5, 7, 11, 13];   // extend to add more Hecke levels
+batch_size := 20;                       // rebuild SL2O every this many outer iterations
+
+// Load PSL2(Hurwitz) from stored data
+cl   := clifford_algebra(Q, [-1,-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+psl2 := fp_group(SL2O);
+"Loaded SL2O:", SL2O;
+
+// Read all stored subgroups for this order
+all_subs := read_lmfdb_psl2_grp_cliff_subs(SL2O);
+n := #all_subs;
+"Stored subgroups:", n;
+
+n_batches := (n + batch_size - 1) div batch_size;
+batch_num := 0;
+
+for batch_start in [1..n by batch_size] do
+    batch_num +:= 1;
+    batch_end := Min(batch_start + batch_size - 1, n);
+    printf "Batch %o/%o: subgroups %o..%o\n", batch_num, n_batches, batch_start, batch_end;
+
+    // Rebuild SL2O from scratch to reset coset table state
+    cl     := clifford_algebra(Q, [-1,-1]);
+    O      := get_maximal_orders(cl)[1];
+    SL2O   := clifford_bianchi_group(get_label(O));
+    O      := clifford_order(SL2O);
+    cl     := clifford_algebra(O);
+    cl_mag := get_algebra(cl);
+    psl2   := fp_group(SL2O);
+
+    for i in [batch_start..batch_end] do
+        X := all_subs[i];
+        if X`homological_rank le 0 then continue; end if;
+        // Skip subgroups that are themselves conjugate intersections to avoid cascading
+        if #LoadJsonb(X`known_conjugate_intersection) gt 0 then continue; end if;
+        sigma_label := X`label;
+        printf "Processing sigma: %o (homological_rank=%o)\n",
+            sigma_label, X`homological_rank;
+
+        // Reconstruct PSigma as a subgroup of psl2 from stored generators_fp
+        gens_words := LoadJsonb(X`generators_fp);
+        PSigma := sub<psl2 | [&*[psl2.Abs(w) ^ (Sign(w)) : w in wrd]
+                              : wrd in gens_words | #wrd gt 0]>;
+        // Handle trivial generator (empty word = identity)
+        if exists(wrd){w : w in gens_words | #w eq 0} then
+            PSigma := sub<psl2 | Generators(PSigma) join {psl2.0}>;
+        end if;
+
+        for p in primes do
+            alpha := Matrix(2, 2, [cl | p, cl!0, cl!0, cl!1]);
+
+            // Compute conjugate intersection: PSigma ∩ alpha^{-1} PSigma alpha
+            CI := conjugate_intersection(SL2O, PSigma, alpha);
+
+            // Schreier presentation of CI
+            pres, incl, _ := schreier_present_sub(SL2O, CI);
+
+            sub_label := get_subgroup_label(SL2O, pres, incl);
+            path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, sub_label);
+            exists_f, _ := OpenTest(path, "r");
+            if exists_f and not do_over then
+                printf "  p=%o Skipping (exists): %o\n", p, sub_label;
+                continue;
+            end if;
+
+            printf "  p=%o Computing: %o\n", p, sub_label;
+            T0 := Cputime();
+            Y  := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl,
+                  sigma_label, alpha
+                  : timing := Sprintf("%o", Cputime(T0)));
+            write_lmfdb_psl2_grp_cliff_sub(Y : overwrite := do_over);
+            printf "       -> written (%o s)\n", Cputime(T0);
+        end for;
+    end for;
+end for;
+
+"Done.";

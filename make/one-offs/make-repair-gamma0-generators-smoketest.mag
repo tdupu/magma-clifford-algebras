@@ -1,0 +1,85 @@
+// make-repair-gamma0-generators-smoketest.mag
+//
+// Quick smoke test for make-repair-gamma0-generators.mag logic.
+// Runs repair + certify on 3 specific labels only (skips full sweep).
+// Run from magma/make/one-offs/:  magma make-repair-gamma0-generators-smoketest.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+System("mkdir -p logs");
+log_path := "logs/make-repair-gamma0-generators-smoketest.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=== smoke-test: make-repair-gamma0-generators.mag ===");
+tee("");
+
+// 3 items from the 2.1 order (fast to load, small groups)
+test_items := [
+    <"2.1.m4.1.2.1.1.2.1.1",  "2.1.m4.1.2.1.1.2.1.1.10.1">,
+    <"2.1.m4.1.2.1.1.2.1.1",  "2.1.m4.1.2.1.1.2.1.1.10.2">,
+    <"2.1.m4.1.2.1.1.2.1.1",  "2.1.m4.1.2.1.1.2.1.1.11.1">
+];
+
+n_processed := 0;
+n_repaired  := 0;
+n_clean     := 0;
+n_failed    := 0;
+
+current_ord := "";
+SL2O := 0;  // placeholder
+
+for pair in test_items do
+    ord_lbl  := pair[1];
+    item_lbl := pair[2];
+
+    // Reload SL2O if order changes.
+    if ord_lbl ne current_ord then
+        tee("--- Order: " * ord_lbl * " ---");
+        try
+            SL2O := clifford_bianchi_group(ord_lbl);
+            current_ord := ord_lbl;
+        catch e
+            tee("  ERROR loading: " * e`Object);
+            n_failed +:= 1;
+            continue;
+        end try;
+    end if;
+
+    was_repaired := false;
+    ok           := false;
+    np           := 0;
+    nf           := 0;
+
+    try
+        was_repaired := repair_gamma0_generators(SL2O, item_lbl : verbose := false);
+        ok, np, nf   := certify_gamma0_presentation(SL2O, item_lbl : verbose := false);
+    catch e
+        tee(Sprintf("  EXCEPTION %o: %o", item_lbl, e`Object));
+        n_failed    +:= 1;
+        n_processed +:= 1;
+        continue;
+    end try;
+
+    status := ok select "OK" else "FAIL";
+    line := Sprintf("  %o: repaired=%o  npass=%o nfail=%o  [%o]",
+                    item_lbl, was_repaired, np, nf, status);
+    tee(line);
+
+    n_processed +:= 1;
+    if was_repaired then n_repaired +:= 1; else n_clean +:= 1; end if;
+    if not ok then n_failed +:= 1; end if;
+end for;
+
+tee("");
+tee(Sprintf("SUMMARY  processed=%o  repaired=%o  already_clean=%o  failures=%o",
+            n_processed, n_repaired, n_clean, n_failed));
+tee("Smoke test DONE.");

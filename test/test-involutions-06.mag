@@ -1,0 +1,223 @@
+// test-involutions-06.mag
+//
+// Tests all 16 named matrix involution intrinsics in package-cliff.mag,
+// plus the 4 sequence intrinsics (covariant_involution_generators, etc.).
+//
+// WHAT IS CHECKED:
+//   1. All 16 named intrinsics match expected entry-wise formulas (universal).
+//   2. All 8 covariant involutions satisfy phi(A*B) = phi(A)*phi(B).
+//   3. All 8 contravariant involutions satisfy phi(A*B) = phi(B)*phi(A).
+//   4. All 16 are involutions: phi(phi(A)) = A.
+//   5. Composition / XOR rule: sigma o adj = tau; P*theta o adj = rt; etc.
+//   6. Contra o contra = cov (3 spot checks).
+//   7. Sequence intrinsics have correct sizes and contain the generators.
+//   8. Backward-compatible aliases: clifford_adjoint = adj_mat,
+//      reverse_clifford_adjoint = tau_mat.
+//
+// Run from magma/test/:
+//   magma test-involutions-06.mag
+
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+// ---------------------------------------------------------------------------
+// Universal setup: 32-variable fraction field, Clifford algebra cl(-1,-1)
+// ---------------------------------------------------------------------------
+P32<a0,a1,a2,a12, b0,b1,b2,b12, c0,c1,c2,c12, d0,d1,d2,d12,
+    e0,e1,e2,e12, f0,f1,f2,f12, g0,g1,g2,g12, h0,h1,h2,h12>
+    := PolynomialRing(Q, 32);
+F := FieldOfFractions(P32);
+cl := CliffordAlgebra(F, DiagonalMatrix([F!(-1), F!(-1)]));
+
+function mk(x0,x1,x2,x12)
+    return cl![F!x0, F!x1, F!x2, F!x12];
+end function;
+
+A := Matrix(2,2,[cl|
+    mk(a0,a1,a2,a12), mk(b0,b1,b2,b12),
+    mk(c0,c1,c2,c12), mk(d0,d1,d2,d12)]);
+B := Matrix(2,2,[cl|
+    mk(e0,e1,e2,e12), mk(f0,f1,f2,f12),
+    mk(g0,g1,g2,g12), mk(h0,h1,h2,h12)]);
+
+a := A[1][1]; b := A[1][2]; cc := A[2][1]; d := A[2][2];
+
+// ---------------------------------------------------------------------------
+// 1. Formula checks for all 16 intrinsics
+// ---------------------------------------------------------------------------
+
+"=== 1. Formula checks ===";
+
+assert prime_mat(A) eq Matrix(2,2,[prime(a), prime(b), prime(cc), prime(d)]);
+assert sigma_mat(A) eq Matrix(2,2,[prime(a), -prime(b), -prime(cc), prime(d)]);
+assert theta_mat(A) eq Matrix(2,2,[prime(d), -prime(cc), -prime(b), prime(a)]);
+assert prime_sigma_mat(A) eq Matrix(2,2,[a, -b, -cc, d]);
+assert prime_theta_mat(A) eq Matrix(2,2,[d, -cc, -b, a]);
+assert sigma_theta_mat(A) eq Matrix(2,2,[d, cc, b, a]);
+assert prime_sigma_theta_mat(A) eq Matrix(2,2,[prime(d), prime(cc), prime(b), prime(a)]);
+
+assert adj_mat(A) eq Matrix(2,2,[star(d), -star(b), -star(cc), star(a)]);
+assert prime_adj_mat(A) eq Matrix(2,2,[bar(d), -bar(b), -bar(cc), bar(a)]);
+assert tau_mat(A) eq Matrix(2,2,[bar(d), bar(b), bar(cc), bar(a)]);
+assert theta_adj_mat(A) eq Matrix(2,2,[bar(a), bar(cc), bar(b), bar(d)]);
+assert prime_tau_mat(A) eq Matrix(2,2,[star(d), star(b), star(cc), star(a)]);
+assert rt_mat(A) eq Matrix(2,2,[star(a), star(cc), star(b), star(d)]);
+assert sigma_theta_adj_mat(A) eq Matrix(2,2,[star(a), -star(cc), -star(b), star(d)]);
+assert prime_sigma_theta_adj_mat(A) eq Matrix(2,2,[bar(a), -bar(cc), -bar(b), bar(d)]);
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+// 2. Covariance: phi(A*B) = phi(A)*phi(B) for all 7 non-trivial covariant
+// ---------------------------------------------------------------------------
+
+"=== 2. Covariance phi(AB) = phi(A)phi(B) ===";
+
+assert prime_mat(A*B) eq prime_mat(A) * prime_mat(B);
+assert sigma_mat(A*B) eq sigma_mat(A) * sigma_mat(B);
+assert theta_mat(A*B) eq theta_mat(A) * theta_mat(B);
+assert prime_sigma_mat(A*B) eq prime_sigma_mat(A) * prime_sigma_mat(B);
+assert prime_theta_mat(A*B) eq prime_theta_mat(A) * prime_theta_mat(B);
+assert sigma_theta_mat(A*B) eq sigma_theta_mat(A) * sigma_theta_mat(B);
+assert prime_sigma_theta_mat(A*B) eq prime_sigma_theta_mat(A) * prime_sigma_theta_mat(B);
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+// 3. Contravariance: phi(A*B) = phi(B)*phi(A) for all 8 contravariant
+// ---------------------------------------------------------------------------
+
+"=== 3. Contravariance phi(AB) = phi(B)phi(A) ===";
+
+assert adj_mat(A*B) eq adj_mat(B) * adj_mat(A);
+assert prime_adj_mat(A*B) eq prime_adj_mat(B) * prime_adj_mat(A);
+assert tau_mat(A*B) eq tau_mat(B) * tau_mat(A);
+assert theta_adj_mat(A*B) eq theta_adj_mat(B) * theta_adj_mat(A);
+assert prime_tau_mat(A*B) eq prime_tau_mat(B) * prime_tau_mat(A);
+assert rt_mat(A*B) eq rt_mat(B) * rt_mat(A);
+assert sigma_theta_adj_mat(A*B) eq sigma_theta_adj_mat(B) * sigma_theta_adj_mat(A);
+assert prime_sigma_theta_adj_mat(A*B) eq prime_sigma_theta_adj_mat(B) * prime_sigma_theta_adj_mat(A);
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+// 4. Involutivity: phi(phi(A)) = A for all 16
+// ---------------------------------------------------------------------------
+
+"=== 4. Involutivity phi(phi(A)) = A ===";
+
+assert prime_mat(prime_mat(A)) eq A;
+assert sigma_mat(sigma_mat(A)) eq A;
+assert theta_mat(theta_mat(A)) eq A;
+assert prime_sigma_mat(prime_sigma_mat(A)) eq A;
+assert prime_theta_mat(prime_theta_mat(A)) eq A;
+assert sigma_theta_mat(sigma_theta_mat(A)) eq A;
+assert prime_sigma_theta_mat(prime_sigma_theta_mat(A)) eq A;
+assert adj_mat(adj_mat(A)) eq A;
+assert prime_adj_mat(prime_adj_mat(A)) eq A;
+assert tau_mat(tau_mat(A)) eq A;
+assert theta_adj_mat(theta_adj_mat(A)) eq A;
+assert prime_tau_mat(prime_tau_mat(A)) eq A;
+assert rt_mat(rt_mat(A)) eq A;
+assert sigma_theta_adj_mat(sigma_theta_adj_mat(A)) eq A;
+assert prime_sigma_theta_adj_mat(prime_sigma_theta_adj_mat(A)) eq A;
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+// 5. Composition / XOR rule
+//    sigma o adj = tau                           (0100 XOR 0001 = 0101)
+//    P*theta o adj = rt                          (1010 XOR 0001 = 1011)
+//    P o adj = prime_adj                         (1000 XOR 0001 = 1001)
+//    theta o adj = theta_adj                     (0010 XOR 0001 = 0011)
+//    P*sigma o adj = prime_tau                   (1100 XOR 0001 = 1101)
+//    sigma*theta o adj = sigma_theta_adj         (0110 XOR 0001 = 0111)
+//    P*sigma*theta o adj = prime_sigma_theta_adj (1110 XOR 0001 = 1111)
+// ---------------------------------------------------------------------------
+
+"=== 5. Composition / XOR rule ===";
+
+assert sigma_mat(adj_mat(A)) eq tau_mat(A);
+assert prime_theta_mat(adj_mat(A)) eq rt_mat(A);
+assert prime_mat(adj_mat(A)) eq prime_adj_mat(A);
+assert theta_mat(adj_mat(A)) eq theta_adj_mat(A);
+assert prime_sigma_mat(adj_mat(A)) eq prime_tau_mat(A);
+assert sigma_theta_mat(adj_mat(A)) eq sigma_theta_adj_mat(A);
+assert prime_sigma_theta_mat(adj_mat(A)) eq prime_sigma_theta_adj_mat(A);
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+// 6. Contra o contra = cov
+//    adj o tau = sigma             (0001 XOR 0101 = 0100)
+//    adj o rt = prime_theta        (0001 XOR 1011 = 1010)
+//    tau o rt = prime_sigma_theta  (0101 XOR 1011 = 1110)
+// ---------------------------------------------------------------------------
+
+"=== 6. Contra o contra = cov ===";
+
+assert adj_mat(tau_mat(A)) eq sigma_mat(A);
+assert adj_mat(rt_mat(A)) eq prime_theta_mat(A);
+assert tau_mat(rt_mat(A)) eq prime_sigma_theta_mat(A);
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+// 7. Sequence intrinsics
+// ---------------------------------------------------------------------------
+
+"=== 7. Sequence intrinsics ===";
+
+cov_gens := covariant_involution_generators(A);
+con_gens := contravariant_involution_generators(A);
+cov_all  := covariant_involutions(A);
+con_all  := contravariant_involutions(A);
+
+assert #cov_gens eq 3;
+assert #con_gens eq 3;
+assert #cov_all eq 8;
+assert #con_all eq 8;
+
+assert cov_gens[1] eq prime_mat(A);
+assert cov_gens[2] eq sigma_mat(A);
+assert cov_gens[3] eq theta_mat(A);
+
+assert con_gens[1] eq adj_mat(A);
+assert con_gens[2] eq tau_mat(A);
+assert con_gens[3] eq rt_mat(A);
+
+assert cov_all[1] eq A;
+assert con_all[1] eq adj_mat(A);
+
+assert exists{x : x in cov_all | x eq prime_mat(A)};
+assert exists{x : x in cov_all | x eq sigma_mat(A)};
+assert exists{x : x in cov_all | x eq theta_mat(A)};
+assert exists{x : x in con_all | x eq adj_mat(A)};
+assert exists{x : x in con_all | x eq tau_mat(A)};
+assert exists{x : x in con_all | x eq rt_mat(A)};
+
+// all 8 covariant distinct
+assert #{i : i in [1..8], j in [1..8] | i lt j and cov_all[i] eq cov_all[j]} eq 0;
+
+// all 8 contravariant distinct
+assert #{i : i in [1..8], j in [1..8] | i lt j and con_all[i] eq con_all[j]} eq 0;
+
+// covariant and contravariant images are disjoint
+assert not exists{x : x in cov_all, y in con_all | x eq y};
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+// 8. Backward-compatible aliases
+// ---------------------------------------------------------------------------
+
+"=== 8. Backward-compatible aliases ===";
+
+assert clifford_adjoint(A) eq adj_mat(A);
+assert reverse_clifford_adjoint(A) eq tau_mat(A);
+
+"PASS";
+
+// ---------------------------------------------------------------------------
+"SUCCESS.";

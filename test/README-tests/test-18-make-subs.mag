@@ -1,0 +1,123 @@
+// test-18-make-subs.mag — README coverage for: Low-index subgroups
+// Run from magma/test/README-tests/:  magma test-18-make-subs.mag
+//
+// Tests the two-phase design of make_subgroups_low_index /
+// make_subgroups_ranks_all: Phase 1 writes files with manin_rank deferred
+// (None); Phase 2 fills in the rank fields.
+//
+// Also covers: LowIndexSubgroups abelianization analysis (issue #74 workflow).
+//
+// Requires DATA/orders/ and DATA/sl2/2.1 (Gaussian integers).
+// SLOW: ~35s (two batch rebuilds of SL2O × ~17s each)
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// sl2 files are stored by algebra label (e.g. sl2/2.1), not order label.
+orders_path := get_data_folder() * "orders/";
+sl2_src     := get_data_folder() * "sl2/2.1";
+// Check for any 2.1 order file (new per-order format has full label as filename).
+orders_fnames := [f : f in Split(Pipe("ls " * orders_path * " 2>/dev/null || true", ""), "\n")
+                  | #f gt 0 and #f ge 3 and f[1..3] eq "2.1"];
+ok1 := #orders_fnames gt 0;
+ok2, _ := OpenTest(sl2_src, "r");
+orders_src := ok1 select (orders_path * orders_fnames[1]) else "";
+if not (ok1 and ok2) then
+    printf "  (DATA/orders/2.1 or DATA/sl2/2.1 absent — skipping)\n";
+    printf "test-18-make-subs.mag: OK\n";
+    quit;
+end if;
+
+// Extract order label from the stored SL2 file.
+lines     := [l : l in Split(Read(sl2_src), "\n") | #l gt 0];
+X_sl2     := load_lmfdb_sl2(lines[1]);
+ord_label := X_sl2`label;
+
+SL2O := clifford_bianchi_group(ord_label);
+
+// --- LowIndexSubgroups abelianization analysis (README example, Hurwitz) ---
+// The README example uses clifford_algebra(3, Q) (Hurwitz order, d=3).
+// sl2 files are stored by algebra label: sl2/3.1_1 for the Hurwitz order.
+sl2_hurwitz := get_data_folder() * "sl2/3.1_1";
+ok_hurwitz, _ := OpenTest(sl2_hurwitz, "r");
+if ok_hurwitz then
+    lines_h   := [l : l in Split(Read(sl2_hurwitz), "\n") | #l gt 0];
+    X_h       := load_lmfdb_sl2(lines_h[1]);
+    SL2O_h    := clifford_bianchi_group(X_h`label);
+
+    G_h  := SL2O_h`psl2_fp_group;
+    li_h := LowIndexSubgroups(G_h, 20);
+    assert #li_h eq 38;
+    printf "[18] LowIndexSubgroups(Hurwitz, 20): %o conjugacy classes (expected 38)\n", #li_h;
+
+    rank1_h := [H : H in li_h | 0 in AQInvariants(H)];
+    assert #rank1_h eq 1;
+    H18 := rank1_h[1];
+    assert Index(G_h, H18) eq 18;
+    printf "[18] Unique rank-1 abelianization at index %o: OK\n", Index(G_h, H18);
+
+    phi_h    := CosetAction(G_h, H18);
+    idx_core := #Image(phi_h);
+    assert idx_core eq 1152;
+    printf "[18] Core index = %o: OK\n", idx_core;
+
+    // Index-3 and index-9 structure.
+    li3_h := [H : H in li_h | Index(G_h, H) eq 3];
+    li9_h := [H : H in li_h | Index(G_h, H) eq 9];
+    assert #li3_h eq 2;
+    assert #li9_h eq 1;
+    assert #[H : H in li3_h | IsNormal(G_h, H)] eq 1;
+    printf "[18] Two index-3 classes (one normal), one index-9 class: OK\n";
+
+    // Containment H18 <= H9 with [H9:H18] = 2.
+    H9_h := li9_h[1];
+    assert Index(H9_h, H18) eq 2;
+    printf "[18] H18 <= H9 with [H9:H18] = 2: OK\n";
+else
+    printf "  (DATA/sl2/3.1_1 absent — skipping Hurwitz LowIndexSubgroups check)\n";
+end if;
+
+// Set up temp root with the needed DATA/ files so batch rebuilds can read them.
+tmp := "/tmp/readme_subs_" * IntegerToString(Random(1, 999999));
+System("mkdir -p " * tmp * "/DATA/orders");
+System("mkdir -p " * tmp * "/DATA/sl2");
+System("mkdir -p " * tmp * "/DATA/subgroups");
+// Copy order file under its full label name (new per-order format).
+System("cp " * orders_src * " " * tmp * "/DATA/orders/" * orders_fnames[1]);
+System("cp " * sl2_src    * " " * tmp * "/DATA/sl2/2.1");
+SetLMFDBRootFolder(tmp);
+
+SL2O := clifford_bianchi_group(ord_label);
+
+// --- Phase 1: make_subgroups_low_index writes structure data --- // SLOW
+T0 := Cputime();
+make_subgroups_low_index(SL2O, 2);
+printf "[18] make_subgroups_low_index (Gaussian, max_index=2): %o s\n", Cputime(T0);
+
+// Check files were written.
+sub_dir := tmp * "/DATA/subgroups/" * ord_label;
+fnames  := [f : f in Split(Pipe("ls " * sub_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+assert #fnames ge 1;
+printf "[18] %o subgroup files written: OK\n", #fnames;
+
+// Check manin_rank is deferred (None) — Phase 2 has not run yet.
+line1 := [l : l in Split(Read(sub_dir * "/" * fnames[1]), "\n") | #l gt 0][1];
+X := load_lmfdb_psl2_grp_cliff_sub(line1);
+assert Type(X`manin_rank) eq NoneType;
+assert Type(X`homological_rank) eq NoneType;
+printf "[18] manin_rank and homological_rank are None after Phase 1: OK\n";
+
+// --- Phase 2: make_subgroups_ranks_all fills deferred fields ---
+make_subgroups_ranks_all();
+
+line1 := [l : l in Split(Read(sub_dir * "/" * fnames[1]), "\n") | #l gt 0][1];
+X2 := load_lmfdb_psl2_grp_cliff_sub(line1);
+assert Type(X2`manin_rank) ne NoneType;
+assert Type(X2`homological_rank) ne NoneType;
+printf "[18] manin_rank and homological_rank filled after Phase 2: OK\n";
+
+System("rm -rf " * tmp);
+SetLMFDBRootFolder("../../");
+printf "test-18-make-subs.mag: OK\n";

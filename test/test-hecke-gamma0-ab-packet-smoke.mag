@@ -1,0 +1,83 @@
+// test-hecke-gamma0-ab-packet-smoke.mag
+//
+// Smoke test for LMFDBGamma0HeckePacket. Computes T_2 on one known positive
+// homological-rank Gamma0 example using the stored-transversal fast path.
+// Skips gracefully when the required DATA fixtures are not present.
+//
+// Run from magma/test/: magma test-hecke-gamma0-ab-packet-smoke.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+SetColumns(0);
+
+ORDER := "3.1_3.m144.48.24.1.9.3.1.1";
+LABEL := "3.1_3.m144.48.24.1.9.3.1.1.7.1";
+
+ok, SL2O := try_clifford_bianchi_group(ORDER);
+if not ok then
+    printf "test-hecke-gamma0-ab-packet-smoke: no SL2 data for %o — SKIP\n", ORDER;
+    printf "test-hecke-gamma0-ab-packet-smoke.mag: OK\n";
+    quit;
+end if;
+
+O := get_clifford_order(SL2O);
+g0_path := get_lmfdb_gamma0_path(O) * LABEL;
+if not OpenTest(g0_path, "r") then
+    printf "test-hecke-gamma0-ab-packet-smoke: no Gamma0 data for %o — SKIP\n", LABEL;
+    printf "test-hecke-gamma0-ab-packet-smoke.mag: OK\n";
+    quit;
+end if;
+
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2 := MatrixAlgebra(cl_mag, 2);
+delta := M2 ! [cl_mag | 1, 0, 0, 2];
+delta, _, _ := smith_normal_form_canonical(delta, O);
+delta_path := get_lmfdb_gamma0_path(SL2O, delta);
+if not OpenTest(delta_path, "r") then
+    printf "test-hecke-gamma0-ab-packet-smoke: no Gamma0(delta_2) data — SKIP\n";
+    printf "test-hecke-gamma0-ab-packet-smoke.mag: OK\n";
+    quit;
+end if;
+
+t0 := Cputime();
+packet := create_lmfdb_gamma0_hecke_packet(SL2O, LABEL
+    : hecke_prime_bound := 2, primes := [2]);
+printf "test-hecke-gamma0-ab-packet-smoke: packet in %.2os status=%o dims=%o\n",
+    Cputime(t0), packet`status, packet`common_eigenspace_dims;
+
+assert packet`label eq LABEL;
+assert packet`gamma0_label eq LABEL;
+assert packet`order eq ORDER;
+assert packet`pdet eq 7;
+assert packet`hecke_primes eq [2];
+assert packet`hecke_prime_bound eq 2;
+operators := packet`operators;
+charpolys := packet`charpolys;
+metadata := packet`operator_metadata;
+eigenpackets := packet`eigenpackets;
+dims := packet`common_eigenspace_dims;
+hecke_primes := packet`hecke_primes;
+assert #operators eq 1;
+assert operators[1]["prime"] eq 2;
+assert #charpolys eq 1;
+assert charpolys[1]["prime"] eq 2;
+assert #metadata eq 1;
+assert metadata[1]["prime"] eq 2;
+assert #eigenpackets eq #dims;
+assert &+dims eq packet`ab_rank;
+
+for i in [1..#eigenpackets] do
+    assert eigenpackets[i]["dimension"] eq dims[i];
+    assert #eigenpackets[i]["hecke_eigs"] eq #hecke_primes;
+end for;
+
+line := SaveLMFDBObject(packet);
+roundtrip := load_lmfdb_gamma0_hecke_packet(line);
+assert roundtrip`label eq packet`label;
+assert roundtrip`ab_rank eq packet`ab_rank;
+assert roundtrip`hecke_primes eq packet`hecke_primes;
+assert roundtrip`common_eigenspace_dims eq packet`common_eigenspace_dims;
+
+printf "test-hecke-gamma0-ab-packet-smoke.mag: OK\n";

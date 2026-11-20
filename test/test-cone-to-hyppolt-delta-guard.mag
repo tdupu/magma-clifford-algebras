@@ -1,0 +1,129 @@
+// test-cone-to-hyppolt-delta-guard.mag  (he-a05)
+// ====================================================================
+// Explicit delta > 0 guard in the Qbar fallback of cone_to_hyppolt and
+// of '*'(g::AlgMatElt, P::HypPolt) Path B (same fallback pattern).
+//
+// delta = r[1] - r[d+3] is the height denominator of the inverse Lorentz
+// lift: t = sqrt(-<r,r>_Q)/delta. Every future-pointing timelike ray has
+// delta > 0 (delta = 1/t up to the ray's positive scale). delta <= 0 —
+// e.g. a hand-negated cone ray — previously fell through to a fragile
+// path (division into a negative height). The guard must:
+//   * stay silent on valid irrational-height rays (delta > 0),
+//   * error loudly, echoing delta and the ray, when delta < 0.
+// (delta = 0 with nrm < 0 is unsatisfiable over the Lorentz form, so the
+// reachable negative case is delta < 0; the guard covers both.)
+//
+// Run from: magma/test/
+//   magma test-cone-to-hyppolt-delta-guard.mag
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+Q  := Rationals();
+cl := clifford_algebra(Q, [-1]);   // Gaussian: d = 1, ambient Lorentz R^4
+H  := hyperbolic_space(cl);
+L  := toric_lattice(H);
+
+all_ok := true;
+
+// Magma wraps error strings at 80 columns, so substring checks must be
+// whitespace-insensitive: squash removes spaces and newlines first.
+function squash(s)
+    return &cat [c : c in Eltseq(s) | c ne " " and c ne "\n"];
+end function;
+
+printf "=== test-cone-to-hyppolt-delta-guard (he-a05) ===\n\n";
+
+// -----------------------------------------------------------------------
+// Test A: valid irrational-height ray passes the guard.
+// r = (2,0,0,1): nrm = -3 (not a square => Qbar fallback), delta = 1 > 0.
+// This is the lift of the UHS point (0, 0, sqrt(3)). Include the infinity
+// null ray (1,0,0,1) to exercise the null branch alongside.
+// -----------------------------------------------------------------------
+printf "--- Test A: irrational-height ray, delta > 0 (guard silent) ---\n";
+r_good := L ! [2, 0, 0, 1];
+r_inf  := L ! [1, 0, 0, 1];
+P_good := cone_to_hyppolt(Cone([r_good, r_inf]), H);
+ok_A := #P_good`vertices eq 2 and exists{v : v in P_good`vertices | is_infinite(v)};
+printf "  vertices: %o (expect 2, one infinite): %o\n",
+    #P_good`vertices, ok_A select "OK" else "FAIL";
+all_ok and:= ok_A;
+
+// -----------------------------------------------------------------------
+// Test B: negated (past-pointing) irrational-height ray trips the guard.
+// r = (-2,0,0,-1): nrm = -3 (timelike, non-square), delta = -1 < 0.
+// -----------------------------------------------------------------------
+printf "--- Test B: delta < 0 ray errors with clear message ---\n";
+r_bad := L ! [-2, 0, 0, -1];
+caught_B := false; msg_B := "";
+try
+    _ := cone_to_hyppolt(Cone([r_bad]), H);
+catch e
+    caught_B := true;
+    msg_B := Sprint(e`Object);
+end try;
+ok_B := caught_B
+    and Position(squash(msg_B), "Qbarfallbackrequiresdelta") gt 0
+    and Position(squash(msg_B), "gotdelta=-1forray[-2,0,0,-1]") gt 0;
+printf "  guard fired: %o; message echoes delta and ray: %o\n",
+    caught_B select "yes" else "NO",
+    ok_B select "OK" else "FAIL";
+if caught_B and not ok_B then printf "  message was: %o\n", msg_B; end if;
+all_ok and:= ok_B;
+
+// -----------------------------------------------------------------------
+// Test C: same guard in '*'(g, P::HypPolt) Path B (cone-only polytope).
+// Build a cone-only HypPolt around r_bad and act by the identity.
+// -----------------------------------------------------------------------
+printf "--- Test C: '*' Path B twin guard fires on delta < 0 ---\n";
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+g_id   := M2 ! [cl_mag ! 1, cl_mag ! 0, cl_mag ! 0, cl_mag ! 1];
+
+P_bad := New(HypPolt);
+P_bad`hyperbolic_space := H;
+P_bad`cone := Cone([r_bad]);
+
+caught_C := false; msg_C := "";
+try
+    _ := g_id * P_bad;
+catch e
+    caught_C := true;
+    msg_C := Sprint(e`Object);
+end try;
+ok_C := caught_C and Position(squash(msg_C), "Qbarfallbackrequiresdelta") gt 0;
+printf "  guard fired: %o; message: %o\n",
+    caught_C select "yes" else "NO",
+    ok_C select "OK" else "FAIL";
+if caught_C and not ok_C then printf "  message was: %o\n", msg_C; end if;
+all_ok and:= ok_C;
+
+// -----------------------------------------------------------------------
+// Test D: '*' Path B positive control — valid irrational ray still acts.
+// -----------------------------------------------------------------------
+printf "--- Test D: '*' Path B with delta > 0 ray (guard silent) ---\n";
+P_cone_only := New(HypPolt);
+P_cone_only`hyperbolic_space := H;
+P_cone_only`cone := Cone([r_good]);
+P_acted := g_id * P_cone_only;
+ok_D := #Rays(P_acted`cone) eq 1;
+printf "  identity action succeeded, 1 ray: %o\n", ok_D select "OK" else "FAIL";
+all_ok and:= ok_D;
+
+// -----------------------------------------------------------------------
+// Test E: rational-height path is untouched by the guard.
+// r = (5,0,0,3): nrm = -16 (square) => direct elt(H, r), point (0,0,2).
+// -----------------------------------------------------------------------
+printf "--- Test E: rational-height ray unaffected ---\n";
+r_rat := L ! [5, 0, 0, 3];
+P_rat := cone_to_hyppolt(Cone([r_rat]), H);
+ok_E := #P_rat`vertices eq 1 and not is_infinite(Rep(P_rat`vertices));
+printf "  vertices: %o (expect 1 finite): %o\n",
+    #P_rat`vertices, ok_E select "OK" else "FAIL";
+all_ok and:= ok_E;
+
+printf "\n";
+assert all_ok;
+printf "All checks PASSED for he-a05 (delta > 0 guard in Qbar fallbacks).\n";
+quit;

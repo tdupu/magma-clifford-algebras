@@ -1,0 +1,96 @@
+/*
+probe-322-profile-level11.mag — Time the fast hecke_operator_gamma0_fast pipeline
+on Q(i) level 11 (index 122) to confirm the fix is fast and matches Method A.
+
+Run from magma/test/:  magma probe-322-profile-level11.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+ORDER_LABEL := "2.1.m4.1.2.1.1.2.1.1";
+SL2O   := clifford_bianchi_group(ORDER_LABEL);
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+psl2   := fp_group(SL2O);
+sl2quo := sl2_fp(SL2O);
+printf "SL2O loaded. CPU=%.2os\n", Cputime(T0);
+
+// Load level 11 from specific file
+n            := 11;
+order_label  := ORDER_LABEL;
+gamma0_label := order_label * "." * IntegerToString(n) * ".1";
+fpath        := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+printf "Reading %o ...\n", fpath;
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+printf "File read. CPU=%.2os\n", Cputime(T0);
+
+// Reconstruct dict entry
+if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray(); end if;
+beta_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+D         := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+F         := FreeGroup(#X`fp_generators);
+gamma0, _ := quo<F | X`relations>;
+imgs      := [&*[sl2quo.x : x in y] : y in X`fp_generators];
+inclusion := hom<gamma0->sl2quo | imgs>;
+raw_gens  := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+gens_mats := [M2 ! Eltseq(m) : m in raw_gens];
+raw_reps  := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+mat_reps  := [M2 ! Eltseq(m) : m in raw_reps];
+d := AssociativeArray();
+d["group"] := gamma0; d["inclusion"] := inclusion;
+d["matrix_generators"] := gens_mats; d["index"] := X`index;
+d["right_transversal_matrix"] := mat_reps;
+SL2O`gamma0fp_dict[D] := d;
+printf "Dict entry built. CPU=%.2os\n", Cputime(T0);
+
+PSigma := SL2O`sl2_to_psl2_fp(inclusion(gamma0));
+printf "PSigma built. Index=%o  Ngens=%o  CPU=%.2os\n",
+    Index(psl2, PSigma), Ngens(PSigma), Cputime(T0);
+printf "Stored: rank_ab=%o  hrank=%o  manin=%o  cusps=%o\n",
+    X`rank, X`homological_rank, X`manin_rank, X`num_cusps;
+
+// Time the fast Hecke operator pipeline (Method B)
+alpha_3 := M2 ! [cl_mag | 3, 0, 0, 1];
+alpha_7 := M2 ! [cl_mag | 7, 0, 0, 1];
+
+printf "\n--- Method B: hecke_operator_gamma0_fast ---\n";
+printf "T_3 on level 11 ...\n";
+Tb := Cputime();
+H3 := hecke_operator_gamma0_fast(SL2O, D, alpha_3);
+printf "  T_3 done. step CPU=%.2os  total=%.2os\n", Cputime(Tb), Cputime(T0);
+printf "  H3 = %o\n", H3;
+
+printf "T_7 on level 11 ...\n";
+Tb := Cputime();
+H7 := hecke_operator_gamma0_fast(SL2O, D, alpha_7);
+printf "  T_7 done. step CPU=%.2os  total=%.2os\n", Cputime(Tb), Cputime(T0);
+printf "  H7 = %o\n", H7;
+
+// Time modular_symbols (Method A) for comparison
+printf "\n--- Method A: modular_symbols + hecke_matrix_tf ---\n";
+printf "Building modular symbols for level 11 ...\n";
+Tb := Cputime();
+MS := modular_symbols(PSigma, SL2O
+    : method := "farey_cycles_v2", gamma0_defining_matrix := D);
+manin_rank := TorsionFreeRank(manin_symbols_tf(MS));
+printf "  modular_symbols done. manin_rank=%o  step CPU=%.2os  total=%.2os\n",
+    manin_rank, Cputime(Tb), Cputime(T0);
+printf "T_3 (Method A) ...\n";
+Tb := Cputime();
+T3_A := hecke_matrix_tf(MS, alpha_3);
+printf "  T_3 done. step CPU=%.2os  total=%.2os\n", Cputime(Tb), Cputime(T0);
+printf "  T3_A = %o\n", T3_A;
+printf "T_7 (Method A) ...\n";
+Tb := Cputime();
+T7_A := hecke_matrix_tf(MS, alpha_7);
+printf "  T_7 done. step CPU=%.2os  total=%.2os\n", Cputime(Tb), Cputime(T0);
+printf "  T7_A = %o\n", T7_A;
+
+printf "\n=== done: CPU=%.2os ===\n", Cputime(T0);
+quit;

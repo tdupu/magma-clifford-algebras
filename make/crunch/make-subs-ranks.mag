@@ -1,0 +1,66 @@
+// make-subs-ranks.mag
+//
+// Step 7 (per-dimension): For every stored LMFDBPSL2GrpCliffSub, fill
+// manin_rank, homological_rank, and num_cusps if missing.
+//
+// Fast path: abelian_rank = 0 → manin_rank = num_cusps - 1, no modular symbols.
+// Full path: rehydrate subgroup and run modular_symbols (farey_cycles_v2).
+//
+// Safe to restart: entries that already have manin_rank are skipped.
+//
+// Parameters via environment variables:
+//   MAGMA_DIM          — (optional) if set, process only orders of this arity
+//   MAGMA_ORDER        — (optional) if set, process only this one order label
+//   MAGMA_WORKER_IDX   — 0-based worker index (default 0)
+//   MAGMA_NUM_WORKERS  — total workers for this order (default 1); enables stride parallelism
+//
+// Requires Step 6 (make-subs.mag) to have been run first.
+// Run from magma/make/ via mini-crunch.sh or directly.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../../");
+
+do_over       := false;
+dim_filter_s  := GetEnv("MAGMA_DIM");
+order_filter  := GetEnv("MAGMA_ORDER");
+worker_idx_s  := GetEnv("MAGMA_WORKER_IDX");
+num_workers_s := GetEnv("MAGMA_NUM_WORKERS");
+worker_idx  := #worker_idx_s  gt 0 select StringToInteger(worker_idx_s)  else 0;
+num_workers := #num_workers_s gt 0 select StringToInteger(num_workers_s) else 1;
+
+// Collect sl2 labels, optionally filtered by dim.
+data_folder := get_data_folder();
+sl2_dir     := data_folder * "sl2/";
+labels      := [];
+for f in [x : x in Split(Pipe("ls " * sl2_dir * " 2>/dev/null || true", ""), "\n") | #x gt 0] do
+    fpath := sl2_dir * f;
+    ex, _ := OpenTest(fpath, "r");
+    if not ex then continue; end if;
+    for line in [l : l in Split(Read(fpath), "\n") | #l gt 0] do
+        lbl := load_lmfdb_sl2(line)`label;
+        if #dim_filter_s gt 0 then
+            n          := StringToInteger(Split(lbl, ".")[1]);
+            target_dim := StringToInteger(dim_filter_s);
+            if target_dim eq 5 then
+                if n lt 5 then continue; end if;
+            else
+                if n ne target_dim then continue; end if;
+            end if;
+        end if;
+        Append(~labels, lbl);
+    end for;
+end for;
+
+dim_tag := #dim_filter_s gt 0 select dim_filter_s else "all";
+for ord_label in labels do
+    if #order_filter gt 0 and ord_label ne order_filter then continue; end if;
+    printf "=== Order: %o ===\n", ord_label;
+    SL2O := clifford_bianchi_group(ord_label);
+    make_subgroups_ranks(SL2O : do_over := do_over,
+        worker_idx := worker_idx, num_workers := num_workers);
+end for;
+
+printf "SUMMARY dim=%o\n", dim_tag;
+"All done.";

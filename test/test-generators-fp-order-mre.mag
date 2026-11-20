@@ -1,0 +1,62 @@
+// test-generators-fp-order-mre.mag
+//
+// MRE for he-qbrp / he-f2lu: demonstrates that Generators(G) on a GrpFP
+// group does NOT iterate in generator-index order (G.1, G.2, ..., G.Ngens(G)).
+// It uses Magma's internal set-hash ordering instead.
+//
+// This is the root cause of issue #335: code building parallel lists via
+//   [f(g) : g in Generators(G)]
+// produces a permuted list relative to the FP group's 1-based generator
+// indices, silently misaligning fp_generators with matrix_generators.
+//
+// The fix is always to use the indexed form:
+//   [f(G.i) : i in [1..Ngens(G)]]
+//
+// Run from magma/test/:  magma test-generators-fp-order-mre.mag
+
+// Build a small quotient GrpFP so Generators() has a nontrivial set-hash.
+// Use a free group on 5 generators (no relations — keeps it minimal).
+F<a,b,c,d,e> := FreeGroup(5);
+
+printf "=== Generators(F) vs F.i index order ===\n\n";
+
+printf "Index order [F.i : i in 1..5]:\n";
+for i in [1..Ngens(F)] do
+    printf "  F.%o = %o  (Eltseq = %o)\n", i, F.i, Eltseq(F.i);
+end for;
+
+printf "\nGenerators(F) iteration order:\n";
+k := 1;
+for g in Generators(F) do
+    printf "  pos %o: %o  (Eltseq = %o)\n", k, g, Eltseq(g);
+    k +:= 1;
+end for;
+
+// Compare the two orderings as sequences of Eltseq values
+index_order := [Eltseq(F.i) : i in [1..Ngens(F)]];
+gen_order   := [Eltseq(g)   : g in Generators(F)];
+
+printf "\nindex_order = %o\n", index_order;
+printf "gen_order   = %o\n", gen_order;
+printf "\nSame ordering? %o\n", index_order eq gen_order;
+
+// Show the permutation: for each position in gen_order, find which G.i it is
+printf "\nPermutation (gen_order[i] is F.??):\n";
+for i in [1..#gen_order] do
+    for j in [1..Ngens(F)] do
+        if gen_order[i] eq index_order[j] then
+            printf "  gen_order[%o] = F.%o\n", i, j;
+        end if;
+    end for;
+end for;
+
+// Now try on a proper quotient GrpFP to show the effect is not free-group-specific
+F3<x,y,z> := FreeGroup(3);
+G := quo<F3 | x^2, y^3, (x*y)^5>;
+printf "\n=== Quotient GrpFP G = <x,y,z | x^2, y^3, (xy)^5> ===\n";
+printf "Index order: %o\n", [G.i : i in [1..Ngens(G)]];
+printf "Generators(): %o\n", [g : g in Generators(G)];
+printf "Same? %o\n", [G.i : i in [1..Ngens(G)]] eq [g : g in Generators(G)];
+
+printf "\ntest-generators-fp-order-mre: complete.\n";
+quit;

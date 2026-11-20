@@ -1,0 +1,104 @@
+// test-16-make-scripts.mag — README coverage for: Data Generation Scripts (pipeline)
+// Run from magma/test/README-tests/:  magma test-16-make-scripts.mag
+//
+// Checks that all pipeline scripts and config files exist, that package-make.mag
+// is registered in hecke.spec, and that the dim-aware scripts use GetEnv.
+
+printf "[16] make-script existence check ... ";
+
+scripts := [
+    "make-orders",
+    "make-orders-search-dim2",
+    "make-orders-search-dim3",
+    "make-sl2",
+    "make-gamma0-prime-power",
+    "make-gamma0-composite",
+    "make-gamma0-ranks",
+    "make-subs",
+    "make-subs-ranks"
+];
+
+for name in scripts do
+    f := "../../make/" * name * ".mag";
+    ok, _ := OpenTest(f, "r");
+    if not ok then error "Missing script: " * f; end if;
+end for;
+
+// order-search scripts must use GetEnv for N_LOWER/N_UPPER and reference progress checkpoint
+for name in ["make-orders-search-dim2", "make-orders-search-dim3"] do
+    src := Read("../../make/" * name * ".mag");
+    if not ("GetEnv" in src) then error name * ".mag does not use GetEnv"; end if;
+    if not ("N_LOWER" in src) then error name * ".mag does not read N_LOWER"; end if;
+    if not ("N_UPPER" in src) then error name * ".mag does not read N_UPPER"; end if;
+end for;
+
+// package-make.mag must define the new search intrinsics
+pm := Read("../../package-make.mag");
+if not ("make_orders_search_dim2" in pm) then
+    error "package-make.mag missing: make_orders_search_dim2";
+end if;
+if not ("make_orders_search_dim3" in pm) then
+    error "package-make.mag missing: make_orders_search_dim3";
+end if;
+
+// make-config.conf must exist
+ok, _ := OpenTest("../../make/make-config.conf", "r");
+if not ok then error "Missing: make-config.conf"; end if;
+conf := Read("../../make/make-config.conf");
+for key in ["PRIME_POWER_D_2", "PRIME_POWER_D_3", "COMPOSITE_D_2", "COMPOSITE_D_3",
+             "MAX_INDEX_2", "MAX_INDEX_3"] do
+    if not (key in conf) then error "make-config.conf missing key: " * key; end if;
+end for;
+
+// Dim-aware scripts must use GetEnv for MAGMA_DIM and MAGMA_BOUND
+for name in ["make-gamma0-prime-power", "make-gamma0-composite", "make-subs"] do
+    src := Read("../../make/" * name * ".mag");
+    if not ("GetEnv" in src) then
+        error name * ".mag does not use GetEnv";
+    end if;
+    if not ("MAGMA_DIM" in src) then
+        error name * ".mag does not read MAGMA_DIM";
+    end if;
+    if not ("SUMMARY" in src) then
+        error name * ".mag does not print SUMMARY line";
+    end if;
+end for;
+
+spec_txt := Read("../../hecke.spec");
+if not ("package-make.mag" in spec_txt) then error "package-make.mag not in hecke.spec"; end if;
+
+// Launcher scripts in magma/scripts/
+for name in ["crunch.sh", "mini-crunch.sh", "bomb.sh"] do
+    ok, _ := OpenTest("../../scripts/" * name, "r");
+    if not ok then error "Missing shell script: " * name; end if;
+end for;
+
+// mini-crunch.sh must reference dim-aware job names and bomb.sh
+mc := Read("../../scripts/mini-crunch.sh");
+for job in ["make-gamma0-prime-power-2", "make-gamma0-prime-power-3",
+            "make-gamma0-composite-2",   "make-gamma0-composite-3",
+            "make-subs-2",               "make-subs-3",
+            "make-gamma0-ranks-2",       "make-gamma0-ranks-3",
+            "make-subs-ranks-2",         "make-subs-ranks-3"] do
+    if not (job in mc) then error "mini-crunch.sh missing job: " * job; end if;
+end for;
+if not ("MAGMA_DIM" in mc) then error "mini-crunch.sh does not set MAGMA_DIM"; end if;
+if not ("make-config.conf" in mc) then error "mini-crunch.sh does not reference make-config.conf"; end if;
+if not ("bomb.sh" in mc) then error "mini-crunch.sh does not reference bomb.sh"; end if;
+
+// bomb.sh must reference MAGMA_ORDER
+bomb := Read("../../scripts/bomb.sh");
+if not ("MAGMA_ORDER" in bomb) then error "bomb.sh does not set MAGMA_ORDER"; end if;
+if not ("wait -n" in bomb) then error "bomb.sh does not use wait -n worker pool"; end if;
+
+// Dim-aware scripts must also support MAGMA_ORDER
+for name in ["make-gamma0-prime-power", "make-gamma0-composite", "make-subs",
+             "make-gamma0-ranks", "make-subs-ranks"] do
+    src := Read("../../make/" * name * ".mag");
+    if not ("MAGMA_ORDER" in src) then
+        error name * ".mag does not read MAGMA_ORDER";
+    end if;
+end for;
+
+printf "ok\n";
+printf "test-16-make-scripts.mag: OK\n";

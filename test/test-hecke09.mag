@@ -1,0 +1,80 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+
+d:=1;
+cl := clifford_algebra(d,Q);
+O:=get_maximal_orders(cl)[1];
+PSL2O:=clifford_bianchi_group(O : verbose:=true, word_length:=6);
+
+SetVerbose("Clifford",2);
+PSL2O_quo:=fp_group(PSL2O);
+
+good_list:=PrimesUpTo(20);
+
+alpha_list:=[ Matrix(2,2,[cl|p,0,0,1]): p in good_list];
+
+beta:=Matrix(2,2,[cl|1, 0, 0 , 15]);
+Gamma0_15:=Gamma0_fp(PSL2O,beta:batch_size:=5000,num_rels:=40000,len:=30);
+
+t := Cputime();
+for alpha in alpha_list do
+  // don't need to print them
+    _ := Gamma0_fp(PSL2O,alpha:batch_size:=5000,num_rels:=20000,len:=20);
+end for;
+Cputime(t);
+
+SL2O_quo:=PSL2O`sl2_fp_group;
+quot_map:=PSL2O`sl2_to_psl2_fp;
+PGamma0_15:=quot_map(Gamma0_15);
+MS15:=modular_symbols(PGamma0_15,PSL2O);
+manin15:=manin_symbols(MS15);
+TorsionFreeRank(manin15);
+TF15,tf_map:=FreeAbelianQuotient(manin15);
+
+function hecke_matrix_torsion_free(alpha)
+    Talpha:=hecke_matrix(MS15,alpha);
+    rows:=[];
+    for i in [1..Ngens(TF15)] do
+        v:=TF15.i;
+        prerow:=tf_map(manin15!Eltseq(Vector(Eltseq(v@@tf_map))*Talpha));
+        rows:=rows cat [Eltseq(prerow)];
+    end for;
+    Talpha_tf:=Matrix(rows);
+    return Talpha_tf;
+end function;
+
+Talpha_tf_list:=[hecke_matrix_torsion_free(alpha) : alpha in alpha_list];
+
+Mn:=MatrixAlgebra(Rationals(),Ngens(TF15));
+hecke_mats_tf:=[Mn! M : M in Talpha_tf_list];
+
+T2:=hecke_mats_tf[1];
+T3:=hecke_mats_tf[2];
+T5:=hecke_mats_tf[3];
+T7:=hecke_mats_tf[4];
+
+T3*T5-T5*T3;
+
+Factorization(CharacteristicPolynomial(T3));
+Factorization(CharacteristicPolynomial(T5));
+Factorization(CharacteristicPolynomial(T7));
+
+// --- testing code
+ms := ModularSymbols(15);
+row_space := &+{RowSpace(i*j-j*i): i,j in hecke_mats_tf|i ne j};
+Zn := RSpace(Z,Nrows(hecke_mats_tf[1]));
+assert Dimension(Zn)-Dimension(row_space) eq Dimension(ms);
+row_zn := sub<Zn|Basis(ChangeRing(row_space,Z))>;
+q,toq := quo<Zn|row_zn>;
+hecke_homs := [hom<Zn->Zn|ChangeRing(h,Z)>: h in hecke_mats_tf];
+q_homs := [hom<q->q|[toq(h(b@@toq)): b in Basis(q)]>: h in hecke_homs];
+qmats := [Matrix([qh(i): i in Basis(q)]): qh in q_homs];
+assert forall{q: q,r in qmats|q*r eq r*q};
+
+ps := PrimesUpTo(20);
+assert forall{i: i in [1..#ps]|CharacteristicPolynomial(qmats[i]) eq CharacteristicPolynomial(HeckeOperator(ms,ps[i]))};
+
+qalg := ChangeRing(sub<MatrixAlgebra(Z,Dimension(ms))|qmats>,Q);
+diag,diagmat := Diagonalization(qalg);
+diag_mats := [diagmat*ChangeRing(i,Q)*diagmat^-1: i in qmats];

@@ -1,0 +1,33 @@
+// test-cusp-genorder.mag
+//
+// Sanity check: does Generators(sl2) iterate in canonical [sl2.1, ..., sl2.n] order?
+// If no, that confirms the root cause of #179.
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+SL2O := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+sl2  := sl2_fp(SL2O);
+
+g_seq := [g : g in Generators(sl2)];
+printf "Ngens(sl2) = %o, #Generators(sl2) = %o\n", Ngens(sl2), #g_seq;
+printf "\n%-3o %-15o %-15o %o\n", "i", "g_seq[i]", "sl2.i", "match";
+all_match := true;
+for i in [1..Ngens(sl2)] do
+    ok := g_seq[i] eq sl2.i;
+    if not ok then all_match := false; end if;
+    printf "%-3o %-15o %-15o %o\n", i, Eltseq(g_seq[i]), Eltseq(sl2.i), ok;
+end for;
+printf "\nAll iterate-in-canonical-order: %o\n", all_match;
+if not all_match then
+    printf "CONFIRMED: Generators(sl2) does NOT iterate in canonical order.\n";
+    printf "Permutation pattern: g_seq[i] is sl2.<pos> where pos = ...\n";
+    for i in [1..Ngens(sl2)] do
+        pos := 0;
+        for j in [1..Ngens(sl2)] do
+            if g_seq[i] eq sl2.j then pos := j; break; end if;
+        end for;
+        printf "  g_seq[%o] = sl2.%o\n", i, pos;
+    end for;
+end if;

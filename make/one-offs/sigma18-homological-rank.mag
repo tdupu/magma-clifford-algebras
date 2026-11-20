@@ -1,0 +1,130 @@
+/*
+sigma18-homological-rank.mag
+  Compute the homological rank rk H_1(Sigma_18, Z) for Sigma_18 <= PSL2(Hurwitz).
+
+  Sigma_18 is the unique index-18 subgroup of PSL_2(O_Hurwitz) with
+  free-rank-1 abelianization (discovered by adammlogan).
+
+  Outputs (to stdout):
+    - rk_H1   : torsion-free rank of H_1(X, Z) via relative_h1
+    - rk_ab   : abelianization rank of Sigma_18 (expected = 1)
+    - rk_MS   : rank of the Manin symbol module
+    - num_cusps : number of cusps #A
+    - delta   : rk_MS - (rk_H1 + #A - 1) -- should be 0 if formula holds
+
+  Run from magma/make/one-offs/:  magma sigma18-homological-rank.mag
+
+  The output JSON block (between JSON_START and JSON_END markers)
+  should be captured and written to DATA/sigma18/homological_rank.json.
+*/
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+printf "=== sigma18-homological-rank.mag ===\n";
+T0 := Cputime();
+
+// ---------------------------------------------------------------------------
+// Step 1: Build PSL2(Hurwitz) from the 3D Clifford algebra
+// ---------------------------------------------------------------------------
+printf "\n[Step 1] Building PSL2(Hurwitz) from clifford_algebra(3, Q)...\n";
+t := Cputime();
+cl   := clifford_algebra(3, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+G    := SL2O`psl2_fp_group;
+printf "  PSL2(Hurwitz) built in %.1os\n", Cputime(t);
+
+// ---------------------------------------------------------------------------
+// Step 2: Find Sigma_18 via LowIndexSubgroups
+// ---------------------------------------------------------------------------
+printf "\n[Step 2] Computing LowIndexSubgroups(PSL2(Hurwitz), 20)...\n";
+printf "  (expect ~75s on a laptop)\n";
+t := Cputime();
+li := LowIndexSubgroups(G, 20);
+printf "  Found %o subgroups of index <= 20 in %.1os\n", #li, Cputime(t);
+
+// The unique subgroup with free-rank-1 abelianization at index 18
+rank1_subs := [H : H in li | 0 in AQInvariants(H)];
+assert #rank1_subs eq 1;
+Sigma18 := rank1_subs[1];
+idx18   := Index(G, Sigma18);
+assert idx18 eq 18;
+printf "  Sigma_18 found: index = %o\n", idx18;
+
+// ---------------------------------------------------------------------------
+// Step 3: Abelianization rank rk_ab
+// ---------------------------------------------------------------------------
+printf "\n[Step 3] Computing abelianization rank rk_ab...\n";
+t := Cputime();
+aq_invs := AQInvariants(Sigma18);
+rk_ab   := Multiplicity(aq_invs, 0);
+printf "  AQInvariants(Sigma18) = %o\n", aq_invs;
+printf "  rk_ab = %o  (%.1os)\n", rk_ab, Cputime(t);
+
+// ---------------------------------------------------------------------------
+// Step 4: Homological rank rk_H1 via relative_h1
+// ---------------------------------------------------------------------------
+printf "\n[Step 4] Computing relative_h1(SL2O, Sigma18)...\n";
+t := Cputime();
+H1X, rk_H1 := relative_h1(SL2O, Sigma18);
+printf "  rk_H1 = %o  (%.1os)\n", rk_H1, Cputime(t);
+
+// ---------------------------------------------------------------------------
+// Step 5: Cusp count #A
+// ---------------------------------------------------------------------------
+printf "\n[Step 5] Computing cusps(SL2O, Sigma18)...\n";
+t := Cputime();
+cusp_reps := cusps(SL2O, Sigma18);
+num_cusps := #cusp_reps;
+printf "  #cusps = %o  (%.1os)\n", num_cusps, Cputime(t);
+
+// ---------------------------------------------------------------------------
+// Step 6: Manin rank rk_MS via modular_symbols
+// ---------------------------------------------------------------------------
+printf "\n[Step 6] Computing modular_symbols(Sigma18, SL2O)...\n";
+t := Cputime();
+MS    := modular_symbols(Sigma18, SL2O);
+rk_MS := rank(MS);
+printf "  rk_MS = %o  (%.1os)\n", rk_MS, Cputime(t);
+
+// ---------------------------------------------------------------------------
+// Step 7: Formula discrepancy delta
+// ---------------------------------------------------------------------------
+delta := rk_MS - (rk_H1 + num_cusps - 1);
+printf "\n[Step 7] Formula check:\n";
+printf "  delta = rk_MS - (rk_H1 + #A - 1) = %o - (%o + %o - 1) = %o\n",
+    rk_MS, rk_H1, num_cusps, delta;
+formula_holds := (delta eq 0);
+if formula_holds then
+    printf "  Formula HOLDS (delta = 0)\n";
+else
+    printf "  Formula FAILS (delta = %o != 0)\n", delta;
+end if;
+
+// ---------------------------------------------------------------------------
+// Step 8: JSON output (extract between markers)
+// ---------------------------------------------------------------------------
+total_cpu := Cputime(T0);
+printf "\n=== JSON_START ===\n";
+printf "{\n";
+printf "  \"rk_H1\": %o,\n", rk_H1;
+printf "  \"rk_ab\": %o,\n", rk_ab;
+printf "  \"rk_MS\": %o,\n", rk_MS;
+printf "  \"num_cusps\": %o,\n", num_cusps;
+printf "  \"delta\": %o,\n", delta;
+printf "  \"formula_holds\": %o,\n", formula_holds select "true" else "false";
+printf "  \"label\": \"3e6-2e7-2e6-3e6e3-1-2e7\",\n";
+printf "  \"index_in_PSL2_Hurwitz\": %o,\n", idx18;
+printf "  \"aq_invariants_sigma18\": [%o],\n", Join([IntegerToString(v) : v in aq_invs], ", ");
+printf "  \"magma_version\": \"V2.29-2\",\n";
+printf "  \"intrinsic\": \"relative_h1(SL2O::GrpPSL2Cliff, PSigma::GrpFP)\",\n";
+printf "  \"computation_note\": \"rk_H1 = torsion-free rank of PSigma_18/<cusp-link elements> (H_1 of compactified quotient X); rk_ab = free rank of PSigma_18^ab; formula: rk_MS = rk_H1 + #A - 1\",\n";
+printf "  \"total_cpu_s\": %o\n", total_cpu;
+printf "}\n";
+printf "=== JSON_END ===\n";
+
+printf "\n=== DONE in %.1os ===\n", Cputime(T0);
+quit;

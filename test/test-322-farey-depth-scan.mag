@@ -1,0 +1,94 @@
+/*
+test-322-farey-depth-scan.mag — probe farey_depth ∈ {6,8,10,12,15,20} on .12.2
+
+Question: does a higher farey_depth get the Farey loop to rank 1 on
+  2.7.m7.28.14.1.7.7.1.1.12.2  (target rank = 1, currently stuck at 2)?
+
+If rank reaches 1 at some depth d*: build Hecke matrices T_5, T_11, T_13
+and check commutators — zero means "bump farey_depth" is the complete fix.
+If rank stays 2 at all tested depths: relation enumeration is structurally
+incomplete; architectural fix needed.
+
+No package changes. Read-only probe. Run from magma/test/.
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime(); T0_cpu := Cputime();
+printf "=== test-322-farey-depth-scan started ===\n";
+
+order_label := "2.7.m7.28.14.1.7.7.1.1";
+SL2O := clifford_bianchi_group(order_label);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2   := MatrixAlgebra(cl_mag, 2);
+
+seq := [cl![-6,0], cl![0,0], cl![0,0], cl![-2,0]];
+D   := Matrix(2, 2, seq);
+
+printf "Building fresh Gamma0_fp (redo:=true) ...\n";
+Sigma_fresh, incl := Gamma0_fp(SL2O, D : redo := true);
+PSigma_fresh := SL2O`sl2_to_psl2_fp(incl(Sigma_fresh));
+printf "  PSigma_fresh index=%o  CPU=%os wall=%os\n",
+    Index(fp_group(SL2O), PSigma_fresh), Cputime(T0_cpu), Realtime()-T0_wall;
+
+_, hrank := relative_h1(SL2O, PSigma_fresh);
+nc       := #cusps(SL2O, PSigma_fresh);
+target   := hrank + nc - 1;
+printf "  relative_h1 hrank=%o  cusps=%o  target_manin_rank=%o\n\n", hrank, nc, target;
+
+printf "=== Depth scan ===\n";
+printf "farey_depth  manin_rank  wall_s\n";
+
+best_d := -1; best_rk := -1; best_MS := false;
+for d in [6, 8, 10, 12, 15, 20] do
+    t0 := Realtime();
+    MS_d := modular_symbols(PSigma_fresh, SL2O
+        : method := "farey_cycles_v2", farey_depth := d);
+    rk := TorsionFreeRank(manin_symbols_tf(MS_d));
+    dt := Realtime() - t0;
+    printf "  d=%o  rk=%o  t=%os\n", d, rk, dt;
+    if rk le target and best_d lt 0 then
+        best_d := d; best_rk := rk; best_MS := MS_d;
+    end if;
+    if Realtime() - T0_wall gt 1800 then  // 30 min cap
+        printf "  [wall cap reached — stopping depth scan]\n";
+        break;
+    end if;
+end for;
+
+printf "\n";
+if best_d gt 0 then
+    printf "=== Rank reached target %o at farey_depth=%o ===\n", target, best_d;
+    printf "Checking Hecke commutators on MS_{%o} ...\n", best_d;
+    a5  := M2 ! [cl_mag | 5,  0, 0, 1];
+    a11 := M2 ! [cl_mag | 11, 0, 0, 1];
+    a13 := M2 ! [cl_mag | 13, 0, 0, 1];
+    T5  := ChangeRing(hecke_matrix_tf(best_MS, a5),  Q);
+    T11 := ChangeRing(hecke_matrix_tf(best_MS, a11), Q);
+    T13 := ChangeRing(hecke_matrix_tf(best_MS, a13), Q);
+    n := Nrows(T5);
+    C5_11  := T5*T11 - T11*T5;
+    C5_13  := T5*T13 - T13*T5;
+    C11_13 := T11*T13 - T13*T11;
+    nz5_11  := #[1:i in [1..n],j in [1..n]|C5_11[i][j]  ne 0];
+    nz5_13  := #[1:i in [1..n],j in [1..n]|C5_13[i][j]  ne 0];
+    nz11_13 := #[1:i in [1..n],j in [1..n]|C11_13[i][j] ne 0];
+    printf "[T_5,T_11]=%o/%o  [T_5,T_13]=%o/%o  [T_11,T_13]=%o/%o\n",
+        nz5_11,n*n, nz5_13,n*n, nz11_13,n*n;
+    if IsZero(C5_11) and IsZero(C5_13) and IsZero(C11_13) then
+        printf "CONCLUSION: all commutators zero — depth-bump IS the fix.\n";
+    else
+        printf "CONCLUSION: commutators still nonzero even at rank=%o — deeper bug.\n", best_rk;
+    end if;
+else
+    printf "=== Rank NEVER reached target %o — outcome B: depth-bump alone not sufficient. ===\n", target;
+end if;
+
+printf "\n=== done: CPU=%os wall=%os ===\n", Cputime(T0_cpu), Realtime()-T0_wall;
+quit;

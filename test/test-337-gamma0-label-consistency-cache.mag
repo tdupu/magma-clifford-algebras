@@ -1,0 +1,172 @@
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+root_override := Trim(GetEnv("ROOT_OVERRIDE"));
+if root_override ne "" then
+    SetLMFDBRootFolder(root_override);
+else
+    SetLMFDBRootFolder("../");
+end if;
+
+check_snf_cache := Trim(GetEnv("CHECK_SNF_CACHE")) eq "1";
+if check_snf_cache then
+    print "MODE CHECK_SNF_CACHE=1: validating filename/serialized fields against stored order_snfs.";
+else
+    print "MODE record-only: validating filename/serialized fields. Set CHECK_SNF_CACHE=1 for order_snfs-derived canonical labels.";
+end if;
+
+function parse_pdet(order_label, item_label)
+    n := #order_label;
+    if #item_label le n + 1 then return -1; end if;
+    if item_label[1..n] ne order_label then return -1; end if;
+    suffix := item_label[n+2..#item_label];
+    dot := Index(suffix, ".");
+    if dot le 1 then return -1; end if;
+    return StringToInteger(suffix[1..dot-1]);
+end function;
+
+function suffix_after_order(order_label, full_label)
+    n := #order_label;
+    if #full_label le n + 1 then return ""; end if;
+    if full_label[1..n] ne order_label then return ""; end if;
+    return full_label[n+2..#full_label];
+end function;
+
+function string_in(seq, s)
+    return exists{x : x in seq | x eq s};
+end function;
+
+function load_expected_labels(O, order_label)
+    expected_by_D := AssociativeArray();
+    expected_labels := [];
+    cache_path := get_lmfdb_order_snfs_path(O);
+    ok_cache, _ := OpenTest(cache_path, "r");
+    if not ok_cache then
+        return expected_by_D, expected_labels, -1, cache_path, false;
+    end if;
+    X := read_lmfdb_order_snfs(cache_path);
+    error if X`label ne order_label,
+        Sprintf("order_snfs label mismatch: file=%o stored=%o expected=%o",
+            cache_path, X`label, order_label);
+    attach_lmfdb_order_snfs(O, X);
+    for pd in Sort([k : k in Keys(O`snfs_by_det)]) do
+        reps := O`snfs_by_det[pd];
+        Sort(~reps, func<A, B | StringToInteger(Split(get_label(O, A), ".")[2]) - StringToInteger(Split(get_label(O, B), ".")[2])>);
+        for D in reps do
+            lbl := order_label * "." * get_label(O, D);
+            expected_by_D[D] := lbl;
+            Append(~expected_labels, lbl);
+        end for;
+    end for;
+    return expected_by_D, expected_labels, X`pdet_max, cache_path, true;
+end function;
+
+gamma0_base := get_data_folder() * "gamma0/";
+order_dirs := [f : f in Split(Pipe("ls " * gamma0_base * " 2>/dev/null", ""), "\n") | #f gt 0];
+Sort(~order_dirs);
+
+total_files := 0;
+bad_basename_label := 0;
+bad_basename_deflabel := 0;
+bad_expected := 0;
+bad_stale := 0;
+bad_duplicate := 0;
+bad_missing := 0;
+bad_extra := 0;
+bad_pdet := 0;
+missing_cache_orders := 0;
+
+for order_label in order_dirs do
+    has_expected_cache := false;
+    expected_by_D := AssociativeArray();
+    expected_labels := [];
+    pdet_max := -1;
+    source_path := "(not requested)";
+    O := clifford_order(order_label);
+    O`is_norm_euclidean := true;
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+
+    if check_snf_cache then
+        expected_by_D, expected_labels, pdet_max, source_path, has_expected_cache := load_expected_labels(O, order_label);
+        if not has_expected_cache then missing_cache_orders +:= 1; end if;
+    end if;
+
+    if check_snf_cache and has_expected_cache then
+        printf "ORDER %o cache=%o pdet_max=%o expected=%o\n", order_label, source_path, pdet_max, #expected_labels;
+    elif check_snf_cache then
+        printf "ORDER %o cache=%o pdet_max=%o expected=%o SKIP no stored order_snfs cache\n", order_label, source_path, pdet_max, #expected_labels;
+    else
+        printf "ORDER %o record-only\n", order_label;
+    end if;
+
+    item_dir := gamma0_base * order_label * "/";
+    files := [f : f in Split(Pipe("ls " * item_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+    Sort(~files);
+    seen_expected := [];
+    seen_by_D := AssociativeArray();
+
+    for fname in files do
+        pd_file := parse_pdet(order_label, fname);
+        total_files +:= 1;
+        raw := Read(item_dir * fname);
+        fields := Split(raw, "|" : IncludeEmpty := true);
+        error if #fields ne 17, Sprintf("unexpected Gamma0 field count %o in %o", #fields, fname);
+        def_label := fields[3];
+        stored_label := fields[8];
+        suffix := suffix_after_order(order_label, fname);
+        if fname ne stored_label then bad_basename_label +:= 1; printf "BAD_LABEL file=%o stored=%o\n", fname, stored_label; end if;
+        if suffix ne def_label then bad_basename_deflabel +:= 1; printf "BAD_DEF file=%o def=%o\n", fname, def_label; end if;
+        if fields[9] ne "\\N" and #fields[9] gt 0 then
+            level_norm := StringToInteger(fields[9]);
+            if pd_file ne level_norm then
+                bad_pdet +:= 1;
+                printf "BAD_PDET file=%o file_pdet=%o level_norm=%o\n", fname, pd_file, level_norm;
+            end if;
+        end if;
+
+        if not check_snf_cache or not has_expected_cache then continue; end if;
+        if pd_file gt pdet_max then continue; end if;
+        D_grp := dejsonify_matrix(cl_mag, LoadJsonb(fields[2]));
+        D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+        D_can, _, _ := smith_normal_form_canonical(D, O);
+        if D ne D_can then bad_stale +:= 1; printf "BAD_STALE file=%o\n", fname; end if;
+        if IsDefined(seen_by_D, D_can) then bad_duplicate +:= 1; printf "BAD_DUP file=%o other=%o\n", fname, seen_by_D[D_can]; end if;
+        seen_by_D[D_can] := fname;
+        if not IsDefined(expected_by_D, D_can) then bad_extra +:= 1; printf "BAD_EXTRA file=%o\n", fname; continue; end if;
+        expected := expected_by_D[D_can];
+        Append(~seen_expected, expected);
+        if fname ne expected or stored_label ne expected or def_label ne suffix_after_order(order_label, expected) then
+            bad_expected +:= 1;
+            printf "BAD_EXPECT file=%o stored=%o def=%o expected=%o\n", fname, stored_label, def_label, expected;
+        end if;
+    end for;
+
+    if check_snf_cache and has_expected_cache then
+        for expected in expected_labels do
+            pd_exp := parse_pdet(order_label, expected);
+            if pd_exp le pdet_max and not string_in(seen_expected, expected) then
+                bad_missing +:= 1;
+                printf "BAD_MISSING expected=%o\n", expected;
+            end if;
+        end for;
+    end if;
+end for;
+
+printf "SUMMARY mode=%o files=%o bad_label=%o bad_def=%o bad_expected=%o stale=%o duplicate=%o extra=%o missing=%o bad_pdet=%o missing_cache_orders=%o\n",
+    check_snf_cache select "CHECK_SNF_CACHE" else "record-only",
+    total_files, bad_basename_label, bad_basename_deflabel, bad_expected, bad_stale, bad_duplicate, bad_extra, bad_missing, bad_pdet, missing_cache_orders;
+
+assert bad_basename_label eq 0;
+assert bad_basename_deflabel eq 0;
+assert bad_pdet eq 0;
+if check_snf_cache then
+    assert bad_expected eq 0;
+    assert bad_stale eq 0;
+    assert bad_duplicate eq 0;
+    assert bad_extra eq 0;
+    assert bad_missing eq 0;
+end if;
+quit;

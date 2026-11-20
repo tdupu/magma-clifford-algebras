@@ -1,0 +1,118 @@
+// test-snf-homrank-hurwitz-01.mag
+// For pdet = 6 and pdet = 8 Gamma0 subgroups of SL2(Hurwitz), group stored
+// groups by canonical SNF class and report homological rank per class.
+// Homological rank = TorsionFreeRank(H_1(X)) computed via relative_h1.
+//
+// Run from magma/test/:
+//   magma test-snf-homrank-hurwitz-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+// Load Hurwitz order and SL2 from DATA
+cl := clifford_algebra(Q, [-1,-1]);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+cl_mag := get_magma_algebra(cl);
+
+sl2quo    := sl2_fp(SL2O);
+quot_map  := SL2O`sl2_to_psl2_fp;
+
+// Load all Gamma0 groups from DATA
+printf "Loading Gamma0 data for Hurwitz order...\n";
+gamma0_set := read_lmfdb_gamma0(SL2O);
+printf "Loaded %o Gamma0 subgroups.\n\n", #gamma0_set;
+
+// Canonical SNF coordinate key for a stored Gamma0 LMFDB object.
+// Returns a tuple <c11, c22> of order-coordinate sequences for the diagonal.
+function snf_key(G, O, cl, cl_mag)
+    json := Get(G, "defining_element");
+    A_mag := dejsonify_matrix(cl_mag, json);
+    A := Matrix(2, 2, [cl | cl!(A_mag[1][1]), cl!(A_mag[1][2]),
+                            cl!(A_mag[2][1]), cl!(A_mag[2][2])]);
+    D, _, _ := smith_normal_form(A, O);
+    D_can := canonical_snf_of_diagonal(D, O);
+    c11 := Eltseq(get_order_coordinates(O ! (cl ! D_can[1][1])));
+    c22 := Eltseq(get_order_coordinates(O ! (cl ! D_can[2][2])));
+    return <c11, c22>;
+end function;
+
+// Reconstruct PSigma (subgroup of PSL2 FP group) from stored LMFDB Gamma0 object.
+function reconstruct_psigma(G, sl2quo, quot_map)
+    fp_gens := Get(G, "fp_generators");
+    rels    := Get(G, "relations");
+    F       := FreeGroup(#fp_gens);
+    gamma0, _ := quo<F | rels>;
+    imgs    := [&*[sl2quo.x : x in y] : y in fp_gens];
+    incl    := hom<gamma0 -> sl2quo | imgs>;
+    return quot_map(incl(gamma0));
+end function;
+
+// Pass 1: group by (pdet, snf_class); record labels, one rep, and max ab. rank.
+// Ab. rank (stored as Get(G,"rank")) is an upper bound on the homological rank:
+// H_1(X) is a quotient of PSigma^ab, so hom_rank <= ab_rank.
+// Classes with ab_rank = 0 therefore have hom_rank = 0 and need no computation.
+target_pdets := {6, 8};
+classes := AssociativeArray();  // key -> <[labels], rep_G, ab_rank>
+
+for G in gamma0_set do
+    pdet_val := Get(G, "level_norm");
+    if not (pdet_val in target_pdets) then continue; end if;
+    key     := <pdet_val, snf_key(G, O, cl, cl_mag)>;
+    ab_rank := Get(G, "rank");
+    if key in Keys(classes) then
+        old := classes[key];
+        max_ab := Maximum(old[3], ab_rank);
+        classes[key] := <old[1] cat [Get(G, "label")], old[2], max_ab>;
+    else
+        classes[key] := <[Get(G, "label")], G, ab_rank>;
+    end if;
+end for;
+
+printf "Found %o SNF classes across pdet in {6, 8}.\n", #Keys(classes);
+n_nonzero := #{k : k in Keys(classes) | classes[k][3] gt 0};
+printf "  %o have positive abelianization rank (cusp form candidates).\n\n", n_nonzero;
+
+// Pass 2: compute relative_h1 only for classes with positive ab. rank.
+data := AssociativeArray();  // key -> <[labels], homology_rank>
+
+for key in Keys(classes) do
+    labels  := classes[key][1];
+    G       := classes[key][2];
+    ab_rank := classes[key][3];
+    if ab_rank eq 0 then
+        printf "Skipping SNF class %o (pdet=%o) — ab. rank = 0.\n", key[2], key[1];
+        data[key] := <labels, 0>;
+        continue;
+    end if;
+    printf "Computing relative_h1 for SNF class %o (pdet=%o, %o groups)...\n",
+        key[2], key[1], #labels;
+    PSigma := reconstruct_psigma(G, sl2quo, quot_map);
+    _, homology_rank := relative_h1(SL2O, PSigma);
+    printf "  => homological rank = %o\n", homology_rank;
+    data[key] := <labels, homology_rank>;
+end for;
+
+// Print results grouped by pdet then SNF class
+for pdet_val in [6, 8] do
+    printf "=== pdet = %o ===\n", pdet_val;
+    pdet_keys := [k : k in Keys(data) | k[1] eq pdet_val];
+    Sort(~pdet_keys);
+    if #pdet_keys eq 0 then
+        printf "  (no stored groups with pdet = %o)\n\n", pdet_val;
+        continue;
+    end if;
+    for key in pdet_keys do
+        labels        := data[key][1];
+        homology_rank := data[key][2];
+        snf_class     := key[2];
+        printf "  SNF class: diag(%o, %o)\n", snf_class[1], snf_class[2];
+        printf "  #groups = %o\n", #labels;
+        printf "  homological rank: %o\n", homology_rank;
+        printf "  labels: %o\n\n", labels;
+    end for;
+end for;

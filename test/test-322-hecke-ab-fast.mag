@@ -1,0 +1,266 @@
+/*
+test-322-hecke-ab-fast.mag — Fast Hecke abelianization via matrix BFS + linear algebra.
+
+Root cause of hang in hecke_operator_gamma0_fast:
+  AbelianQuotient(PSigma) on a formal subgroup of psl2_fp requires ambient TC — intractable.
+  AbelianGeneratorLifts(pres) on the 4344-Schreier-gen presentation gives huge lift matrices.
+
+Fix: build coset table in matrix space (BFS), use G_sig generators (7 small matrices)
+as test generators, and recover the r×r Hecke matrix via rational linear algebra:
+  H = V * U^T * (U * U^T)^{-1}  where
+  U[:,j] = phi(g_j) in Z^r,  V[:,j] = T_alpha(phi(g_j)) in Z^r,
+  phi = projection to torsion-free quotient of pres^ab.
+
+Expected results (Cremona, notes.tex tab:cremona-real-eigenforms):
+  Level 11 V+:  T_3 = -5,  T_7 = -10
+  Level 17 V+:  T_3 = -6,  T_7 =  2
+  Level 19 mixed: T_3 charpoly = (x+2)(x-1)^2
+
+Run from magma/test/:  magma test-322-hecke-ab-fast.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+ORDER_LABEL := "2.1.m4.1.2.1.1.2.1.1";
+printf "Loading SL2O for %o ...\n", ORDER_LABEL;
+SL2O   := clifford_bianchi_group(ORDER_LABEL);
+O_ord  := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O_ord));
+M2     := MatrixAlgebra(cl_mag, 2);
+printf "  Done. CPU=%.2os\n\n", Cputime(T0);
+
+// ── Per-level gamma0 loader ────────────────────────────────────────────────
+procedure load_one_gamma0(SL2O, ~M2, ~cl_mag, n)
+    order_label  := ORDER_LABEL;
+    gamma0_label := order_label * "." * IntegerToString(n) * ".1";
+    fpath        := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+    X            := read_lmfdb_gamma0(fpath : single := true)[1];
+    beta_grp     := dejsonify_matrix(cl_mag, X`defining_element);
+    beta         := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+    sl2quo       := sl2_fp(SL2O);
+    F            := FreeGroup(#X`fp_generators);
+    gamma0, _    := quo<F | X`relations>;
+    imgs         := [&*[sl2quo.x : x in y] : y in X`fp_generators];
+    inclusion    := hom<gamma0->sl2quo | imgs>;
+    raw_gens     := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+    gens_mats    := [M2 ! Eltseq(m) : m in raw_gens];
+    raw_reps     := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+    mat_reps     := [M2 ! Eltseq(m) : m in raw_reps];
+    if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray(); end if;
+    d := AssociativeArray();
+    d["group"]                    := gamma0;
+    d["inclusion"]                := inclusion;
+    d["matrix_generators"]        := gens_mats;
+    d["index"]                    := X`index;
+    d["right_transversal_matrix"] := mat_reps;
+    SL2O`gamma0fp_dict[beta] := d;
+end procedure;
+
+// ── Matrix-space coset table BFS ───────────────────────────────────────────
+function matrix_ct_bfs(SL2O, mem0)
+    G  := fp_group(SL2O);
+    ng := Ngens(G);
+    gen_mats     := [fp_element_to_matrix(SL2O, G.j) : j in [1..ng]];
+    gen_inv_mats := [g^(-1) : g in gen_mats];
+    all_mats     := gen_mats cat gen_inv_mats;
+    id_mat := gen_mats[1]^0;
+    tv_mats  := [id_mat]; tv_invs := [id_mat]; tv_paths := [[Z|]];
+    ct_tbl := [[Z|] : j in [1..2*ng]];
+    bfs := 1;
+    while bfs le #tv_mats do
+        for j in [1..2*ng] do
+            if bfs le #ct_tbl[j] and ct_tbl[j][bfs] ne 0 then continue; end if;
+            im := tv_mats[bfs] * all_mats[j];
+            found := 0;
+            for ip in [1..#tv_mats] do
+                if mem0(im * tv_invs[ip]) then found := ip; break; end if;
+            end for;
+            if found eq 0 then
+                Append(~tv_mats, im); Append(~tv_invs, im^(-1));
+                Append(~tv_paths, Append(tv_paths[bfs], j));
+                for k in [1..2*ng] do Append(~ct_tbl[k], 0); end for;
+                found := #tv_mats;
+            end if;
+            while #ct_tbl[j] lt bfs do Append(~ct_tbl[j], 0); end while;
+            ct_tbl[j][bfs] := found;
+            j_inv := (j le ng) select j + ng else j - ng;
+            while #ct_tbl[j_inv] lt found do Append(~ct_tbl[j_inv], 0); end while;
+            if ct_tbl[j_inv][found] eq 0 then ct_tbl[j_inv][found] := bfs; end if;
+        end for;
+        bfs +:= 1;
+    end while;
+    nc := #tv_mats;
+    ct := [SymmetricGroup(nc) ! ct_tbl[j] : j in [1..2*ng]];
+    tv := [];
+    for i in [1..nc] do
+        path := tv_paths[i];
+        if #path eq 0 then Append(~tv, <G.0, [Z|]>);
+        else
+            fp_elt := &*[(j le ng select G.j else G.(j-ng)^(-1)) : j in path];
+            Append(~tv, <fp_elt, path>);
+        end if;
+    end for;
+    return ct, tv;
+end function;
+
+// ── Fast Hecke matrix via rational linear algebra ─────────────────────────
+//
+// Uses the 7 stored G_sig generators (bounded matrices) as test generators.
+// For each g_j in gens_mats:
+//   u_j = phi(g_j) in Z^r (projection of pres_ab to torsion-free quotient)
+//   v_j = T_alpha(phi(g_j)) = sum_k phi(c_h_kj) in Z^r  [c_h_kj bounded → fast]
+// Hecke matrix H (r×r over Q): H = V * U^T * (U * U^T)^{-1}
+//   where U = [u_1|...|u_7] (r×7), V = [v_1|...|v_7] (r×7)
+//
+function hecke_tf_ab_fast(SL2O, D, alpha : verbose := true)
+    O_ord    := clifford_order(SL2O);
+    d        := SL2O`gamma0fp_dict[D];
+    G_sig    := d["group"];
+    gens_mats := d["matrix_generators"];
+    sg_inv   := [g^(-1) : g in gens_mats];
+    G        := fp_group(SL2O);
+    mem0     := Gamma0_mat_test(SL2O, D);
+    test_mem := func<x | mem0(fp_element_to_matrix(SL2O, x))>;
+    ng_gsig  := #gens_mats;
+
+    // ── Step 1: Coset table via matrix BFS ───────────────────────────────
+    if verbose then printf "  matrix_ct_bfs ..."; end if;
+    ct, tv := matrix_ct_bfs(SL2O, mem0);
+    if verbose then printf " %o cosets. CPU=%.2os\n", #tv, Cputime(T0); end if;
+
+    // ── Step 2: Schreier presentation ─────────────────────────────────────
+    if verbose then printf "  presentation ..."; end if;
+    pres, pres_to_h, rewrite := presentation(G, ct, tv, test_mem);
+    if verbose then printf " %o gens. CPU=%.2os\n", Ngens(pres), Cputime(T0); end if;
+
+    // ── Step 3: Abelianize pres ───────────────────────────────────────────
+    if verbose then printf "  AbelianQuotient(pres) ..."; end if;
+    pres_ab, to_pres_ab := AbelianQuotient(pres);
+    r := TorsionFreeRank(pres_ab);
+    if verbose then printf " tf_rank=%o. CPU=%.2os\n", r, Cputime(T0); end if;
+    if r eq 0 then
+        return Matrix(Q, 0, 0, []), pres_ab;
+    end if;
+
+    // ── Step 4: Torsion-free projection ──────────────────────────────────
+    Ators     := TorsionSubgroup(pres_ab);
+    Btf, pi   := pres_ab / Ators;           // Btf ≅ Z^r
+    function phi_mat(c_h_fp)
+        // map psl2_fp element → Z^r vector in Btf
+        s_word, _ := rewrite(c_h_fp);
+        if #s_word eq 0 then return Zero(Btf); end if;
+        c_h_pres := &*[pres.(s_word[t]) : t in [1..#s_word]];
+        return pi(to_pres_ab(c_h_pres));
+    end function;
+    function phi_mat_from_matrix(mat)
+        return phi_mat(matrix_to_fp_element(SL2O, mat));
+    end function;
+
+    // ── Step 5: G1 transversal ────────────────────────────────────────────
+    mem_inv   := Gamma0_mat_test(SL2O, alpha^(-1));
+    alpha_inv := alpha^(-1);
+    G1_test   := func<m | is_integral(O_ord, m) and mem0(m) and mem_inv(m)>;
+    T         := right_transversal_matrices(gens_mats, sg_inv, G1_test);
+    T_inv     := [t^(-1) : t in T];
+    if verbose then printf "  G1 transversal: %o cosets. CPU=%.2os\n",
+        #T, Cputime(T0); end if;
+
+    // ── Step 6: Compute U and V matrices ─────────────────────────────────
+    // For each G_sig generator g_j (bounded matrix):
+    //   u_j = phi(g_j) in Z^r
+    //   v_j = sum_{k=1}^{|T|} phi(alpha * T[k] * g_j * T[sigma(k,j)]^{-1} * alpha^{-1}) in Z^r
+    U_cols := []; V_cols := [];
+    for j in [1..ng_gsig] do
+        m_j := gens_mats[j];
+        u_j := phi_mat_from_matrix(m_j);
+        v_j := Zero(Btf);
+        for k in [1..#T] do
+            prod := T[k] * m_j;
+            jj := 1;
+            while jj le #T and not G1_test(prod * T_inv[jj]) do jj +:= 1; end while;
+            error if jj gt #T, "transfer: coset not found";
+            c_h := alpha * (prod * T_inv[jj]) * alpha_inv;
+            v_j +:= phi_mat_from_matrix(c_h);
+        end for;
+        Append(~U_cols, Eltseq(Btf ! u_j));
+        Append(~V_cols, Eltseq(Btf ! v_j));
+    end for;
+    if verbose then printf "  U, V built (%ox%o). CPU=%.2os\n",
+        r, ng_gsig, Cputime(T0); end if;
+
+    // ── Step 7: H = V * U^T * (U * U^T)^{-1} over Q ────────────────────
+    // U_cols[j] = Eltseq(u_j), V_cols[j] = Eltseq(v_j) — each a SeqEnum of r integers
+    // Build r × ng_gsig matrices (columns = generator images)
+    U := ChangeRing(Transpose(Matrix(Z, ng_gsig, r, &cat U_cols)), Q);  // r × ng_gsig
+    V := ChangeRing(Transpose(Matrix(Z, ng_gsig, r, &cat V_cols)), Q);  // r × ng_gsig
+    Ut  := Transpose(U);   // ng_gsig × r
+    UUt := U * Ut;         // r × r
+    if Determinant(UUt) eq 0 then
+        error "hecke_tf_ab_fast: G_sig generators do not span Q^r; try more generators";
+    end if;
+    H := V * Ut * UUt^(-1);  // H * U = V, i.e., H is the Hecke matrix
+    if verbose then printf "  H = V*U^T*(U*U^T)^{-1} computed. CPU=%.2os\n", Cputime(T0); end if;
+
+    return H, pres_ab;
+end function;
+
+// ── Charpoly helper ────────────────────────────────────────────────────────
+function rat_eigvals(M)
+    cp  := CharacteristicPolynomial(M);
+    fac := Factorisation(cp);
+    evs := [];
+    for f in fac do
+        if Degree(f[1]) eq 1 then
+            lam := -Coefficient(f[1], 0) / Coefficient(f[1], 1);
+            for _ in [1..f[2]] do Append(~evs, Z!lam); end for;
+        end if;
+    end for;
+    return Sort(evs), ChangeRing(cp, Z);
+end function;
+
+// ── Tests ─────────────────────────────────────────────────────────────────
+LEVELS := [11, 17, 19];
+TEST_PS := [3, 7];
+
+CREMONA := AssociativeArray();
+CREMONA["11.T3"] := -5;  CREMONA["11.T7"] := -10;
+CREMONA["17.T3"] := -6;  CREMONA["17.T7"] :=  2;
+
+for n in LEVELS do
+    printf "\n════════════════════════════════\n";
+    printf "Level .%o\n", n;
+    D := M2 ! [cl_mag | -n, 0, 0, -1];
+    load_one_gamma0(SL2O, ~M2, ~cl_mag, n);
+    printf "  Loaded. index=%o  CPU=%.2os\n", SL2O`gamma0fp_dict[D]["index"], Cputime(T0);
+
+    for p in TEST_PS do
+        if (n mod p) eq 0 then continue; end if;
+        alpha := M2 ! [cl_mag | p, 0, 0, 1];
+        printf "\n  ── T_%o on level .%o ──\n", p, n;
+        H, ab := hecke_tf_ab_fast(SL2O, D, alpha);
+        printf "  Hecke matrix:\n"; H;
+        evs, cp := rat_eigvals(H);
+        printf "  charpoly = %o\n", cp;
+        printf "  rational eigvals = %o\n", evs;
+        key := IntegerToString(n) * ".T" * IntegerToString(p);
+        if IsDefined(CREMONA, key) then
+            pred := CREMONA[key];
+            if Nrows(H) eq 1 then
+                actual := Z ! H[1][1];
+                flag := (actual eq pred) select "OK" else "*** FAIL";
+                printf "  Cremona pred=%o  actual=%o  %o\n", pred, actual, flag;
+            else
+                printf "  rank %o — Cremona scalar pred=%o\n", Nrows(H), pred;
+            end if;
+        end if;
+        printf "  CPU=%.2os\n", Cputime(T0);
+    end for;
+end for;
+
+printf "\n=== done: CPU=%.2os ===\n", Cputime(T0);
+quit;

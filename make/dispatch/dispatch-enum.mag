@@ -1,0 +1,191 @@
+// dispatch-enum.mag
+//
+// Enumerate pending gamma0 items for a single order, filtered by step.
+// Called by dispatch.sh's enum_pending_gamma0_pp() / enum_pending_gamma0_comp()
+// with a bash-side TTL cache (TTL = POLL_INTERVAL) so this Magma process is
+// spawned at most once per poll cycle per (step, order).
+//
+// Outputs one line per pending (not-yet-computed) SNF matrix:
+//   matrix=[[a,b],[c,d]]\t<expected_label>
+//
+// Environment variables:
+//   DISPATCH_STEP      — "gamma0-pp" (prime-power pdet) or "gamma0-comp" (composite pdet)
+//   DISPATCH_ORDER     — order label (e.g. "2.1.m4.1.2.1.1.2.1.1")
+//   DISPATCH_PDET_MAX  — upper bound for the pseudo-determinant range
+//
+// Run from magma/make/dispatch/:  magma dispatch-enum.mag
+//
+// Cache layer (#301): `DATA/order_snfs/<order_label>` is the authoritative
+// SNF label universe. Dispatch enumeration must not regenerate this cache or
+// silently canonicalize its rows; cache generation/repair is a separate,
+// audited data step. The stdout emit format ("matrix=[[a,b],[c,d]]\t<label>")
+// is unchanged so dispatch.sh's bash-side parser needs no update.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// Format one rational component for dispatch notation: integer → "N",
+// half-integer (or any non-unit denominator) → "N/D".
+// dim-3 orders (Hurwitz, etc.) have elements with half-integer coordinates,
+// so the prior `Z ! r` coercion crashed at runtime (#304).
+function rational_to_str(r)
+    n := Numerator(r);
+    d := Denominator(r);
+    if d eq 1 then
+        return IntegerToString(n);
+    end if;
+    return IntegerToString(n) cat "/" cat IntegerToString(d);
+end function;
+
+// Serialize one AlgClff element to dispatch entry notation.
+// Scalar (all but first component zero): output as plain N or N/D.
+// Multi-component: output as "[c1,c2,...,cn]".
+// Components may be rational (half-integer in dim-3 orders); the round-trip
+// parser in package-make.mag:dispatch_parse_entry accepts both forms.
+function cliff_elt_str(e)
+    comps := Eltseq(e);
+    if #comps eq 0 then return "0"; end if;
+    scalar := #comps eq 1 or &and [comps[i] eq 0 : i in [2..#comps]];
+    if scalar then
+        return rational_to_str(comps[1]);
+    end if;
+    s := "[";
+    for i := 1 to #comps do
+        s cat:= rational_to_str(comps[i]);
+        if i lt #comps then s cat:= ","; end if;
+    end for;
+    s cat:= "]";
+    return s;
+end function;
+
+// Serialize a 2x2 AlgMatElt to "[[a,b],[c,d]]".
+function mat_to_dispatch_item(alpha)
+    a := cliff_elt_str(alpha[1,1]);
+    b := cliff_elt_str(alpha[1,2]);
+    c := cliff_elt_str(alpha[2,1]);
+    d := cliff_elt_str(alpha[2,2]);
+    return "[[" cat a cat "," cat b cat "],[" cat c cat "," cat d cat "]]";
+end function;
+
+step       := GetEnv("DISPATCH_STEP");
+order_lbl  := GetEnv("DISPATCH_ORDER");
+pdet_max_s := GetEnv("DISPATCH_PDET_MAX");
+
+if #step eq 0 or #order_lbl eq 0 or #pdet_max_s eq 0 then
+    printf "dispatch-enum: ERROR missing env vars (DISPATCH_STEP, DISPATCH_ORDER, DISPATCH_PDET_MAX)\n";
+    quit;
+end if;
+
+// Guard: known steps are "gamma0-pp" (prime-power pdet) and "gamma0-comp"
+// (composite pdet). Any other value is a caller bug, not a silent ignore.
+if step ne "gamma0-pp" and step ne "gamma0-comp" then
+    printf "dispatch-enum: ERROR unsupported DISPATCH_STEP=%o (expected gamma0-pp or gamma0-comp)\n", step;
+    quit;
+end if;
+
+pdet_max := StringToInteger(pdet_max_s);
+
+// Progress prints (#291 follow-up). Lines starting with "#" are filtered out
+// by dispatch.sh's cache-reader so they don't get parsed as item rows.
+printf "# PROGRESS start: order=%o step=%o pdet_max=%o\n", order_lbl, step, pdet_max;
+
+// Emit the snfs_by_det entries matching the requested step, computing
+// item-string + label on the fly. Re-iterating a (cached) snfs_by_det
+// AssociativeArray is sub-second; the dominant cost was always `snfs_up_to`.
+//
+// Composite emit rows carry two extra tab-separated columns
+//   <item>\t<expected_label>\t<pp_prereq_a>\t<pp_prereq_b>
+// derived from the first coherent factorization in O`snf_collisions[D]
+// (D_alpha = tup[1], D_beta = tup[3]). The bash-side enum_pending_gamma0_comp
+// pre-filters on these prereqs (#311); composites whose prereqs aren't on
+// disk yet are NOT spawned, eliminating the 270 s/poll WAIT loop.
+//
+// Composites without a stored coprime factorization (no entry in
+// snf_collisions OR an empty 6-tuple list) emit empty prereq columns; the
+// bash filter treats empty as "no prereq known → emit as before" so the
+// existing worker-side WAIT/SKIP classification still kicks in for those.
+//
+// PP emit rows keep the original 2-column format (no prereqs to check).
+procedure emit_from_snfs_by_det(SL2O, O, snfs_by_det, step, ~emitted)
+    for n in Sort([k : k in Keys(snfs_by_det)]) do
+        is_pp := IsPrimePower(n);
+        // Step filter (cache contains BOTH pp and comp; filter at emit time).
+        if step eq "gamma0-pp" and not is_pp then continue; end if;
+        if step eq "gamma0-comp" and is_pp then continue; end if;
+        // DATA/order_snfs is the authoritative label universe.  Do not
+        // re-canonicalize cached representatives here: stale cache rows should
+        // be detected by the cache checker/repair workflow, not silently moved
+        // to sibling labels during dispatch enumeration.
+        seen_cached := {};
+        for D in snfs_by_det[n] do
+            error if D in seen_cached,
+                Sprintf("duplicate cached SNF representative in DATA/order_snfs for %o pdet=%o", get_label(O), n);
+            Include(~seen_cached, D);
+
+            item_s := "matrix=" cat mat_to_dispatch_item(D);
+            lbl    := get_gamma0_label(SL2O, D);
+            if step eq "gamma0-comp" then
+                pp_a := "";
+                pp_b := "";
+                if assigned O`snf_collisions and IsDefined(O`snf_collisions, D) then
+                    collisions := O`snf_collisions[D];
+                    if #collisions ge 1 then
+                        tup := collisions[1];
+                        pp_a := get_gamma0_label(SL2O, tup[1]);
+                        pp_b := get_gamma0_label(SL2O, tup[3]);
+                    end if;
+                end if;
+                printf "%o\t%o\t%o\t%o\n", item_s, lbl, pp_a, pp_b;
+            else
+                printf "%o\t%o\n", item_s, lbl;
+            end if;
+            emitted +:= 1;
+        end for;
+    end for;
+end procedure;
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+if not ok then
+    // SL2 data not yet computed — nothing to enumerate. Skip the SL2 guards
+    // BEFORE the cache check so we don't accidentally serve a stale cache
+    // for an order whose SL2 layer was removed/regenerated.
+    printf "# PROGRESS done: no SL2 data for order %o\n", order_lbl;
+    quit;
+end if;
+
+O := clifford_order(SL2O);
+if not (is_norm_euclidean(O) and is_star_invariant(O)) then
+    printf "# PROGRESS done: order %o not norm-Euclidean + *-invariant\n", order_lbl;
+    quit;
+end if;
+
+// `DATA/order_snfs/<order_label>` is required. The stored pdet_max must be at
+// least as large as the request. If stored > requested, we still iterate the
+// full snfs_by_det and filter by step only; the bash-side dispatcher keys
+// items by label and ignores anything outside a given tier's current bound.
+cache_path := get_lmfdb_order_snfs_path(O);
+ok_cache, _ := OpenTest(cache_path, "r");
+if not ok_cache then
+    printf "dispatch-enum: ERROR reason=order_snfs_missing cache=%o order=%o pdet_max=%o\n",
+           cache_path, order_lbl, pdet_max;
+    quit;
+end if;
+
+printf "# PROGRESS cache hit: reading %o\n", cache_path;
+X_cached := read_lmfdb_order_snfs(O);
+if X_cached`pdet_max lt pdet_max then
+    printf "dispatch-enum: ERROR reason=order_snfs_too_small cache=%o order=%o stored_pdet_max=%o requested_pdet_max=%o\n",
+           cache_path, order_lbl, X_cached`pdet_max, pdet_max;
+    quit;
+end if;
+
+attach_lmfdb_order_snfs(O, X_cached);
+printf "# PROGRESS cache loaded: %o pdet buckets, stored pdet_max=%o (requested %o)\n",
+       #Keys(O`snfs_by_det), X_cached`pdet_max, pdet_max;
+emitted := 0;
+emit_from_snfs_by_det(SL2O, O, O`snfs_by_det, step, ~emitted);
+printf "# PROGRESS done (cache): emitted %o items\n", emitted;
+
+quit;

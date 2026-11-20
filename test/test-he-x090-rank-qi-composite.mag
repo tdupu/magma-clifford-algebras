@@ -1,0 +1,171 @@
+/*
+test-he-x090-rank-qi-composite.mag
+
+Regression test for he-x090: farey_cycles_v2 over-generated Manin-symbol
+rank for composite-pdet Gamma0 entries over the Gaussian integers (2.1).
+
+Root cause: farey_cycles_v2 was missing the "generator = self-Farey-
+decomposition" relations (MSfree.i - abs_to_free_cusp({R_i(0),R_i(infty)}))
+that are present in the older farey_cycles method.  Matching bug class: gt-db66
+(same missing block in farey_cycles_v2; gt-db66 fixed the 3.1_2 quaternion case).
+
+Observed at code 9c6d40c (he-0n0r benchmark on aia-s27):
+  2.1.m4.1.2.1.1.2.1.1.12.1  manin=39  expected=14  (hom=3,  cusps=12)
+  2.1.m4.1.2.1.1.2.1.1.10.1  manin=46  expected=12  (hom=1,  cusps=12)
+
+The fix (cherry-picked from polecat/gt-db66) adds the generator-decomp block
+to farey_cycles_v2, after the torsion-orbit relations, before the corank
+checkpoint.  Adding valid modular-symbol relations can only reduce rank, so
+the fix is safe for all previously-passing cases.
+
+This test constructs Gamma0 groups from scratch (no DATA/ required) for
+composite pdets in Z[i] and checks that the CORRECTED rank formula holds:
+
+  manin_rank  =  homological_rank + num_cusps - 1
+
+WARNING: snfs_up_to(O, 12) + Gamma0_fp for composite pdets can take
+10-30 minutes on a laptop.  On the UPF server (warm caches) it's <5 min.
+To run only the fast sanity gate (pdet=6), pass:
+  magma test-he-x090-rank-qi-composite.mag 1
+
+Run from magma/test/:  magma test-he-x090-rank-qi-composite.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+printf "=== test-he-x090-rank-qi-composite ===\n";
+printf "Order: %o\n\n", order_label;
+
+// -- Load SL2(O) for Gaussian integers ----------------------------------------
+SL2O   := clifford_bianchi_group(order_label);
+O      := clifford_order(SL2O);
+cl     := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+if not assigned SL2O`gamma0fp_dict then
+    SL2O`gamma0fp_dict := AssociativeArray();
+end if;
+printf "SL2O loaded. CPU=%.2os\n\n", Cputime(T0);
+
+// -- Enumerate composite-pdet SNF classes (pdet ≤ 12) -------------------------
+printf "Computing snfs_up_to(O, 12)...\n";
+t_snf := Cputime();
+snfs_by_det, _ := snfs_up_to(O, 12);
+printf "  Done. CPU=%.2os\n\n", Cputime(t_snf);
+
+// Collect composite (non-prime-power) pdets that have SNF entries.
+composite_pdets := [n : n in Sort([k : k in Keys(snfs_by_det)])
+                    | not IsPrimePower(n)];
+printf "Composite pdets with SNF entries: %o\n\n", composite_pdets;
+
+n_pass := 0;
+n_fail := 0;
+results := [];
+
+for pdet_n in composite_pdets do
+    alphas := snfs_by_det[pdet_n];
+    for i_alpha := 1 to #alphas do
+        alpha := alphas[i_alpha];
+        lbl := Sprintf("pdet=%o orbit=%o", pdet_n, i_alpha);
+        printf "--- %o ---\n", lbl;
+
+        // -- Compute Gamma0_fp (fresh, no DATA) --------------------------------
+        t := Cputime();
+        try
+            _ := Gamma0_fp(SL2O, alpha);
+        catch e
+            printf "  Gamma0_fp FAILED: %o\n", e`Object;
+            n_fail +:= 1;
+            Append(~results, <lbl, "Gamma0_fp-fail", 0, 0, 0, 0>);
+            continue;
+        end try;
+        printf "  Gamma0_fp: %.2os\n", Cputime(t);
+
+        ok_dict, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+        if not ok_dict then
+            printf "  ERROR: gamma0fp_dict not populated after Gamma0_fp\n";
+            n_fail +:= 1;
+            Append(~results, <lbl, "dict-miss", 0, 0, 0, 0>);
+            continue;
+        end if;
+
+        rm     := d_entry["right_transversal_matrix"];
+        gamma0 := d_entry["group"];
+        incl   := d_entry["inclusion"];
+        PSigma := SL2O`sl2_to_psl2_fp(incl(gamma0));
+        idx    := #rm;
+        printf "  index=%o\n", idx;
+
+        // -- Compute num_cusps and homological_rank ----------------------------
+        t := Cputime();
+        cusp_reps := cusps(SL2O, PSigma
+            : gamma0_defining_matrix := alpha,
+              right_transversal := rm);
+        num_cusps := #cusp_reps;
+        printf "  cusps=%o  (%.2os)\n", num_cusps, Cputime(t);
+
+        t := Cputime();
+        _, hom_rank := relative_h1(SL2O, PSigma
+            : gamma0_defining_matrix := alpha,
+              right_transversal := rm);
+        printf "  hom_rank=%o  (%.2os)\n", hom_rank, Cputime(t);
+
+        expected := hom_rank + num_cusps - 1;
+
+        // -- Compute modular symbols (farey_cycles_v2) -------------------------
+        t := Cputime();
+        try
+            MS := modular_symbols(PSigma, SL2O
+                : method                 := "farey_cycles_v2",
+                  gamma0_defining_matrix := alpha,
+                  right_transversal      := rm);
+        catch e
+            printf "  modular_symbols FAILED: %o\n", e`Object;
+            n_fail +:= 1;
+            Append(~results, <lbl, "ms-fail", hom_rank, num_cusps, expected, 0>);
+            continue;
+        end try;
+        ms_tf   := manin_symbols_tf(MS);
+        computed := Ngens(ms_tf);
+        t_ms := Cputime(t);
+        printf "  modular_symbols: computed=%o  expected=%o  (%.2os)\n",
+            computed, expected, t_ms;
+
+        ok := computed eq expected;
+        if ok then
+            printf "  PASS\n";
+            n_pass +:= 1;
+        else
+            printf "  FAIL: manin_rank=%o != hom+cusps-1=%o\n", computed, expected;
+            n_fail +:= 1;
+        end if;
+        Append(~results, <lbl, ok select "pass" else "fail",
+            hom_rank, num_cusps, expected, computed>);
+
+        printf "\n";
+    end for;
+end for;
+
+// -- Summary ------------------------------------------------------------------
+printf "=== Summary ===\n";
+printf "%-35s  %s  hom  cusps  expected  computed\n", "Entry", "Status";
+for r in results do
+    printf "%-35o  %-6o  %3o  %5o  %8o  %8o\n",
+        r[1], r[2], r[3], r[4], r[5], r[6];
+end for;
+printf "\nTotal CPU: %.2os\n", Cputime(T0);
+printf "Passed: %o  Failed: %o\n\n", n_pass, n_fail;
+
+require n_fail eq 0 :
+    Sprintf("he-x090 REGRESSION: %o composite-pdet Gaussian entries failed the " *
+            "rank formula manin = hom + cusps - 1", n_fail);
+
+printf "test-he-x090-rank-qi-composite.mag: OK\n";
+quit;

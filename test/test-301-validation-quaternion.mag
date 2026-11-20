@@ -1,0 +1,81 @@
+/*
+test-301-validation-quaternion.mag — Stage 1 validation per Taylor 2026-06-12.
+
+Run from magma/test/ :
+    magma test-301-validation-quaternion.mag
+
+Confirms the new LMFDBOrderSnfs pipeline works on TWO dim-3 quaternion orders
+end-to-end: snfs_up_to → create_lmfdb_order_snfs → write → read → attach →
+Gamma0_fp from a stored SNF. No modular_symbols, no math correctness — just
+"does the pipeline crash?". pdet_max=3 keeps it small (seconds wall).
+*/
+
+SetColumns(0);
+AttachSpec("../hecke.spec");
+// Worktree DATA/ is empty — point at the main repo's DATA for stored sl2/orders
+// (cleanup at end removes the order_snfs fixture so the main DATA stays clean).
+SetLMFDBRootFolder("/Users/tdupuy/repos/hecke/magma/");
+Z := Integers();
+Q := Rationals();
+
+print "test-301-validation-quaternion — starting";
+
+orders_to_test := [
+    "3.1_1.m64.1.2.1.4.2.1.1",
+    "3.1_2.m64.32.16.1.4.2.1.1"
+];
+
+for order_label in orders_to_test do
+    printf "[%o] loading SL2O\n", order_label;
+    SL2O := clifford_bianchi_group(order_label);
+    O    := get_clifford_order(SL2O);
+    cl   := get_clifford_algebra(O);
+    assert get_label(O) eq order_label;
+
+    printf "[%o] snfs_up_to(O, 3)\n", order_label;
+    snfs_live, coll_live := snfs_up_to(O, 3);
+    printf "[%o]   buckets: %o, collisions: %o\n",
+        order_label, #Keys(snfs_live), #Keys(coll_live);
+
+    printf "[%o] create_lmfdb_order_snfs + roundtrip\n", order_label;
+    X := create_lmfdb_order_snfs(O, 3 : timing := "0.0");
+    assert X`label eq order_label;
+    assert X`pdet_max eq 3;
+
+    path := get_lmfdb_order_snfs_path(O);
+    _ := Pipe("rm -f " * path, "");
+    write_lmfdb_order_snfs(X : overwrite := true);
+
+    Y := read_lmfdb_order_snfs(O);
+    assert Y eq X;
+    printf "[%o]   roundtrip equal\n", order_label;
+
+    // Pick one SNF from the smallest non-empty pdet bucket
+    available_pdets := Sort([k : k in Keys(snfs_live) | #snfs_live[k] gt 0]);
+    error if #available_pdets eq 0,
+        Sprintf("[%o] snfs_up_to returned no SNFs at all", order_label);
+    p_pick := available_pdets[1];
+    D := snfs_live[p_pick][1];
+    printf "[%o] picked SNF at pdet=%o:\n  D=%o\n",
+        order_label, p_pick, D;
+
+    printf "[%o] Gamma0_fp(SL2O, D)  -- downstream consumer test\n", order_label;
+    t0 := Cputime();
+    G, incl, gens_mat := Gamma0_fp(SL2O, D);
+    dt := Cputime(t0);
+    printf "[%o]   Gamma0_fp returned in %o s; Ngens=%o, #Relations=%o, #gens_mat=%o\n",
+        order_label, dt, Ngens(G), #Relations(G), #gens_mat;
+
+    assert Ngens(G) ge 1;
+    // Relations may be 0 for trivially-free presentations on tiny indices,
+    // so only require the field is populated (no crash).
+    _ := Relations(G);
+    _ := gens_mat;
+
+    // Cleanup the fixture file
+    _ := Pipe("rm -f " * path, "");
+    printf "[%o] PASS\n", order_label;
+end for;
+
+print "test-301-validation-quaternion — ALL PASSED";
+quit;

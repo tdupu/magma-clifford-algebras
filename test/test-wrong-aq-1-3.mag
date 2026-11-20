@@ -1,0 +1,67 @@
+AttachSpec("../hecke.spec");
+SetVerbose("LMFDB",4);
+SetLMFDBRootFolder(".");
+Z:=Integers();
+Q:=RationalField();
+
+cl := clifford_algebra(Q,[-1,-3]);
+ord := get_maximal_orders(cl)[1];
+
+sl2o:=clifford_bianchi_group(ord);
+ord:=clifford_order(sl2o);
+cl:=clifford_algebra(ord);
+
+function cg_up_to(ord, upper:lower:=1)
+    bb:=basis(ord);
+    cl:=clifford_algebra(ord);
+    lat:=get_cliff_lattice(ord);
+    M:=Matrix([Eltseq(x) : x in basis(ord)]);
+    lat:=Lattice(M);
+    shorts:=ShortVectors(lat,lower,upper);
+    shorts_cg:=[];
+    for short in shorts do
+        elt:=&+[Coordinates(short[1])[i]*bb[i] : i in [1..#bb]];
+        if in_clifford_group(cl!elt) then
+            Append(~shorts_cg,<elt,short[2]>);
+        end if;
+    end for;
+    return shorts_cg;
+end function;
+
+function cg_of_norm(ord,p)
+    return [x[1] : x  in cg_up_to(ord,p:lower:=p)];
+end function;
+
+function partition(B0,test)
+    partitions:=[];
+    B:=B0;
+    while #B ne 0 do
+        x:=B[1];
+        A:={@ y : y in B| test(x,y) @};
+        B:={@ y : y in B| not y in A @};
+        Append(~partitions,A);
+    end while;
+    return partitions;
+end function;
+
+function primes_of_size(ord,p)
+    primes:=cg_of_norm(ord,p);
+    test:=func<x,y|x*y^(-1) in ord>;
+    sets:=partition(primes,test);
+    return [x[1] : x in sets];
+end function;
+
+function primes_up_to(ord,n)
+    return &cat[primes_of_size(ord,p) : p in PrimesUpTo(n)];
+end function;
+
+primes:=primes_up_to(ord,5);
+alpha_list := [Matrix(2,2,[cl|i,0,0,prime(i)]): i in primes];
+
+t := Cputime();
+for alpha in alpha_list do
+  time Gamma0_p,g0p_map:=Gamma0_fp(sl2o,alpha);
+  alpha;
+  AQInvariants(Gamma0_p),Index(sl2o`sl2_fp_group,g0p_map(Gamma0_p));
+end for;
+Cputime(t);

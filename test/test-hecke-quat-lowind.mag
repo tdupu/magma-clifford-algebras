@@ -1,0 +1,216 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+
+d:=3;
+cl := clifford_algebra(d,Q);
+O:=get_maximal_orders(cl)[1];
+// problems when we reload here.
+SetLMFDBRootFolder(".");
+/*
+PSL2O:=clifford_bianchi_group(O: word_length:=6);
+write_lmfdb_clifford_orders(cl,[O]);
+write_lmfdb_sl2(PSL2O);
+*/
+PSL2O:=clifford_bianchi_group(get_label(O));
+O := clifford_order(PSL2O);
+cl := clifford_algebra(O);
+
+PSL2O_quo := fp_group(PSL2O);
+psl_fp := PSL2O`sl2_fp_group;
+ppsl_fp := PSL2O`psl2_fp_group;
+
+li := LowIndexSubgroups(ppsl_fp,18);
+r1 := rep{x: x in li|0 in AQInvariants(x)};
+load "test-aq-rank-1-to-24.mag";
+
+p2 := [cl|[1,1,0,0]];
+p3 := [cl|[1,1,1,0],[1,1,-1,0],[1,1,0,1],[1,1,0,-1]];
+p5 := [cl|[2,i,j,k]: i,j,k in [-1..1]|#[x: x in [i,j,k]|x eq 0] eq 2];
+
+alpha_list := [Matrix(2,2,[cl|i,0,0,cl`prime(Eltseq(i))]): i in p2 cat p3 cat p5];
+
+t := Cputime();
+for alpha in alpha_list do
+  time _ := <Norm(alpha[1,1]),Index(psl_fp,g0(G0))> where G0,g0 is Gamma0_fp(PSL2O,alpha);
+end for;
+Cputime(t);
+
+SL2O_quo:=PSL2O`sl2_fp_group;
+quot_map:=PSL2O`sl2_to_psl2_fp;
+Pr1:=quot_map(r1);
+
+time MSp:=modular_symbols(Pr1,PSL2O);
+// time MSp:=modular_symbols(prgp,PSL2O);
+maninp:=manin_symbols(MSp);
+// we will later have to mod out by commutators
+// but we will have to think about what sense that makes.
+"torsion-free rank of Manin symbols:", TorsionFreeRank(maninp); 
+TFp,tf_map:=FreeAbelianQuotient(maninp);
+
+function hecke_matrix_torsion_free(MSp,maninp,TFp,tf_map,alpha)
+    Talpha:=hecke_matrix(MSp,alpha);
+    rows:=[];
+    for i in [1..Ngens(TFp)] do
+        v:=TFp.i;
+        prerow:=tf_map(maninp!Eltseq(Vector(Eltseq(v@@tf_map))*Talpha));
+        Append(~rows,Eltseq(prerow));
+    end for;
+    Talpha_tf:=Matrix(rows);
+    return Talpha_tf;
+end function;
+
+Talpha_tf_list:=[];
+for i in alpha_list do
+  time Append(~Talpha_tf_list,hecke_matrix_torsion_free(MSp,maninp,TFp,tf_map,i));
+end for;
+
+// why do we need these two lines?  What's wrong with Talpha_tf_list?
+Mn:=MatrixAlgebra(Rationals(),Ngens(TFp));
+hecke_mats_tf:=[Mn! M : M in Talpha_tf_list];
+
+// in this case they are 1 x 1 matrices, so of course they commute.
+// however, the eigenvalues are all just the indices of the Gamma^0,
+// which looks Eisenstein rather than cuspidal.
+"matrix entries for group of index 18:", [x[1,1]: x in hecke_mats_tf];
+
+mat2s := [];
+mat1s := [];
+"starting groups of index 24";
+for g in g24s do
+  MSp:=modular_symbols(g,PSL2O);
+  maninp:=manin_symbols(MSp);
+  "torsion-free rank of Manin symbols:", TorsionFreeRank(maninp); 
+  TFp,tf_map:=FreeAbelianQuotient(maninp);
+  Talpha_tf_list:=[];
+  for i in alpha_list do
+    time Append(~Talpha_tf_list,hecke_matrix_torsion_free(MSp,maninp,TFp,tf_map,i));
+  end for;
+  Mn:=MatrixAlgebra(Rationals(),Ngens(TFp));
+  hecke_mats_tf:=[Mn! M : M in Talpha_tf_list];
+  if Ngens(TFp) eq 1 then
+    "matrix entries for group of index 24:", [x[1,1]: x in hecke_mats_tf];
+    Append(~mat1s,[x[1,1]: x in hecke_mats_tf]);
+  else
+    "adding 2 x 2 matrices to list";
+    Append(~mat2s,hecke_mats_tf);
+  end if;
+end for;
+
+/*
+mat2s:
+[
+    [
+        [3 0]
+        [0 3],
+
+        [120   0]
+        [  0 120],
+
+        [120   0]
+        [  0 120],
+
+        [120   0]
+        [  0 120],
+
+        [120   0]
+        [  0 120],
+
+        [468   0]
+        [  0 468],
+
+        [468   0]
+        [  0 468],
+
+        [468   0]
+        [  0 468],
+
+        [468   0]
+        [  0 468],
+
+        [468   0]
+        [  0 468],
+
+        [468   0]
+        [  0 468]
+    ],
+    [
+        [4 2]
+        [6 0],
+
+        [40  0]
+        [ 0 40],
+
+        [40  0]
+        [ 0 40],
+
+        [40  0]
+        [ 0 40],
+
+        [40  0]
+        [ 0 40],
+
+        [156   0]
+        [  0 156],
+
+        [156   0]
+        [  0 156],
+
+        [156   0]
+        [  0 156],
+
+        [156   0]
+        [  0 156],
+
+        [156   0]
+        [  0 156],
+
+        [156   0]
+        [  0 156]
+    ],
+    [
+        [1 0]
+        [0 1],
+
+        [40 40]
+        [40 40],
+
+        [40 40]
+        [40 40],
+
+        [40 40]
+        [40 40],
+
+        [40 40]
+        [40 40],
+
+        [156 156]
+        [156 156],
+
+        [156 156]
+        [156 156],
+
+        [156 156]
+        [156 156],
+
+        [156 156]
+        [156 156],
+
+        [156 156]
+        [156 156],
+
+        [156 156]
+        [156 156]
+    ]
+]
+
+mat1s:
+[
+    [ 0, 80, 80, 80, 80, 312, 312, 312, 312, 312, 312 ],
+    [ 0, 40, 40, 40, 40, 156, 156, 156, 156, 156, 156 ],
+    [ 1, 40, 40, 40, 40, 156, 156, 156, 156, 156, 156 ],
+    [ 1, 40, 40, 40, 40, 156, 156, 156, 156, 156, 156 ]
+]
+
+// All looks very predictable and Eisenstein.
+*/

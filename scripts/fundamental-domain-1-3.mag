@@ -1,0 +1,324 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+
+//cl<[I]> := clifford_algebra(Q,[-1,-2]);
+cl<[I]> := clifford_algebra(Q,[-1,-3]);
+O:=maximal_orders(cl)[2];
+assert is_norm_euclidean(O);
+//O:=maximal_orders(cl)[1]; this fails
+
+//fundamental_domain_infty(O:inv_stable:=false,include_inv:=true);
+
+//8 seconds
+time FD:=fundamental_domain_infty(O);
+//25 seconds
+time side_pair_infty,owner_cell:=side_pairing_infty(O,FD);
+
+
+/*
+For each key of the side pairing is an
+facet of the polyhedral complex of the stabilizer of infinity.
+Each such facets has a unique full-dimensional cell of the complex
+which contains it as a facet.
+owner_cell takes the facet and returns the cell.
+The keys of the owner cell are also the keys of the side-pairing in
+this case.
+*/
+
+sides := [side: side in Keys(side_pair_infty)];
+Sorted(~sides);
+num_sides:=#sides; //in bijection with vertical facets
+//if this fails there is definitely a problem.
+//this was a problem in the past
+assert num_sides eq #Keys(owner_cell);
+
+
+num_curved:=#FD;
+num_flat:=#sides;
+num_codim1:=num_curved+num_flat;
+G,V,E:=Graph<{ x: x in [1..num_codim1]}|{}>;
+
+H:=hyperbolic_space(cl);
+bub:=flip(bubble(H));
+bottom:=bub meet flip(bub);
+
+//the owner_cell dictionary for side_pairing_infty is bugged so this fixes that.
+
+new_owner:=AssociativeArray();
+for side in sides do
+    dude:=[e : e in FD | side subset e];
+    assert #dude eq 1;
+    new_owner[side]:=dude[1];
+end for;
+
+//I had problems enumerating the codimension 1 cells after the computations in the past so I just enumerate them from the beginning. Maybe there is a speed-up here.
+codim1:=[];
+for i in [1..num_curved] do
+    Append(~codim1,polyhedron(H,FD[i]) meet bottom);
+end for;
+
+for i in [1..num_sides] do
+    e0:=sides[i];
+    flat:=polyhedron(H,e0) meet bub;
+    Append(~codim1,flat);
+end for;
+
+//The interesting codimension 2 cells are supposed to be the ones which are not just S*S and are not coming from the side pairing of the stabilizer of infinity. These are the were there vertical facets meet the curved facets. That being said, I'm not convinced the code for the stabilizer of infinity is completely correct anymore due to the issue with stabilizers and non-commutation of concatenation of cycles and the map which takes a cycle to a group element
+codim2_interesting:=[];
+V:=VertexSet(G);
+
+//CURVED intersect CURVED
+t0:=Time();
+num_pol:=#FD;
+pairs:=[[i,j]: i,j in [1..num_pol]| i lt j];
+for pair in pairs do
+    i,j:=Explode(pair);
+    e0:=FD[i] meet FD[j];
+    if Dimension(e0) eq dimension(H)-3 then
+        AddEdge(~G,V.i,V.j);
+    end if;
+end for;
+Time(t0);
+
+//CURVED intersect FLAT, this is the long part because of the testing
+//It takes about 100 seconds with the tests
+//
+t0:=Time();
+for i in [1..num_sides] do
+    e0:=sides[i];
+    f0:=new_owner[sides[i]];
+    a:=Index(FD,f0);
+    //curved:=polyhedron(H,f0) meet bottom; //this wasn't being picked up in the side pairing at some point
+    //assert curved eq codim1[a];
+    //flat:=polyhedron(H,e0) meet bub;
+    b:=num_curved+i;
+    //assert flat eq codim1[b];
+    //e:=curved meet flat;
+    //alternatively polyhedron(H,e0) meet bottom.
+    AddEdge(~G,V.a,V.b);
+    E:=EdgeSet(G);
+    codim2_interesting:=codim2_interesting cat [{a,b}];
+end for;
+Time(t0);
+
+//FLAT intersect FLAT
+t0:=Time();
+pairs:=[[i,j]: i,j in [1..num_sides]| i lt j];
+adjacent_vert:=[];
+for pair in pairs do
+    i,j:=Explode(pair);
+    e0:=sides[i] meet sides[j];
+    if Dimension(e0) eq dimension(H)-3 then
+        AddEdge(~G,V.(num_curved+i),V.(num_curved+j));
+    end if;
+end for;
+Time(t0);
+
+S:=Matrix(2,2,[cl|0,-1,1,0]);
+id_mat:=Matrix(2,2,[cl|1,0,0,1]);
+neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
+
+inv:=func<x|inversion_inv(cl,x)>;
+side_pair:=AssociativeArray();
+FD_SL2:=[];
+
+t0:=Time();
+
+//CURVED TO CURVED AND CONSTRUCTION OF FUNDAMENTAL DOMAIN
+//takes much longer with tests
+for i in [1..#FD] do
+    //we get a piece of the big fundamental domain by suspending
+    //then intersecting with the region above the bubble
+    p:=FD[i];
+    pol:=polyhedron(H,p) meet bub;
+    Append(~FD_SL2, pol);
+    
+    // a facet of FD_SL2 corresponding to pol is
+    // where pol meets the sphere
+    // (there is another one potentially on the outside
+    // but we deal with that later)
+    curved:=pol meet bottom; //index i; //num_curved
+    
+    //the curved portion is mapped to the other side via S
+    q:=inv(p);
+    //curved2:=polyhedron(H,q) meet bottom;
+    j:=Index(FD,q);
+    side_pair[V.i] := <S,V.j>;
+    //assert curved eq S*curved2;
+    //assert polyhedron1(V.i) eq curved;
+    //assert polyhedron1(V.j) eq curved2;
+end for;
+curved_facets:=[ s : s in Keys(side_pair)];
+Time(t0);
+
+t0:=Time();
+//Vert to Vert, takes about 40 seconds with tests
+vertical_facets:=[];
+for i in [1..num_sides] do
+    e0:=sides[i];
+    g,eg:=Explode(side_pair_infty[e0]);
+    //fe:=polyhedron(H,e0) meet bub;
+    //feg:=polyhedron(H,eg) meet bub;
+    //assert g*feg eq fe;
+    
+    a:=num_curved+i;
+    b:=num_curved+Index(sides,eg);
+    side_pair[V.a]:=<g,V.b>;
+    Append(~vertical_facets,V.a);
+end for;
+
+Time(t0);
+
+/*
+There have been issues matching the polyhedron from the adjacency procedures and the side pairing procedures.
+This tests is a quick check that the number of facets from the two procedures match.
+*/
+
+assert #codim1 eq #curved_facets+#vertical_facets;
+
+/*
+//I needed to print them out to check the numbering.
+
+vertical_facets;
+curved_facets;
+*/
+
+
+//This is a horrible hack.
+//Something is weird about the universes of graphs
+//so I'm overwriting the vertices in side_pair
+
+E:=EdgeSet(G);
+V:=VertexSet(G);
+side_pair1:=AssociativeArray();
+for k in Keys(side_pair) do
+    g,w:=Explode(side_pair[k]);
+    a:=Index(k);
+    b:=Index(w);
+    side_pair1[V.a]:=<g,V.b>;
+end for;
+side_pair:=side_pair1;
+
+/*
+Some helper functions which depend on all the dictionaries.
+These are for converting edges in to actual polyhedra for testing.
+*/
+
+function polyhedron1(v)
+    i:=Index(v);
+    return codim1[i];
+end function;
+
+function polyhedron2(edge)
+    v1,v2:=Explode([ v : v in EndVertices(edge)]);
+    i1:=Index(v1);
+    i2:=Index(v2);
+    return codim1[i1] meet codim1[i2];
+end function;
+
+function edge2(v,E1)
+    F_prime:=polyhedron1(v);
+    for w in Neighbors(v) do
+        F1:=polyhedron1(w);
+        E2:=F_prime meet F1;
+        if E1 eq E2 then
+            return E!{v,w},w;
+        end if;
+    end for;
+    
+    error "There is no edge corresponding to E1 containing v in the graph";
+end function;
+
+//This is the main procedure for iterating over pairs of (codim1,codim2)
+function next_step(v0,e0,side_pair)
+    assert v0 in e0;
+    g,v0_prime:=Explode(side_pair[v0]);
+    E0:=polyhedron2(e0);
+    E1:=g^-1*E0;
+    e1,v1:=edge2(v0_prime,E1);
+    return g,v1,e1;
+end function;
+
+function order_in_psl2(g0)
+    elt:=id_mat;
+    i:=0;
+    repeat
+        elt:=elt*g0;
+        i:=i+1;
+    until (elt eq id_mat) or (elt eq neg_mat);
+    return i;
+end function;
+
+/*
+//This is to debug the side pairing.
+
+keys:=[k : k in Keys(side_pair)];
+for v in keys do
+    g,w:=Explode(side_pair[v]);
+    F_v:=polyhedron1(v);
+    F_w:=polyhedron1(w);
+    flag:=g*F_w eq F_v;
+    flag;
+    v_curved:=F_v subset bottom;
+    w_curved:=F_w subset bottom;
+    printf " input %o is curved, %o\n",v, v_curved;
+    printf " output %o is curved, %o\n \n",w, w_curved;
+end for;
+*/
+
+relations:=[];
+lookup_dict:=AssociativeArray();
+initial_data:=[];
+
+for e in Edges(G) do
+    verts:=[v : v in EndVertices(e)];
+    for v in verts do
+        Append(~initial_data,<v,e>);
+    end for;
+end for;
+
+#initial_data;
+
+//This is the main loop where the relations are computed. The output here is the sequence of group elements that produce a torsion element and the order of that torsion element.
+for tup in initial_data do
+    RealField()!#Keys(lookup_dict)/#initial_data;
+    v:=tup[1];
+    e:=tup[2];
+    assert v in e;
+    
+    //we first store the transitions for codim1,codim2 pairs
+    //we do this to a complete loop
+    v0:=v;
+    e0:=e;
+
+    t0:=Time();
+    while not <v0,e0> in Keys(lookup_dict) do
+        g,v1,e1:=next_step(v0,e0,side_pair);
+        lookup_dict[<v0,e0>]:=<g,v1,e1>;
+        v0:=v1;
+        e0:=e1;
+    end while;
+    Time(t0);
+
+    relation:=[];
+
+    //having computed what we need from the dictionary, we now compute the relation.
+    v0:=v;
+    e0:=e;
+
+    t1:=Time();
+    repeat
+        g0,v0,e0:=Explode(lookup_dict[<v0,e0>]);
+        relation:=relation cat [g];
+    until v0 eq v and e0 eq e;
+    Time(t1);
+
+    //The relation is really a torsion element.
+    //We compute the order of the torsion element and store that.
+    g1:=&*relation;
+    m:=order_in_psl2(g1);
+    rel:=<relation,m>;
+    Append(~relations,rel);
+end for;

@@ -1,0 +1,55 @@
+// test-339-snfs-primepower-smc-canonical.mag
+//
+// Regression for the prime-power path in snfs_up_to.
+//
+// Before the fix, 3.1_7 pdet=16 returned 27 raw reps. Two reps were
+// orbit-canonical but not class-canonical under smith_normal_form_canonical,
+// and both collapsed to an existing class. Correct output is 25 unique
+// class-canonical reps.
+//
+// Run from magma/test/:  magma test-339-snfs-primepower-smc-canonical.mag
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.1_7.m784.112.56.1.49.7.1.1";
+pd := 16;
+
+function snf_key(O, D)
+    cl := get_algebra(get_clifford_algebra(O));
+    return [Integers() ! x : x in
+        Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])))];
+end function;
+
+function key_seen(keys, k)
+    return exists{x : x in keys | x eq k};
+end function;
+
+SL2O := clifford_bianchi_group(order_label);
+O := clifford_order(SL2O);
+
+snfs, _ := snfs_up_to(O, pd);
+assert IsDefined(snfs, pd);
+reps := snfs[pd];
+
+printf "order=%o pdet=%o reps=%o\n", order_label, pd, #reps;
+
+assert #reps eq 25;
+
+seen := [];
+for i := 1 to #reps do
+    D := reps[i];
+    D_can, _, _ := smith_normal_form_canonical(D, O);
+    assert D eq D_can;
+    k := snf_key(O, D_can);
+    assert not key_seen(seen, k);
+    Append(~seen, k);
+end for;
+
+print "test-339-snfs-primepower-smc-canonical.mag: OK";
+quit;

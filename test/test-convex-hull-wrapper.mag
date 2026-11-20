@@ -1,0 +1,161 @@
+// test-convex-hull-wrapper.mag
+// convex_hull wrapper: sugar over cone_ray + Cone + cone_to_hyppolt.
+//
+// Tests:
+//   CH1  4 Gaussian cusps {∞, 0, 1, i} → regular ideal H^3 tet HypPolt
+//        (only ∞ survives in `vertices`; non-∞ cusps live as null rays of
+//         `cone(polt)`, per the ideal-cusp gap inherited from cone_to_hyppolt)
+//   CH2  Single finite UHS point — degenerate 1-d cone, 1 vertex, round-trips
+//   CH3  Mixed { finite SpcHypCliffElt, ∞ SetCspCliffElt } via List overload
+//   CH4  Idempotence: convex_hull(vertices(convex_hull(verts, H)), H) =vertex= start
+//
+// Run from magma/test/:
+//   magma test-convex-hull-wrapper.mag
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+Q := Rationals();
+
+printf "=== convex_hull wrapper ===\n\n";
+nerr := 0;
+
+// Gaussian Clifford algebra + hyperbolic space
+cl := clifford_algebra(Q, [-1]);
+H  := hyperbolic_space(cl);
+cs := cusps(H);
+I1 := get_I(cl)[1];
+
+//----------------------------------------------------------------------
+// CH1: ideal H^3 regular tetrahedron from cusps {∞, 0, 1, i}.
+//      Per cone_to_hyppolt's ideal-cusp gap: only ∞ ends up in `vertices`;
+//      the other three (0, 1, i) become null rays of the cone but are
+//      silently dropped from the vertex set. Sub-issue D will close this
+//      via extremal_rays(polt).
+//----------------------------------------------------------------------
+printf "--- CH1: 4 Gaussian cusps (ideal tetrahedron) ---\n";
+
+cusp_verts := [
+    infinity(cs),
+    cusp(cs, cl!0),
+    cusp(cs, cl!1),
+    cusp(cs, I1)
+];
+
+polt1 := convex_hull(cusp_verts, H);
+
+// Underlying cone has 4 rays (one per cusp)
+C1 := polt1`cone;
+ok1a := #Rays(C1) eq 4;
+printf "  #Rays(cone) = %o  (expected 4)\n", #Rays(C1);
+if not ok1a then nerr +:= 1; end if;
+
+// Per ideal-cusp gap, vertices only contains ∞
+ok1b := #vertices(polt1) eq 1 and exists{v : v in vertices(polt1) | is_infinite(v)};
+printf "  #vertices(polt) = %o  (expected 1, only infinity per gap)\n", #vertices(polt1);
+if not ok1b then nerr +:= 1; end if;
+
+// Dimension of cone = 4 (regular ideal tet spans the full Lorentz lattice)
+ok1c := Dimension(C1) eq 4;
+printf "  Dimension(cone) = %o  (expected 4)\n", Dimension(C1);
+if not ok1c then nerr +:= 1; end if;
+printf "\n";
+
+//----------------------------------------------------------------------
+// CH2: single finite UHS point — degenerate 1-d cone, 1 ray, 1 vertex.
+//----------------------------------------------------------------------
+printf "--- CH2: single finite UHS point ---\n";
+
+p_solo := elt(H, [Q!1, Q!2, Q!1]);
+polt2  := convex_hull([p_solo], H);
+
+ok2a := #Rays(polt2`cone) eq 1;
+printf "  #Rays(cone) = %o  (expected 1)\n", #Rays(polt2`cone);
+if not ok2a then nerr +:= 1; end if;
+
+ok2b := Dimension(polt2`cone) eq 1;
+printf "  Dimension(cone) = %o  (expected 1)\n", Dimension(polt2`cone);
+if not ok2b then nerr +:= 1; end if;
+
+ok2c := #vertices(polt2) eq 1;
+printf "  #vertices = %o  (expected 1)\n", #vertices(polt2);
+if not ok2c then nerr +:= 1; end if;
+
+// Round-trip vertex coordinates match the original point
+v_back := Rep(vertices(polt2));
+ok2d := Eltseq(v_back) eq Eltseq(p_solo);
+printf "  vertex coords round-trip: %o\n", ok2d select "OK" else "FAIL";
+if not ok2d then nerr +:= 1; end if;
+printf "\n";
+
+//----------------------------------------------------------------------
+// CH3: mixed finite + cusp via the List overload.
+//      Inputs: (0,0,1) finite UHS point and ∞ cusp → 2-d cone (line through
+//      two non-collinear rays).
+//----------------------------------------------------------------------
+printf "--- CH3: mixed List input (finite + cusp) ---\n";
+
+mixed := [* elt(H, [Q!0, Q!0, Q!1]), infinity(cs) *];
+polt3 := convex_hull(mixed, H);
+
+ok3a := #Rays(polt3`cone) eq 2;
+printf "  #Rays(cone) = %o  (expected 2)\n", #Rays(polt3`cone);
+if not ok3a then nerr +:= 1; end if;
+
+ok3b := Dimension(polt3`cone) eq 2;
+printf "  Dimension(cone) = %o  (expected 2 — segment)\n", Dimension(polt3`cone);
+if not ok3b then nerr +:= 1; end if;
+
+// vertices contains the finite UHS point + infinity
+ok3c := #vertices(polt3) eq 2
+    and exists{v : v in vertices(polt3) | is_infinite(v)}
+    and exists{v : v in vertices(polt3) | not is_infinite(v)};
+printf "  vertices contains finite + ∞: %o\n", ok3c select "OK" else "FAIL";
+if not ok3c then nerr +:= 1; end if;
+printf "\n";
+
+//----------------------------------------------------------------------
+// CH4: idempotence — feeding the vertices back into convex_hull recovers
+//      the same hull (same cone, same vertex set, modulo cone-canonical
+//      reordering of rays).
+//      Use a 4-vertex finite simplex (no ideal-cusp gap interference).
+//----------------------------------------------------------------------
+printf "--- CH4: idempotence on a 4-vertex finite simplex ---\n";
+
+verts4 := [
+    elt(H, [Q!0, Q!0, Q!1]),
+    elt(H, [Q!1, Q!0, Q!1]),
+    elt(H, [Q!0, Q!1, Q!1]),
+    elt(H, [Q!0, Q!0, Q!2])
+];
+polt4a := convex_hull(verts4, H);
+
+// Feed vertices back in
+v_seq := [v : v in vertices(polt4a)];
+polt4b := convex_hull(v_seq, H);
+
+// Compare canonical forms — sorted Sprint of vertex Eltseqs
+key_a := Sprint(Sort([Eltseq(v) : v in vertices(polt4a)]));
+key_b := Sprint(Sort([Eltseq(v) : v in vertices(polt4b)]));
+ok4a := key_a eq key_b;
+printf "  vertex-set canonical-form match: %o\n", ok4a select "OK" else "FAIL";
+if not ok4a then nerr +:= 1; end if;
+
+// Compare cones — sorted Sprint of Rays
+ray_key_a := Sprint(Sort([Eltseq(r) : r in Rays(polt4a`cone)]));
+ray_key_b := Sprint(Sort([Eltseq(r) : r in Rays(polt4b`cone)]));
+ok4b := ray_key_a eq ray_key_b;
+printf "  cone-ray canonical-form match: %o\n", ok4b select "OK" else "FAIL";
+if not ok4b then nerr +:= 1; end if;
+printf "\n";
+
+//----------------------------------------------------------------------
+// Summary
+//----------------------------------------------------------------------
+if nerr eq 0 then
+    printf "ALL PASS\n";
+else
+    printf "%o FAILURES\n", nerr;
+    error "test-convex-hull-wrapper FAILED";
+end if;
+quit;

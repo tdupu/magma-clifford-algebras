@@ -1,0 +1,75 @@
+/*
+test-323-farey-cache-depth-bound.mag
+
+Regression test for the Farey-graph cache added in #323: farey_depth must stay
+an UPPER BOUND on the graph depth actually used, so that modular_symbols is a
+function of its arguments and not of session history.
+
+The defect this pins: the restore picked the DEEPEST cached entry regardless of
+the caller's farey_depth and set iter_fv2 to it, which makes the expansion guard
+`iter_fv2 lt farey_depth` false immediately.  A farey_depth := 1 call that
+followed a farey_depth := 4 call in the same session therefore ran zero
+expansions and silently returned the depth-2 graph:
+
+    BRANCH_SCAN farey_depth=1 rank=2 keys=[ 1 ]   <- cold, first call
+    BRANCH_SCAN farey_depth=4 rank=1 keys=[ 2 ]
+    BRANCH_SCAN farey_depth=1 rank=1 keys=[ 2 ]   <- WRONG, master gives 2
+
+The author's own sweeps could not see this because every call in them shared one
+farey_depth.  This test deliberately MIXES depths in a single session, including
+a descent from a large depth to a small one, and asserts that the cached answer
+equals the from-scratch (use_farey_cache := false) answer at every depth.
+
+Run from magma/test/:   magma test-323-farey-cache-depth-bound.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label := "2.7.m7.28.14.1.7.7.1.1";
+SL2O := clifford_bianchi_group(order_label);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+// Level diag(-6,-2).  Converges at depth 2 (rank 1) and not at depth 1
+// (rank 2), so depth genuinely changes the answer here -- which is what makes
+// the mixed-depth session a real test and not a vacuous one.
+D := Matrix(2, 2, [cl ! [-6,0], cl ! [0,0], cl ! [0,0], cl ! [-2,0]]);
+Sig, incl := Gamma0_fp(SL2O, D : redo := true);
+PS := SL2O`sl2_to_psl2_fp(incl(Sig));
+
+rank_at := function(d, use_cache)
+    MS := modular_symbols(PS, SL2O : farey_depth := d, use_farey_cache := use_cache);
+    return Ngens(manin_symbols_tf(MS));
+end function;
+
+// Reference ranks, taken with the cache switched OFF, one fresh build each.
+// These are the master-branch answers.
+cold := AssociativeArray();
+for d in [1, 2, 3, 4] do
+    cold[d] := rank_at(d, false);
+end for;
+assert cold[1] ne cold[2];   // the case is depth-sensitive; if this ever stops
+                             // holding, pick another level -- the test below
+                             // would otherwise pass vacuously.
+
+// Now the mixed-depth session, cache ON throughout.  Ascending first, then
+// DESCENDING -- the descent is the direction that exposed the defect.
+for d in [1, 2, 3, 4, 3, 2, 1, 4, 1] do
+    r := rank_at(d, true);
+    if r ne cold[d] then
+        printf "FAIL farey_depth=%o warm_rank=%o cold_rank=%o\n", d, r, cold[d];
+    end if;
+    assert r eq cold[d];
+end for;
+
+// A restored entry must never be deeper than the bound the caller asked for.
+_ := rank_at(4, true);
+_ := rank_at(1, true);
+assert forall{k : k in Keys(SL2O`farey_graph_cache) | #SL2O`farey_graph_cache[k] eq 6};
+
+printf "test-323-farey-cache-depth-bound.mag: OK\n";
+quit;

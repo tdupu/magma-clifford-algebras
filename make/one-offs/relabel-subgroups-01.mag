@@ -1,0 +1,168 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+LEGACY_BASE := "../DATA/data-legacy-01/data-upf/subgroups/";
+
+// old legacy label → new LMFDB order label
+old_lbls := ["2.1.m4.1W6TEV", "2.2.m8.1xUxWd", "2.3.m3.1brKKZ",
+             "2.7.m7.1PUyAB", "2.b.m11.4veH9L", "3.1_1.m64.42cfVP"];
+new_lbls := ["2.1.m4.1.2.1.1.2.1.1", "2.2.m8.2.4.1.2.4.1.1",
+             "2.3.m3.12.6.1.3.3.1.1", "2.7.m7.28.14.1.7.7.1.1",
+             "2.b.m11.44.22.1.11.11.1.1", "3.1_1.m64.1.2.1.4.2.1.1"];
+
+// Split on "|" preserving empty fields (Magma's built-in Split drops them)
+function pipe_split(line)
+    parts := [];
+    i := 1;
+    for j := 1 to #line do
+        if line[j] eq "|" then
+            Append(~parts, i le j-1 select line[i..j-1] else "");
+            i := j + 1;
+        end if;
+    end for;
+    Append(~parts, i le #line select line[i..#line] else "");
+    return parts;
+end function;
+
+// letter ordinal: 0→"a", 1→"b", ..., 25→"z", 26→"aa", 27→"ab", ...
+function counter_to_letter(n)
+    alphabet := "abcdefghijklmnopqrstuvwxyz";
+    if n lt 26 then
+        return alphabet[n+1..n+1];
+    end if;
+    q := (n div 26) - 1;
+    r := n mod 26;
+    return alphabet[q+1..q+1] cat alphabet[r+1..r+1];
+end function;
+
+total := 0;
+for pair_idx := 1 to #old_lbls do
+    old_lbl := old_lbls[pair_idx];
+    new_lbl := new_lbls[pair_idx];
+
+    printf "\n=== %o → %o ===\n", old_lbl, new_lbl;
+
+    // Load SL2O from the new-label cache
+    PSL2O  := clifford_bianchi_group(new_lbl);
+    psl2   := fp_group(PSL2O);
+    cl_mag := get_algebra(get_clifford_algebra(PSL2O));
+
+    // Create target dir
+    target_dir := get_data_folder() cat "subgroups/" cat new_lbl;
+    Pipe("mkdir -p " cat target_dir, "");
+
+    // List and sort legacy files
+    legacy_dir := LEGACY_BASE cat old_lbl;
+    raw_fnames := Split(Pipe("ls " cat legacy_dir, ""), "\n");
+    fnames := [f : f in raw_fnames | #f gt 3 and f[#f-3..#f] eq ".txt"];
+    Sort(~fnames);
+
+    // bucket_counter: (index_str cat "|" cat prelabel) → integer count
+    bucket_counter := AssociativeArray();
+
+    count := 0;
+    for fname in fnames do
+        src := legacy_dir cat "/" cat fname;
+        line := [H : H in Split(Read(src), "\n") | #H gt 0][1];
+
+        // Split on "|" preserving empty fields
+        fields := pipe_split(line);
+        if #fields ne 19 then
+            printf "  SKIP %o: got %o fields\n", fname, #fields;
+            continue;
+        end if;
+
+        // Legacy field layout (1-indexed in Magma):
+        //  1=abelian_rank  2=cusp_reps  3=generators_fp  4=generators_matrix
+        //  5=hom_rank  6=index  7=known_ci  8=known_gl  9=known_lp
+        //  10=label(OLD)  11=low_idx_num  12=manin_rank  13=num_cusps
+        //  14=order(OLD)  15=relations  16=rt_fp  17=rt_mat  18=timing  19=torsion
+
+        index_str := fields[6];
+
+        // Reconstruct PSigma via generators_matrix (matrix form is generator-ordering-independent)
+        // Field 4 = generators_matrix, stored as "[[mat1],[mat2],...]" with outer quotes
+        mat_field := fields[4];
+        // Two-step parse: strip outer quotes, then parse the JSON array
+        mat_inner    := LoadJsonb(mat_field);     // outer quotes → inner JSON string (MonStgElt)
+        gen_mats_raw := LoadJsonb(mat_inner);     // "[[ ... ]]" → nested List
+        gen_mats     := dejsonify_matrix_list(cl_mag, gen_mats_raw);
+
+        // Convert each 2x2 Clifford matrix to an element of the current psl2
+        // dejsonify_matrix returns GrpMatElt; matrix_to_fp_element needs AlgMatElt
+        psl2_gens := [matrix_to_fp_element(PSL2O, Matrix(m) : group := "psl2") : m in gen_mats];
+
+        PSigma := sub<psl2 | psl2_gens>;
+
+        // Compute new prelabel (cycle-structure string, conjugacy-invariant)
+        prelabel := get_prelabel(PSL2O, PSigma);
+
+        // Compute invariant involutions (which of 8 contravariant involutions preserve PSigma)
+        inv_names := get_invariant_involutions(PSL2O, PSigma, gen_mats);
+        inv_inner := "[" cat Join(["\"" cat s cat "\"" : s in inv_names], ",") cat "]";
+        inv_field  := "\"" cat inv_inner cat "\"";
+
+        // Assign ordinal letter
+        bkey := index_str cat "|" cat prelabel;
+        if IsDefined(bucket_counter, bkey) then
+            ordinal := counter_to_letter(bucket_counter[bkey]);
+            bucket_counter[bkey] +:= 1;
+        else
+            ordinal := "a";
+            bucket_counter[bkey] := 1;
+        end if;
+
+        // Build new label: <order>.<index>.<prelabel>.<ordinal>
+        new_label := new_lbl cat "." cat index_str cat "." cat prelabel cat "." cat ordinal;
+
+        // provisional_ordinals as JSON string array (SeqEnum → SaveJsonb produces ["a"])
+        prov_ord_json := "[\"" cat ordinal cat "\"]";
+
+        // Assemble 23-field pipe-delimited line.
+        // New ATTRS order (alphabetical):
+        //  1=abelian_rank  2=coset_table  3=cusp_reps  4=gen_fp  5=gen_mat
+        //  6=hom_rank  7=index  8=involutions  9=known_ci  10=known_gl  11=known_lp
+        //  12=label  13=low_idx_num  14=manin_rank  15=num_cusps  16=order
+        //  17=prelabel  18=provisional_ordinals  19=relations
+        //  20=rt_fp  21=rt_mat  22=timing  23=torsion
+        new_fields := [
+            fields[1],       // abelian_rank
+            "\\N",           // coset_table (TextCol null)
+            fields[2],       // cusp_representatives
+            fields[3],       // generators_fp
+            fields[4],       // generators_matrix
+            fields[5],       // homological_rank
+            fields[6],       // index
+            inv_field,       // involutions (computed fresh)
+            fields[7],       // known_conjugate_intersection
+            fields[8],       // known_gamma0_level
+            fields[9],       // known_level_pdet
+            new_label,       // label (new)
+            fields[11],      // low_index_number
+            fields[12],      // manin_rank
+            fields[13],      // num_cusps
+            new_lbl,         // order (new)
+            prelabel,        // prelabel (TextCol, no quotes)
+            prov_ord_json,   // provisional_ordinals (["a"])
+            fields[15],      // relations
+            fields[16],      // right_transversal_fp
+            fields[17],      // right_transversal_matrix
+            fields[18],      // timing
+            fields[19]       // torsion
+        ];
+
+        new_line := Join(new_fields, "|");
+        dst := target_dir cat "/" cat new_label cat ".txt";
+        PrintFile(dst, new_line);
+
+        count +:= 1;
+        total +:= 1;
+    end for;
+
+    printf "  wrote %o files\n", count;
+end for;
+
+printf "\nTotal: %o files relabeled\n", total;

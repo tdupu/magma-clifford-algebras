@@ -1,0 +1,60 @@
+// test-265-strip-v1.mag — drop modular_symbols call from v14.
+// v14 baseline crashes in <30s during exists{...} BFS loop after ~27K iters.
+// Hypothesis: modular_symbols is not needed to fire the bug; the closure only
+// touches O_ord / SL2O / PSigma / cl_mag matrix arithmetic.
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_lbl := "2.1.m4.1.2.1.1.2.1.1";
+sub_lbl   := "2.1.m4.1.2.1.1.2.1.1.11.2e3-2e4-2e3e2-1-2e3.a";
+
+SL2O := clifford_bianchi_group(order_lbl);
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+X := read_lmfdb_psl2_grp_cliff_sub("../DATA/subgroups/" * order_lbl * "/" * sub_lbl);
+grp, inclusion, _, _, _ := subgroup_fp(SL2O, X);
+PSigma := inclusion(grp);
+
+// NOTE: modular_symbols call dropped from v14.
+
+O_ord := clifford_order(SL2O);
+PSL2O_quo := fp_group(SL2O);
+gens := [fp_element_to_matrix(SL2O, PSL2O_quo ! PSigma.i)
+       : i in [1..Ngens(PSigma)]];
+gens_inv := [g^(-1) : g in gens];
+all_gens := gens cat gens_inv;
+
+a5 := M2 ! [cl_mag | 5, 0, 0, 1];
+
+sigma_mem := func<m | is_integral(O_ord, m) and
+                      (matrix_to_fp_element(SL2O, m) in PSigma)>;
+beta := a5;
+test_H := func<g | sigma_mem(beta * g * beta^(-1))>;
+
+T     := [gens[1]^0];
+T_inv := [gens[1]^0];
+ct    := 1;
+
+printf "[strip-v1] BFS (no modular_symbols) starting...\n";
+t0 := Realtime();
+
+while ct le #T do
+    for j in [1..#all_gens] do
+        g := all_gens[j];
+        im := T[ct] * g;
+        ex := exists{k : k in [1..#T] | test_H(im * T_inv[k])};
+        if not ex then
+            Append(~T,     im);
+            Append(~T_inv, im^(-1));
+        end if;
+    end for;
+    ct +:= 1;
+    if ct mod 50 eq 0 then
+        printf "  ct=%o |T|=%o elapsed=%o\n", ct, #T, Realtime() - t0;
+    end if;
+end while;
+
+printf "[strip-v1] DONE elapsed=%o |T|=%o\n", Realtime() - t0, #T;

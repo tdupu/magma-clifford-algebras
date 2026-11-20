@@ -1,0 +1,284 @@
+// test-many-cfs-05.mag
+// Converted from test-many_cfs-05.ipynb.
+// Explores a Farey-graph approach to Manin symbol relations for the Hurwitz order (d=3).
+// Instead of using cf_to_mats directly, we build an undirected multigraph G (GrphUndMult)
+// whose vertices are cusps and whose edges record SL2(O) matrices in matrix_dict.
+// Cycle space generators of G then yield relations replacing path_rels.
+//
+// Run from the repo root:
+//   magma magma/test/test-many-cfs-05.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+
+// ---- d=3: Hurwitz order ----------------------------------------------------
+// Build the Clifford algebra with two generators squaring to -1 (label 3.1_1),
+// get its maximal order, and construct the Clifford-Bianchi group PSL2(O).
+cl   := clifford_algebra(Q, [-1,-1]);
+O3   := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O3));
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+// ---- Low-index subgroups ---------------------------------------------------
+// Take the FP presentation of PSL2(O) and enumerate subgroups up to index 15.
+// PSigma is the second subgroup in the list (index 2).
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+PSigma   := low_subs[2];
+
+// Compute the right transversal R of PSigma in psl2.
+// get_rep maps an FP element to its representative coset element.
+Index(psl2, PSigma);
+R, get_rep := RightTransversal(psl2, PSigma);
+
+// Free abelian group on the cosets — will become the Manin symbol module.
+Zn := FreeAbelianGroup(#R);
+
+// ---- Helper: matrix element -> free abelian group generator ----------------
+// Converts a matrix in SL2(O) to the corresponding generator of Zn via the
+// coset representative lookup.  Caching via aa speeds this up.
+aa := AssociativeArray();
+function mat_to_free(Zn, g_mat, aa)
+    if g_mat in Keys(aa) then
+        i := aa[g_mat];
+    else
+        g_fp := matrix_to_fp_element(SL2O, g_mat);
+        r_g  := get_rep(g_fp);
+        i    := Index(R, r_g);
+        aa[g_mat] := i;
+    end if;
+    return Zn.i, aa;
+end function;
+
+// ---- Torsion elements and their paths --------------------------------------
+// Get torsion representatives conjugated by all generators of SL2O (to get more).
+// Build a path from infty to tau(infty) for each torsion element tau
+// using get_convergents (continued fraction expansion).
+reps, pairs, gr := torsion(O);
+
+ord          := func<x | rep{i : i in [1..1000] | IsScalar(x^i)}>;
+torsion_reps := {@y^-1*x*y: x in reps, y in Generators(SL2O)@};
+infty        := infinity(cusps(cl));
+
+torsion_path_mats := [];
+for tau in torsion_reps do
+    if tau(infty) eq infty then
+        // tau fixes infinity; the path is empty.
+        // AML: I think it's the empty path. See comment in test-qi-again.mag.
+        path := [];
+    else
+        // Compute convergents (continued fraction matrices) to tau(infty).
+        path := get_convergents(SL2O, clifford_vector(tau(infty)));
+    end if;
+    Append(~torsion_path_mats, path);
+end for;
+
+// ---- Helper: continued fractions -> Zn relations ---------------------------
+// Given a list of continued fraction sequences (each a list of matrices),
+// build Zn relations saying all paths give the same Manin symbol.
+function cfs_to_rels(Zn, cfs, aa)
+    if #cfs eq 0 then return [];
+    else
+        prodss := [cf_to_mats(O, i) : i in cfs];
+        znims := [];
+        for p in prodss do
+            zn := [];
+            for i in p do
+                m, aa := mat_to_free(Zn, i, aa);
+                Append(~zn, m);
+            end for;
+            Append(~znims, &+zn);
+        end for;
+        rels := [z - znims[1] : z in znims];
+        return rels, aa;
+    end if;
+end function;
+
+// ---- Torsion relations in Zn -----------------------------------------------
+// For each torsion element and each coset representative, sum over the orbit
+// of the torsion element and all path matrices to get a relation in Zn.
+R_mat    := [fp_element_to_matrix(SL2O, r) : r in R];
+tor_rels := [[&+[Zn|mat_to_free(Zn, r * torsion_reps[i]^j * &*[torsion_path_mats[i,l]^(-1):l in [1..k]], aa): j in [0..ord(torsion_reps[i])-1], k in [1..#torsion_path_mats[i]]]: r in R_mat]: i in [1..#torsion_reps]];
+
+// ---- Mesh of small Clifford vectors ----------------------------------------
+// Build a set of rational points with small numerator/denominator in each
+// coordinate direction, then form all Clifford vectors from them.
+// These serve as the cusps whose continued fraction expansions give path relations.
+I       := get_I(cl);
+d       := #I + 1;
+d_bound := 5;
+
+mesh_1ds   := [{s*a/b : s in [-1,1], a in [1..b div 2] | GCD(a,b) eq 1} : b in [1..d_bound]];
+small_elts := {x[1] + &+[x[i+1]*I[i] : i in [1..d-1]]
+               : x in CartesianPower(m, d), m in mesh_1ds};
+
+// ---- Compute many continued fractions --------------------------------------
+// For each small element, run many_cf to get all (branching) CF sequences.
+many_cfs := [many_cf(O, x) : x in small_elts];
+
+// ============================================================================
+// FAREY GRAPH APPROACH
+// ============================================================================
+// Instead of using cf_to_mats directly, we maintain:
+//   G           -- GrphUndMult: undirected multigraph on cusps
+//   cusp_set    -- indexed set {@ @}: cusp_set[i] is the cusp at vertex i of G
+//   matrix_dict -- AssociativeArray: [i,j] -> A in SL2(O) with A(0)=cusp_set[i], A(inf)=cusp_set[j]
+//
+// Convention: matrix_dict stores at most one of [i,j] or [j,i] per undirected edge.
+// To retrieve the matrix for the directed edge i->j:
+//   if [i,j] in Keys(matrix_dict)  => return matrix_dict[[i,j]]
+//   if [j,i] in Keys(matrix_dict)  => return matrix_dict[[j,i]]^-1
+
+// ---- Initialization --------------------------------------------------------
+my_cusps    := cusps(cl);
+cusp_set    := {@ @};          // indexed set; Index(cusp_set, p) = vertex index of p in G
+G           := Graph<1 | >;    // start with one dummy vertex, then remove it
+RemoveVertex(~G, 1);           // now empty
+matrix_dict := AssociativeArray();
+
+// ---- update_data -----------------------------------------------------------
+// Add the directed edge p->q (witnessed by matrix A) to the Farey graph.
+// - Adds p and q to cusp_set (and a vertex to G) if not already present.
+// - Adds an undirected edge between vertex i=Index(cusp_set,p) and j=Index(cusp_set,q).
+// - Stores A in matrix_dict at key [i,j] if neither [i,j] nor [j,i] is already stored.
+
+procedure update_data(~cusp_set, ~matrix_dict, ~G, p, q, A)
+    if not p in cusp_set then
+        Include(~cusp_set, p);
+        AddVertex(~G);
+    end if;
+    if not q in cusp_set then
+        Include(~cusp_set, q);
+        AddVertex(~G);
+    end if;
+
+    i := Index(cusp_set, p);
+    j := Index(cusp_set, q);
+
+    AddEdge(~G, i, j);
+
+    if not ([i,j] in Keys(matrix_dict)) and not ([j,i] in Keys(matrix_dict)) then
+        matrix_dict[[i,j]] := A;
+    end if;
+end procedure;
+
+// ---- add_path --------------------------------------------------------------
+// Given a sequence of SL2(O) matrices (e.g. from cf_to_mats), process each
+// matrix A by computing p = A(0) and q = A(inf) and calling update_data.
+
+procedure add_path(~cusp_set, ~matrix_dict, ~G, mats, my_cusps)
+    zero  := zero(my_cusps);
+    infty := infinity(my_cusps);
+    for A in mats do
+        p := A(zero);
+        q := A(infty);
+        update_data(~cusp_set, ~matrix_dict, ~G, p, q, A);
+    end for;
+end procedure;
+
+// ---- get_matrix ------------------------------------------------------------
+// Look up the matrix witnessing the directed edge from vertex i to vertex j.
+// Returns matrix_dict[[i,j]] if stored in that direction,
+// // or matrix_dict[[j,i]]^-1 if stored in the reverse direction.
+// Adam: actually it should be matrix_dict[[j,i]]*S, where S is the matrix
+// [0,1;-1,0] that swaps 0 and infinity
+
+function get_matrix(matrix_dict, i, j)
+    if [i,j] in Keys(matrix_dict) then
+        return matrix_dict[[i,j]];
+    elif [j,i] in Keys(matrix_dict) then
+        return matrix_dict[[j,i]]*Parent(matrix_dict[[j,i]])![0,1,-1,0];
+    else
+        error "No matrix found for edge", [i,j];
+    end if;
+end function;
+
+// ---- Populate G from cf_to_mats --------------------------------------------
+// For each small element, get one CF sequence (the first branch) and run add_path.
+
+for x in small_elts do
+    cfs := many_cf(O, x);
+    if #cfs gt 0 then
+        mats := cf_to_mats(O, cfs[1]);
+        add_path(~cusp_set, ~matrix_dict, ~G, mats, my_cusps);
+    end if;
+end for;
+
+"Vertices of G:", #Vertices(G);
+"Edges of G:",    #Edges(G);
+"Keys in matrix_dict:", #Keys(matrix_dict);
+
+// ---- cycle_space_generators ------------------------------------------------
+// Given a GrphUndMult G, return a basis for the cycle space.
+// For each edge e in G not in a spanning tree T, the unique cycle through e is:
+// the geodesic in T between e's endpoints (lifted back to G), followed by
+// those two endpoints again to record the closing edge explicitly.
+
+function cycle_space_generators(G)
+    cycles        := [];
+    T, VT, ET    := SpanningTree(G);
+    missing_edges := {@ e : e in Edges(G) | not e in Edges(T) @};
+    for e in missing_edges do
+        verts := [x : x in EndVertices(e)];
+        v1 := verts[1];   // endpoints of e in G
+        v2 := verts[2];
+        w1 := T ! v1;     // corresponding vertices in T
+        w2 := T ! v2;
+        // Geodesic(w1,w2) is the unique path in T from w1 to w2 (includes both endpoints).
+        // Appending [G!v1, G!v2] records the closing edge explicitly.
+        cycle := [G ! v : v in Geodesic(w1, w2)] cat [G ! v1, G ! v2];
+        Append(~cycles, cycle);
+    end for;
+    return cycles;
+end function;
+
+// ---- cycle_to_rel ----------------------------------------------------------
+// Convert a cycle (sequence of GrphVert from cycle_space_generators) into a
+// relation in Zn.
+//
+// For each consecutive edge (cycle[i], cycle[i+1]):
+//   1. Extract integer vertex indices [i,j]
+//   2. Look up the SL2(O) matrix A via get_matrix (handles [j,i]^-1 automatically)
+//   3. Convert A -> Zn generator via mat_to_free (FP element -> coset rep -> index)
+//   4. Sum all Zn generators to form the relation
+
+function cycle_to_rel(cycle, matrix_dict, SL2O, R, get_rep, Zn, aa)
+    edges := [[Index(cycle[i]), Index(cycle[i+1])] : i in [1..#cycle - 1]];
+    rel   := Zn ! 0;
+    for edge in edges do
+        A          := get_matrix(matrix_dict, edge[1], edge[2]);
+        zn_elt, aa := mat_to_free(Zn, A, aa);
+        rel       +:= zn_elt;
+    end for;
+    return rel, aa;
+end function;
+
+// ---- Build cycle_rels (replaces path_rels) ----------------------------------
+// Compute a basis for the cycle space of the Farey graph G, then convert each
+// basis cycle into a relation in Zn.
+
+cycles     := cycle_space_generators(G);
+cycle_rels := [];
+for cyc in cycles do
+    rel, aa := cycle_to_rel(cyc, matrix_dict, SL2O, R, get_rep, Zn, aa);
+    Append(~cycle_rels, rel);
+end for;
+
+"Cycle space dimension (# non-tree edges):", #cycles;
+"cycle_rels length:", #cycle_rels;
+
+// ---- Quotient with cycle_rels (Farey graph version) ------------------------
+// Same rank check as the cf_to_mats version but using cycle_rels.
+
+man_symb_cyc, quot_map_cyc := quo<Zn | &cat(tor_rels), cycle_rels>;
+
+manin_rank_cyc      := TorsionFreeRank(man_symb_cyc);
+aq_invs             := AQInvariants(PSigma);
+abelianization_rank := Multiplicity(aq_invs, 0);
+num_cusps           := #cusps(SL2O, PSigma);
+"Manin symbol rank (cycle_rels):", manin_rank_cyc;
+"Abelianization rank:",            abelianization_rank;
+"Number of cusps:",                num_cusps;
+"Discrepancy (should be 0):",      manin_rank_cyc - abelianization_rank - num_cusps + 1;

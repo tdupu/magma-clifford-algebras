@@ -1,0 +1,95 @@
+// test-load-gamma0-empty-transversal.mag
+//
+// Regression test for the empty-transversal guard in load_Gamma0_fp
+// (he-azh3 / GH#169).  Uses cleanup-before-assert pattern (RC-2 Option A):
+// SetLMFDBRootFolder is restored and the temp dir is removed BEFORE the
+// final `error if` assertions, so cleanup is guaranteed even if an
+// assertion fires.
+//
+// REQ-003
+//
+// Run from magma/test/:  magma test-load-gamma0-empty-transversal.mag
+// Expected runtime: < 60 s (norm-2 Gaussian Gamma0 is a small-index subgroup).
+
+Z := Integers();
+Q := Rationals();
+SetColumns(0);
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+// -----------------------------------------------------------------------
+// Setup: Gaussian integers, canonical SNF for diag(2,1).
+// -----------------------------------------------------------------------
+cl     := clifford_algebra(2, Q);
+O      := get_maximal_orders(cl)[1];
+SL2O   := clifford_bianchi_group(O);
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+// Canonicalize diag(2,1) so get_label(O, alpha) does not require-error.
+alpha, _, _ := smith_normal_form_canonical(M2 ! [cl_mag | 2, 0, 0, 1], O);
+
+// -----------------------------------------------------------------------
+// Temp directory for isolated disk I/O.
+// -----------------------------------------------------------------------
+tmp := Pipe("mktemp -d", "");
+tmp := &cat [c : c in Eltseq(tmp) | c ne "\n" and c ne "\r"];
+assert #tmp gt 0;
+SetLMFDBRootFolder(tmp);
+
+// -----------------------------------------------------------------------
+// Step 1: Compute Gamma0_fp into the temp DATA directory.
+// -----------------------------------------------------------------------
+_ := Gamma0_fp(SL2O, alpha : method := "rs_fp");
+
+// -----------------------------------------------------------------------
+// Step 2: Serialize and write record to disk.
+// -----------------------------------------------------------------------
+g0 := create_lmfdb_object(SL2O, alpha);
+write_lmfdb_gamma0(g0 : overwrite := true);
+fpath := get_lmfdb_gamma0_path(SL2O, alpha);
+
+ok_write, _ := OpenTest(fpath, "r");
+error if not ok_write, "test: write_lmfdb_gamma0 did not create " * fpath;
+
+// -----------------------------------------------------------------------
+// Step 3: Corrupt matrix_coset_representatives -> [] in the stored record.
+// -----------------------------------------------------------------------
+line   := Split(Read(fpath), "\n")[1];
+fields := Split(line, "|" : IncludeEmpty := true);
+// Locate the field position via the exported intrinsic (package-level variables
+// are not accessible from test scripts).
+attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+pos   := Position(attrs, "matrix_coset_representatives");
+error if pos eq 0, "test: could not locate matrix_coset_representatives in ATTRS";
+fields[pos] := "[]";
+print_file(fpath, Join(fields, "|") : overwrite := true);
+
+// -----------------------------------------------------------------------
+// Step 4: load_Gamma0_fp with redo:=true forces a disk read.
+// The corrupted record must trigger the empty-transversal guard.
+// -----------------------------------------------------------------------
+caught     := false;
+caught_msg := "";
+try
+    _, _, _ := load_Gamma0_fp(SL2O, alpha : redo := true);
+catch e
+    caught     := true;
+    caught_msg := e`Object;
+end try;
+
+// -----------------------------------------------------------------------
+// Cleanup BEFORE assertions (cleanup-before-assert pattern, RC-2 Option A).
+// -----------------------------------------------------------------------
+SetLMFDBRootFolder("../");
+System("rm -rf " * tmp);
+
+// -----------------------------------------------------------------------
+// Assertions.
+// -----------------------------------------------------------------------
+error if not caught,
+    "test-load-gamma0-empty-transversal: expected load_Gamma0_fp to error on empty transversal but no error was raised";
+error if not ("matrix_coset_representatives" in caught_msg or "empty" in caught_msg),
+    Sprintf("test-load-gamma0-empty-transversal: error message lacks expected keyword ('matrix_coset_representatives' or 'empty'); got: %o", caught_msg);
+
+printf "test-load-gamma0-empty-transversal: OK\n";
+quit;

@@ -1,0 +1,72 @@
+// test-207-make-cbmf-gamma0-eigenforms.mag — smoke test for make-cbmf-gamma0-eigenforms.mag
+// Run from magma/test/: magma test-207-make-cbmf-gamma0-eigenforms.mag
+// Requires DATA/sl2/2.1 and DATA/gamma0/2.1.m4.1.2.1.1.2.1.1 (skips gracefully if absent).
+//
+// Tests: constructor → write → roundtrip read for a small rank=2 Gaussian entry.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label  := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_label := order_label * ".25.2";   // rank=2, idx=30, ~3s Gamma0_fp
+primes       := [3, 7];
+
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+sl2_path := folder * "DATA/sl2/2.1";
+g0_path  := folder * "DATA/gamma0/" * order_label * "/" * gamma0_label;
+
+ok_sl2, _ := OpenTest(sl2_path, "r");
+ok_g0,  _ := OpenTest(g0_path,  "r");
+if not ok_sl2 or not ok_g0 then
+    printf "DATA absent — skipping test-207-make-cbmf-gamma0-eigenforms\n";
+    printf "test-207-make-cbmf-gamma0-eigenforms.mag: SKIP\n";
+    quit;
+end if;
+
+printf "Loading SL2O for %o ...\n", order_label;
+T0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+printf "  Loaded in %.2f s\n", Cputime(T0);
+
+// Run the constructor
+printf "Running constructor for %o ...\n", gamma0_label;
+T0  := Cputime();
+efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label, primes);
+elapsed := Cputime(T0);
+printf "  Got %o eigenform(s) in %.2f s\n", #efs, elapsed;
+
+assert Type(efs) eq SeqEnum;
+// rank=2 for this entry — expect at least one rational eigenform (may be 0 if none Q-rational)
+// Do not hard-assert count since eigenform structure is an output, not an input.
+
+// Write eigenforms to disk (overwrite=true for idempotent test)
+ef_dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+for ef in efs do
+    assert #ef`label gt 0;
+    write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := true);
+    printf "  Wrote: %o\n", ef`label;
+end for;
+
+// Roundtrip: read back from disk and verify
+if #efs gt 0 then
+    printf "Roundtrip check ...\n";
+    all_stored := read_lmfdb_cbmf_gamma0_eigenforms(SL2O);
+    // Collect just the ones we wrote (prefix gamma0_label)
+    stored_labels := {ef`label : ef in all_stored};
+    for ef in efs do
+        assert ef`label in stored_labels;
+        printf "  Roundtrip OK: %o\n", ef`label;
+    end for;
+    // Verify order field survives roundtrip
+    for ef_stored in all_stored do
+        if ef_stored`label[1..#gamma0_label] eq gamma0_label then
+            assert ef_stored`order eq order_label;
+            assert #ef_stored`hecke_primes eq #primes;
+        end if;
+    end for;
+end if;
+
+printf "test-207-make-cbmf-gamma0-eigenforms.mag: OK\n";

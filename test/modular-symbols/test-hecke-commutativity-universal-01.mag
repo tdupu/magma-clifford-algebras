@@ -1,0 +1,67 @@
+// test-hecke-commutativity-universal-01.mag
+// Universal computation: which of the 8 contravariant involutions fix
+// the Hecke matrix [[p,0],[0,1]] for a scalar prime p?
+//
+// This determines the "universal Hecke-diagonal" list: a constant 8-element
+// bit-vector that, ANDed with get_involutions(SL2O, PSigma), tells whether
+// the Hecke algebra of PSigma is commutative.
+//
+// Since p is a formal scalar variable (in the center of any Clifford algebra),
+// the answer is independent of the Clifford signature and independent of p.
+//
+// Run from magma/test/modular-symbols/:  magma test-hecke-commutativity-universal-01.mag
+
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+
+// Build Q(p) as rational function field with one indeterminate.
+P<p> := PolynomialRing(Q, 1);
+F    := FieldOfFractions(P);
+
+// Clifford algebra over F with signature [-1,-1] (choice is irrelevant:
+// p is a scalar so star and bar fix it regardless of signature).
+sig := [-1, -1];
+cl  := CliffordAlgebra(F, DiagonalMatrix([F!s : s in sig]));
+
+// Build alpha = [[p,0],[0,1]] with AlgClffElt entries.
+alpha := Matrix(2, 2, [cl!F.1, cl!0, cl!0, cl!1]);
+printf "alpha = %o\n", alpha;
+
+// Compute all 8 contravariant involutions applied to alpha.
+invs := contravariant_involutions(alpha);
+
+// The canonical order is:
+//   [adj, bar_transpose, prime_adj, tau,
+//    tstar, sigma_theta_adj, prime_tau, prime_sigma_theta_adj]
+// (x=cartan_involution, y=prime, z=tprime in get_involutions docstring)
+names := [
+    "adj_mat               (000)",
+    "bar_transpose         (100)",
+    "prime_adj_mat         (010)",
+    "tau_mat               (001)",
+    "tstar / rt_mat        (110)",
+    "sigma_theta_adj_mat   (101)",
+    "prime_tau_mat         (011)",
+    "prime_sigma_theta_adj (111)"
+];
+
+printf "\nInvolution results on [[p,0],[0,1]]:\n";
+fixes := [];
+for i in [1..8] do
+    fixed := (invs[i] eq alpha);
+    Append(~fixes, fixed select 1 else 0);
+    printf "  [%o] %o  fixed=%o\n", i, names[i], fixed;
+    if not fixed then
+        printf "       result: %o\n", invs[i];
+    end if;
+end for;
+
+printf "\nUniversal Hecke-diagonal list (HECKE_DIAGONAL_INVOLUTIONS):\n";
+printf "  %o\n", fixes;
+printf "Fixed positions (1-indexed): %o\n", [i : i in [1..8] | fixes[i] eq 1];
+
+assert fixes eq [0, 1, 0, 0, 1, 1, 0, 1];
+
+print "test-hecke-commutativity-universal-01.mag: OK";
+quit;

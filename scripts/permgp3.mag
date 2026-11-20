@@ -1,0 +1,120 @@
+// let me redo this with just a through f and with a prime above 3
+// but, as Taylor points out, this doesn't really make much sense because
+// (1+i+j,0; 0,1) is not a genuine matrix.
+load "rel_quat.mag";
+load "sl2elts.mag";
+d := 2;
+Ad2<[x]> := AffineSpace(Q,d+2);
+cl, is_vec, Q2d, star_v, star, gens, gfix, size_cl, size_mat, left_to_vec, right_to_vec, get_d, prods_n := cliff(d,Q);
+prime := hom<cl->cl|[cl.i*(-1)^#([x: x in [0..d-1]|((i-1) div 2^x) mod 2 eq 1]): i in [1..2^d]]>;
+bar := func<x|star(prime(x))>;
+ins := [cl.(2^i+1): i in [0..d-1]];
+vs := [cl.1] cat ins;
+inds := [1] cat [2^i+1: i in [0..d-1]];
+is_mat := func<x|forall{r: r in [x[1,1]*star(x[1,2]),x[2,1]*star(x[2,2]),star(x[1,1])*x[2,1],star(x[1,2])*x[2,2]]|is_vec(r)}>;
+det := func<x|x[1,1]*star(x[2,2])-x[1,2]*star(x[2,1])>;
+nm := func<x|x*bar(x)>;
+data := <vs,is_vec,bar,nm>;
+function matact(m,x,data)
+  vs,is_vec,bar,nm := Explode(data);
+  v := &+[x[i]*vs[i]: i in [1..d+1]];
+  y := x[d+2];
+  a11,a12,a21,a22 := Explode(Eltseq(m));
+  first := ((a11*v+a12)*bar(a21*v+a22)+a11*bar(a21)*y^2)/(nm(a21*v+a22)+nm(a21)*y^2);
+  second := y/(nm(a21*v+a22)+nm(a21)*y^2);
+  assert is_vec(first);
+  out := Append([first[i]: i in [1] cat [2^i+1: i in [0..d-1]]],second);
+  return out;
+end function;
+gens := [Matrix(cl,2,2,i): i in [[0,-1,1,0],[0,cl.2,cl.2,0],[0,cl.3,cl.3,0],[1,-1,1,0],[1,cl.2,cl.2,0],[1,cl.3,cl.3,0]]];
+mo := Order(Z,[cl.1,cl.2,cl.3,&+Basis(cl)/2]);
+// Append(~gens,Matrix(2,2,[z,0,0,z-cl.2-cl.3]) where z is &+Basis(cl)/2);
+assert forall{x: x in gens|is_mat(x) and det(x) eq 1};
+elts := {@x: x in gens@};
+for i in [1..10] do time elts join:= {@x*g: x in elts, g in gens@}; end for;
+li := lideal<mo|cl.1+cl.2+cl.3>;
+cr := [a*cl.1+b*cl.3: a,b in [-1..1]];
+Z4 := RSpace(Z,4);
+vs := [mo|[a,b,c,d]: a,b,c,d in [-1..1]];
+lsub := sub<Z4|[Eltseq(mo!i): i in Basis(li)]>;
+cfn := func<x|rep{i: i in [1..9]|Z4!Eltseq(mo!(x-cr[i])) in lsub}>;
+cvs := [cfn(i): i in vs];
+all := [[cl|i,j]: i,j in cr];
+allprods := [[g*Transpose(Matrix(cl,[i])): i in all]: g in gens];
+allinds := [[[rep{x: x in [1..9]|cr[cfn(p[i,1]-cr[x])] eq 0}: i in [1,2]]: p in prods]: prods in allprods];
+allperms := [SymmetricGroup(81)|[9*i[1]-9+i[2]: i in p]: p in allinds];
+assert [Order(i): i in allperms] eq [Order(i): i in gens];
+pg := PermutationGroup<81|allperms>;
+mg := sub<GL(2,cl)|gens>;
+f6<a,b,c,d,e,f> := FreeGroup(6);
+q,toq := quo<f6|a^2,b^2,c^2,d^3,e^3,f^3,(a*b)^2,(b*c)^2,(c*a)^2,(c*d)^2,(d*b)^2,(c*e)^2,(e*a)^2,(b*f)^2,(f*a)^2,(c*d)^2,(d*e^-1)^2,(e*c)^2,(b*d)^2,(d*f^-1)^2,(f*b)^2,(a*f)^2,(f*e^-1)^2,(e*a)^2,(e*f^-1)^2>;
+pm1 := [ScalarMatrix(cl,2,i): i in [1,-1]];
+ggens := [mg.i: i in [1..6]];
+ev := func<w,x|&*[Universe(x)|x[AbsoluteValue(i)]^Sign(i): i in Eltseq(w)]>; 
+assert forall{x: x in Relations(q)|ev(LHS(x)*RHS(x)^-1,ggens) in pm1};
+
+// this shouldn't be necessary
+mult2 := GL(2,cl)![2,0,0,2];
+multprods := [mult2*Transpose(Matrix(cl,[i])): i in all];
+multinds := [[rep{x: x in [1..9]|cr[cfn(p[i,1]-cr[x])] eq 0}: i in [1,2]]: p in multprods];
+multperm := SymmetricGroup(81)![9*i[1]-9+i[2]: i in multinds];
+orb2 := [{@r: r in x@}: x in Orbits(sub<SymmetricGroup(81)|multperm>)|#x eq 2];
+orbperms := [SymmetricGroup(40)|[Index(orb2,{@i^p: i in o@}): o in orb2]: p in allperms];
+rels := [(ev(LHS(x)*RHS(x)^-1,orbperms)): x in Relations(q)];
+assert forall{x: x in rels|Order(x) eq 1};
+
+pset := {1..81} diff {41};
+pg := PermutationGroup<81|allperms>;
+pgi := OrbitImage(pg,pset);
+mp := MaximalPartition(pgi);
+toba,ba := BlocksAction(pgi,mp);
+assert #ba eq #pg div 2; // we kill -1
+assert IsPrimitive(ba);
+// incidentally, we wouldn't get a bigger group (in the case of 5) by
+// including the missing generator for the Hurwitz order.  I'm sure it's
+// the same here.
+h := hom<q->ba|[ba.i: i in [1..6]]>;
+assert forall{x: x in Relations(q)|h(LHS(x)*RHS(x)^-1) eq Identity(ba)};
+st := sub<q|h>;
+Rewrite(q,~st);
+// this is not actually enough conjugates
+stcs := [st^q.i: i in [1..Ngens(q)]];
+kerh := Kernel(h); // great, but what do we do with it?
+
+stm := st;
+for i in stcs do
+  //printf "%o ", Index(q,stm);
+  time stm meet:= i;         
+end for;                    
+
+// these are all +-1 mod 3
+allev := {@ev(q!(kerh.i),gens): i in [1..Ngens(kerh)]@};
+rt := Transversal(q,kerh);
+evrt := {@ev(q!i,gens): i in rt@};
+// we might want the Hecke operator for this
+pm := Matrix(2,2,[cl.1+cl.2+cl.3,0,0,1]);
+// or we might not, because it's not a genuine matrix.  We probably want
+// something like ([a,0;0,star(a^-1)]) instead.
+pmconj := [pm^-1*i*pm: i in evrt];    
+qg,toqg := quo<q|kerh>;
+ctqg := CosetTable(qg,sub<qg|>);
+pqg,topqg := PermutationGroup(qg);
+goodinds := [x: x in [1..#pmconj]|forall{i: i in Eltseq(pmconj[x])|i in mo}];
+goodsub := sub<q|kerh,[rt[i]: i in goodinds]>;
+sub_qmodker := sub<qg|[toqg(rt[i]): i in goodinds]>;
+rs,rsto := ReduceGenerators(sub_qmodker);
+enough_gens := [rsto(rs.i): i in [1..Ngens(rs)]];
+goodsub := sub<q|kerh,[i@@toqg: i in Generators(rs)]>;
+// this is the subgroup of things that conjugate to an integral matrix.
+// now, we would like to reduce this to something more reasonable.
+// this is no fun.
+// Rewrite(q,~goodsub); 
+rg,rgto := ReduceGenerators(goodsub);
+gens_gamma0 := [ev(q!rg.i,gens): i in [1..Ngens(rg)]];
+// this should be the subgroup of matrices whose top right entry belongs to
+// the left ideal above.
+
+rtg := Transversal(q,rg);
+ev_rtg := [ev(q!i,gens): i in rtg];
+
+// but this doesn't mean much.

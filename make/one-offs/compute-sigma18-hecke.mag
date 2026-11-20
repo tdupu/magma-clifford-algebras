@@ -1,0 +1,252 @@
+// compute-sigma18-hecke.mag
+// he-0rk2.5 (sub-task 3 of he-0rk2): Hecke operators for Sigma_18.
+//
+// Computes hecke_matrix_tf(MS, alpha) on the rank-13 torsion-free Manin
+// module of Sigma_18 (the unique index-18 subgroup of PSL2(O_Hurwitz) with
+// rank-1 abelianization), for EVERY canonical Smith-normal-form class alpha
+// with prime pseudo-determinant p in {2, 3, 5, 7} (from snfs_up_to(O, 9)).
+// Composite pdets (4, 6, 8, 9) are excluded per the FP-converged scope.
+//
+// The basis is the standard basis of manin_symbols_tf(MS) — the same
+// "chosen Manin-symbol basis" recorded by he-0rk2.12 in
+// DATA/sigma18/manin_basis.json (rk_MS = 13, all invariants 0). This script
+// hard-fails if the recomputed module does not match that basis provenance.
+//
+// Output: DATA/sigma18/hecke/T_<p>.json, one file per prime, written
+// incrementally as each prime completes.
+//
+// Run from magma/make/one-offs/:
+//   /Applications/Magma/magma -b compute-sigma18-hecke.mag
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 2);   // level 2: BFS transversal progress without the level-4 decompose_matrix spam
+SetLMFDBRootFolder("../../");
+SetSeed(1);
+
+T0_cpu  := Cputime();
+T0_wall := Realtime();
+
+// ─── Setup: Hurwitz order + PSL2(O) ─────────────────────────────────────────
+
+printf "Creating Hurwitz order and PSL2(O_Hurwitz)...\n";
+cl   := clifford_algebra(3, Q);
+ords := get_maximal_orders(cl);
+error if #ords eq 0, "No maximal orders found";
+O := ords[1];
+order_label := get_label(O);
+printf "Order label: %o\n", order_label;
+error if order_label ne "3.1_1.m64.1.2.1.4.2.1.1",
+    "unexpected order label (basis provenance broken): " cat order_label;
+
+SL2O   := clifford_bianchi_group(O);
+G      := fp_group(SL2O);
+cl_ord := get_clifford_order(SL2O);
+cl_pkg := get_clifford_algebra(cl_ord);   // CliffAlg (package type)
+cl_mag := get_algebra(cl_pkg);            // AlgClff  (Magma type)
+M2     := MatrixAlgebra(cl_mag, 2);
+printf "PSL2(O_Hurwitz) created. CPU=%.2os wall=%.1os\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Find Sigma_18 ───────────────────────────────────────────────────────────
+
+printf "Enumerating index-18 subgroups (LowIndexSubgroups <18,18>)...\n";
+li := LowIndexSubgroups(G, <18, 18>);
+printf "Found %o subgroups of index 18. CPU=%.2os\n", #li, Cputime(T0_cpu);
+
+cands := [i : i in [1..#li] | 0 in AQInvariants(li[i])];
+error if #cands ne 1,
+    Sprintf("expected exactly one rank-1 index-18 subgroup, found %o", #cands);
+sigma_idx := cands[1];
+PSigma := li[sigma_idx];
+ab_invs := AQInvariants(PSigma);
+ab_rank := Multiplicity(ab_invs, 0);
+printf "Sigma_18 = subgroup #%o: AQInvariants=%o (ab_rank=%o)\n",
+    sigma_idx, ab_invs, ab_rank;
+if sigma_idx ne 8 then
+    printf "WARNING: subgroup position %o differs from manin_basis.json record (8)\n", sigma_idx;
+end if;
+
+// ─── Modular symbols (must reproduce the he-0rk2.12 basis) ──────────────────
+
+printf "Computing modular symbols (farey_cycles_v2)...\n";
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+TF, tf_map := manin_symbols_tf(MS);
+rk_MS      := TorsionFreeRank(TF);
+num_cusps  := #cusps(SL2O, PSigma);
+manin      := manin_symbols(MS);
+manin_invs := Invariants(manin);
+printf "rk_MS=%o  num_cusps=%o  Ngens(manin)=%o  invariants=%o. CPU=%.2os\n",
+    rk_MS, num_cusps, Ngens(manin), manin_invs, Cputime(T0_cpu);
+
+// Basis provenance: must match DATA/sigma18/manin_basis.json (he-0rk2.12)
+error if rk_MS ne 13,
+    Sprintf("rk_MS = %o but chosen basis has rank 13 — basis provenance broken", rk_MS);
+error if #manin_invs ne 13 or exists{x : x in manin_invs | x ne 0},
+    "Manin invariants differ from recorded basis (expected 13 zeros)";
+error if num_cusps ne 2,
+    Sprintf("num_cusps = %o but manin_basis.json records 2", num_cusps);
+
+// Pin the chosen basis against the raw Manin generators (self-describing output)
+basis_in_manin := [Eltseq(TF.i @@ tf_map) : i in [1..Ngens(TF)]];
+
+// ─── Canonical SNFs of pdet 2..9 ────────────────────────────────────────────
+
+printf "Computing canonical SNFs (snfs_up_to(O, 9))...\n";
+snfs_by_det, _ := snfs_up_to(O, 9);
+for n in [2..9] do
+    if IsDefined(snfs_by_det, n) then
+        printf "  pdet %o: %o canonical class(es)\n", n, #snfs_by_det[n];
+    end if;
+end for;
+
+// ─── Run metadata ────────────────────────────────────────────────────────────
+
+scratch := "/private/tmp/claude-501/-Users-tdupuy-gt--gc-worktrees-hecke-polecats-gastown-capable-worktrees-he-0rk2-5/502a6fda-6929-4375-9e70-61b378b16be5/scratchpad";
+System("git rev-parse HEAD > " cat scratch cat "/sigma18_hecke_commit.txt 2>/dev/null");
+System("date -u +%Y-%m-%dT%H:%M:%SZ > " cat scratch cat "/sigma18_hecke_date.txt");
+hecke_commit := "unknown";
+run_date := "unknown";
+try
+    fh := Open(scratch cat "/sigma18_hecke_commit.txt", "r");
+    line := Gets(fh);
+    if Type(line) eq MonStgElt then hecke_commit := line; end if;
+    delete fh;
+    fh := Open(scratch cat "/sigma18_hecke_date.txt", "r");
+    line := Gets(fh);
+    if Type(line) eq MonStgElt then run_date := line; end if;
+    delete fh;
+catch e
+    ;
+end try;
+
+// ─── JSON helpers ────────────────────────────────────────────────────────────
+
+// exact rational as a JSON string token, e.g. "-3/2" or "2"
+function rat_str(v)
+    v := Q ! v;
+    if Denominator(v) eq 1 then
+        return "\"" cat IntegerToString(Numerator(v)) cat "\"";
+    end if;
+    return "\"" cat IntegerToString(Numerator(v)) cat "/"
+        cat IntegerToString(Denominator(v)) cat "\"";
+end function;
+
+// sequence of rationals -> ["a","b",...]
+function rat_seq_json(s)
+    return "[" cat Join([rat_str(v) : v in s], ",") cat "]";
+end function;
+
+// sequence of integers -> [a,b,...]
+function int_seq_json(s)
+    return "[" cat Join([IntegerToString(Z ! v) : v in s], ",") cat "]";
+end function;
+
+// integer matrix -> [[..],[..],...] (row i = image of basis vector e_i)
+function int_mat_json(M)
+    return "[" cat Join([int_seq_json(Eltseq(M[i])) : i in [1..Nrows(M)]], ",") cat "]";
+end function;
+
+Rpol<x> := PolynomialRing(Q);
+
+// Quaternion norm from Eltseq coords in the [1, e1, e2, e1*e2] basis.
+// Valid for THIS algebra only (Q(-1,-1), all imaginary units square to -1);
+// the script is hard-gated to order label 3.1_1.m64.1.2.1.4.2.1.1 above.
+// (Norm(x::CliffAlgElt) is unusable here: package-cliff.mag:2088 reads
+// x`parent, which is not an attribute of CliffAlgElt.)
+qnorm := func<s | &+[(Q ! c)^2 : c in s]>;
+
+// ─── Hecke matrices per prime ────────────────────────────────────────────────
+
+primes := [2, 3, 5, 7];
+outdir := "../../DATA/sigma18/hecke";
+System("mkdir -p " cat outdir);
+
+for p in primes do
+    alphas := snfs_by_det[p];
+    printf "\n=== T_%o: %o canonical SNF class(es) ===\n", p, #alphas;
+    entry_jsons := [];
+
+    for k in [1..#alphas] do
+        alpha := M2 ! alphas[k];
+        a_diag := Eltseq(alpha[1, 1]);
+        d_diag := Eltseq(alpha[2, 2]);
+        na := qnorm(a_diag);
+        nd := qnorm(d_diag);
+        pd := Eltseq(pdet(alpha));
+        error if (Q ! pd[1]) ne (Q ! p) or exists{i : i in [2..#pd] | pd[i] ne 0},
+            Sprintf("pdet of SNF class %o for p=%o is not %o: %o", k, p, p, pd);
+        is_p001 := (Q ! nd) eq 1;   // the canonical [p,0;0,1]-shape class
+
+        printf "T_%o class %o/%o: diag a=%o (N=%o), d=%o (N=%o), p001-shape=%o\n",
+            p, k, #alphas, a_diag, na, d_diag, nd, is_p001;
+
+        t0 := Cputime(); w0 := Realtime();
+        Tp := hecke_matrix_tf(MS, alpha);
+        dt := Cputime(t0); dw := Realtime(w0);
+        cosets := hecke_double_cosets(MS, alpha);
+
+        TpQ := ChangeRing(Tp, Q);
+        cp  := Rpol ! CharacteristicPolynomial(TpQ);
+        // Factorisation(cp) prints multi-line even with SetColumns(0); build a
+        // single-line string so the JSON string value stays newline-free.
+        fac_str := Join([Sprintf("(%o)^%o", f[1], f[2]) : f in Factorisation(cp)], " * ");
+        printf "T_%o class %o/%o DONE: |cosets|=%o  Tr=%o  charpoly=%o  CPU=%.2os wall=%.1os\n",
+            p, k, #alphas, #cosets, Trace(TpQ), fac_str, dt, dw;
+
+        ej := "    {\n";
+        ej cat:= "      \"snf_class_index\": " cat IntegerToString(k) cat ",\n";
+        ej cat:= "      \"alpha_diag\": [" cat rat_seq_json(a_diag) cat ","
+                 cat rat_seq_json(d_diag) cat "],\n";
+        ej cat:= "      \"alpha_coord_basis\": \"[1, e1, e2, e1*e2] (Eltseq order of AlgClff; e1^2=e2^2=-1)\",\n";
+        ej cat:= "      \"entry_norms\": [" cat rat_str(na) cat "," cat rat_str(nd) cat "],\n";
+        ej cat:= "      \"is_canonical_p_0_0_1\": " cat (is_p001 select "true" else "false") cat ",\n";
+        ej cat:= "      \"num_double_cosets\": " cat IntegerToString(#cosets) cat ",\n";
+        ej cat:= "      \"trace\": " cat IntegerToString(Z ! Trace(TpQ)) cat ",\n";
+        ej cat:= "      \"charpoly\": \"" cat Sprintf("%o", cp) cat "\",\n";
+        ej cat:= "      \"charpoly_factored\": \"" cat fac_str cat "\",\n";
+        ej cat:= "      \"cpu_seconds\": " cat Sprintf("%.2o", dt) cat ",\n";
+        ej cat:= "      \"matrix\": " cat int_mat_json(Tp) cat "\n";
+        ej cat:= "    }";
+        Append(~entry_jsons, ej);
+    end for;
+
+    json := "{\n";
+    json cat:= "  \"p\": " cat IntegerToString(p) cat ",\n";
+    json cat:= "  \"num_snf_classes\": " cat IntegerToString(#alphas) cat ",\n";
+    json cat:= "  \"rk_MS\": " cat IntegerToString(rk_MS) cat ",\n";
+    json cat:= "  \"basis\": \"standard basis of manin_symbols_tf(MS), rank 13 — the chosen Manin-symbol basis of DATA/sigma18/manin_basis.json (he-0rk2.12)\",\n";
+    json cat:= "  \"basis_in_manin_generators\": ["
+        cat Join([int_seq_json(b) : b in basis_in_manin], ",") cat "],\n";
+    json cat:= "  \"matrix_convention\": \"row i = image of basis vector e_i; T acts on row vectors v |-> v*T\",\n";
+    json cat:= "  \"operators\": [\n" cat Join(entry_jsons, ",\n") cat "\n  ],\n";
+    json cat:= "  \"call_signature\": {\n";
+    json cat:= "    \"intrinsic\": \"hecke_matrix_tf(MS, alpha)\",\n";
+    json cat:= "    \"alpha_source\": \"snfs_up_to(O, 9)[" cat IntegerToString(p) cat "] — canonical SNF representatives\",\n";
+    json cat:= "    \"modular_symbols_method\": \"farey_cycles_v2\",\n";
+    json cat:= "    \"algebra\": \"clifford_algebra(3, Q)\",\n";
+    json cat:= "    \"algebra_description\": \"Hurwitz quaternion order (two generators squaring to -1, Q(-1,-1))\",\n";
+    json cat:= "    \"order_label\": \"" cat order_label cat "\",\n";
+    json cat:= "    \"index\": 18,\n";
+    json cat:= "    \"subgroup_position_in_lowindex\": " cat IntegerToString(sigma_idx) cat ",\n";
+    json cat:= "    \"ab_invariants\": " cat int_seq_json(ab_invs) cat ",\n";
+    json cat:= "    \"num_cusps\": " cat IntegerToString(num_cusps) cat ",\n";
+    json cat:= "    \"seed\": 1,\n";
+    json cat:= "    \"run_date_utc\": \"" cat run_date cat "\",\n";
+    json cat:= "    \"hecke_commit\": \"" cat hecke_commit cat "\",\n";
+    json cat:= "    \"magma_version\": \"2.29-2\"\n";
+    json cat:= "  }\n";
+    json cat:= "}";
+
+    outfile := outdir cat "/T_" cat IntegerToString(p) cat ".json";
+    System("rm -f " cat outfile);
+    PrintFile(outfile, json);
+    printf "WROTE %o (CPU total=%.2os wall=%.1os)\n",
+        outfile, Cputime(T0_cpu), Realtime() - T0_wall;
+end for;
+
+printf "\n=== ALL DONE: T_p for p in {2,3,5,7} ===\n";
+printf "Total CPU=%.2os wall=%.1os\n", Cputime(T0_cpu), Realtime() - T0_wall;
+quit;

@@ -1,0 +1,421 @@
+// make-recompute-gamma0-from-transversal.mag
+//
+// Fast Gamma0 presentation recompute from the stored right transversal.
+// Handles items in logs/recompute-iq-list.txt (dim=2, default) and
+// logs/defer-quaternionic-list.txt (dim>=3, set LIST_FILE env var) produced
+// by the #335 sweep (he-66vr, he-02wt, DESIGN-fast-recompute-335.md).
+//
+// Fast path: read stored matrix_coset_representatives (= the cached right
+// transversal), build the coset table from the KNOWN transversal (no
+// Todd-Coxeter, no get_subgroup_label), then Reidemeister-Schreier via
+// presentation() in package-magma-fixes.mag.
+//
+// NEVER calls Gamma0_fp, load_Gamma0_fp, or get_subgroup_label.
+// NEVER calls Generators() on any GrpFP (the hecke#335 root cause).
+//
+// Run from magma/make/one-offs/:
+//   magma make-recompute-gamma0-from-transversal.mag
+//
+// Environment variables:
+//   LIST_FILE=<path>      list of item labels (default: logs/recompute-iq-list.txt)
+//   DRY_RUN=1             build + asserts + in-memory certify; no writes
+//   I_HAVE_A_BACKUP=1     confirm backup exists (gates writeback)
+//   BACKUP_DIR=<path>     backup directory path (gates writeback)
+//   RESUME_FROM=<label>   skip items before this label (inclusive)
+//
+// Per-item log line (non-dry):
+//   RECOMPUTED label=... n=... ng_old=... ng_new=... secs=...
+//   SKIP_CLEAN label=... (stored matrices already satisfy relations)
+//
+// Summary line:
+//   SUMMARY processed=N recomputed=R skip_clean=C failures=F
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---- logging ---------------------------------------------------------------
+
+System("mkdir -p logs");
+log_path := "logs/make-recompute-gamma0-from-transversal.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=======================================================");
+tee("make-recompute-gamma0-from-transversal.mag");
+tee("=======================================================");
+
+// ---- environment controls --------------------------------------------------
+
+list_file   := Trim(GetEnv("LIST_FILE"));
+if list_file eq "" then list_file := "logs/recompute-iq-list.txt"; end if;
+dry_run     := GetEnv("DRY_RUN") eq "1";
+i_have_bk   := GetEnv("I_HAVE_A_BACKUP") eq "1";
+backup_dir  := Trim(GetEnv("BACKUP_DIR"));
+resume_from := Trim(GetEnv("RESUME_FROM"));
+seen_resume := resume_from eq "";
+
+tee("LIST_FILE=" * list_file);
+if dry_run then tee("DRY_RUN=1: no writes will be performed."); end if;
+if not seen_resume then
+    tee("RESUME_FROM=" * resume_from * ": skipping items until we reach this label.");
+end if;
+
+// ---- backup gate -----------------------------------------------------------
+
+if not dry_run then
+    backup_ok := false;
+    if i_have_bk then
+        backup_ok := true;
+        tee("I_HAVE_A_BACKUP=1: backup confirmation received.");
+    elif backup_dir ne "" then
+        exists := Trim(Pipe("test -d " * backup_dir * " && echo yes || echo no", ""));
+        if exists eq "yes" then
+            backup_ok := true;
+            tee("BACKUP_DIR=" * backup_dir * ": confirmed.");
+        else
+            tee("BACKUP_DIR=" * backup_dir * ": directory does NOT exist.");
+        end if;
+    end if;
+    if not backup_ok then
+        tee("ERROR: No backup confirmed. Set I_HAVE_A_BACKUP=1 or BACKUP_DIR=<path>.");
+        error "Backup gate failed: sweep aborted.";
+    end if;
+end if;
+
+// ---- read item list --------------------------------------------------------
+
+list_raw := Trim(Pipe("test -f " * list_file * " && cat " * list_file * " || echo", ""));
+items_all := [Trim(s) : s in Split(list_raw, "\n") | #Trim(s) gt 0];
+tee(Sprintf("Item list: %o items from %o", #items_all, list_file));
+if #items_all eq 0 then
+    tee("Empty list — nothing to do.");
+    tee("=======================================================");
+    tee("SUMMARY processed=0 recomputed=0 skip_clean=0 failures=0");
+    tee("=======================================================");
+    quit;
+end if;
+
+// ---- order extraction (strip trailing .<index>.<variant>) ------------------
+
+function order_of_item(item_label)
+    parts := Split(item_label, ".");
+    return Join(parts[1..#parts-2], ".");
+end function;
+
+// Group items by order, preserving list order within each group.
+order_to_items := AssociativeArray();
+order_list := [];
+for item in items_all do
+    ord := order_of_item(item);
+    if not IsDefined(order_to_items, ord) then
+        order_to_items[ord] := [];
+        Append(~order_list, ord);
+    end if;
+    Append(~order_to_items[ord], item);
+end for;
+
+tee(Sprintf("Orders: %o distinct order(s)", #order_list));
+
+// ---- optimized ct builder (design §5) --------------------------------------
+//
+// Identical output contract to coset_table(SL2O, D, T) but avoids per-probe
+// recomputation of D^-1 and T[k]^-1 * D.  Required for n^2 scale.
+// Uses a manual for-loop (NOT exists{...}) per issue-#265 / package-magma-fixes:236.
+
+function build_ct_from_transversal(SL2O, D, T)
+    ord      := clifford_order(SL2O);
+    mat_gens := matrix_generators(SL2O);
+    n  := #T;  ng := #mat_gens;
+    Sn := SymmetricGroup(n);
+    Dinv  := D^-1;
+    Right := [T[k]^-1 * D : k in [1..n]];   // n precomputed; never recomputed per probe
+    rows  := [];
+    for j in [1..ng] do
+        row := [Z | 0 : i in [1..n]];
+        for i in [1..n] do
+            left := Dinv * T[i] * mat_gens[j];     // 2 mults once per (i,j)
+            for k in [1..n] do
+                X  := left * Right[k];              // 1 mult per candidate; early-exit
+                ok := true;
+                for r in Eltseq(X) do
+                    if not r in ord then ok := false; break; end if;
+                end for;
+                if ok then row[i] := k; break; end if;
+            end for;
+            error if row[i] eq 0,
+                "stored transversal invalid at i=" * IntegerToString(i) *
+                " j=" * IntegerToString(j);
+        end for;
+        Append(~rows, Sn ! row);
+    end for;
+    return rows;
+end function;
+
+// ---- counters --------------------------------------------------------------
+
+n_processed  := 0;
+n_recomputed := 0;
+n_skip_clean := 0;
+n_failures   := 0;   // stays 0 under the abort-on-failure policy
+
+// ---- main sweep ------------------------------------------------------------
+
+data_folder := get_data_folder();
+gamma0_dir  := data_folder * "gamma0/";
+
+ct_validated := false;   // cross-validation of build_ct done once globally
+
+for order_label in order_list do
+    tee("");
+    tee("--- Order: " * order_label * " ---");
+
+    // Load SL2O once per order.
+    try
+        SL2O := clifford_bianchi_group(order_label);
+    catch e
+        tee("  ERROR loading clifford_bianchi_group(" * order_label * "): " * e`Object);
+        error "SWEEP ABORT: could not load clifford_bianchi_group(" * order_label * ").";
+    end try;
+
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    sl2    := sl2_fp(SL2O);
+
+    // Sort items in this order by stored index ascending (cheap items first;
+    // lets us phase-time the first quaternionic item without waiting for big ones).
+    raw_items := order_to_items[order_label];
+    idx_pairs := [];
+    for item in raw_items do
+        fpath_tmp := gamma0_dir * order_label * "/" * item;
+        idx_val := 0;
+        try
+            g0tmp := read_lmfdb_gamma0(fpath_tmp : single := true)[1];
+            idx_val := g0tmp`index;
+        catch e
+            tee("  WARNING: could not read index for " * item * ": " * e`Object);
+        end try;
+        Append(~idx_pairs, <idx_val, item>);
+    end for;
+    Sort(~idx_pairs, func<a, b | a[1] - b[1]>);
+    sorted_items := [p[2] : p in idx_pairs];
+
+    for item_label in sorted_items do
+
+        // RESUME_FROM skip logic.
+        if not seen_resume then
+            if item_label eq resume_from then
+                seen_resume := true;
+                tee("  RESUMED at " * item_label);
+            else
+                continue;
+            end if;
+        end if;
+
+        tee("  processing " * item_label * " ...");
+        t_start := Realtime();
+
+        fpath := gamma0_dir * order_label * "/" * item_label;
+
+        // Check file exists on disk (item may have been repaired by other means).
+        exists_check := Trim(Pipe("test -f " * fpath * " && echo yes || echo no", ""));
+        if exists_check ne "yes" then
+            tee("  " * item_label * ": FILE NOT FOUND — skipping (may have been repaired externally).");
+            continue;
+        end if;
+
+        // (T17 / design §9) SKIP_CLEAN: if stored matrix_generators already
+        // satisfy stored relations, no recompute needed.
+        is_clean_pre, _, _, _ := certify_gamma0_stored_matrix_presentation(
+            SL2O, item_label : verbose := false, fail_fast := true);
+        if is_clean_pre then
+            tee("  " * item_label * ": SKIP_CLEAN (stored matrices already satisfy relations)");
+            n_skip_clean +:= 1;
+            n_processed  +:= 1;
+            continue;
+        end if;
+
+        // (a) READ — exact file path, no label re-resolution (avoids T2/T3).
+        g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+        n  := g0`index;
+
+        // Deserialize D and T.
+        D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+        D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+        T     := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+
+        // (§3 assert 1) transversal size matches stored index.
+        assert #T eq n;
+
+        // (b) MEMBERSHIP TEST — closure, hoisted alpha^-1 reuse is in Gamma0_mat_test.
+        mem0 := Gamma0_mat_test(SL2O, D);
+
+        // (§3 assert 2) Coset 1 must be the subgroup coset.
+        if not mem0(T[1]) then
+            swapped := false;
+            for p in [1..#T] do
+                if mem0(T[p]) then
+                    tmp := T[1]; T[1] := T[p]; T[p] := tmp;
+                    swapped := true;
+                    tee(Sprintf("  %o: T[1] not in Gamma0(D) — swapped T[1] <-> T[%o] (in-memory only)", item_label, p));
+                    break;
+                end if;
+            end for;
+            error if not swapped,
+                "SWEEP ABORT: no T[k] lies in Gamma0(D) — stored transversal is invalid for " * item_label;
+        end if;
+
+        // (§3 assert 3) generator-index correspondence.
+        ng_sl2 := Ngens(sl2);
+        assert #matrix_generators(SL2O) eq ng_sl2;
+        assert forall{j : j in [1..ng_sl2] |
+            matrix_generators(SL2O)[j] eq fp_element_to_matrix(SL2O, sl2.j)};
+
+        // (c) COSET TABLE FROM STORED TRANSVERSAL (design §2(c) + §5).
+        // Cross-validate against stock coset_table on the first small item we see.
+        if not ct_validated and n le 200 then
+            ct_stock := coset_table(SL2O, D, T);
+            ct       := build_ct_from_transversal(SL2O, D, T);
+            assert ct eq ct_stock;
+            ct_validated := true;
+            tee(Sprintf("  %o: build_ct cross-validation passed (n=%o)", item_label, n));
+        else
+            ct := build_ct_from_transversal(SL2O, D, T);
+        end if;
+
+        // (§3 assert 4) ct is a genuine G-action.
+        assert IsSatisfied(Relations(sl2), ct);
+
+        // (d) SCHREIER TRANSVERSAL WORDS.
+        tv := intersection_transversal_paths(SL2O, ct, n);
+
+        // (e) REIDEMEISTER-SCHREIER PRESENTATION.
+        // For large n, use uncached word-to-matrix eval to avoid sl2quo_to_mat bloat.
+        if n gt 10000 then
+            gen_mats     := matrix_generators(SL2O);
+            gen_inv_mats := [m^-1 : m in gen_mats];
+            mem_fp := func<w |
+                mem0(
+                    #Eltseq(w) eq 0
+                    select One(M2)
+                    else &*[(e gt 0) select gen_mats[e] else gen_inv_mats[-e]
+                            : e in Eltseq(w)]
+                )>;
+        else
+            mem_fp := func<w | mem0(fp_element_to_matrix(SL2O, w))>;
+        end if;
+
+        H, H_to_sl2, _ := presentation(sl2, ct, tv, mem_fp);
+
+        // (f) SIMPLIFY — verbatim from Case B (package-grpcliff.mag:1788-1800).
+        sg, sgto := Simplify(H);
+        lg, lgto := SimplifyLength(sg);
+        incl_imgs := [H_to_sl2(sgto(lgto(lg.i))) : i in [1..Ngens(lg)]];
+        incl      := hom<lg -> sl2 | incl_imgs>;
+        gmats     := [fp_element_to_matrix(SL2O, incl(lg.i)) : i in [1..Ngens(lg)]];
+
+        // (§3 assert 7) Presentation-independent invariants — pre-write gate.
+        A := AbelianQuotient(lg);
+        assert Invariants(A) eq [Z!x : x in g0`abelianization];
+        assert TorsionFreeRank(A) eq g0`rank;
+
+        ng_old := #g0`fp_generators;
+        ng_new := Ngens(lg);
+
+        // Mutate 3 fields in the in-hand record (never create_lmfdb_object).
+        g0`fp_generators     := [Eltseq(sl2 ! incl(lg.i)) : i in [1..Ngens(lg)]];
+        g0`relations         := [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(lg)];
+        g0`matrix_generators := jsonify_matrix_list(cl_mag, gmats);
+
+        // (SNF patch) Rewrite defining_element to canonical form.
+        // Records repaired without this fail certify_defining_element_canonical (he-n8x5).
+        // All 3 frame-dependent field groups must be conjugated by L (he-4hghs).
+        D_can_patch, L_patch, _ := smith_normal_form_canonical(D, O);
+        if D_can_patch ne D then
+            g0`defining_element       := jsonify_matrix(D_can_patch);
+            g0`defining_element_label := get_label(O, D_can_patch);
+            L_fp_p := matrix_to_sl2_fp_element(SL2O, L_patch);
+            fp_wds := g0`fp_generators;
+            imgs_p := [&*[sl2.x : x in y] : y in fp_wds];
+            g0`fp_generators := [Eltseq(img^(L_fp_p^-1)) : img in imgs_p];
+            mats_p := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+            g0`matrix_generators := jsonify_matrix_list(cl_mag,
+                [L_patch * m * L_patch^-1 : m in mats_p]);
+            T_p_raw := dejsonify_matrix_list(cl_mag, g0`matrix_coset_representatives);
+            T_p := [M2 ! Eltseq(m) : m in T_p_raw];
+            g0`matrix_coset_representatives := jsonify_matrix_list(cl_mag,
+                [L_patch * t * L_patch^-1 : t in T_p]);
+        end if;
+
+        if dry_run then
+            // §6-style in-memory certify, no write.
+            ok1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(
+                SL2O, g0 : verbose := false);
+            ok2, np2, nf2 := certify_gamma0_presentation(SL2O, g0 : verbose := false);
+            ok3 := certify_defining_element_canonical(SL2O, g0 : verbose := false);
+            t_end := Realtime();
+            tee(Sprintf("  %o: [DRY_RUN] n=%o ng_old=%o ng_new=%o secs=%.3o mat_pres_ok=%o fp_pres_ok=%o snf_ok=%o",
+                item_label, n, ng_old, ng_new, t_end - t_start, ok1, ok2, ok3));
+            if not ok1 then
+                error Sprintf("DRY_RUN ABORT: in-memory certify_gamma0_stored_matrix_presentation FAILED for %o (%o/%o fail).",
+                    item_label, nf1, np1 + nf1);
+            end if;
+            if not ok2 then
+                error Sprintf("DRY_RUN ABORT: in-memory certify_gamma0_presentation FAILED for %o (%o/%o fail).",
+                    item_label, nf2, np2 + nf2);
+            end if;
+            if not ok3 then
+                error Sprintf("DRY_RUN ABORT: in-memory certify_defining_element_canonical FAILED for %o.",
+                    item_label);
+            end if;
+            n_recomputed +:= 1;
+            n_processed  +:= 1;
+            continue;
+        end if;
+
+        // (§4) WRITE — overwrite=true; pass timing to preserve stored compute-time.
+        write_lmfdb_gamma0(g0 : overwrite := true, timing := g0`timing);
+
+        // (§6) CERTIFY x2 from disk — must both pass, hard-abort otherwise.
+        ok1, np1, nf1, _ := certify_gamma0_stored_matrix_presentation(
+            SL2O, item_label : verbose := false);
+        error if not ok1,
+            Sprintf("SWEEP ABORT: certify_gamma0_stored_matrix_presentation FAILED for %o (%o/%o relators fail).",
+                item_label, nf1, np1 + nf1);
+
+        ok2, np2, nf2 := certify_gamma0_presentation(SL2O, item_label : verbose := false);
+        error if not ok2,
+            Sprintf("SWEEP ABORT: certify_gamma0_presentation FAILED for %o (%o/%o relators fail).",
+                item_label, nf2, np2 + nf2);
+
+        // (§4) Cache eviction — evict both canonical and raw keys.
+        alpha_can, _, _ := smith_normal_form_canonical(D, O);
+        if not assigned SL2O`gamma0fp_dict then
+            SL2O`gamma0fp_dict := AssociativeArray();
+        end if;
+        if IsDefined(SL2O`gamma0fp_dict, alpha_can) then Remove(~SL2O`gamma0fp_dict, alpha_can); end if;
+        if IsDefined(SL2O`gamma0fp_dict, D)         then Remove(~SL2O`gamma0fp_dict, D);         end if;
+
+        t_end := Realtime();
+        tee(Sprintf("  RECOMPUTED label=%o n=%o ng_old=%o ng_new=%o secs=%.3o",
+            item_label, n, ng_old, ng_new, t_end - t_start));
+        n_recomputed +:= 1;
+        n_processed  +:= 1;
+
+    end for;
+end for;
+
+// ---- final summary ---------------------------------------------------------
+
+tee("");
+tee("=======================================================");
+tee(Sprintf("SUMMARY  processed=%o  recomputed=%o  skip_clean=%o  failures=%o",
+    n_processed, n_recomputed, n_skip_clean, n_failures));
+tee("=======================================================");

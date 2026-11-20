@@ -1,0 +1,113 @@
+// test-288-halfspace-to-cone-direct.mag
+// Validates halfspace_to_cone via direct polynomial construction vs center/radius.
+// Also exercises the Möbius action (g*P) path that triggered the sign-flip bug.
+//
+// Run from: magma/test/
+//   magma test-288-halfspace-to-cone-direct.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+Z := Integers(); Q := Rationals();
+
+printf "test-288-halfspace-to-cone-direct\n";
+printf "==================================\n";
+
+// -----------------------------------------------------------------------
+// Setup: Gaussian UHS (d=1, sqs=[-1])
+// -----------------------------------------------------------------------
+cl := clifford_algebra(2, Q);
+H  := hyperbolic_space(cl);
+C  := cusps(cl);
+AN := affine_space(H);
+R  := CoordinateRing(AN);
+u0 := R.1; u1 := R.2; t := R.3;
+L  := toric_lattice(H);
+
+// -----------------------------------------------------------------------
+// Test A: unit sphere at 0 — equation path vs center/radius path.
+// -----------------------------------------------------------------------
+cen0    := H ! (C ! (cl!0));
+hs_ctr  := curved_halfspace(cen0, 1);           // via center/radius
+hs_eqn  := curved_halfspace(H, u0^2 + u1^2 + t^2 - 1, +1);  // via equation
+
+c_ctr := cone(hs_ctr);
+c_eqn := cone(hs_eqn);
+
+printf "Test A (unit sphere at 0, r=1):\n";
+assert c_ctr eq c_eqn;
+printf "  PASS: center/radius cone eq equation cone\n";
+
+// -----------------------------------------------------------------------
+// Test B: sphere at c0 = 1+0i, radius 1.
+//   f = (u0-1)^2 + u1^2 + t^2 - 1 = u0^2+u1^2+t^2 - 2*u0
+// -----------------------------------------------------------------------
+cen1    := H ! (C ! (cl!1));
+hs1_ctr := curved_halfspace(cen1, 1);
+hs1_eqn := curved_halfspace(H, u0^2 + u1^2 + t^2 - 2*u0, +1);
+
+assert cone(hs1_ctr) eq cone(hs1_eqn);
+printf "Test B (sphere c0=(1,0), r=1): PASS\n";
+
+// -----------------------------------------------------------------------
+// Test C: bubble and its flip have opposite cones.
+//   bubble = flip(curved_halfspace(cen0, 1))
+//   flip reverses sgn; the two cones should be distinct.
+// -----------------------------------------------------------------------
+bub       := bubble(H);
+bub_flip  := flip(bub);
+
+c_bub      := cone(bub);
+c_bub_flip := cone(bub_flip);
+
+printf "Test C (bubble vs flip(bubble)):\n";
+printf "  cone(bubble)      Dim=%o\n", Dimension(c_bub);
+printf "  cone(flip(bubble)) Dim=%o\n", Dimension(c_bub_flip);
+assert Dimension(c_bub) gt 0;
+assert Dimension(c_bub_flip) gt 0;
+assert not (c_bub eq c_bub_flip);    // opposite halfspaces → different cones
+printf "  PASS: opposite halfspaces have distinct cones\n";
+
+// -----------------------------------------------------------------------
+// Test D: Möbius action S = [[0,-1],[1,0]] on a curved halfspace.
+//   Build two equivalent representations of the same halfspace:
+//     hs_orig = (f, s)
+//     hs_neg  = (-f, -s) — same geometric halfspace
+//   After applying S, both should give the same cone.
+// -----------------------------------------------------------------------
+S_alg := Matrix(2, 2, [cl!0, cl!(-1), cl!1, cl!0]);
+
+f_unit := u0^2 + u1^2 + t^2 - 1;
+hs_orig := curved_halfspace(H, f_unit, +1);
+hs_same := curved_halfspace(H, -f_unit, -1);   // same halfspace, sign-flipped rep
+
+S_orig := S_alg * hs_orig;
+S_same := S_alg * hs_same;
+
+c_S_orig := cone(S_orig);
+c_S_same := cone(S_same);
+
+printf "Test D (S-image of equivalent reps must give same cone):\n";
+printf "  cone(S*hs_orig) Dim=%o, #rays=%o\n", Dimension(c_S_orig), #Rays(c_S_orig);
+printf "  cone(S*hs_same) Dim=%o, #rays=%o\n", Dimension(c_S_same), #Rays(c_S_same);
+assert c_S_orig eq c_S_same;
+printf "  PASS\n";
+
+// -----------------------------------------------------------------------
+// Test E: S^4 = I in PSL2 — apply S four times, recover original cone.
+// -----------------------------------------------------------------------
+hs_unit := curved_halfspace(H, f_unit, +1);
+S4_hs   := S_alg * (S_alg * (S_alg * (S_alg * hs_unit)));
+
+assert cone(hs_unit) eq cone(S4_hs);
+printf "Test E (S^4 * hs = hs): PASS\n";
+
+// -----------------------------------------------------------------------
+// Test F: S maps the bubble halfspace; result is non-trivial.
+// -----------------------------------------------------------------------
+S_bub   := S_alg * bub;
+c_S_bub := cone(S_bub);
+assert Dimension(c_S_bub) gt 0;
+printf "Test F (S * bubble, non-trivial cone): PASS\n";
+
+printf "\nAll direct-construction tests PASSED.\n";

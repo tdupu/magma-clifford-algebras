@@ -1,0 +1,128 @@
+// test-gamma0-snf-populate-01.mag
+//
+// Phase 1 prototype: for every stored Gamma0(alpha) entry, derive and store
+// Gamma0(D) keyed by the canonical SNF D = smith_normal_form_canonical(alpha).
+//
+// Core identity: if L*alpha*R = D then Gamma0(D) = L * Gamma0(alpha) * L^{-1},
+// so the matrix generators of Gamma0(D) are {L * g * L^{-1} : g in gens(alpha)}.
+//
+// To store in gamma0fp_dict we need FP-group generators in sl2_fp_group.
+// We lift via: sl2 ! matrix_to_fp_element(SL2O, m), which interprets the
+// psl2 word of m literally in sl2 (same generator indices, since sl2_to_psl2_map
+// sends sl2.i -> psl2.i).  The ±I ambiguity does not affect the subgroup.
+//
+// When multiple stored alphas lie in the same SNF class, we pick the one
+// with fewest generators (cheapest to conjugate).
+//
+// Verification: Index(sl2, Gamma0(D)) must equal Index(sl2, Gamma0(alpha))
+// for every newly-added D entry.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl         := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O       := clifford_bianchi_group(stored_ords[1]`label);
+O          := get_clifford_order(SL2O);
+cl_obj     := get_clifford_algebra(O);
+cl_mag     := get_algebra(cl_obj);
+M2         := MatrixAlgebra(cl_mag, 2);
+
+"Loading stored Gamma0 data...";
+load_gamma0_data(SL2O);
+"Loaded", #Keys(SL2O`gamma0fp_dict), "entries.";
+
+sl2 := sl2_fp(SL2O);
+
+// ---- Step 1: group stored alphas by canonical SNF ----
+// snf_key -> [<alpha, L, gens_mats>] sorted by ascending #gens_mats
+snf_groups := AssociativeArray();   // Sprint(D) -> [* <D, alpha, L, gens_mats> *]
+
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    sk := Sprint(D);
+    gens_mats := SL2O`gamma0fp_dict[k][3];
+    rec := <D, alpha, L, gens_mats>;
+    if IsDefined(snf_groups, sk) then
+        Append(~snf_groups[sk], rec);
+    else
+        snf_groups[sk] := [* rec *];
+    end if;
+end for;
+
+"SNF classes from stored integral alphas:", #Keys(snf_groups);
+
+// ---- Step 2: for each class not yet keyed by D, pick best rep and populate ----
+new_entries := 0;
+
+for sk in Keys(snf_groups) do
+    group := snf_groups[sk];
+    D := group[1][1];
+
+    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+
+    // Pick rep with fewest generators (cheapest conjugation, same result either way).
+    best := group[1];
+    for rec in group do
+        if #rec[4] lt #best[4] then best := rec; end if;
+    end for;
+
+    L         := best[3];
+    gens_mats := best[4];
+    L_inv     := L^(-1);
+
+    // Conjugated matrix generators for Gamma0(D).
+    conj_gens := [L * g * L_inv : g in gens_mats];
+
+    // Convert to sl2_fp_group elements and build subgroup.
+    if #conj_gens eq 0 then
+        sg, sgto := sub<sl2 | [sl2.0]>;
+    else
+        sl2_gens := [sl2 ! matrix_to_fp_element(SL2O, m) : m in conj_gens];
+        sg, sgto := sub<sl2 | sl2_gens>;
+    end if;
+
+    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
+    new_entries +:= 1;
+end for;
+
+"Added", new_entries, "canonical SNF entries.";
+"Dict now has", #Keys(SL2O`gamma0fp_dict), "entries total.";
+"";
+
+// ---- Step 3: verify indices match original stored alphas ----
+"Verifying: Index(Gamma0(D)) == Index(Gamma0(alpha)) for each new entry...";
+pass := 0; fail := 0;
+
+for sk in Keys(snf_groups) do
+    group := snf_groups[sk];
+    D := group[1][1];
+    if not IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+
+    // Use the first stored alpha in the class to compare.
+    alpha     := group[1][2];
+    L         := group[1][3];
+    gens_mats := group[1][4];
+
+    // Index from stored alpha entry.
+    sg_alpha := sub<sl2 | [sl2 ! matrix_to_fp_element(SL2O, m) : m in gens_mats]>;
+    idx_alpha := Index(sl2, sg_alpha);
+
+    // Index from the new D entry.
+    idx_D := Index(sl2, SL2O`gamma0fp_dict[D][1]);
+
+    if idx_alpha eq idx_D then
+        pass +:= 1;
+    else
+        fail +:= 1;
+        "FAIL:", D, "  idx(alpha)=", idx_alpha, "  idx(D)=", idx_D;
+    end if;
+end for;
+
+"Passed:", pass, "  Failed:", fail;
+if fail eq 0 then "ALL INDEX CHECKS PASSED."; end if;

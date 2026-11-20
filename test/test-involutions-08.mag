@@ -1,0 +1,75 @@
+// test-involutions-08.mag
+//
+// For each low-index subgroup PSigma of PSL2(Hurwitz) with index <= 10,
+// determine which of the 8 contravariant involutions leave PSigma invariant.
+//
+// INVARIANCE CRITERION:
+//   phi(PSigma) = PSigma
+//   iff phi(g) in PSigma for all generators g of PSigma   [by involutivity]
+//
+// Run from magma/test/:
+//   magma test-involutions-08.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ---------------------------------------------------------------------------
+// Setup: Hurwitz order and PSL2(O)
+// ---------------------------------------------------------------------------
+cl := clifford_algebra(Q, [-1,-1]);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+
+psl2 := fp_group(SL2O);
+
+// ---------------------------------------------------------------------------
+// Contravariant involution names (parallel to contravariant_involutions)
+// ---------------------------------------------------------------------------
+con_names := ["adj", "P*adj", "tau", "theta*adj",
+              "P*tau", "rt", "sigma*theta*adj", "P*sigma*theta*adj"];
+
+// ---------------------------------------------------------------------------
+// Low-index subgroups of PSL2(O), index 2..10
+// ---------------------------------------------------------------------------
+printf "Computing low-index subgroups (index <= 10)...\n";
+subs := low_index_subgroups_fp(SL2O, <2, 10>);
+printf "Found %o subgroups.\n\n", #subs;
+
+// ---------------------------------------------------------------------------
+// For each subgroup, check invariance under all 16 involutions
+// ---------------------------------------------------------------------------
+for s_idx in [1..#subs] do
+    PSigma := subs[s_idx];
+
+    // Index of PSigma in psl2
+    idx := Index(psl2, PSigma);
+
+    // Generator matrices of PSigma
+    n_gens := Ngens(PSigma);
+    gen_mats := [fp_element_to_matrix(SL2O, PSigma.i) : i in [1..n_gens]];
+
+    printf "=== Subgroup %o  (index %o, %o generators) ===\n",
+        s_idx, idx, n_gens;
+
+    // Contravariant involutions
+    con_inv := [];
+    for i in [1..8] do
+        phi_gens := [contravariant_involutions(g)[i] : g in gen_mats];
+        is_inv := &and[matrix_to_fp_element(SL2O, m) in PSigma : m in phi_gens];
+        if is_inv then
+            Append(~con_inv, con_names[i]);
+        end if;
+    end for;
+
+    if #con_inv eq 0 then
+        printf "  No contravariant involution leaves this subgroup invariant.\n";
+    else
+        printf "  Invariant under: %o\n", con_inv;
+    end if;
+    printf "\n";
+end for;
+
+"Done.";

@@ -1,0 +1,172 @@
+// test-304-half-integer-roundtrip.mag
+//
+// Round-trip regression for #304 dispatch-enum.mag:cliff_elt_str crash on
+// half-integer Clifford elements (originally MRE'd by Pink in
+// bug/dispatch-enum-half-integer-mre).
+//
+// Pre-fix:
+//   - cliff_elt_str had `comps := [Z ! r : r in Eltseq(e)]` which errored on
+//     "Rational argument is not a whole integer" for any Hurwitz-family
+//     dim-3 element with half-integer coords (e.g. -3/2 - i/2 - j/2 - (ij)/2,
+//     the pdet=3 Hurwitz canonical SNF entry).
+//   - dispatch_parse_entry parsed each component with StringToInteger, so
+//     even if the writer were fixed it couldn't be round-tripped.
+//
+// Post-fix:
+//   - cliff_elt_str now uses `rational_to_str` which emits "N" for integers,
+//     "N/D" for rationals.
+//   - dispatch_parse_entry now uses `string_to_rational` which handles both
+//     forms.
+//
+// This test covers:
+//   A. The original MRE element survives cliff_elt_str (no crash).
+//   B. dispatch_parse_entry recovers the exact element.
+//   C. mat_to_dispatch_item + try_parse_dispatch_matrix round-trip on a
+//      2x2 matrix containing a half-integer entry (mimicking the SNF
+//      shape that crashes dispatch in production).
+//   D. Integer-coord elements (Gaussian / dim-2 Hurwitz) still round-trip
+//      via the new bare-integer code path (no regression).
+//
+// Run from magma/test/:  magma test-304-half-integer-roundtrip.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+pass := 0;
+fail := 0;
+
+procedure check(~pass, ~fail, label, cond)
+    if cond then
+        printf "  PASS: %o\n", label;
+        pass +:= 1;
+    else
+        printf "  FAIL: %o\n", label;
+        fail +:= 1;
+    end if;
+end procedure;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Set up dispatch-enum.mag's helpers in this test process.
+// We can't AttachSpec dispatch-enum.mag (it's a script, not a package), so we
+// re-declare the two functions verbatim from the post-fix file.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function rational_to_str(r)
+    n := Numerator(r);
+    d := Denominator(r);
+    if d eq 1 then
+        return IntegerToString(n);
+    end if;
+    return IntegerToString(n) cat "/" cat IntegerToString(d);
+end function;
+
+function cliff_elt_str(e)
+    comps := Eltseq(e);
+    if #comps eq 0 then return "0"; end if;
+    scalar := #comps eq 1 or &and [comps[i] eq 0 : i in [2..#comps]];
+    if scalar then
+        return rational_to_str(comps[1]);
+    end if;
+    s := "[";
+    for i := 1 to #comps do
+        s cat:= rational_to_str(comps[i]);
+        if i lt #comps then s cat:= ","; end if;
+    end for;
+    s cat:= "]";
+    return s;
+end function;
+
+function mat_to_dispatch_item(alpha)
+    a := cliff_elt_str(alpha[1,1]);
+    b := cliff_elt_str(alpha[1,2]);
+    c := cliff_elt_str(alpha[2,1]);
+    d := cliff_elt_str(alpha[2,2]);
+    return "[[" cat a cat "," cat b cat "],[" cat c cat "," cat d cat "]]";
+end function;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// (A) Pink's MRE element survives cliff_elt_str
+// ─────────────────────────────────────────────────────────────────────────────
+printf "=== (A) Pink's MRE element survives cliff_elt_str ===\n";
+cl_h  := clifford_algebra(3, Q);
+raw_h := get_algebra(cl_h);
+b_h   := Basis(raw_h);  // [1, i, j, ij]
+
+// e = -3/2 - i/2 - j/2 - (ij)/2  (Hurwitz pdet=3 canonical SNF entry)
+e_h := (-3/2)*b_h[1] + (-1/2)*b_h[2] + (-1/2)*b_h[3] + (-1/2)*b_h[4];
+s_e := cliff_elt_str(e_h);
+printf "  cliff_elt_str(e_h) = %o\n", s_e;
+check(~pass, ~fail, "A1. cliff_elt_str does not crash on half-integer",
+      true);  // we already got past the call
+check(~pass, ~fail, "A2. output format matches expected [-3/2,...] shape",
+      s_e eq "[-3/2,-1/2,-1/2,-1/2]");
+
+// (Note: dispatch_parse_entry + string_to_rational are file-local `function`
+// in package-make.mag — not callable from outside. We exercise them through
+// the public `try_parse_dispatch_matrix` intrinsic below in (C).)
+
+// ─────────────────────────────────────────────────────────────────────────────
+// (C) Full 2x2 matrix round-trip via mat_to_dispatch_item +
+//     try_parse_dispatch_matrix.  Builds a matrix with a half-integer in
+//     [1,1] (mimicking the SNF shape that crashes in production).
+// ─────────────────────────────────────────────────────────────────────────────
+printf "\n=== (C) 2x2 matrix round-trip ===\n";
+M2_h := MatrixAlgebra(raw_h, 2);
+D_h  := M2_h ! [e_h, raw_h ! 0, raw_h ! 0, raw_h ! 1];
+s_D  := mat_to_dispatch_item(D_h);
+printf "  mat_to_dispatch_item = %o\n", s_D;
+ok, D_back := try_parse_dispatch_matrix(M2_h, s_D);
+check(~pass, ~fail, "C1. try_parse_dispatch_matrix succeeds", ok);
+if ok then
+    check(~pass, ~fail, "C2. parsed matrix equals original", D_back eq D_h);
+end if;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// (D) No regression on integer-coord Gaussian elements
+// ─────────────────────────────────────────────────────────────────────────────
+printf "\n=== (D) Integer-coord regression check (Gaussian) ===\n";
+cl_g  := clifford_algebra(2, Q);
+raw_g := get_algebra(cl_g);
+b_g   := Basis(raw_g);  // [1, i]
+e_g   := 2*b_g[1] + 1*b_g[2];   // 2 + i
+s_g   := cliff_elt_str(e_g);
+printf "  cliff_elt_str(2 + i) = %o\n", s_g;
+check(~pass, ~fail, "D1. integer-coord output stays bare (no /1)",
+      s_g eq "[2,1]");
+
+// Round-trip the integer-coord matrix through the production parser
+M2_g := MatrixAlgebra(raw_g, 2);
+D_g  := M2_g ! [e_g, raw_g ! 0, raw_g ! 0, raw_g ! 1];
+s_Dg := mat_to_dispatch_item(D_g);
+okg, D_g_back := try_parse_dispatch_matrix(M2_g, s_Dg);
+check(~pass, ~fail, "D2. integer matrix round-trip equals original",
+      okg and D_g_back eq D_g);
+
+// Scalar integer (the all-but-first-zero shortcut path)
+e_g_scalar := 5 * b_g[1];
+s_g_scalar := cliff_elt_str(e_g_scalar);
+printf "  cliff_elt_str(5) = %o\n", s_g_scalar;
+check(~pass, ~fail, "D3. scalar integer shortcut yields plain '5'",
+      s_g_scalar eq "5");
+
+// Scalar rational (the new shortcut path for half-integers in scalar form)
+e_g_half := (-3/2) * b_g[1];
+s_g_half := cliff_elt_str(e_g_half);
+printf "  cliff_elt_str(-3/2) = %o\n", s_g_half;
+check(~pass, ~fail, "D4. scalar rational shortcut yields '-3/2'",
+      s_g_half eq "-3/2");
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Summary
+// ─────────────────────────────────────────────────────────────────────────────
+printf "\n=== Summary ===\n";
+printf "pass=%o fail=%o\n", pass, fail;
+if fail eq 0 then
+    printf "ALL TESTS PASSED.\n";
+else
+    printf "FAILURES DETECTED.\n";
+end if;
+
+quit;

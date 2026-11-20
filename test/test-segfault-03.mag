@@ -1,0 +1,68 @@
+// test-segfault-03.mag
+// Isolates k=60 (and neighbors 59, 61) to find exactly which call crashes.
+// After running test-segfault-01 crashes at k=60, we fast-forward to that
+// subgroup and instrument each individual step.
+//
+// Run from magma/test/:
+//   magma test-segfault-03.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+"Total subgroups:", #low_subs;
+
+// First, run k=1..59 exactly as the original does (to replicate memory state)
+"Running k=1..59 to replicate memory state...";
+for k in [1..59] do
+    PSigma := low_subs[k];
+    H1X, homology_rank := relative_h1(SL2O, PSigma);
+    MS         := modular_symbols(PSigma, SL2O);
+    MS_tf      := manin_symbols_tf(MS);
+    manin_rank := TorsionFreeRank(MS_tf);
+    _ := Multiplicity(AQInvariants(PSigma), 0);
+    _ := #cusps(SL2O, PSigma);
+end for;
+"Done k=1..59.";
+
+// Now instrument k=60 step by step
+"=== k=60 instrumented ===";
+PSigma := low_subs[60];
+Sprintf("Index(psl2, PSigma) = %o", Index(psl2, PSigma));
+
+"STEP A: relative_h1(SL2O, PSigma)";
+H1X, homology_rank := relative_h1(SL2O, PSigma);
+Sprintf("STEP A done: homology_rank=%o", homology_rank);
+
+"STEP B: modular_symbols(PSigma, SL2O)";
+MS := modular_symbols(PSigma, SL2O);
+"STEP B done";
+
+"STEP C: manin_symbols_tf(MS)";
+MS_tf := manin_symbols_tf(MS);
+manin_rank := TorsionFreeRank(MS_tf);
+Sprintf("STEP C done: manin_rank=%o", manin_rank);
+
+"STEP D: AQInvariants(PSigma)";
+ab_rank := Multiplicity(AQInvariants(PSigma), 0);
+Sprintf("STEP D done: ab_rank=%o", ab_rank);
+
+"STEP E: cusps(SL2O, PSigma)";
+num_cusps := #cusps(SL2O, PSigma);
+Sprintf("STEP E done: num_cusps=%o", num_cusps);
+
+expected := homology_rank + num_cusps - 1;
+ok := manin_rank eq expected;
+Sprintf("k=60: expected=%o manin=%o hom=%o cusps=%o ab=%o ok=%o",
+    expected, manin_rank, homology_rank, num_cusps, ab_rank, ok);
+
+"All done.";

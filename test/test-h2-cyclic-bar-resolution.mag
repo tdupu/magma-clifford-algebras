@@ -1,0 +1,64 @@
+// Normalized bar resolution of the actual groups Z/mZ, not guessed matrices.
+SetQuitOnError(true);
+SetAssertions(3);
+for name in ["FEATURE_SPEC", "FEATURE_DATA_ROOT", "FEATURE_REPO_ROOT",
+             "FEATURE_TEST_ROOT", "FEATURE_SOURCE_ROOT"] do
+    assert #GetEnv(name) gt 0;
+end for;
+assert GetEnv("FEATURE_SOURCE_ROOT") eq GetEnv("FEATURE_REPO_ROOT");
+AttachSpec(GetEnv("FEATURE_SPEC"));
+SetLMFDBRootFolder(GetEnv("FEATURE_DATA_ROOT"));
+assert GetLMFDBRootFolder() eq GetEnv("FEATURE_DATA_ROOT");
+Q := Rationals();
+Z := func<r,c | ZeroMatrix(Q,r,c)>;
+for m in [2,3,4] do
+    n := m-1;
+    pair := func<a,b | (a-1)*n+b>;
+    triple := func<a,b,c | (a-1)*n*n+(b-1)*n+c>;
+    D1 := Z(1,n);
+    D2 := Z(n,n^2);
+    D3 := Z(n^2,n^3);
+    for a,b in [1..n] do
+        col := pair(a,b);
+        D2[b,col] +:= 1;
+        if (a+b) mod m ne 0 then D2[(a+b) mod m,col] -:= 1; end if;
+        D2[a,col] +:= 1;
+    end for;
+    for a,b,c in [1..n] do
+        col := triple(a,b,c);
+        D3[pair(b,c),col] +:= 1;
+        if (a+b) mod m ne 0 then D3[pair((a+b) mod m,c),col] -:= 1; end if;
+        if (b+c) mod m ne 0 then D3[pair(a,(b+c) mod m),col] +:= 1; end if;
+        D3[pair(a,b),col] -:= 1;
+    end for;
+    assert D1*D2 eq Z(1,n^2);
+    assert D2*D3 eq Z(n,n^3);
+    // Averaging over a finite group contracts positive rational cohomology.
+    assert Rank(D2) eq n;
+    assert Rank(D3) eq n^2-n;
+    C := RationalChainComplex(D1,D2,D3);
+    H := CohomologyQuotient(C,2);
+    assert ChainDimensions(C) eq [1,n,n^2,n^3];
+    assert CohomologyDimension(H) eq 0;
+    assert Dimension(CocycleSpace(H)) eq n;
+    assert CocycleSpace(H) eq CoboundarySpace(H);
+    for b in Rows(D2) do
+        assert CohomologyCoordinates(H,b) eq VectorSpace(Q,0)![];
+    end for;
+    assert CohomologyRepresentative(H,VectorSpace(Q,0)![]) eq Vector(Q,[0 : k in [1..n^2]]);
+    // The group automorphism g -> -g acts on every normalized bar generator.
+    F1 := Z(n,n); F2 := Z(n^2,n^2); F3 := Z(n^3,n^3);
+    for a in [1..n] do F1[m-a,a] := 1; end for;
+    for a,b in [1..n] do F2[pair(m-a,m-b),pair(a,b)] := 1; end for;
+    for a,b,c in [1..n] do F3[triple(m-a,m-b,m-c),triple(a,b,c)] := 1; end for;
+    assert D2*F2 eq F1*D2;
+    assert D3*F3 eq F2*D3;
+    A := HeckeOnH2(H,F1,F2,F3);
+    assert CohomologyMatrix(A) eq Z(0,0);
+    assert CoboundaryCorrection(A) eq Z(0,n);
+    // Truncation is not the group resolution: omitting D3 creates false classes.
+    truncated := CohomologyQuotient(RationalChainComplex(D1,D2,Z(n^2,0)),2);
+    assert CohomologyDimension(truncated) eq n^2-n;
+end for;
+print "FEATURE_TEST_OK h2-cyclic-bar-resolution";
+quit;

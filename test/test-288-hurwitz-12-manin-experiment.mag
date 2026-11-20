@@ -1,0 +1,119 @@
+// test-288-hurwitz-12-manin-experiment.mag
+//
+// Experimental compute: Manin symbols for Hurwitz Γ₀([12, 0; 0, 1]).
+//
+// Context: follows test-288-hurwitz-11-manin-experiment.mag (pink, bb9bdce).
+// Γ₀([12,0;0,1]) over the Hurwitz order: 12 = 2²×3 is a composite-pdet level.
+// Taylor's interest: do any Hurwitz Γ₀ subgroups at small composite levels
+// have hrank > 0?
+//
+// Mirrors pink's load_Gamma0_fp pattern to avoid the 37 min recompute.
+//
+// Run from magma/test/:
+//   cd /Users/tdupuy/repos/hecke/magma/test
+//   magma test-288-hurwitz-12-manin-experiment.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+printf "== Hurwitz Γ₀([12, 0; 0, 1]) Manin-symbol experiment ==\n\n";
+
+cl := clifford_algebra(3, Q);
+orders := get_maximal_orders(cl);
+assert #orders ge 1;
+O := orders[1];
+SL2O := clifford_bianchi_group(O);
+printf "SL2O order label: %o\n\n", get_label(O);
+
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+D      := M2 ! [cl_mag | 12, 0, 0, 1];
+
+printf "Canonicalizing D = [12, 0; 0, 1] to SNF...\n";
+D_can, _, _ := smith_normal_form_canonical(D, get_clifford_order(SL2O));
+printf "D_can = %o\n", D_can;
+
+// Check whether stored DATA exists; if so, load it. Otherwise error out
+// (we don't want to trigger the full BFS recompute here).
+data_path := get_lmfdb_gamma0_path(SL2O, D_can);
+data_ok   := OpenTest(data_path, "r");
+if not data_ok then
+    printf "No stored DATA entry at %o\n", data_path;
+    printf "Cannot proceed without stored Γ₀_fp (BFS recompute would take ~hours).\n";
+    printf "Run: COMP_PDET_MAX_D3=12 magma ../make/dispatch/dispatch.mag on UPF first.\n";
+    quit;
+end if;
+
+printf "Loading Γ₀_fp from DATA...\n";
+t0 := Cputime();
+_, _, _ := load_Gamma0_fp(SL2O, D_can);
+printf "  Γ₀_fp loaded in %o s\n", Cputime() - t0;
+
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
+error if not ok, "Γ₀_fp dict miss for D_can";
+
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+printf "  PSigma index = %o\n", Index(SL2O`psl2_fp_group, PSigma);
+printf "  PSigma Ngens = %o\n\n", Ngens(PSigma);
+
+printf "Computing modular_symbols(PSigma, SL2O : method = \"farey_cycles_v2\")...\n";
+t0 := Cputime();
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "  modular_symbols built in %o s\n", Cputime() - t0;
+
+manin_tf := manin_symbols_tf(MS);
+n := TorsionFreeRank(manin_tf);
+printf "  manin_symbols_tf TorsionFreeRank = %o\n", n;
+
+ab_rank := TorsionFreeRank(AbelianQuotient(PSigma));
+printf "  ab_rank = %o\n", ab_rank;
+
+cusp_list := cusps(SL2O, PSigma);
+nc := #cusp_list;
+printf "  #cusps = %o\n\n", nc;
+
+hrank := n - (nc - 1);
+printf "Live computed:\n";
+printf "  manin_rank = %o\n", n;
+printf "  num_cusps  = %o\n", nc;
+printf "  ab_rank    = %o\n", ab_rank;
+printf "  hrank (manin_rank - (num_cusps - 1)) = %o\n\n", hrank;
+
+if hrank gt 0 then
+    printf "*** NON-TRIVIAL CUSPIDAL H_1 — hrank=%o > 0 ***\n", hrank;
+elif hrank eq 0 then
+    printf "Live hrank = 0 — consistent with pattern seen at Γ₀(11).\n";
+else
+    printf "*** hrank < 0 — math error (should never happen) ***\n";
+end if;
+
+printf "\n-- Live vs Stored comparison --\n";
+X := read_lmfdb_gamma0(SL2O, D_can);
+printf "  stored manin_rank = %o,  live = %o,  match = %o\n",
+    X`manin_rank, n, X`manin_rank eq n;
+printf "  stored num_cusps  = %o,  live = %o,  match = %o\n",
+    X`num_cusps, nc, X`num_cusps eq nc;
+if X`homological_rank cmpeq None() then
+    printf "  stored hrank = None (unset), live = %o\n", hrank;
+else
+    printf "  stored hrank = %o,  live = %o,  match = %o\n",
+        X`homological_rank, hrank, X`homological_rank eq hrank;
+end if;
+
+if hrank gt 0 then
+    printf "\nQuick Hecke probe (T_p for smallest Hurwitz prime)...\n";
+    alpha := M2 ! [cl_mag | 2, 0, 0, 1];
+    try
+        T2 := hecke_matrix_tf(MS, alpha);
+        printf "  T_2 dim = %o\n", Nrows(T2);
+        printf "  T_2 char poly = %o\n", CharacteristicPolynomial(T2);
+    catch e
+        printf "  T_2 failed: %o\n", e`Object;
+    end try;
+end if;
+
+printf "\n== experiment complete ==\n";
+quit;

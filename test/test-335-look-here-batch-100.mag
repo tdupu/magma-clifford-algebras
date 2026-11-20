@@ -1,0 +1,236 @@
+// test-335-look-here-batch-100.mag
+//
+// Two-pass batch test for the "LOOK HERE" generator-permutation fix (hecke#335).
+//
+// PASS 1  Certify all 100 corpus entries against stored relations; collect the
+//         corrupt subset (expected: 73 CLEAN / 27 CORRUPT).
+//
+// PASS 2  For each corrupt entry: apply the "LOOK HERE" permutation (Generators(G)
+//         vs G.i reindexing) to the stored mat_gens, then verify that every stored
+//         relator evaluates to +-I under the permuted generator list.
+//
+// Run from magma/test/:
+//   magma test-335-look-here-batch-100.mag
+//
+// Optional env:
+//   CORPUS=<path>        corpus file (default: ../make/one-offs/logs/gamma0-repair-sample-100.txt)
+//   ASSERT_COUNTS=1      fail hard if pass-1 split != 73/27 or pass-2 has any unfixed entry
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ============================================================
+// "LOOK HERE" permutation function (hecke#335 notebook, 2026-07-09).
+//
+// Computes the permutation sigma between Generators(G) (set-hash order) and
+// G.i (fp-index order), then returns mat_gens reindexed by sigma^-1 so that
+// mat_gens1[i] is the matrix for G.i.
+//
+// Guards:
+//   #mat_gens eq 0              -> (false, [], "no_mat_gens")
+//   #mat_gens ne Ngens(G)       -> (false, [], "count_mismatch")
+//   any Generators(G) element
+//     has non-atomic Eltseq     -> (false, [], "sigma_bad")
+//
+// Returns (ok::BoolElt, mat_gens1::SeqEnum, reason::MonStgElt).
+// ============================================================
+look_here_perm := function(G, mat_gens)
+    ng := Ngens(G);
+    if #mat_gens eq 0 then
+        return false, [], "no_mat_gens";
+    end if;
+    if #mat_gens ne ng then
+        return false, [], "count_mismatch";
+    end if;
+
+    // sigma[k] = j  means  Generators(G)[k] = G.j
+    sigma := [];
+    sigma_bad := false;
+    for g in Generators(G) do
+        e := Eltseq(g);
+        if #e ne 1 or e[1] le 0 or e[1] gt ng then
+            sigma_bad := true; break;
+        end if;
+        Append(~sigma, e[1]);
+    end for;
+    if sigma_bad then
+        return false, [], "sigma_bad";
+    end if;
+    if #Set(sigma) ne ng then
+        return false, [], "sigma_not_perm";
+    end if;
+
+    // inv_sigma[j] = k  means  Generators(G)[k] = G.j
+    inv_sigma := [0 : i in [1..ng]];
+    for k in [1..ng] do inv_sigma[sigma[k]] := k; end for;
+
+    // mat_gens1[i] = mat_gens at the hash-position that corresponds to G.i
+    mat_gens1 := [mat_gens[inv_sigma[i]] : i in [1..ng]];
+    return true, mat_gens1, "ok";
+end function;
+
+// ============================================================
+// Evaluate all stored relators of G against a generator list.
+// Returns (npass, nfail).
+// ============================================================
+check_rels := function(G, mat_gens)
+    rels  := Relations(G);
+    one   := mat_gens[1] * mat_gens[1]^-1;
+    minus := -one;
+    npass := 0; nfail := 0;
+    for r in rels do
+        w := Eltseq(LHS(r) * RHS(r)^-1);
+        m := evaluate_relation(mat_gens, w);
+        if (m eq one) or (m eq minus) then
+            npass +:= 1;
+        else
+            nfail +:= 1;
+        end if;
+    end for;
+    return npass, nfail;
+end function;
+
+// ============================================================
+// Parse corpus
+// ============================================================
+corpus_path := Trim(GetEnv("CORPUS"));
+if corpus_path eq "" then
+    corpus_path := "../make/one-offs/logs/gamma0-repair-sample-100.txt";
+end if;
+assert_counts := Trim(GetEnv("ASSERT_COUNTS")) eq "1";
+
+raw := Pipe("awk 'NF && $0 !~ /^#/ {print $1, $2}' " * corpus_path, "");
+entries := [];
+for line in Split(raw, "\n") do
+    s := Trim(line);
+    if #s eq 0 then continue; end if;
+    parts := Split(s, " ");
+    if #parts lt 2 then continue; end if;
+    Append(~entries, <Trim(parts[1]), Trim(parts[2])>);
+end for;
+
+printf "test-335-look-here-batch-100.mag\n";
+printf "Corpus: %o  (%o entries)\n", corpus_path, #entries;
+printf "ASSERT_COUNTS=%o\n\n", assert_counts select "1" else "0";
+
+// ============================================================
+// PASS 1  — certify all 100 using stored matrix_generators on disk.
+//           One SL2O load per order; cached between items.
+// ============================================================
+printf "=== PASS 1: certify stored mat_gens vs stored relations ===\n";
+
+n_clean   := 0;
+n_corrupt := 0;
+n_p1_err  := 0;
+corrupt_list := [];     // sequence of <order_label, item_label>
+sl2o_cache   := AssociativeArray();  // order_label -> GrpPSL2Cliff
+
+for e in entries do
+    order_lbl := e[1];
+    item_lbl  := e[2];
+
+    if not IsDefined(sl2o_cache, order_lbl) then
+        ok_load := true;
+        try
+            sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+        catch err
+            printf "[P1-ERROR] %o reason=order_load error=%o\n", item_lbl, err`Object;
+            n_p1_err +:= 1;
+            ok_load := false;
+        end try;
+        if not ok_load then continue; end if;
+    end if;
+    SL2O := sl2o_cache[order_lbl];
+
+    try
+        ok, np, nf, _ := certify_gamma0_stored_matrix_presentation(SL2O, item_lbl
+            : verbose := false);
+        if ok then
+            printf "[CLEAN]  %o\n", item_lbl;
+            n_clean +:= 1;
+        else
+            printf "[CORRUPT] %o  npass=%o nfail=%o\n", item_lbl, np, nf;
+            n_corrupt +:= 1;
+            Append(~corrupt_list, <order_lbl, item_lbl>);
+        end if;
+    catch err
+        printf "[P1-ERROR] %o reason=certify error=%o\n", item_lbl, err`Object;
+        n_p1_err +:= 1;
+    end try;
+end for;
+
+printf "\nPASS 1 TOTAL: %o CLEAN / %o CORRUPT", n_clean, n_corrupt;
+if n_p1_err gt 0 then printf " / %o ERRORS", n_p1_err; end if;
+printf "\n\n";
+
+if assert_counts then
+    assert n_clean eq 73 and n_corrupt eq 27;
+    printf "PASS 1 ASSERTION: 73 CLEAN / 27 CORRUPT  OK\n\n";
+end if;
+
+// ============================================================
+// PASS 2  — apply "LOOK HERE" permutation to each corrupt entry,
+//           then verify all stored relators pass with the fixed list.
+//           SL2O objects are already cached from pass 1.
+// ============================================================
+printf "=== PASS 2: apply LOOK HERE permutation to corrupt entries ===\n";
+
+n_fixed    := 0;
+n_still_bad := 0;
+n_p2_skip  := 0;
+
+for e in corrupt_list do
+    order_lbl := e[1];
+    item_lbl  := e[2];
+
+    SL2O := sl2o_cache[order_lbl];  // guaranteed present: only corrupt items are here
+
+    // Load the FP group and stored mat_gens via the dict.
+    PSigma := false; mat_gens := [];
+    load_ok := false;
+    try
+        PSigma, _, mat_gens := load_Gamma0_fp_from_label(SL2O, item_lbl);
+        load_ok := true;
+    catch err
+        printf "[P2-SKIP] %o reason=load_error error=%o\n", item_lbl, err`Object;
+        n_p2_skip +:= 1;
+    end try;
+    if not load_ok then continue; end if;
+
+    // Apply "LOOK HERE" permutation.
+    ok_perm, mat_gens1, reason := look_here_perm(PSigma, mat_gens);
+    if not ok_perm then
+        printf "[P2-SKIP] %o reason=%o\n", item_lbl, reason;
+        n_p2_skip +:= 1;
+        continue;
+    end if;
+
+    // Verify all relators pass with mat_gens1.
+    npass, nfail := check_rels(PSigma, mat_gens1);
+    if nfail eq 0 then
+        printf "[FIXED]  %o  all %o relators pass\n", item_lbl, npass;
+        n_fixed +:= 1;
+    else
+        printf "[STILL-BAD] %o  npass=%o nfail=%o\n", item_lbl, npass, nfail;
+        n_still_bad +:= 1;
+    end if;
+end for;
+
+printf "\nPASS 2 TOTAL: %o FIXED / %o STILL-BAD / %o SKIPPED\n\n",
+    n_fixed, n_still_bad, n_p2_skip;
+
+if n_still_bad gt 0 or n_p2_skip gt 0 then
+    printf "WARNING: %o entries not fully resolved by LOOK HERE permutation.\n",
+        n_still_bad + n_p2_skip;
+end if;
+
+if assert_counts then
+    assert n_fixed eq n_corrupt - n_p2_skip;
+    assert n_still_bad eq 0;
+    printf "PASS 2 ASSERTION: all %o corrupt entries fixed by LOOK HERE  OK\n", n_corrupt;
+end if;
+
+printf "\ntest-335-look-here-batch-100.mag: DONE\n";

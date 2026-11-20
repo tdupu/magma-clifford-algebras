@@ -1,0 +1,225 @@
+/*
+test-322-q7-12-2-hecke-eigenspaces.mag
+  Investigate Hecke eigenspaces for Q(sqrt(-7)) Gamma0(.12.2) via two methods:
+    (A) Manin symbols  — hecke_matrix_tf(MS, alpha)
+    (B) Fast abelianization — hecke_operator_gamma0_fast(SL2O, D, alpha)
+
+  The group: Q(sqrt(-7)) Gamma0([-6,0;0,-2]), label 2.7.m7.28.14.1.7.7.1.1.12.2
+    index = 10, ab_rank = 2, hom_rank = 1, manin_rank = 2, cusps = 2
+    conductor = pdet(α) = 12 = 2^2 * 3
+      (per Taylor 2026-06-18 conjecture, he-2zv / project_hecke_commute_conjecture;
+       |Disc(O)| = 28 is no longer in the conductor — informational only.)
+    good primes: p coprime to 12, e.g. 5, 7, 11, 13, ...
+
+  Bug (issue #322 / #316): on Manin symbols, T_5 and T_11 commute (OK), but
+  T_5 and T_13 do NOT commute — wrong for good primes.
+
+  The fast abelianization method (hecke_operator_gamma0_fast) acts on the
+  torsion-free quotient of Gamma0^ab (r x r over Q, r = TorsionFreeRank).
+
+  Separate experiment (see comment at end): whether T_7 commutes despite 7 | disc.
+
+Run from magma/test/:  magma test-322-q7-12-2-hecke-eigenspaces.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
+
+printf "=== Q(sqrt(-7)) Gamma0(.12.2) Hecke eigenspace experiment ===\n\n";
+
+SL2O   := clifford_bianchi_group(order_label);
+O      := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+psl2   := fp_group(SL2O);
+sl2quo := sl2_fp(SL2O);
+printf "SL2O loaded. CPU=%.2os\n", Cputime(T0);
+
+// ── Load .12.2 gamma0 entry (single file; avoids bulk load) ──────────────────
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+ok_f, _ := OpenTest(fpath, "r");
+error if not ok_f, "DATA file missing: " * fpath;
+
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+printf "Loaded %o: index=%o ab_rank=%o hom_rank=%o manin_rank=%o cusps=%o\n\n",
+    gamma0_label, X`index, X`rank, X`homological_rank, X`manin_rank, X`num_cusps;
+
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+printf "Defining element D = %o\n", D;
+
+// Reconstruct gamma0fp_dict entry
+if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray(); end if;
+F        := FreeGroup(#X`fp_generators);
+gamma0, _ := quo<F | X`relations>;
+incl     := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
+gm       := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
+rm       := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+d_entry  := AssociativeArray();
+d_entry["group"] := gamma0; d_entry["inclusion"] := incl;
+d_entry["matrix_generators"] := gm; d_entry["index"] := X`index;
+d_entry["right_transversal_matrix"] := rm;
+SL2O`gamma0fp_dict[D] := d_entry;
+
+PSigma := SL2O`sl2_to_psl2_fp(incl(gamma0));
+printf "PSigma built. Index=%o. CPU=%.2os\n\n", Index(psl2, PSigma), Cputime(T0);
+
+// ── Hecke elements ────────────────────────────────────────────────────────────
+// Conductor = 12 * 28 = 336 = 2^4 * 3 * 7.
+// Splitting in Q(sqrt(-7)): 5 inert, 7 ramified, 11 split, 13 inert, 17 inert.
+// Pattern hypothesis (abelianization): eigenvalue = 2p for inert, p+1 for ramified.
+// → H5=10, H7=8, H11=?, H13=26, H17=34 (predicted).
+a5  := M2 ! [cl_mag | 5,  0, 0, 1];
+a7  := M2 ! [cl_mag | 7,  0, 0, 1];
+a11 := M2 ! [cl_mag | 11, 0, 0, 1];
+a13 := M2 ! [cl_mag | 13, 0, 0, 1];
+a17 := M2 ! [cl_mag | 17, 0, 0, 1];
+
+// ════════════════════════════════════════════════════════════════════════════
+// METHOD A: Manin symbols
+// ════════════════════════════════════════════════════════════════════════════
+printf "══ Method A: Manin symbols ══\n";
+ta := Cputime();
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+manin_rank := TorsionFreeRank(manin_symbols_tf(MS));
+printf "  modular_symbols built. manin_rank=%o  CPU=%.2os\n", manin_rank, Cputime(T0);
+
+ta := Cputime();
+A5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+A7  := ChangeRing(hecke_matrix_tf(MS, a7),  Q);
+A11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+A13 := ChangeRing(hecke_matrix_tf(MS, a13), Q);
+A17 := ChangeRing(hecke_matrix_tf(MS, a17), Q);
+printf "  T_5,T_7,T_11,T_13,T_17 built (%ox%o). step CPU=%.2os\n\n",
+    Nrows(A5), Ncols(A5), Cputime(ta);
+
+// Commutativity on Manin symbols — print commutator matrices to check triangularity
+procedure comm(label1, M1, label2, M2)
+    C := M1*M2 - M2*M1;
+    n := Nrows(M1);
+    nz := #{<i,j> : i,j in [1..n] | C[i][j] ne 0};
+    is_zero := IsZero(C);
+    is_lt := not is_zero and forall{<i,j> : i,j in [1..n] | i le j or C[i][j] eq 0};
+    is_ut := not is_zero and forall{<i,j> : i,j in [1..n] | i ge j or C[i][j] eq 0};
+    shape := is_zero select "zero" else (is_lt select "lower-tri" else (is_ut select "upper-tri" else "neither"));
+    printf "  [%o,%o] nz=%o/%o %o\n  %o\n", label1, label2, nz, n*n, shape, C;
+end procedure;
+comm("T5",A5,"T7",A7);
+comm("T5",A5,"T11",A11);
+comm("T5",A5,"T13",A13);
+comm("T7",A7,"T11",A11);
+comm("T7",A7,"T13",A13);
+comm("T11",A11,"T13",A13);
+printf "\n";
+assert IsZero(A5*A11 - A11*A5);
+assert not IsZero(A5*A13 - A13*A5); // bug #322 reproduced
+
+printf "  A: T_5  charpoly = %o\n", CharacteristicPolynomial(A5);
+printf "  A: T_7  charpoly = %o\n", CharacteristicPolynomial(A7);
+printf "  A: T_11 charpoly = %o\n", CharacteristicPolynomial(A11);
+printf "  A: T_13 charpoly = %o\n", CharacteristicPolynomial(A13);
+printf "  A: T_17 charpoly = %o\n\n", CharacteristicPolynomial(A17);
+
+// Eigenspaces of T_5 on Manin symbols (reference decomposition)
+printf "  A: T_5 eigenvalues and eigenspace dims:\n";
+for f in Factorisation(CharacteristicPolynomial(A5)) do
+    if Degree(f[1]) eq 1 then
+        ev := -(Coefficient(f[1],0) / Coefficient(f[1],1));
+        printf "    eigenvalue %o  dim %o\n", ev, Dimension(Eigenspace(A5, ev));
+    end if;
+end for;
+printf "\n";
+
+// ════════════════════════════════════════════════════════════════════════════
+// METHOD B: Fast abelianization (hecke_operator_gamma0_fast)
+// ════════════════════════════════════════════════════════════════════════════
+printf "══ Method B: hecke_operator_gamma0_fast ══\n";
+tb := Cputime();
+H5  := hecke_operator_gamma0_fast(SL2O, D, a5);   // SLOW first call: BFS+Schreier
+printf "  T_5  done (%ox%o). step CPU=%.2os  total CPU=%.2os\n",
+    Nrows(H5), Ncols(H5), Cputime(tb), Cputime(T0);
+r := Nrows(H5);
+printf "  r = TorsionFreeRank(pres^ab) = %o  (stored ab_rank=%o, hom_rank=%o)\n\n",
+    r, X`rank, X`homological_rank;
+
+tb := Cputime();
+H7  := hecke_operator_gamma0_fast(SL2O, D, a7);   // p=7: divides disc but NOT level
+printf "  T_7  done. step CPU=%.2os\n", Cputime(tb);
+tb := Cputime();
+H11 := hecke_operator_gamma0_fast(SL2O, D, a11);
+printf "  T_11 done. step CPU=%.2os\n", Cputime(tb);
+tb := Cputime();
+H13 := hecke_operator_gamma0_fast(SL2O, D, a13);
+printf "  T_13 done. step CPU=%.2os\n", Cputime(tb);
+tb := Cputime();
+H17 := hecke_operator_gamma0_fast(SL2O, D, a17);  // 17 inert: predict H17=34*I
+printf "  T_17 done. step CPU=%.2os  total CPU=%.2os\n\n", Cputime(tb), Cputime(T0);
+
+printf "  B: T_5  = %o\n", H5;
+printf "  B: T_7  = %o\n", H7;
+printf "  B: T_11 = %o\n", H11;
+printf "  B: T_13 = %o\n", H13;
+printf "  B: T_17 = %o  (predicted: 34*I if inert pattern holds)\n\n", H17;
+
+// Commutativity on abelianization
+procedure hcomm(label1, M1, label2, M2)
+    C := M1*M2 - M2*M1;
+    n := Nrows(M1);
+    nz := #{<i,j> : i,j in [1..n] | C[i][j] ne 0};
+    printf "  B: [%o,%o] nonzero: %o/%o  %o\n", label1, label2, nz, n*n,
+        IsZero(C) select "commutes" else "NON-ZERO";
+end procedure;
+hcomm("H5",H5,"H7",H7);   hcomm("H5",H5,"H11",H11); hcomm("H5",H5,"H13",H13); hcomm("H5",H5,"H17",H17);
+hcomm("H7",H7,"H11",H11); hcomm("H7",H7,"H13",H13); hcomm("H7",H7,"H17",H17);
+hcomm("H11",H11,"H13",H13); hcomm("H11",H11,"H17",H17); hcomm("H13",H13,"H17",H17);
+printf "\n";
+
+printf "  B: T_5  charpoly = %o\n", CharacteristicPolynomial(H5);
+printf "  B: T_7  charpoly = %o\n", CharacteristicPolynomial(H7);
+printf "  B: T_11 charpoly = %o\n", CharacteristicPolynomial(H11);
+printf "  B: T_13 charpoly = %o\n", CharacteristicPolynomial(H13);
+printf "  B: T_17 charpoly = %o\n\n", CharacteristicPolynomial(H17);
+
+// Eigenspaces of H5 (abelianization)
+printf "  B: T_5 eigenvalues and eigenspace dims:\n";
+for f in Factorisation(CharacteristicPolynomial(H5)) do
+    if Degree(f[1]) eq 1 then
+        ev := -(Coefficient(f[1],0) / Coefficient(f[1],1));
+        printf "    eigenvalue %o  dim %o\n", ev, Dimension(Eigenspace(H5, ev));
+    end if;
+end for;
+printf "\n";
+
+// ════════════════════════════════════════════════════════════════════════════
+// COMPARISON: cusp-form eigenvalues from B should appear in A's charpoly
+// ════════════════════════════════════════════════════════════════════════════
+printf "══ Comparison: B charpoly divides A charpoly? ══\n";
+procedure divcheck(labelH, cpH, labelA, cpA)
+    cpH_Z := ChangeRing(cpH, Integers());
+    cpA_Z := ChangeRing(cpA, Integers());
+    ok, _ := IsDivisibleBy(cpA_Z, cpH_Z);
+    printf "  cp(%o) | cp(%o): %o\n", labelH, labelA, ok;
+end procedure;
+divcheck("H5",  CharacteristicPolynomial(H5),  "A5",  CharacteristicPolynomial(A5));
+divcheck("H7",  CharacteristicPolynomial(H7),  "A7",  CharacteristicPolynomial(A7));
+divcheck("H11", CharacteristicPolynomial(H11), "A11", CharacteristicPolynomial(A11));
+divcheck("H13", CharacteristicPolynomial(H13), "A13", CharacteristicPolynomial(A13));
+divcheck("H17", CharacteristicPolynomial(H17), "A17", CharacteristicPolynomial(A17));
+printf "\n";
+
+printf "=== done: CPU=%.2os ===\n", Cputime(T0);
+
+// T_7 is tested above (both methods).
+// If [T5,T7]=0 and [T11,T7]=0 on Manin symbols, then T_7 commutes despite
+// p=7 dividing the discriminant — confirming the Taylor 2026-06-18 conjecture
+// (he-2zv / project_hecke_commute_conjecture): conductor = pdet(α) only;
+// discriminant primes are NOT bad primes for Bianchi T_p commutativity.
+// The earlier conductor = level*|disc| rule was overly strict.
+quit;

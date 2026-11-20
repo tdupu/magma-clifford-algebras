@@ -1,0 +1,80 @@
+/*
+test-he-utq2-gamma0-loud-fail.mag — verify Gamma0_fp dispatch loud-fails on
+unknown methods and on the documented-but-unimplemented 'from_disc' method
+instead of silently falling through to an opaque dict-miss error at the
+trailing `data := PSL2O`gamma0fp_dict[alpha]` line.
+
+Covers he-utq2 / he-mrry sub-A:
+  (1) method := "from_disc"  must error with a message naming 'from_disc'
+  (2) method := "garbage"    must error with a message naming 'unknown method'
+  (3) method := "rs_fp" (default) must still succeed
+
+Run from magma/test/:  magma test-he-utq2-gamma0-loud-fail.mag
+*/
+
+SetColumns(0);
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+Z := Integers(); Q := Rationals();
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";  // Gaussian integers
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl   := get_clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2   := MatrixAlgebra(cl_mag, 2);
+
+// Use a simple level-2 diagonal matrix as alpha. Concrete value is
+// irrelevant — we only exercise dispatch, not correctness.
+alpha := M2 ! [cl_mag | 2, 0, 0, 1];
+
+// ----------------------------------------------------------------------
+// (1) method := "from_disc" — must raise a loud, named error.
+// ----------------------------------------------------------------------
+caught_from_disc := false;
+msg_from_disc := "";
+try
+    _ := Gamma0_fp(SL2O, alpha : method := "from_disc");
+catch e
+    caught_from_disc := true;
+    msg_from_disc := e`Object;
+end try;
+error if not caught_from_disc,
+    "FAIL (1): Gamma0_fp(method := \"from_disc\") did NOT raise. Silent fallthrough still active.";
+error if Position(msg_from_disc, "from_disc") eq 0,
+    "FAIL (1): error raised but message does not mention 'from_disc': " cat Sprint(msg_from_disc);
+printf "PASS (1): from_disc raised — %o\n", msg_from_disc;
+
+// ----------------------------------------------------------------------
+// (2) method := "garbage" — must raise a loud, named error.
+// ----------------------------------------------------------------------
+caught_unknown := false;
+msg_unknown := "";
+try
+    _ := Gamma0_fp(SL2O, alpha : method := "garbage");
+catch e
+    caught_unknown := true;
+    msg_unknown := e`Object;
+end try;
+error if not caught_unknown,
+    "FAIL (2): Gamma0_fp(method := \"garbage\") did NOT raise. Silent fallthrough still active.";
+error if Position(msg_unknown, "unknown method") eq 0,
+    "FAIL (2): error raised but message does not mention 'unknown method': " cat Sprint(msg_unknown);
+error if Position(msg_unknown, "garbage") eq 0,
+    "FAIL (2): error raised but message does not echo the bad method name 'garbage': " cat Sprint(msg_unknown);
+printf "PASS (2): unknown method raised — %o\n", msg_unknown;
+
+// ----------------------------------------------------------------------
+// (3) method := "rs_fp" (default) — must still succeed.
+//      We do NOT validate mathematical correctness here; that is the
+//      job of test-gamma0-* tests. We only assert the dict gets
+//      populated and the call returns.
+// ----------------------------------------------------------------------
+g_fp, _, _ := Gamma0_fp(SL2O, alpha);  // default method := "rs_fp"
+error if not IsDefined(SL2O`gamma0fp_dict, alpha),
+    "FAIL (3): default rs_fp call did not populate gamma0fp_dict[alpha].";
+printf "PASS (3): default rs_fp populates the dict (Ngens = %o)\n", Ngens(g_fp);
+
+printf "\nALL PASS: he-utq2 / he-mrry sub-A loud-fail dispatch is in place.\n";
+exit;

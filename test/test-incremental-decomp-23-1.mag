@@ -1,0 +1,296 @@
+// test-incremental-decomp-23-1.mag
+//
+// Prototype of the incremental Hecke-eigenspace decomposition (#270),
+// against 2.1.m4.1.2.1.1.2.1.1.23.1 (Gaussian gamma0, n=3, hrank=2).
+//
+// Expected structure (from #264 MRE):
+//   - 1 Q-rational eigenform
+//   - 1 Galois pair over K = Q[x]/(x^2 - 12x + 16) = Q(sqrt(5))
+//   - sum of subspace dims = 1 + 2 = 3 = n
+//
+// Per maintainer decisions on #270:
+//   - Two entries per K-conjugate (not one per Galois orbit).
+//   - Use Magma's RestrictionToSubmodule, right-multiplication convention.
+//   - exhausted-block branch loudly errors/prints (newform multiplicity-one
+//     says this should not fire for clean data).
+//   - conductor = level_pdet * Discriminant(O_item).
+//
+// Run from magma/test/:  magma -b test-incremental-decomp-23-1.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_lbl := "2.1.m4.1.2.1.1.2.1.1";
+g0_lbl    := "2.1.m4.1.2.1.1.2.1.1.23.1";
+
+printf "===================================================================\n";
+printf "INCREMENTAL DECOMP PROTOTYPE on %o\n", g0_lbl;
+printf "Per #270; decisions captured in issue comment.\n";
+printf "===================================================================\n";
+
+// --- 1: load SL2O, stored gamma0, reconstruct PSigma -----------------------
+t0 := Cputime();
+SL2O := clifford_bianchi_group(order_lbl);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_mag, 2);
+printf "[load] SL2O loaded in %o s\n", Cputime(t0);
+
+fpath := "../DATA/gamma0/" * order_lbl * "/" * g0_lbl;
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+hrank_stored := X`homological_rank;
+printf "[load] stored hrank = %o, manin = %o\n", hrank_stored, X`manin_rank;
+
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_     := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok;
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+
+t_ms := Cputime();
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+n  := TorsionFreeRank(manin_symbols_tf(MS));
+nc := #cusps(SL2O, PSigma);
+hrank_live := n - (nc - 1);
+printf "[MS] n=%o cusps=%o hrank(live)=%o in %o s\n",
+       n, nc, hrank_live, Cputime(t_ms);
+assert hrank_live eq hrank_stored;
+
+// --- 2: conductor and good primes -----------------------------------------
+// Per Taylor 2026-06-18 conjecture (he-2zv / project_hecke_commute_conjecture):
+// conductor = pdet(α) only. The order discriminant |Disc(O)| was previously
+// folded in per #270 decision (4), but verdict-approved bug bead he-2zv removed
+// it from the bad-prime set. |Disc(Z[i])| = 4 is now informational only.
+//
+// On Gaussian level 23 the PASS condition (1 Q-line + 1 K-conjugate pair) is
+// preserved under either rule: prime 2 is in both bad-prime sets, and the
+// algorithm picks 3 as the seed under either formula.
+algebra_disc := 4;   // |Disc(Z[i])| — informational only
+level_pdet   := 23;  // hardcoded from label for prototype
+conductor    := level_pdet;
+printf "\n[primes] conductor = %o (= level_pdet; |Disc(O)|=%o informational)\n",
+       conductor, algebra_disc;
+
+function good_primes_from(seed, conductor, k)
+    result := [];
+    p := seed;
+    while #result lt k do
+        if conductor mod p ne 0 then Append(~result, p); end if;
+        p := NextPrime(p);
+    end while;
+    return result;
+end function;
+
+ref_primes := good_primes_from(2, conductor, 4);
+printf "[primes] first 4 good primes from 2: %o\n", ref_primes;
+
+// --- 3: reference algorithm — CommonEigenspaces all-at-once ----------------
+printf "\n=== REFERENCE: CommonEigenspaces(%o) ===\n", ref_primes;
+alpha_list_ref := [M2 ! [cl_mag | p, 0, 0, 1] : p in ref_primes];
+
+t_hk := Cputime();
+TmatsQ_ref := [ChangeRing(hecke_matrix_tf(MS, a), Rationals()) : a in alpha_list_ref];
+printf "[ref] built %o Hecke matrices in %o s\n", #TmatsQ_ref, Cputime(t_hk);
+
+ces_ref := CommonEigenspaces(TmatsQ_ref);
+printf "[ref] #ces = %o\n", #ces_ref;
+for i in [1..#ces_ref] do
+    E := ces_ref[i];
+    printf "  ces_ref[%o]: dim=%o, BR=%o\n", i, Dimension(E), BaseRing(E);
+end for;
+
+// --- 4: INCREMENTAL algorithm ---------------------------------------------
+printf "\n=== INCREMENTAL: per-prime, on-demand ===\n";
+
+V_full := VectorSpace(Q, n);
+
+// Workspace items are records <V_full-subspace, primes-used, scalar-eigvals-per-prime>.
+// 'scalar-eigvals-per-prime' is filled only as a subspace passes through the
+// linear-factor branch; once it goes into a Galois block it gets a different
+// shape (irreducible polynomial + the K-rooted eigenvalue per prime).
+//
+// Per #270 decision (1): for each finalized subspace we will emit one
+// "eigenform record" per K-conjugate (so a deg-2 Galois block becomes 2
+// records, each showing the K-conjugate's eigenvalues).
+
+workspace := [* <V_full, [Q | ]> *];
+finalized_q_lines       := [* *];   // <V, eigvals-Q list, primes-used>
+finalized_galois_blocks := [* *];   // <V, primes-used, [<f_p, K_p>]> where K_p = Q[x]/f_p
+
+primes_used := [Z | ];
+exhausted_seen := false;
+
+prime := 2;
+ITER_MAX := 16;  // safety cap; loudly error if we hit it
+iter := 0;
+
+while exists{w : w in workspace | Dimension(w[1]) gt 1} do
+    iter +:= 1;
+    error if iter gt ITER_MAX,
+        Sprintf("incremental decomp: hit ITER_MAX=%o without separating workspace; %o subspaces remain at dim > 1",
+                ITER_MAX, #[w : w in workspace | Dimension(w[1]) gt 1]);
+
+    if conductor mod prime eq 0 then
+        prime := NextPrime(prime);
+        continue;
+    end if;
+    Append(~primes_used, prime);
+    printf "\n[step %o] using T_%o (workspace size %o)\n", iter, prime, #workspace;
+
+    t_step := Cputime();
+    T_p_full := ChangeRing(
+        hecke_matrix_tf(MS, M2 ! [cl_mag | prime, 0, 0, 1]),
+        Rationals());
+    printf "         T_%o built in %o s (%ox%o)\n",
+           prime, Cputime(t_step), Nrows(T_p_full), Ncols(T_p_full);
+
+    new_workspace := [* *];
+    for entry in workspace do
+        W := entry[1]; eigs := entry[2];
+
+        if Dimension(W) eq 1 then
+            // Already a Q-line; record (and don't re-act). This can occur if
+            // an earlier prime split off a 1-dim subspace.
+            Append(~finalized_q_lines, <W, eigs, primes_used>);
+            continue;
+        end if;
+
+        // #270 decision (2) said "use the Magma built-in", but
+        // `RestrictionToSubmodule` doesn't exist as a Magma intrinsic in our
+        // env (User error on attempted call). Fall back to manual restriction
+        // via BasisMatrix + IsConsistent solve, which works under the row-
+        // vector right-multiplication convention. Note for the package port:
+        // confirm the correct Magma idiom (maybe `Submatrix`, `Restriction`,
+        // or manual) before assuming this code shape.
+        d_W := Dimension(W);
+        B_W_mat := BasisMatrix(W);   // d_W x n
+        rows := [];
+        for i in [1..d_W] do
+            v := B_W_mat[i] * T_p_full;   // right action: row × matrix
+            ok2, coords := IsConsistent(B_W_mat, v);
+            assert ok2;   // commuting Hecke implies W is stable under T_p
+            Append(~rows, Eltseq(coords));
+        end for;
+        T_p_W := Matrix(Q, d_W, d_W, &cat rows);
+        chi := CharacteristicPolynomial(T_p_W);
+        factors := Factorisation(chi);
+        printf "       on dim-%o subspace: chi(T_%o) = %o\n",
+               Dimension(W), prime, chi;
+        printf "       factorisation: %o\n",
+               [<Coefficients(f[1]), f[2]> : f in factors];
+
+        for fac in factors do
+            f := fac[1]; mult := fac[2]; d := Degree(f);
+            // Kernel of f(T_p_W)^mult inside W's chart (dim = Dimension(W)).
+            // Lift to V_full via Basis(W).
+            M_f_pow := Evaluate(f, T_p_W)^mult;
+            K_W_chart := Kernel(M_f_pow);
+            B_W := BasisMatrix(W);
+            lift_rows := [Eltseq(b * B_W) : b in Basis(K_W_chart)];
+            K_full := sub<V_full | [V_full ! r : r in lift_rows]>;
+
+            printf "         factor %o (deg %o, mult %o): Q-dim of kernel = %o\n",
+                   Coefficients(f), d, mult, Dimension(K_full);
+
+            if d eq 1 and Dimension(K_full) eq 1 then
+                ev := -Coefficient(f, 0);
+                Append(~finalized_q_lines,
+                       <K_full, eigs cat [Q | ev], primes_used>);
+            elif d gt 1 then
+                // Galois block. f is the irreducible polynomial in Q[x] whose
+                // roots in K = Q[x]/f are the T_p eigenvalues of the
+                // K-conjugates. We record the BLOCK; at output time we will
+                // emit one row per K-root.
+                Append(~finalized_galois_blocks,
+                       <K_full, primes_used, [* <f, prime> *]>);
+            else
+                // deg(f) = 1 but kernel dim > 1: T_p didn't separate; recurse.
+                ev := -Coefficient(f, 0);
+                Append(~new_workspace,
+                       <K_full, eigs cat [Q | ev]>);
+            end if;
+        end for;
+    end for;
+
+    workspace := new_workspace;
+    prime := NextPrime(prime);
+end while;
+
+// Per #270 decision (3): exhausted-block branch should not fire on clean
+// newform data. If it does, surface loudly.
+for entry in workspace do
+    exhausted_seen := true;
+    printf "\n  *** EXHAUSTED-BLOCK fired ***\n";
+    printf "      subspace dim = %o, primes tried = %o, partial eigs = %o\n",
+           Dimension(entry[1]), primes_used, entry[2];
+end for;
+error if exhausted_seen,
+    "incremental decomp: exhausted-block fired — investigate (oldform leak, Eisenstein contamination, or upstream bug). See #270.";
+
+// --- 5: produce eigenforms per #270 decision (1): one row per K-conjugate -
+printf "\n=== EIGENFORMS (per K-conjugate, #270 decision 1) ===\n";
+
+eigenforms := [* *];
+for entry in finalized_q_lines do
+    Append(~eigenforms, <entry[1], "Q-line", [* p : p in primes_used *], entry[2]>);
+end for;
+
+for block in finalized_galois_blocks do
+    V_block := block[1];
+    prime_split := block[3,1,2];   // the prime that split this block off
+    f_split     := block[3,1,1];   // its irreducible polynomial
+    K           := NumberField(f_split);   // K = Q[x]/f_split
+    AssignNames(~K, ["a"]);
+    K_roots     := [r[1] : r in Roots(f_split, K)];
+    printf "  Galois block of dim %o split by T_%o, K = %o\n",
+           Dimension(V_block), prime_split, K;
+    printf "    K-roots of f_split (T_%o eigenvalues per conjugate) = %o\n",
+           prime_split, K_roots;
+    // For each K-root we record an entry; the prototype just stores the
+    // split-prime eigenvalue, but the per-K-prime eigenvalues at the other
+    // good primes will be computed in step 6.
+    for root in K_roots do
+        Append(~eigenforms,
+               <V_block, "K-conjugate", [* prime_split *],
+                [* root *]>);
+    end for;
+end for;
+
+printf "\n#eigenforms emitted = %o (Q-lines + K-conjugates)\n", #eigenforms;
+for j in [1..#eigenforms] do
+    e := eigenforms[j];
+    printf "  ef[%o]: kind=%o, dim(V)=%o, primes_used=%o, eigvals=%o\n",
+           j, e[2], Dimension(e[1]), e[3], e[4];
+end for;
+
+// --- 6: cross-check against reference -------------------------------------
+printf "\n=== CROSS-CHECK ===\n";
+ref_k_lines := #ces_ref;
+printf "Reference #ces (K-lines) = %o\n", ref_k_lines;
+printf "Incremental #eigenforms (Q-lines + K-conjugates) = %o\n", #eigenforms;
+assert #eigenforms eq ref_k_lines;
+printf "MATCH.\n";
+
+total_q_dim := 0;
+for e in eigenforms do
+    if e[2] cmpeq "Q-line" then total_q_dim +:= 1;
+    else total_q_dim +:= 1; end if;  // each K-conjugate "covers" 1 K-dim,
+                                      // and sum of K-dims = sum of Q-dims for Galois blocks
+end for;
+// Actual Q-dim sum check: each Q-line contributes 1, each Galois block
+// of degree k contributes k (and emits k K-conjugates). So #eigenforms
+// = sum over blocks of (1 if Q-line else deg) = total Q-dim = n.
+sum_block_qdim := 0;
+for block in finalized_galois_blocks do
+    sum_block_qdim +:= Dimension(block[1]);
+end for;
+sum_qline_qdim := #finalized_q_lines;
+total_qdim_check := sum_qline_qdim + sum_block_qdim;
+printf "Q-dim accounting: %o Q-lines (contributing %o) + Galois blocks total dim %o = %o; expect n = %o\n",
+       sum_qline_qdim, sum_qline_qdim, sum_block_qdim, total_qdim_check, n;
+assert total_qdim_check eq n;
+
+printf "\nDONE.\n";

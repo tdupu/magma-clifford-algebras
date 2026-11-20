@@ -1,0 +1,111 @@
+// Cellular lift-sum transfer for a concrete covering, and variance on T^3.
+SetQuitOnError(true);
+SetAssertions(3);
+for name in ["FEATURE_SPEC", "FEATURE_DATA_ROOT", "FEATURE_REPO_ROOT",
+             "FEATURE_TEST_ROOT", "FEATURE_SOURCE_ROOT"] do
+    assert #GetEnv(name) gt 0;
+end for;
+assert GetEnv("FEATURE_SOURCE_ROOT") eq GetEnv("FEATURE_REPO_ROOT");
+AttachSpec(GetEnv("FEATURE_SPEC"));
+SetLMFDBRootFolder(GetEnv("FEATURE_DATA_ROOT"));
+assert GetLMFDBRootFolder() eq GetEnv("FEATURE_DATA_ROOT");
+Q := Rationals();
+Z := func<r,c | ZeroMatrix(Q,r,c)>;
+// R^2/(2Z x 3Z) -> R^2/Z^2, tiled by unit squares.
+nx := 2; ny := 3; degree := nx*ny;
+v := func<i,j | 1+(i mod nx)+nx*(j mod ny)>;
+e := func<i,j | degree+v(i,j)>;
+D1 := Z(degree,2*degree);
+D2 := Z(2*degree,degree);
+for i in [0..nx-1] do
+    for j in [0..ny-1] do
+        D1[v(i,j),v(i,j)] -:= 1;
+        D1[v(i+1,j),v(i,j)] +:= 1;
+        D1[v(i,j),e(i,j)] -:= 1;
+        D1[v(i,j+1),e(i,j)] +:= 1;
+        D2[v(i,j),v(i,j)] +:= 1;
+        D2[e(i+1,j),v(i,j)] +:= 1;
+        D2[v(i,j+1),v(i,j)] -:= 1;
+        D2[e(i,j),v(i,j)] -:= 1;
+    end for;
+end for;
+assert D1*D2 eq Z(degree,degree);
+cover := RationalChainComplex(D1,D2,Z(degree,0));
+assert CohomologyDimension(CohomologyQuotient(cover,2)) eq 1;
+base := RationalChainComplex(Z(1,2),Z(2,1),Z(1,0));
+H := CohomologyQuotient(base,2);
+assert CohomologyDimension(H) eq 1;
+// Push each cell to its oriented base cell; transfer sums all distinct lifts.
+i0 := Matrix(Q,1,degree,[1 : k in [1..degree]]);
+i1 := Z(2,2*degree);
+i2 := Matrix(Q,1,degree,[1 : k in [1..degree]]);
+tr0 := Transpose(i0);
+tr1 := Z(2*degree,2);
+tr2 := Transpose(i2);
+for k in [1..degree] do
+    i1[1,k] := 1; i1[2,degree+k] := 1;
+    tr1[k,1] := 1; tr1[degree+k,2] := 1;
+end for;
+assert i0*D1 eq Z(1,2*degree);
+assert i1*D2 eq Z(2,degree);
+assert D1*tr1 eq Z(degree,2);
+assert D2*tr2 eq Z(2*degree,1);
+assert i0*tr0 eq degree*IdentityMatrix(Q,1);
+assert i1*tr1 eq degree*IdentityMatrix(Q,2);
+assert i2*tr2 eq degree*IdentityMatrix(Q,1);
+pushpull := HeckeOnH2(H,i1*tr1,i2*tr2,Z(0,0));
+assert CohomologyMatrix(pushpull) eq Matrix(Q,1,1,[6]);
+// j is the covering followed by reflection in the first base-circle factor.
+j0 := i0;
+j1 := DiagonalMatrix(Q,[-1,1])*i1;
+j2 := -i2;
+assert j0*D1 eq Z(1,2*degree);
+assert j1*D2 eq Z(2,degree);
+F0 := j0*tr0; F1 := j1*tr1; F2 := j2*tr2;
+assert F0 eq Matrix(Q,1,1,[6]);
+assert F1 eq DiagonalMatrix(Q,[-6,6]);
+assert F2 eq Matrix(Q,1,1,[-6]);
+T := CohomologyMatrix(HeckeOnH2(H,F1,F2,Z(0,0)));
+assert T eq Matrix(Q,1,1,[-6]);
+// Unnormalized means sum of lifts; averaging is an explicit different input.
+assert CohomologyMatrix(HeckeOnH2(H,F1/degree,F2/degree,Z(0,0))) eq
+    Matrix(Q,1,1,[-1]);
+assert CohomologyMatrix(HeckeOnH2(H,IdentityMatrix(Q,2),
+    IdentityMatrix(Q,1),Z(0,0))) eq IdentityMatrix(Q,1);
+
+// T^3 is K(Z^3,1); maps on H_2 are exterior squares of maps on Z^3.
+function WedgeSquare(F)
+    pairs := [[1,2],[1,3],[2,3]];
+    return Matrix(Rationals(),3,3,
+        [F[r[1],c[1]]*F[r[2],c[2]]-F[r[1],c[2]]*F[r[2],c[1]]
+         : r,c in pairs]);
+end function;
+C3torus := RationalChainComplex(Z(1,3),Z(3,3),Z(3,1));
+H := CohomologyQuotient(C3torus,2);
+assert CohomologyDimension(H) eq 3;
+U := CohomologyRepresentatives(H);
+assert Determinant(U) ne 0;
+A := Matrix(Q,3,3,[1,1,0, 0,1,1, 0,0,1]);
+B := Matrix(Q,3,3,[0,1,0, 1,0,0, 0,0,-1]);
+WA := WedgeSquare(A); WB := WedgeSquare(B);
+assert WA eq Matrix(Q,3,3,[1,1,1, 0,1,1, 0,0,1]);
+assert WB eq Matrix(Q,3,3,[-1,0,0, 0,0,-1, 0,-1,0]);
+assert WA*WB ne WB*WA;
+TA := CohomologyMatrix(HeckeOnH2(H,A,WA,Matrix(Q,1,1,[Determinant(A)])));
+TB := CohomologyMatrix(HeckeOnH2(H,B,WB,Matrix(Q,1,1,[Determinant(B)])));
+assert TA*U eq U*WA;
+assert TB*U eq U*WB;
+// A*B means A after B on column chains. Pullback is B^* after A^*;
+// with row coordinates the multiplication is TA*TB, not TB*TA.
+TAB := CohomologyMatrix(HeckeOnH2(H,A*B,WedgeSquare(A*B),
+    Matrix(Q,1,1,[Determinant(A*B)])));
+assert TAB eq TA*TB;
+assert TAB ne TB*TA;
+z := Vector(Q,[1,0,0]);
+assert CohomologyCoordinates(H,z)*TA*U eq Vector(Q,[1,1,1]);
+covermap := DiagonalMatrix(Q,[2,3,1]);
+TC := CohomologyMatrix(HeckeOnH2(H,covermap,WedgeSquare(covermap),
+    Matrix(Q,1,1,[6])));
+assert TC*U eq U*DiagonalMatrix(Q,[6,2,3]);
+print "FEATURE_TEST_OK h2-covering-correspondence";
+quit;

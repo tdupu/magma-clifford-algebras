@@ -1,0 +1,255 @@
+// test-322-hecke-commute-investigation.mag
+// Diagnostic for issue #322: Hecke commutation mystery on .12.2 rank-2 module.
+//
+// Q(sqrt(-7)), D = diag(-6,-2), index 10, manin_rank=2 (under-related by 1).
+// Observed: [T_5, T_11] = 0, [T_5, T_13] != 0, [T_11, T_13] != 0.
+// Question: is the non-commutativity from the wrong module or from hecke_double_cosets?
+//
+// Splitting of rational primes in Q(sqrt(-7)) [disc=-7]:
+//   5:  Legendre(-7/5)  = (3/5) = -1  --> INERT   (5) prime of norm 25
+//   11: Legendre(-7/11) = (-7/11)     --> SPLIT   (11) = p*p', norm 11 each
+//   13: Legendre(-7/13) = (-7/13) = -1 --> INERT  (13) prime of norm 169
+// Note: 5 and 13 are BOTH inert. 11 splits.
+// The pattern T5 commutes with T11 (split) but not T13 (inert) is suspicious.
+//
+// Branch: investigate/322-hecke-commute-on-rank-2
+// Run from: magma/test/
+// Usage:    magma test-322-hecke-commute-investigation.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0_wall := Realtime();
+T0_cpu  := Cputime();
+printf "=== #322 Hecke commute investigation started: CPU=%os wall=%os ===\n",
+    Cputime(T0_cpu), Realtime() - T0_wall;
+
+// ─── Setup ───────────────────────────────────────────────────────────────────
+
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
+
+SL2O   := clifford_bianchi_group(order_label);
+O      := get_clifford_order(SL2O);
+cl     := clifford_algebra(O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// conductor = pdet(α) only (he-2zv / project_hecke_commute_conjecture);
+// disc_abs is logged informational only.
+disc_abs   := AbsoluteValue(Integers() ! discriminant(O));
+level_norm := 12;
+conductor  := level_norm;
+printf "disc=%o (informational), conductor=%o\n", disc_abs, conductor;
+printf "Splitting check — gcd with conductor: 5=%o 11=%o 13=%o\n",
+    GCD(5,conductor), GCD(11,conductor), GCD(13,conductor);
+
+// Build D and PSigma FRESH (no cached state) via redo:=true
+seq := [cl![-6,0], cl![0,0], cl![0,0], cl![-2,0]];
+D   := Matrix(2, 2, seq);
+
+printf "--- Building Gamma0_fp (redo:=true) ---\n";
+Sigma, incl, _ := Gamma0_fp(SL2O, D : redo := true);
+PSigma := SL2O`sl2_to_psl2_fp(incl(Sigma));
+printf "Index: %o\n", Index(fp_group(SL2O), PSigma);
+
+// ─── Modular symbols (fresh, default farey_depth) ────────────────────────────
+
+printf "--- Building modular symbols (farey_cycles_v2, default depth) ---\n";
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "wall=%os\n", Realtime()-T0_wall;
+
+TF, tf_map := manin_symbols_tf(MS);
+manin_rank := TorsionFreeRank(TF);
+num_cusps  := #cusps(SL2O, PSigma);
+_, hrank   := relative_h1(SL2O, PSigma);
+printf "manin_rank=%o  num_cusps=%o  hrank=%o\n", manin_rank, num_cusps, hrank;
+printf "rank_formula_holds: %o (expected true if correct)\n",
+    manin_rank eq hrank + num_cusps - 1;
+
+// ─── Manin module structure ───────────────────────────────────────────────────
+
+printf "--- Manin module (torsion-free quotient) ---\n";
+printf "TF invariants: %o\n", AQInvariants(TF);
+printf "TF generators count: %o\n", Ngens(TF);
+// The underlying Manin symbol group before torsion-free quotient:
+MS_grp := manin_symbols(MS);
+printf "Manin symbol group invariants: %o\n", AQInvariants(MS_grp);
+printf "Manin symbol group generators count: %o\n", Ngens(MS_grp);
+
+// ─── Hecke coset structure ────────────────────────────────────────────────────
+
+a5  := M2 ! [cl_mag | 5,  0, 0, 1];
+a11 := M2 ! [cl_mag | 11, 0, 0, 1];
+a13 := M2 ! [cl_mag | 13, 0, 0, 1];
+
+printf "--- Hecke double cosets ---\n";
+printf "Expected: p+1 cosets for each rational prime p\n";
+
+cosets5  := hecke_double_cosets(MS, a5);
+cosets11 := hecke_double_cosets(MS, a11);
+cosets13 := hecke_double_cosets(MS, a13);
+
+printf "#cosets(T_5)=%o  (expected 6)\n",  #cosets5;
+printf "#cosets(T_11)=%o (expected 12)\n", #cosets11;
+printf "#cosets(T_13)=%o (expected 14)\n", #cosets13;
+
+// Print coset representatives for T_5 (small enough to inspect)
+printf "T_5 coset reps:\n";
+for i in [1..#cosets5] do
+    printf "  [%o] %o\n", i, cosets5[i];
+end for;
+
+// ─── Hecke matrices (torsion-free) ───────────────────────────────────────────
+
+printf "--- Building T_5, T_11, T_13 via hecke_matrix_tf ---\n";
+T5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+printf "T_5 built. wall=%os\n", Realtime()-T0_wall;
+T11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+printf "T_11 built. wall=%os\n", Realtime()-T0_wall;
+T13 := ChangeRing(hecke_matrix_tf(MS, a13), Q);
+printf "T_13 built. wall=%os\n", Realtime()-T0_wall;
+
+n := Nrows(T5);
+printf "Module dimension: %o x %o\n", n, n;
+
+// ─── Matrix inspection ───────────────────────────────────────────────────────
+
+printf "--- T_5 ---\n";
+T5;
+printf "Trace(T_5)=%o  Det(T_5)=%o\n", Trace(T5), Determinant(T5);
+printf "CharPoly(T_5): %o\n", CharacteristicPolynomial(T5);
+printf "MinPoly(T_5): %o\n", MinimalPolynomial(T5);
+
+printf "--- T_11 ---\n";
+T11;
+printf "Trace(T_11)=%o  Det(T_11)=%o\n", Trace(T11), Determinant(T11);
+printf "CharPoly(T_11): %o\n", CharacteristicPolynomial(T11);
+printf "MinPoly(T_11): %o\n", MinimalPolynomial(T11);
+
+printf "--- T_13 ---\n";
+T13;
+printf "Trace(T_13)=%o  Det(T_13)=%o\n", Trace(T13), Determinant(T13);
+printf "CharPoly(T_13): %o\n", CharacteristicPolynomial(T13);
+printf "MinPoly(T_13): %o\n", MinimalPolynomial(T13);
+
+// ─── Commutators ─────────────────────────────────────────────────────────────
+
+printf "--- Commutators ---\n";
+C5_11  := T5*T11  - T11*T5;
+C5_13  := T5*T13  - T13*T5;
+C11_13 := T11*T13 - T13*T11;
+
+nz5_11  := #[1 : i in [1..n], j in [1..n] | C5_11[i][j]  ne 0];
+nz5_13  := #[1 : i in [1..n], j in [1..n] | C5_13[i][j]  ne 0];
+nz11_13 := #[1 : i in [1..n], j in [1..n] | C11_13[i][j] ne 0];
+total := n * n;
+
+printf "[T_5,  T_11 ] = %o/%o nonzero entries\n", nz5_11,  total;
+printf "[T_5,  T_13 ] = %o/%o nonzero entries\n", nz5_13,  total;
+printf "[T_11, T_13 ] = %o/%o nonzero entries\n", nz11_13, total;
+printf "[T_5,T_11]:\n";   C5_11;
+printf "[T_5,T_13]:\n";   C5_13;
+printf "[T_11,T_13]:\n";  C11_13;
+
+// ─── Structural patterns ──────────────────────────────────────────────────────
+
+printf "--- Structural checks ---\n";
+printf "T_5  is scalar: %o\n", IsScalar(T5);
+printf "T_11 is scalar: %o\n", IsScalar(T11);
+printf "T_13 is scalar: %o\n", IsScalar(T13);
+if n ge 2 then
+    printf "T_5  upper-triangular: %o\n", T5[2][1] eq 0;
+    printf "T_11 upper-triangular: %o\n", T11[2][1] eq 0;
+    printf "T_13 upper-triangular: %o\n", T13[2][1] eq 0;
+    printf "T_5  lower-triangular: %o\n", T5[1][2] eq 0;
+    printf "T_11 lower-triangular: %o\n", T11[1][2] eq 0;
+    printf "T_13 lower-triangular: %o\n", T13[1][2] eq 0;
+    // Check whether T_5 and T_13 share any eigenvectors
+    E5  := Eigenspace(T5,  T5[1][1]);   // eigenspace for top-left entry as eigenvalue
+    E13 := Eigenspace(T13, T13[1][1]);
+    printf "dim Eigenspace(T_5, %o): %o\n",  T5[1][1],  Dimension(E5);
+    printf "dim Eigenspace(T_13, %o): %o\n", T13[1][1], Dimension(E13);
+end if;
+
+// ─── Slow-path cross-check ────────────────────────────────────────────────────
+// hecke_matrix (not _tf) acts on full Manin module, before TF quotient.
+// If hecke_matrix commutes on the full module but hecke_matrix_tf doesn't,
+// the TF quotient map is the culprit (basis choice / tf_map asymmetry).
+
+printf "--- Slow-path cross-check: hecke_matrix on full Manin module ---\n";
+H5  := hecke_matrix(MS, a5);
+H11 := hecke_matrix(MS, a11);
+H13 := hecke_matrix(MS, a13);
+
+D5_11  := H5*H11  - H11*H5;
+D5_13  := H5*H13  - H13*H5;
+D11_13 := H11*H13 - H13*H11;
+
+m := Nrows(H5);
+nzD5_11  := #[1 : i in [1..m], j in [1..m] | D5_11[i][j]  ne 0];
+nzD5_13  := #[1 : i in [1..m], j in [1..m] | D5_13[i][j]  ne 0];
+nzD11_13 := #[1 : i in [1..m], j in [1..m] | D11_13[i][j] ne 0];
+total_m := m * m;
+
+printf "Full Manin module dim: %o x %o\n", m, m;
+printf "[H_5, H_11 ] on full module = %o/%o nonzero\n", nzD5_11,  total_m;
+printf "[H_5, H_13 ] on full module = %o/%o nonzero\n", nzD5_13,  total_m;
+printf "[H_11, H_13] on full module = %o/%o nonzero\n", nzD11_13, total_m;
+
+// ─── Check symmetry of Hecke action on Manin generators ──────────────────────
+// If H5 * H13 and H13 * H5 differ entry-by-entry, see WHICH entries differ.
+
+printf "--- Entry-level diff H5*H13 vs H13*H5 (first 4x4 submatrix) ---\n";
+sub := Minimum(m, 4);
+for i in [1..sub] do
+    for j in [1..sub] do
+        v1 := (H5*H13)[i][j];
+        v2 := (H13*H5)[i][j];
+        if v1 ne v2 then
+            printf "  [%o,%o]: H5*H13=%o  H13*H5=%o  diff=%o\n", i, j, v1, v2, v1-v2;
+        end if;
+    end for;
+end for;
+
+// ─── Additional primes: T_2 and T_7 ──────────────────────────────────────────
+// 7 is RAMIFIED in Q(sqrt(-7)). 2 splits. Neither is a good prime for level-12.
+// Good primes must be coprime to conductor=12*7=84. So p=5,11,13,17,19,... are good.
+// Try p=17: Legendre(-7/17) = (-1/17)(7/17). (-1/17) = (-1)^8 = 1.
+// (7/17) = (17/7)(-1)^{(6*16)/4} = (3/7)(-1)^{24} = (3/7).
+// Is 3 a QR mod 7? 1²=1, 2²=4, 3²=2. QRs={1,2,4}. 3 not in {1,2,4} so (3/7)=-1.
+// So (-7/17) = 1 * (-1) = -1 --> 17 is INERT.
+// If [T_5, T_17] = 0 (inert commutes with inert), that refutes the inert/split hypothesis.
+
+printf "--- Additional probe: T_17 (also inert in Q(sqrt(-7))) ---\n";
+a17 := M2 ! [cl_mag | 17, 0, 0, 1];
+T17 := ChangeRing(hecke_matrix_tf(MS, a17), Q);
+printf "T_17 built. wall=%os\n", Realtime()-T0_wall;
+T17;
+printf "Trace(T_17)=%o  Det(T_17)=%o\n", Trace(T17), Determinant(T17);
+C5_17  := T5*T17  - T17*T5;
+C11_17 := T11*T17 - T17*T11;
+C13_17 := T13*T17 - T17*T13;
+printf "[T_5, T_17 ] = %o/%o nonzero\n",
+    #[1:i in[1..n],j in[1..n]|C5_17[i][j] ne 0], total;
+printf "[T_11, T_17] = %o/%o nonzero\n",
+    #[1:i in[1..n],j in[1..n]|C11_17[i][j] ne 0], total;
+printf "[T_13, T_17] = %o/%o nonzero\n",
+    #[1:i in[1..n],j in[1..n]|C13_17[i][j] ne 0], total;
+
+// ─── Hypothesis summary ───────────────────────────────────────────────────────
+printf "--- Hypothesis check ---\n";
+printf "If non-commutativity is ONLY from the wrong module (not hecke_double_cosets),\n";
+printf "then [H_p, H_q] on the FULL Manin module should also be nonzero.\n";
+printf "If [H_p, H_q] = 0 on full module but [T_p, T_q] != 0 on TF quotient,\n";
+printf "then the TF quotient map tf_map is introducing asymmetry.\n";
+printf "\n";
+printf "If all [T_p, T_q] with p inert != 0 and [T_p, T_q] with p,q mix = 0,\n";
+printf "then the splitting behaviour hypothesis holds.\n";
+printf "But classically Hecke operators commute regardless of splitting.\n";
+printf "Non-commutativity on any module => module is wrong.\n";
+
+printf "=== done: CPU=%os wall=%os ===\n", Cputime(T0_cpu), Realtime()-T0_wall;

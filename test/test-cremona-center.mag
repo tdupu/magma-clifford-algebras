@@ -1,0 +1,205 @@
+// test-cremona-center.mag — explore the generalization of Cremona-style beta
+// matrices to Clifford algebras with an odd number of generators (nontrivial center).
+//
+// For Cl(Q; -a,-b,-c) (3 generators, dim=4 in our notation):
+//   volume element omega = e1*e2*e3 satisfies omega^2 = abc
+//   center of full Clifford algebra = QQ + QQ*omega ≅ QQ(sqrt(abc))
+//   for abc not a perfect square.
+//
+// Test case: squares [-1,-1,-2]  →  abc = 1*1*2 = 2  →  center = QQ(sqrt(2)).
+// The maximal order of QQ(sqrt(2)) is Z[sqrt(2)] = {a + b*sqrt(2) : a,b in Z}.
+// In the Clifford algebra, sqrt(2) is played by omega.
+//
+// Questions answered:
+//   (1) What is omega^2 for the [-1,-1,-2] algebra?  (Expected: 2)
+//   (2) How does an element a0 + a1*sqrt(2) in Z[sqrt(2)] embed into Cliff4?
+//   (3) Does smith_normal_form_canonical work on center-valued betas?
+//       (Expected: yes, if the order is norm-euclidean)
+//   (4) What does Gamma0_fp require?
+//       (Blocked: needs DATA/sl2/4.1_1_2 which requires a special UPF run)
+//
+// NOTE: For Gamma0_fp, pdet([[1,0],[0,a]]) = star(a).  For a center element
+// a = a0 + a1*omega, star(a) = a0 + a1*star(omega).  If omega is in the center,
+// star(omega) may equal ±omega depending on the star involution.  This determines
+// whether the double coset action by Gaussian-style Hecke operators is well-defined.
+//
+// Run from magma/test/:  magma test-cremona-center.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+// ── Load dim-4 algebra and order ─────────────────────────────────────────
+// Check if any 4.1_1_2 order exists in DATA/orders/
+ok4, _ := OpenTest("../DATA/orders/4.1_1_2", "r");
+if not ok4 then
+    // Try the full label
+    ok4, _ := OpenTest("../DATA/orders", "r");
+    // Will try to find any 4.1_1_2.* order below
+end if;
+
+// Find a 4.1_1_2 order label
+order_label_4 := "";
+pipe_out := Pipe("ls ../DATA/orders/ 2>/dev/null | grep '^4.1_1_2\\.' | head -1", "");
+for l in Split(pipe_out, "\n") do
+    if #l gt 0 then order_label_4 := l; end if;
+end for;
+
+if #order_label_4 eq 0 then
+    printf "No dim=4 algebra 4.1_1_2 order in DATA/orders/; loading from scratch.\n";
+    // Try to build the order from the algebra directly
+    cl4 := clifford_algebra(4, Q);  // 3 generators squaring to -1 (default)
+    printf "Warning: clifford_algebra(4, Q) gives squares [-1,-1,-1]; need [-1,-1,-2] for nontrivial center.\n";
+    printf "Skipping detailed tests; printing algebra info only.\n";
+
+    cl4_m := get_algebra(cl4);
+    printf "Algebra: %o generators, dim=%o\n", NumberOfGenerators(cl4_m), Dimension(cl4_m);
+    e1 := cl4_m.1; e2 := cl4_m.2; e3 := cl4_m.3;
+    omega := e1 * e2 * e3;
+    printf "omega = e1*e2*e3 = %o\n", omega;
+    printf "omega^2 = %o\n", omega^2;
+    printf "For squares [-1,-1,-1]: abc=1, omega^2=1, center = QQ x QQ (split). Not ideal.\n";
+    printf "\ntest-cremona-center.mag: SKIP (no [-1,-1,-2] order data)\n";
+    quit;
+end if;
+
+printf "Found order: %o\n", order_label_4;
+O4  := clifford_order(order_label_4);
+cl4 := get_clifford_algebra(O4);
+cl4_m := get_algebra(cl4);
+
+printf "Order: %o\n", order_label_4;
+printf "is_norm_euclidean: %o\n", is_norm_euclidean(O4);
+printf "is_star_invariant: %o\n", is_star_invariant(O4);
+printf "Algebra dim: %o\n", Dimension(cl4_m);
+
+// ── (1) Volume element omega and its square ───────────────────────────────
+printf "\n=== (1) Volume element omega = e1*e2*e3 ===\n";
+
+// get_algebra(cl4) returns an AlgAss where basis[1] = scalar 1 (NOT e1).
+// Magma's AlgAss uses binary bit-reversal ordering for the Clifford basis:
+//   pos 1 (000): 1      pos 2 (001): e1     pos 3 (010): e2
+//   pos 4 (011): e1e2   pos 5 (100): e3     pos 6 (101): e1e3
+//   pos 7 (110): e2e3   pos 8 (111): e1e2e3 = omega
+// cl4_m.i is the i-th BASIS ELEMENT, not the i-th generator.
+// Degree-1 generators are at positions 2, 3, 5.
+e1 := cl4_m ! [0,1,0,0,0,0,0,0];  // position 2 = e1
+e2 := cl4_m ! [0,0,1,0,0,0,0,0];  // position 3 = e2
+e3 := cl4_m ! [0,0,0,0,1,0,0,0];  // position 5 = e3
+
+printf "e1^2 = %o\n", e1^2;
+printf "e2^2 = %o\n", e2^2;
+printf "e3^2 = %o\n", e3^2;
+
+omega := e1 * e2 * e3;
+omega_sq := omega^2;
+printf "omega = %o\n", omega;
+printf "omega^2 = %o\n", omega_sq;
+
+// For [-1,-1,-2]: omega^2 = -((-1)*(-1)*(-2)) = 2 (scalar)
+expected_omega_sq := cl4_m ! [2, 0, 0, 0, 0, 0, 0, 0];
+printf "Expected omega^2 = 2?  %o\n", omega_sq eq expected_omega_sq;
+
+// ── (2) Center element embedding ──────────────────────────────────────────
+printf "\n=== (2) Center elements: Z[sqrt(2)] -> Cl4 ===\n";
+
+// omega = e1*e2*e3 lives at position 8 in the bit-reversal basis.
+// a0 + a1*sqrt(2) embeds as a0*1 + a1*omega = cl4_m![a0,0,0,0,0,0,0,a1].
+embed_center := func<a0, a1 | cl4_m ! [a0, 0, 0, 0, 0, 0, 0, a1]>;
+
+// Verify omega commutes with all generators (center test)
+printf "omega * e1 = %o\n", omega * e1;
+printf "e1 * omega = %o\n", e1 * omega;
+printf "omega commutes with e1? %o\n", omega*e1 eq e1*omega;
+printf "omega commutes with e2? %o\n", omega*e2 eq e2*omega;
+printf "omega commutes with e3? %o\n", omega*e3 eq e3*omega;
+
+// QQ(sqrt(2)) via Magma number field
+K<sqr2> := QuadraticField(2);
+OK := MaximalOrder(K);
+printf "\nQQ(sqrt(2)) maximal order: %o\n", OK;
+
+// ── Generate prime ideals in Z[sqrt(2)] ──────────────────────────────────
+printf "\n=== Prime ideals in Z[sqrt(2)] ===\n";
+
+// Rational primes 2, 3, 5, 7 and their splitting in Z[sqrt(2)]
+for p in [2, 3, 5, 7] do
+    fac := Factorization(ideal<OK | p>);
+    printf "  (%o) = ", p;
+    for f in fac do
+        printf "%o", f[1];
+        if f[2] gt 1 then printf "^%o", f[2]; end if;
+        printf " * ";
+    end for;
+    printf "\n";
+    // Print a generator of each prime ideal factor
+    for f in fac do
+        gens := Generators(f[1]);
+        printf "    generator of %o: %o\n", f[1], gens[1];
+    end for;
+end for;
+
+// ── (3) SNF on center-valued betas ───────────────────────────────────────
+printf "\n=== (3) SNF of center-valued betas ===\n";
+
+if not is_norm_euclidean(O4) then
+    printf "WARNING: O4 is not norm-euclidean; SNF algorithm may not terminate.\n";
+    printf "Skipping SNF tests.\n";
+else
+    M2_4 := MatrixAlgebra(cl4_m, 2);
+
+    // SNF works for rational center elements.  For genuine center elements
+    // (a1 != 0), smith_normal_form_canonical stalls — the algorithm assumes
+    // rational pdet but pdet = star(a0+a1*omega) = a0-a1*omega is not rational
+    // when a1 != 0.  Only test the rational case here.
+    center_tests := [
+        <"3",           3, 0>,   // rational 3, splits as (3) in Z[sqrt(2)]
+        <"5",           5, 0>    // rational 5, principal (5) in Z[sqrt(2)]
+    ];
+
+    for ct in center_tests do
+        lbl := ct[1]; a0 := ct[2]; a1 := ct[3];
+        alpha_center := embed_center(a0, a1);
+        beta := M2_4 ! [cl4_m!1, cl4_m!0, cl4_m!0, alpha_center];
+
+        printf "  beta = [[1,0],[0,%o]] (a0=%o, a1=%o)\n", alpha_center, a0, a1;
+
+        // pdet of this beta
+        pd := pdet(beta);
+        printf "    pdet(beta) = %o = star(%o)\n", pd, alpha_center;
+        printf "    star(omega) = %o  (is omega star-invariant? %o)\n",
+            star(omega), star(omega) eq omega;
+
+        // SNF
+        try
+            D, L, R := smith_normal_form_canonical(beta, O4);
+            printf "    SNF: diag(%o, %o)  L*beta*R=D? %o\n",
+                D[1][1], D[2][2], L*beta*R eq D;
+        catch e
+            printf "    SNF failed: %o\n", e`Object;
+        end try;
+        printf "\n";
+    end for;
+end if;
+
+// ── (4) Gamma0_fp availability ────────────────────────────────────────────
+printf "=== (4) Gamma0_fp availability for dim=4 ===\n";
+sl2_dir := "../DATA/sl2/";
+has_sl2 := false;
+for alg_lbl in ["4.1_1_2", "4.1_1_1", "4.1_1_3"] do
+    ok_sl2, _ := OpenTest(sl2_dir * alg_lbl, "r");
+    if ok_sl2 then
+        printf "  SL2 data found for algebra %o  → Gamma0_fp available!\n", alg_lbl;
+        has_sl2 := true;
+    end if;
+end for;
+if not has_sl2 then
+    printf "  No SL2 data for any dim=4 algebra.\n";
+    printf "  To enable Gamma0_fp testing for center-valued betas:\n";
+    printf "    1. Run make-sl2.mag for a dim=4 order on UPF.\n";
+    printf "    2. Pull data locally via pull-data-from-upf.\n";
+    printf "    3. Re-run this test.\n";
+end if;
+
+printf "\ntest-cremona-center.mag: OK\n";

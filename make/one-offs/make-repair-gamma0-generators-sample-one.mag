@@ -1,0 +1,116 @@
+// make-repair-gamma0-generators-sample-one.mag
+//
+// Single-target worker for the bounded hecke#335 repair trial.
+// The shell wrapper runs this script once per target so it can enforce a real
+// wall-clock timeout around repair_gamma0_generators.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+System("mkdir -p logs");
+
+env_targets := Trim(GetEnv("TARGETS"));
+targets_path := (env_targets ne "") select env_targets
+                else "logs/gamma0-repair-sample-100.txt";
+
+env_result_log := Trim(GetEnv("RESULT_LOG"));
+result_log := (env_result_log ne "") select env_result_log
+              else "logs/make-repair-gamma0-generators-sample-results.log";
+
+env_index := Trim(GetEnv("TARGET_INDEX"));
+error if env_index eq "", "TARGET_INDEX must be set";
+target_index := StringToInteger(env_index);
+
+procedure emit(msg)
+    printf "%o\n", msg;
+    p := Open(result_log, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+procedure parse_target_line(raw_line, ~ok, ~order_label, ~item_label)
+    line := Trim(raw_line);
+    ok := false;
+    order_label := "";
+    item_label := "";
+
+    if #line eq 0 then return; end if;
+    if line[1] eq "#" then return; end if;
+
+    split_at := Index(line, " ");
+    if split_at eq 0 then return; end if;
+
+    order_label := Trim(line[1..split_at-1]);
+    item_label := Trim(line[split_at+1..#line]);
+    ok := (#order_label gt 0) and (#item_label gt 0);
+end procedure;
+
+target_lines := Split(Read(targets_path), "\n");
+targets := [];
+for raw_line in target_lines do
+    ok := false;
+    order_label := "";
+    item_label := "";
+    parse_target_line(raw_line, ~ok, ~order_label, ~item_label);
+    if ok then
+        Append(~targets, <order_label, item_label>);
+    end if;
+end for;
+
+error if target_index lt 1 or target_index gt #targets,
+    Sprintf("TARGET_INDEX out of range: %o (targets=%o)", target_index, #targets);
+
+order_label := targets[target_index][1];
+item_label := targets[target_index][2];
+
+data_folder := get_data_folder();
+gamma0_dir  := data_folder * "gamma0/";
+item_path   := gamma0_dir * order_label * "/" * item_label;
+
+emit(Sprintf("START index=%o order=%o label=%o", target_index, order_label, item_label));
+
+exists_item := Trim(Pipe("test -f " * item_path * " && echo yes || echo no", ""));
+if exists_item ne "yes" then
+    emit(Sprintf("EXCEPTION index=%o order=%o label=%o error=target_file_not_found",
+                 target_index, order_label, item_label));
+    error "Target file not found in active DATA: " * item_path;
+end if;
+
+try
+    SL2O := clifford_bianchi_group(order_label);
+
+    pre_ok, pre_np, pre_nf, pre_first :=
+        certify_gamma0_stored_matrix_presentation(SL2O, item_label
+            : verbose := false, fail_fast := true);
+
+    if pre_ok then
+        emit(Sprintf("ALREADY_CLEAN index=%o order=%o label=%o pre_npass=%o pre_nfail=%o",
+                     target_index, order_label, item_label, pre_np, pre_nf));
+    else
+        was_repaired := repair_gamma0_generators(SL2O, item_label : verbose := false);
+
+        post_ok, post_np, post_nf, post_first :=
+            certify_gamma0_stored_matrix_presentation(SL2O, item_label
+                : verbose := false, fail_fast := false);
+
+        if post_ok then
+            if was_repaired then
+                emit(Sprintf("REPAIRED index=%o order=%o label=%o pre_first_fail=%o post_npass=%o post_nfail=%o",
+                             target_index, order_label, item_label, pre_first, post_np, post_nf));
+            else
+                emit(Sprintf("ALREADY_CLEAN index=%o order=%o label=%o pre_first_fail=%o post_npass=%o post_nfail=%o",
+                             target_index, order_label, item_label, pre_first, post_np, post_nf));
+            end if;
+        else
+            emit(Sprintf("POSTCHECK_FAILED index=%o order=%o label=%o pre_first_fail=%o post_npass=%o post_nfail=%o post_first_fail=%o",
+                         target_index, order_label, item_label, pre_first, post_np, post_nf, post_first));
+            error "Postcheck failed for " * item_label;
+        end if;
+    end if;
+catch e
+    emit(Sprintf("EXCEPTION index=%o order=%o label=%o error=%o",
+                 target_index, order_label, item_label, e`Object));
+    error "Single-target sample worker failed for " * item_label;
+end try;

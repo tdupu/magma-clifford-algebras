@@ -1,0 +1,163 @@
+// snf-audit-all-orders.mag
+//
+// Audit: verify smith_normal_form_canonical(D, O) eq D for every defining_element
+// in DATA/gamma0/.  Records failing the check are "stale" — their defining_element
+// was canonical under the old (pre-fix) algorithm but is NOT canonical under the
+// current algorithm.
+//
+// Run from magma/make/one-offs/:
+//   magma snf-audit-all-orders.mag
+//
+// Output written to logs/snf-audit-all-orders.log (and echoed to stdout).
+//
+// Performance: reads only field 2 (defining_element, ~50 bytes) from each record
+// file, ignoring the large matrix_coset_representatives field.  The filename IS the
+// item label in the v2 per-file format.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+SetColumns(0);
+
+logfile := "logs/snf-audit-all-orders.log";
+PrintFile(logfile, "" : Overwrite := true);
+
+procedure Log(s)
+    printf "%o\n", s;
+    PrintFile(logfile, s);
+end procedure;
+
+// -------------------------------------------------------------------------
+// Order pairs: <gamma0_dir_label, order_load_label>
+// Historical hash-labeled Gamma0 directories are intentionally not enumerated.
+// -------------------------------------------------------------------------
+order_pairs := [
+    <"2.1.m4.1.2.1.1.2.1.1",            "2.1.m4.1.2.1.1.2.1.1">,
+    <"2.2.m8.2.4.1.2.4.1.1",            "2.2.m8.2.4.1.2.4.1.1">,
+    <"2.3.m3.12.6.1.3.3.1.1",           "2.3.m3.12.6.1.3.3.1.1">,
+    <"2.7.m7.28.14.1.7.7.1.1",          "2.7.m7.28.14.1.7.7.1.1">,
+    <"2.b.m11.44.22.1.11.11.1.1",       "2.b.m11.44.22.1.11.11.1.1">,
+    <"3.1_1.m64.1.2.1.4.2.1.1",         "3.1_1.m64.1.2.1.4.2.1.1">,
+    <"3.1_2.m64.32.16.1.4.2.1.1",       "3.1_2.m64.32.16.1.4.2.1.1">,
+    <"3.1_3.m144.48.24.1.9.3.1.1",      "3.1_3.m144.48.24.1.9.3.1.1">,
+    <"3.1_3.m144.48.24.1.9.3.1.2",      "3.1_3.m144.48.24.1.9.3.1.2">,
+    <"3.1_7.m784.112.56.1.49.7.1.1",    "3.1_7.m784.112.56.1.49.7.1.1">,
+    <"3.1_a.m1600.160.80.1.100.10.1.1", "3.1_a.m1600.160.80.1.100.10.1.1">,
+    <"3.2_2.m64.64.8.1.4.2.1.1",        "3.2_2.m64.64.8.1.4.2.1.1">,
+    <"3.2_3.m576.96.48.1.36.6.1.1",     "3.2_3.m576.96.48.1.36.6.1.1">,
+    <"3.2_6.m576.192.24.1.36.6.1.1",    "3.2_6.m576.192.24.1.36.6.1.1">
+];
+
+data_folder := get_data_folder();
+
+Log("=== SNF Canonical Audit: All gamma0 Orders ===");
+Log(Sprintf("LMFDB data root: %o", data_folder));
+Log("");
+
+total_all := 0;
+stale_all := 0;
+flagged_orders := [];
+
+T_start := Cputime();
+
+for pair in order_pairs do
+    g0_dir  := pair[1];
+    ord_lbl := pair[2];
+    is_legacy := (g0_dir ne ord_lbl);
+
+    item_dir := data_folder * "gamma0/" * g0_dir * "/";
+    fnames := [f : f in Split(Pipe("ls " * item_dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+    n_total := #fnames;
+
+    if n_total eq 0 then
+        Log(Sprintf("SKIP %-45o (no files found)", g0_dir));
+        continue;
+    end if;
+
+    if is_legacy then
+        Log(Sprintf("--- %-45o [LEGACY -> %o] ---", g0_dir, ord_lbl));
+    else
+        Log(Sprintf("--- %-45o ---", g0_dir));
+    end if;
+
+    T0 := Cputime();
+
+    // Load just the CliffOrd from disk (fast: reads a ~70-byte file).
+    // Set is_norm_euclidean := true directly — all gamma0 records are for
+    // norm-Euclidean, star-invariant orders by construction.
+    O      := clifford_order(ord_lbl);
+    O`is_norm_euclidean := true;
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+
+    stale_labs := [];
+
+    for fname in fnames do
+        fpath := item_dir * fname;
+        raw_lines := [l : l in Split(Read(fpath), "\n") | #l gt 0];
+        if #raw_lines eq 0 then
+            Log(Sprintf("  WARN: empty file %o", fname));
+            continue;
+        end if;
+        line := raw_lines[1];
+
+        // Parse ONLY field 2 (defining_element).  Splitting the full line on
+        // "|" and taking element 2 avoids parsing the large coset-rep fields
+        // (which can be 10KB per record and are ~100x slower to parse).
+        // The filename fname IS the item label in the v2 per-file scheme.
+        fields := Split(line, "|" : IncludeEmpty := true);
+        de_json := LoadJsonb(fields[2]);
+
+        // Convert JSON -> AlgMatElt.
+        D_grp := dejsonify_matrix(cl_mag, de_json);
+        D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+
+        // SNF idempotency check.
+        D_can, _, _ := smith_normal_form_canonical(D, O);
+
+        if D ne D_can then
+            Append(~stale_labs, fname);
+        end if;
+    end for;
+
+    n_stale := #stale_labs;
+    frac    := (n_total gt 0) select RealField(6)!(n_stale / n_total) else 0.0;
+    t_ord   := Cputime(T0);
+    flag    := ((n_stale gt 0) and (frac gt 0.05)) select "*** FLAG ***" else "";
+
+    Log(Sprintf("RESULT  total=%o  stale=%o  frac=%o  t=%os  %o",
+        n_total, n_stale, RealField(4)!frac, RealField(4)!t_ord, flag));
+
+    for lbl in stale_labs do
+        Log(Sprintf("  STALE: %o", lbl));
+    end for;
+
+    total_all +:= n_total;
+    stale_all +:= n_stale;
+    if (n_stale gt 0) and (frac gt 0.05) then
+        Append(~flagged_orders, g0_dir);
+    end if;
+
+    Log("");
+end for;
+
+t_total := Cputime(T_start);
+
+Log("===========================================================");
+pct := (total_all gt 0) select RealField(5)!(100 * stale_all / total_all) else RealField(5)!0;
+Log(Sprintf("GRAND TOTAL: %o records checked, %o stale (%o%%)  [%os]",
+    total_all, stale_all, pct, RealField(4)!t_total));
+Log("");
+
+if #flagged_orders gt 0 then
+    Log("FLAGGED ORDERS (stale_fraction > 5%):");
+    for lbl in flagged_orders do
+        Log(Sprintf("  *** %o", lbl));
+    end for;
+else
+    Log("No orders flagged (all stale fractions <= 5%).");
+end if;
+
+Log("");
+Log("Done.");

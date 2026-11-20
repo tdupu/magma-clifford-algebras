@@ -1,0 +1,94 @@
+// test-step3-per-cusp-ind.mag
+//
+// Probe per-cusp index from cusp_stabilizer on 12.4.
+// For each cusp returned by SLOW cusps() and FAST cusps(), call
+// cusp_stabilizer(SL2O, PSigma, c) and print the ind.
+// Sum each.  Compare to Index(psl2, PSigma) = 240.
+//
+// If fast's per-cusp inds don't sum to 240, that's the bug location.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+data_root := GetEnv("STEP3_DATA_ROOT");
+if data_root eq "" then data_root := "../"; end if;
+SetLMFDBRootFolder(data_root);
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+label     := "2.1.m4.1.2.1.1.2.1.1.12.4";
+SL2O      := clifford_bianchi_group(ord_label);
+O         := clifford_order(SL2O);
+cl        := clifford_algebra(O);
+cl_mag    := get_algebra(cl);
+M2        := MatrixAlgebra(cl_mag, 2);
+data_dir  := get_lmfdb_gamma0_path(O);
+
+X := load_lmfdb_gamma0(Split(Read(data_dir * label), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                : i in [1..2], j in [1..2]];
+_ := Gamma0_fp(SL2O, alpha);
+_, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+T_mat_raw := d_entry["right_transversal_matrix"];
+T_mat     := [M2 ! Eltseq(M) : M in T_mat_raw];
+Gamma0_grp := d_entry["group"];
+incl       := d_entry["inclusion"];
+PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+psl2_quo   := fp_group(SL2O);
+
+target := Index(psl2_quo, PSigma);
+printf "Entry 12.4. Target ind_sum = Index(psl2, PSigma) = %o\n\n", target;
+
+// --- SLOW path
+printf "=== SLOW cusps ===\n";
+slow_csps, slow_mats := cusps(SL2O, PSigma);
+slow_inds := [];
+slow_sum := 0;
+for i in [1..#slow_csps] do
+    c := slow_csps[i];
+    _, ind := cusp_stabilizer(SL2O, PSigma, c);
+    Append(~slow_inds, ind);
+    slow_sum +:= ind;
+    printf "  [%o]  c=%o    ind=%o\n", i, c, ind;
+end for;
+printf "  slow ind_sum = %o   (match target %o? %o)\n\n",
+    slow_sum, target, slow_sum eq target;
+
+// --- FAST path (now populates / hits cache)
+printf "=== FAST cusps ===\n";
+// Clear any cached cusps for this alpha
+if assigned SL2O`gamma0fp_dict
+   and alpha in Keys(SL2O`gamma0fp_dict)
+   and "cusps" in Keys(SL2O`gamma0fp_dict[alpha])
+then
+    d_clear := SL2O`gamma0fp_dict[alpha];
+    Remove(~d_clear, "cusps");
+    Remove(~d_clear, "cusp_matrices");
+    SL2O`gamma0fp_dict[alpha] := d_clear;
+end if;
+
+fast_csps, fast_mats := cusps(SL2O, PSigma
+    : gamma0_defining_matrix := alpha,
+      right_transversal := T_mat);
+fast_inds := [];
+fast_sum := 0;
+for i in [1..#fast_csps] do
+    c := fast_csps[i];
+    _, ind := cusp_stabilizer(SL2O, PSigma, c);
+    Append(~fast_inds, ind);
+    fast_sum +:= ind;
+    in_slow := c in slow_csps;
+    printf "  [%o]  c=%o    ind=%o   (in_slow_set=%o)\n", i, c, ind, in_slow;
+end for;
+printf "  fast ind_sum = %o   (match target %o? %o)\n\n",
+    fast_sum, target, fast_sum eq target;
+
+// --- Sort and align
+sorted_slow := Sort(slow_inds);
+sorted_fast := Sort(fast_inds);
+printf "=== sorted ind sequences ===\n";
+printf "  slow sorted: %o\n", sorted_slow;
+printf "  fast sorted: %o\n", sorted_fast;
+printf "  same multiset? %o\n", sorted_slow eq sorted_fast;
+
+quit;

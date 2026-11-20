@@ -1,0 +1,83 @@
+// make-sub-from-low-index-4.mag
+// For PSL2(ZZ[sqrt(-7)]) (label 2.7): enumerate LowIndexSubgroups up to max_index,
+// compute Schreier presentation for each, write as LMFDBPSL2GrpCliffSub.
+//
+// Segfault avoidance (see test-segfault-05.mag, issue #158): rebuild SL2O
+// every batch (aligned to index boundaries) to reset coset table state.
+// Already-written entries are skipped, so reruns and max_index increases
+// resume safely from where they left off.
+//
+// To expand scope: increase max_index (e.g. 10, 12, 14) and rerun.
+// For other cached orders see DATA/sl2/; duplicate this script, change
+// the clifford_algebra call and the filename suffix.
+
+//
+// Run from magma/make/:
+//   magma make-sub-from-low-index-4.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+do_over   := false;
+max_index := 16;   // increase to expand scope; existing entries are skipped
+
+// ---- Initial call to learn total count and index boundaries ----
+cl_init   := clifford_algebra(Q, [-7]);
+O_init    := get_maximal_orders(cl_init)[1];
+SL2O_init := clifford_bianchi_group(get_label(O_init));
+subs_init := LowIndexSubgroups(fp_group(SL2O_init), max_index);
+n         := #subs_init;
+"Total low-index subgroups up to index", max_index, ":", n;
+
+// Compute the index of each subgroup in the initial enumeration
+psl2_init := fp_group(SL2O_init);
+sub_indices := [Index(psl2_init, subs_init[k]) : k in [1..n]];
+
+// Find batch boundaries: last position where sub_indices[k] < sub_indices[k+1],
+// plus the final position n. Each batch contains all subgroups of one index value.
+batch_ends   := [k : k in [1..n-1] | sub_indices[k] lt sub_indices[k+1]] cat [n];
+batch_starts := [1] cat [batch_ends[i] + 1 : i in [1..#batch_ends - 1]];
+"Number of batches:", #batch_starts;
+
+// ---- Main loop: rebuild SL2O fresh for each batch ----
+for b in [1..#batch_starts] do
+    bs := batch_starts[b];
+    be := batch_ends[b];
+    printf "Batch %o/%o: subgroups %o..%o (index %o)\n",
+        b, #batch_starts, bs, be, sub_indices[bs];
+
+    // Rebuild SL2O from scratch to reset coset table state
+    cl    := clifford_algebra(Q, [-7]);
+    O     := get_maximal_orders(cl)[1];
+    SL2O  := clifford_bianchi_group(get_label(O));
+    psl2  := fp_group(SL2O);
+    subs  := LowIndexSubgroups(psl2, max_index);
+
+    for k in [bs..be] do
+        PSigma := subs[k];
+
+        // Compute Schreier presentation
+        pres, incl, _ := schreier_present_sub(SL2O, PSigma);
+
+        // Check if already written
+        sub_label := get_subgroup_label(SL2O, pres, incl);
+        path := get_lmfdb_psl2_grp_cliff_sub_path(SL2O, sub_label);
+        exists_f, _ := OpenTest(path, "r");
+        if exists_f and not do_over then
+            printf "  [%o] Skipping (exists): %o\n", k, sub_label;
+            continue;
+        end if;
+
+        printf "  [%o] Computing: %o\n", k, sub_label;
+        T0 := Cputime();
+        X  := create_lmfdb_psl2_grp_cliff_sub(SL2O, pres, incl
+              : timing := Sprintf("%o", Cputime(T0)),
+                low_index_number := k);
+        write_lmfdb_psl2_grp_cliff_sub(X : overwrite := do_over);
+        printf "       -> written (%o s)\n", Cputime(T0);
+    end for;
+end for;
+
+"Done.";

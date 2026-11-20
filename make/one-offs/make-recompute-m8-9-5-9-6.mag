@@ -1,0 +1,148 @@
+// make-recompute-m8-9-5-9-6.mag
+//
+// Recompute records 2.2.m8.2.4.1.2.4.1.1.9.5 and .9.6 from scratch.
+// These records are irrecoverably corrupted by a 3-step chain:
+//   (1) set-hash bug scrambled generator order
+//   (2) prior failed repair mixed fp_generators and matrix_generators across both sibling files
+//   (3) both files now carry inconsistent data that no permutation solver can recover
+//
+// Taylor-approved recompute exception (he-0x2w).
+//
+// Strategy: for each label
+//   1. Read the defining_element from the existing disk record (trusted field)
+//   2. Call Gamma0_fp(SL2O, D : redo := true) -- forces full fresh rs_fp recompute,
+//      bypassing the Case A/B shortcuts and any stale cache.
+//   3. Update g0 fields in-place from the freshly populated gamma0fp_dict[D]:
+//      fp_generators, matrix_generators, relations, abelianization, rank, index,
+//      matrix_coset_representatives, fp_coset_representatives.
+//      The label, defining_element, defining_element_label, order, level_norm fields
+//      are left unchanged (they come from the trusted stored record).
+//   4. Write back to disk with overwrite := true.
+//   5. Certify with certify_gamma0_presentation.
+//
+// NOTE: create_lmfdb_object(SL2O, D) is intentionally NOT used here.
+// The .9.6 defining element D_6 = diag(-1+2i, -1-2i) may not be canonical under
+// the current smith_normal_form_canonical (the swap-extended SNF collapses it to the
+// sibling D_5), so get_label(O, D_6) would fail the "alpha must be in canonical SNF"
+// require. We update g0 in-place to avoid that code path (he-rujz).
+//
+// Run from magma/make/one-offs/:  magma make-recompute-m8-9-5-9-6.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+System("mkdir -p logs");
+log_path := "logs/make-recompute-m8-9-5-9-6.log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=======================================================");
+tee("make-recompute-m8-9-5-9-6.mag  (he-0x2w)");
+tee("=======================================================");
+
+ord_lbl := "2.2.m8.2.4.1.2.4.1.1";
+tee("Loading SL2O for " * ord_lbl * " ...");
+T_load := Cputime();
+SL2O   := clifford_bianchi_group(ord_lbl);
+tee(Sprintf("  Loaded in %.1os CPU", Cputime(T_load)));
+
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+sl2_quo := sl2_fp(SL2O);
+
+labels := ["2.2.m8.2.4.1.2.4.1.1.9.5", "2.2.m8.2.4.1.2.4.1.1.9.6"];
+
+for lbl in labels do
+    tee("");
+    tee("--- " * lbl * " ---");
+
+    // Step 1: Read the trusted defining_element from the existing disk record.
+    fpath := get_lmfdb_gamma0_path(O) * lbl;
+    tee("  Reading disk record from " * fpath);
+    g0    := read_lmfdb_gamma0(fpath : single := true)[1];
+
+    // Reconstruct the defining matrix D from the stored json.
+    D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+    D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    tee(Sprintf("  defining_element recovered; pdet = %o", pdet(D)[1]));
+
+    // Step 2: Force full fresh recompute.
+    // redo := true bypasses: (a) the dict cache-hit guard at line 1666,
+    // (b) the Case A SNF conjugation shortcut at line 1674,
+    // (c) the Case B composite-pdet intersection shortcut at line 1690.
+    // The rs_fp method is used (default).
+    tee("  Calling Gamma0_fp( ... : redo := true) -- full rs_fp recompute ...");
+    T0 := Cputime();
+    _, _, _, idx_fresh, T_fresh := Gamma0_fp(SL2O, D : redo := true);
+    cpu := Cputime(T0);
+    tee(Sprintf("  Gamma0_fp completed: index=%o, CPU=%.1os", idx_fresh, cpu));
+
+    // Step 3: Extract fresh presentation data from gamma0fp_dict[D].
+    data   := SL2O`gamma0fp_dict[D];
+    gamma0 := data["group"];
+    incl   := data["inclusion"];
+    ng     := Ngens(gamma0);
+
+    // fp_generators: words in sl2_fp_group generators, G.i indexed (not Generators(G) set-hash).
+    gens_fp  := [Eltseq(sl2_quo ! incl(gamma0.i)) : i in [1..ng]];
+    // matrix_generators: already in dict, G.i indexed.
+    gens_mat := data["matrix_generators"];
+    // relations
+    rels := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(gamma0)];
+    // abelianization
+    gamma0_ab := AbelianQuotient(gamma0);
+    abinv     := Invariants(gamma0_ab);
+    ab_rank   := TorsionFreeRank(gamma0_ab);
+    // transversal
+    stored_T := data["right_transversal_matrix"];
+    idx      := data["index"];
+
+    tee(Sprintf("  ng=%o  #rels=%o  rank=%o  abelianization=%o", ng, #rels, ab_rank, abinv));
+
+    // Step 4: Update g0 fields in-place.
+    // Preserved: label, defining_element, defining_element_label, order, level_norm.
+    // Replaced: fp_generators, matrix_generators, relations, abelianization, rank,
+    //           index, matrix_coset_representatives, fp_coset_representatives.
+    g0`fp_generators              := gens_fp;
+    g0`matrix_generators          := jsonify_matrix_list(cl_mag, gens_mat);
+    g0`relations                  := rels;
+    g0`abelianization             := abinv;
+    g0`rank                       := ab_rank;
+    g0`index                      := idx;
+    g0`matrix_coset_representatives := jsonify_matrix_list(cl_mag, stored_T);
+    g0`fp_coset_representatives   := [];
+
+    // Write back to disk.
+    tee("  Writing to disk (overwrite := true) ...");
+    write_lmfdb_gamma0(g0 : overwrite := true, timing := Sprintf("%.1os", cpu));
+    tee("  Written.");
+
+    // Step 5: Certify the freshly written record.
+    ok, np, nf := certify_gamma0_presentation(SL2O, lbl : verbose := false);
+    tee(Sprintf("  certify_gamma0_presentation: ok=%o  npass=%o  nfail=%o", ok, np, nf));
+
+    if not ok then
+        tee("  ERROR: record still corrupt after recompute! Manual investigation required.");
+        error Sprintf(
+            "Recomputed %o but certify_gamma0_presentation still fails (%o/%o relators fail). This is a bug.",
+            lbl, nf, np + nf);
+    end if;
+
+    tee("  [OK]");
+end for;
+
+tee("");
+tee("=======================================================");
+tee("Both records recomputed and certified clean.");
+tee("=======================================================");
+tee("Done.");
+quit;

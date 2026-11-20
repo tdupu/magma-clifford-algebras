@@ -1,0 +1,321 @@
+// repair-orders.mag — rewrite DATA/orders/ for all known SQUARES algebras using
+// truly maximal orders (maximal_orders(cl), not the old p-maximal version).
+//
+// What this fixes:
+//   1. Non-pipeline files: deletes any DATA/orders/ file whose algebra is not in the
+//      SQUARES pipeline lists (catches non-squarefree sqs and other strays).
+//   2. Stale is_maximal=t: old code used maximal_orders(cl, 2); truly maximal orders
+//      are recomputed. Known example: (-1,-3,-3) had 6 stored files, only 4 are truly
+//      maximal. Stale extras are deleted.
+//   3. Ordinal consistency: canonical ordinal N is assigned by lex sort of
+//      Clifford-algebra basis coordinates within each prelabel group, matching the
+//      algorithm in get_label(O::CliffOrd). Labels are pre-assigned before calling
+//      create_lmfdb_object so that get_label short-circuits, avoiding a redundant
+//      maximal_orders(cl) call per order.
+//
+// SL2 repair (Step 3): DATA/sl2/ files for the 5 dual-order algebras are wiped.
+//   These were generated before canonical ordinals existed and have swapped or
+//   duplicate entries. Regenerate them with make-sl2-2.mag and make-sl2-3.mag.
+//   Affected: 3.1_3 ([-1,-3]), 3.1_7 ([-1,-7]), 3.2_a ([-2,-10]),
+//             3.2_e ([-2,-14]), 3.2_q ([-2,-26]).
+//
+// SQUARES_DIM4 is SKIPPED for Step 2 (no existing files; computation takes hours).
+//
+// Run from magma/make/repair/:  magma repair-orders.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+data_dir := GetLMFDBRootFolder() * "DATA/orders/";
+sl2_dir  := GetLMFDBRootFolder() * "DATA/sl2/";
+
+// ---------------------------------------------------------------------------
+// Local helpers mirroring package-LMFDB.mag internals.  We duplicate them
+// here so we can assign canonical labels from the already-computed ords list
+// without triggering a second maximal_orders(cl) call inside get_label.
+// ---------------------------------------------------------------------------
+
+function lmfdb_make_integral_local(L)
+    G   := GramMatrix(L);
+    den := LCM([Denominator(x) : x in Eltseq(G)]);
+    return LatticeWithGram(Matrix(Integers(), Nrows(G), Ncols(G),
+                                  [Integers()!(den * x) : x in Eltseq(G)]));
+end function;
+
+function order_prelabel_local(O)
+    cl  := get_clifford_algebra(O);
+    qf  := jsonify_quadratic_form(cl);
+    fp  := IntegerToString(#qf[1] + 1) cat "." cat quadratic_form_label(qf);
+    d   := discriminant(O);
+    fp cat:= ".";
+    if d lt 0 then fp cat:= "m"; end if;
+    fp cat:= IntegerToString(AbsoluteValue(d));
+    L_vec, den := vec(O : integral := true);
+    L_ord      := lmfdb_make_integral_local(lattice(O));
+    return fp cat "." cat get_label0(L_vec) cat "." cat get_label0(L_ord);
+end function;
+
+function lex_compare_int_seq_local(a, b)
+    for i in [1..Min(#a, #b)] do
+        if a[i] lt b[i] then return -1; end if;
+        if a[i] gt b[i] then return  1; end if;
+    end for;
+    if #a lt #b then return -1; end if;
+    if #a gt #b then return  1; end if;
+    return 0;
+end function;
+
+function basis_cl_rat_seq_local(O)
+    cl     := get_clifford_algebra(O);
+    coords := &cat[Eltseq(cl ! b) : b in basis(O)];
+    return &cat[[Numerator(Rationals()!x), Denominator(Rationals()!x)] : x in coords];
+end function;
+
+// Returns a parallel sequence labels[i] giving the canonical lmfdb label for ords[i].
+function compute_canonical_labels(ords)
+    n         := #ords;
+    prelabels := [order_prelabel_local(ords[i]) : i in [1..n]];
+    pl_set    := SetToSequence(SequenceToSet(prelabels));
+    Sort(~pl_set);
+    labels := ["" : i in [1..n]];
+    for pl in pl_set do
+        idxs := [i : i in [1..n] | prelabels[i] eq pl];
+        Sort(~idxs, func<a, b | lex_compare_int_seq_local(
+            basis_cl_rat_seq_local(ords[a]), basis_cl_rat_seq_local(ords[b]))>);
+        for k in [1..#idxs] do
+            labels[idxs[k]] := pl cat "." cat IntegerToString(k);
+        end for;
+    end for;
+    return labels;
+end function;
+
+// ---------------------------------------------------------------------------
+// SQUARES lists — inlined from package-make.mag because top-level variables
+// in attached packages are not in scope in external scripts (only intrinsics
+// are exported by AttachSpec).
+// ---------------------------------------------------------------------------
+
+SQUARES_DIM1 := [[-1],[-2],[-3],[-7],[-11]];
+
+SQUARES_NOT_STAR_DIM2 := [[-2,-5],[-1,-6]];
+SQUARES_DIM2 := [
+    [-1,-1],[-1,-2],[-1,-3],[-2,-2],[-2,-3],
+    [-2,-6],[-1,-7],[-1,-10],[-2,-10],
+    [-2,-14],[-2,-26]
+];
+
+SQUARES_NOT_STAR_DIM3 := [[-1,-1,-5],[-2,-2,-5]];
+SQUARES_DIM3 := [
+    [-1,-1,-1],[-1,-1,-2],[-1,-1,-3],[-1,-1,-6],
+    [-1,-2,-2],[-1,-2,-6],[-1,-2,-10],[-1,-2,-26],
+    [-1,-3,-3],[-1,-3,-7],[-1,-6,-6],[-1,-6,-22],
+    [-2,-2,-2],[-2,-2,-3],[-2,-2,-6],
+    [-2,-3,-6],[-2,-3,-14],[-2,-5,-6],[-2,-5,-10]
+];
+
+SQUARES_DIM4 := [[-1,-1,-1,-1]];
+
+// ---------------------------------------------------------------------------
+// Build valid algebra label prefixes from ALL pipeline SQUARES lists.
+// DIM4 is included here only for prefix computation (get_label(cl) is fast).
+// ---------------------------------------------------------------------------
+
+ALL_SQUARES := SQUARES_DIM1
+    cat SQUARES_DIM2 cat SQUARES_NOT_STAR_DIM2
+    cat SQUARES_DIM3 cat SQUARES_NOT_STAR_DIM3
+    cat SQUARES_DIM4;
+
+valid_prefixes := {};
+for sq in ALL_SQUARES do
+    cl := clifford_algebra(Q, sq);
+    Include(~valid_prefixes, get_label(cl));
+end for;
+
+// ---------------------------------------------------------------------------
+// Step 1: Delete DATA/orders/ files not belonging to any pipeline algebra.
+//         This removes non-squarefree sqs files and any other strays.
+// ---------------------------------------------------------------------------
+
+printf "=== Step 1: Delete non-pipeline order files ===\n";
+ls_out := Pipe("ls " * data_dir, "");
+n_step1_deleted := 0;
+for fname in Split(ls_out, "\n") do
+    if #fname eq 0 then continue; end if;
+    ok := false;
+    for pref in valid_prefixes do
+        pref_dot := pref * ".";
+        if #fname ge #pref_dot and fname[1..#pref_dot] eq pref_dot then
+            ok := true; break;
+        end if;
+    end for;
+    if not ok then
+        System("rm -f " * data_dir * fname);
+        printf "  deleted: %o\n", fname;
+        n_step1_deleted +:= 1;
+    end if;
+end for;
+printf "Step 1 done: %o files deleted.\n\n", n_step1_deleted;
+
+// ---------------------------------------------------------------------------
+// Steps 2–5: Wipe SL2/gamma0/subgroups/cbmf for dual-order algebras BEFORE
+//   the slow order regeneration.  This lets the server start SL2/gamma0 regen
+//   scripts in parallel as soon as the wipe completes (seconds), without risk
+//   of those scripts hitting the cache and skipping the bad old files.
+// ---------------------------------------------------------------------------
+
+SL2_WIPE := ["3.1_3", "3.1_7", "3.2_a", "3.2_e", "3.2_q"];
+GAMMA0_WIPE_PREFIXES := ["3.1_3", "3.1_7", "3.2_a", "3.2_e", "3.2_q"];
+gamma0_dir   := GetLMFDBRootFolder() * "DATA/gamma0/";
+subgroups_dir := GetLMFDBRootFolder() * "DATA/subgroups/";
+cbmf_gamma0_dir := GetLMFDBRootFolder() * "DATA/cbmf_gamma0_eigenforms/";
+cbmf_sub_dir    := GetLMFDBRootFolder() * "DATA/cbmf_sub_eigenforms/";
+
+printf "=== Step 2: Wipe SL2 files for dual-order algebras ===\n";
+ls_sl2 := Pipe("ls " * sl2_dir, "");
+sl2_present := SequenceToSet(Split(ls_sl2, "\n"));
+n_sl2_wiped := 0;
+for lbl in SL2_WIPE do
+    if lbl in sl2_present then
+        System("rm -f " * sl2_dir * lbl);
+        printf "  wiped: DATA/sl2/%o\n", lbl;
+        n_sl2_wiped +:= 1;
+    else
+        printf "  absent: DATA/sl2/%o\n", lbl;
+    end if;
+end for;
+printf "Step 2 done: %o SL2 files wiped.\n\n", n_sl2_wiped;
+
+printf "=== Step 3: Wipe gamma0 dirs for dual-order algebras ===\n";
+ls_gamma0 := Pipe("ls " * gamma0_dir, "");
+n_gamma0_wiped := 0;
+for alg in GAMMA0_WIPE_PREFIXES do
+    alg_dot := alg * ".";
+    for dname in Split(ls_gamma0, "\n") do
+        if #dname ge #alg_dot and dname[1..#alg_dot] eq alg_dot then
+            System("rm -rf " * gamma0_dir * dname);
+            printf "  wiped: DATA/gamma0/%o/\n", dname;
+            n_gamma0_wiped +:= 1;
+        end if;
+    end for;
+end for;
+printf "Step 3 done: %o gamma0 dirs wiped.\n\n", n_gamma0_wiped;
+
+printf "=== Step 4: Wipe subgroup dirs for dual-order algebras ===\n";
+ls_subgroups := Pipe("ls " * subgroups_dir, "");
+n_subgroups_wiped := 0;
+for alg in GAMMA0_WIPE_PREFIXES do
+    alg_dot := alg * ".";
+    for dname in Split(ls_subgroups, "\n") do
+        if #dname ge #alg_dot and dname[1..#alg_dot] eq alg_dot then
+            System("rm -rf " * subgroups_dir * dname);
+            printf "  wiped: DATA/subgroups/%o/\n", dname;
+            n_subgroups_wiped +:= 1;
+        end if;
+    end for;
+end for;
+printf "Step 4 done: %o subgroup dirs wiped.\n\n", n_subgroups_wiped;
+
+printf "=== Step 5: Wipe cbmf eigenform dirs for dual-order algebras ===\n";
+ls_cbmf_gamma0 := Pipe("ls " * cbmf_gamma0_dir, "");
+ls_cbmf_sub    := Pipe("ls " * cbmf_sub_dir, "");
+n_cbmf_wiped := 0;
+for alg in GAMMA0_WIPE_PREFIXES do
+    alg_dot := alg * ".";
+    for dname in Split(ls_cbmf_gamma0, "\n") do
+        if #dname ge #alg_dot and dname[1..#alg_dot] eq alg_dot then
+            System("rm -rf " * cbmf_gamma0_dir * dname);
+            printf "  wiped: DATA/cbmf_gamma0_eigenforms/%o/\n", dname;
+            n_cbmf_wiped +:= 1;
+        end if;
+    end for;
+    for dname in Split(ls_cbmf_sub, "\n") do
+        if #dname ge #alg_dot and dname[1..#alg_dot] eq alg_dot then
+            System("rm -rf " * cbmf_sub_dir * dname);
+            printf "  wiped: DATA/cbmf_sub_eigenforms/%o/\n", dname;
+            n_cbmf_wiped +:= 1;
+        end if;
+    end for;
+end for;
+printf "Step 5 done: %o cbmf dirs wiped.\n\n", n_cbmf_wiped;
+
+printf "All bad data wiped. Safe to start SL2/gamma0 regeneration in parallel.\n\n";
+
+// ---------------------------------------------------------------------------
+// Step 6: Rewrite DATA/orders/ for each pipeline algebra (DIM4 skipped).
+// ---------------------------------------------------------------------------
+
+REPAIR_SQUARES := SQUARES_DIM1
+    cat SQUARES_DIM2 cat SQUARES_NOT_STAR_DIM2
+    cat SQUARES_DIM3 cat SQUARES_NOT_STAR_DIM3;
+
+printf "=== Step 2: Repair order files (%o algebras) ===\n", #REPAIR_SQUARES;
+total_written := 0; total_stale_deleted := 0;
+
+for sq in REPAIR_SQUARES do
+    T0 := Cputime();
+    cl     := clifford_algebra(Q, sq);
+    prefix := get_label(cl);
+    pref_dot := prefix * ".";
+
+    // Collect existing order files for this algebra (before rewriting).
+    ls_out2 := Pipe("ls " * data_dir, "");
+    old_files := [];
+    for fname in Split(ls_out2, "\n") do
+        if #fname ge #pref_dot and fname[1..#pref_dot] eq pref_dot then
+            Append(~old_files, fname);
+        end if;
+    end for;
+
+    // Single call to maximal_orders.
+    ords := maximal_orders(cl);
+    T1   := Cputime(T0);
+    avg_t := Sprintf("%o", T1 / Max(1, #ords));
+
+    // Compute canonical labels from the sorted ords without calling get_label(O)
+    // (which would trigger another maximal_orders call per order).
+    labels := compute_canonical_labels(ords);
+
+    // Write order files.  Pre-assign O`label so create_lmfdb_object short-circuits.
+    new_labels := {};
+    for i in [1..#ords] do
+        O := ords[i];
+        O`label := labels[i];
+        X := create_lmfdb_object(O : timing := avg_t);
+        write_textfile("LMFDBCliffOrd", X);
+        Include(~new_labels, labels[i]);
+        total_written +:= 1;
+    end for;
+
+    // Delete stale files (2-maximal orders not reproduced as truly maximal).
+    for fname in old_files do
+        if fname notin new_labels then
+            System("rm -f " * data_dir * fname);
+            printf "  deleted stale: %o\n", fname;
+            total_stale_deleted +:= 1;
+        end if;
+    end for;
+
+    printf "sq=%o  %o order(s)  [t=%os]\n", sq, #ords, Cputime(T0);
+end for;
+
+printf "\nStep 6 done: %o files written, %o stale files deleted.\n\n",
+       total_written, total_stale_deleted;
+
+// ---------------------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------------------
+
+printf "=== Repair complete ===\n";
+printf "  Non-pipeline order files deleted:  %o\n", n_step1_deleted;
+printf "  SL2 files wiped:                   %o\n", n_sl2_wiped;
+printf "  Gamma0 dirs wiped:                 %o\n", n_gamma0_wiped;
+printf "  Subgroup dirs wiped:               %o\n", n_subgroups_wiped;
+printf "  Cbmf dirs wiped:                   %o\n", n_cbmf_wiped;
+printf "  Order files written:               %o\n", total_written;
+printf "  Stale order files deleted:         %o\n", total_stale_deleted;
+printf "\nNext: regenerate wiped data on UPF.\n";
+printf "  make-sl2-2.mag, make-sl2-3.mag\n";
+printf "  make-clifford-euclidean-2.mag (gamma0/subgroups/cbmf for 3.1_3, 3.1_7, 3.2_a, 3.2_e)\n";
+quit;

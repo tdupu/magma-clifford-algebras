@@ -1,0 +1,80 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+
+function snf_coord_key(D, O)
+    c11 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[1][1]))));
+    c22 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[2][2]))));
+    return <c11, c22>;
+end function;
+
+function canonicalize_partition_reps(parts, O)
+    reps := [canonical_snf_of_diagonal(part[1], O) : part in parts];
+    for i in [1..#reps] do
+        for j in [i+1..#reps] do
+            kx := snf_coord_key(reps[i], O);
+            ky := snf_coord_key(reps[j], O);
+            if kx gt ky then
+                tmp := reps[i]; reps[i] := reps[j]; reps[j] := tmp;
+            end if;
+        end for;
+    end for;
+    return reps;
+end function;
+
+"Computing SNF classes for Hurwitz order, pdet = 2..10";
+"Generating alphas (bound_p=7, num_factors=3, bound_det=10)...";
+t0 := Cputime();
+alphas := generate_alphas(O, 7, 3, 10);
+t1 := Cputime();
+"  generated", #alphas, "alphas in", t1-t0, "s";
+
+// Bucket by pdet
+buckets := AssociativeArray();
+for a in alphas do
+    d := Z ! Eltseq(pdet(a))[1];
+    if d ge 2 and d le 10 then
+        if IsDefined(buckets, d) then
+            Append(~buckets[d], a);
+        else
+            buckets[d] := [a];
+        end if;
+    end if;
+end for;
+
+"";
+"pdet  #alphas  #SNF_classes  time(s)";
+"----  -------  ------------  -------";
+for d in [2..10] do
+    if not IsDefined(buckets, d) then
+        d, 0, 0, 0.0;
+        continue;
+    end if;
+    bucket := buckets[d];
+    t2 := Cputime();
+    parts := smith_normal_form_partitions(bucket, O : method := "canonical");
+    reps  := canonicalize_partition_reps(parts, O);
+    t3 := Cputime();
+    d, #bucket, #reps, t3-t2;
+end for;
+
+"";
+"Detail: canonical SNF keys per pdet";
+for d in [2..10] do
+    if not IsDefined(buckets, d) then continue; end if;
+    parts := smith_normal_form_partitions(buckets[d], O : method := "canonical");
+    reps  := canonicalize_partition_reps(parts, O);
+    "";
+    "pdet =", d, "  (", #reps, "classes )";
+    for D in reps do
+        "  ", snf_coord_key(D, O);
+    end for;
+end for;
+
+"";
+"Total time:", Cputime()-t0, "s";

@@ -1,0 +1,104 @@
+// test-he-1hq-n1-stopping.mag
+//
+// Regression test for the Hecke-module stopping condition (he-1hq):
+// incremental_hecke_decomposition must short-circuit when the module
+// dimension n = TorsionFreeRank(manin_symbols_tf(MS)) is <= 1 — a module of
+// dim <= 1 is trivially decomposed (Taylor 2026-06-23: "The only time we need
+// to do a decomposition is if the hecke-module has dimension bigger than
+// one"). homological_rank is NOT the stopping invariant.
+//
+// Pre-fix failure mode (master @ 9c6d40c): with n = 1 the dim-1 workspace
+// entry never enters the BFS while-loop (its guard requires dim > 1) but
+// remains in `workspace`, so the exhausted-block check errors with
+//   "incremental_hecke_decomposition: exhausted-block fired"
+// on a trivially-decomposed module.
+//
+// Cases (all Gaussian gamma0, small index — DATA/gamma0 fixtures):
+//   A. n = 1  (2.1.m4.1.2.1.1.2.1.1.3.1,  index 10): returns exactly one
+//      trivially-finalized Q-line record consuming zero primes.  THE FIX.
+//   B. n = 0  (2.1.m4.1.2.1.1.2.1.1.2.2,  index 1):  returns [] (existing
+//      behavior preserved).
+//
+// The n > 1 path is byte-identical after this fix (early return only) and is
+// covered by README-tests/test-42-incremental-hecke-decomposition.mag on
+// Γ₀(23) (n = 3, 1 Q-line + Galois pair). NOTE: that block is currently red
+// on master for an unrelated reason — farey_cycles_v2 under-generates
+// relations on large-index groups (he-czep; live n = 123 vs stored 3 at
+// index 530), fix in flight on polecat/gt-db66. No small-index n >= 2
+// Gaussian gamma0 fixture is usable here: small-index n >= 2 items all have
+// composite pdet (slow lattice-of-subgroups Gamma0_fp reconstruction) or are
+// pure-Eisenstein pairs that never separate (T_p grind to iter_max).
+//
+// Run from magma/test/:  magma -b test-he-1hq-n1-stopping.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_lbl := "2.1.m4.1.2.1.1.2.1.1";
+
+printf "===================================================================\n";
+printf "he-1hq stopping-condition regression (module dim <= 1)\n";
+printf "===================================================================\n";
+
+t0 := Cputime();
+SL2O := clifford_bianchi_group(order_lbl);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_mag, 2);
+printf "[load] SL2O loaded in %o s\n", Cputime(t0);
+
+// Load a stored gamma0 item, rebuild PSigma, return <MS, n, level_norm>.
+function gamma0_ms(SL2O, cl_mag, M2, order_lbl, g0_lbl)
+    fpath := "../DATA/gamma0/" * order_lbl * "/" * g0_lbl;
+    X := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    _     := Gamma0_fp(SL2O, D);
+    ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+    assert ok;
+    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+    n  := TorsionFreeRank(manin_symbols_tf(MS));
+    assert n eq X`manin_rank;   // stored vs live sanity
+    return MS, n, X`level_norm;
+end function;
+
+// --- Case A: n = 1 — the fix ----------------------------------------------
+g0_A := order_lbl * ".3.1";
+printf "\n=== CASE A: n = 1 (%o) ===\n", g0_A;
+t_A := Cputime();
+MS_A, n_A, lvl_A := gamma0_ms(SL2O, cl_mag, M2, order_lbl, g0_A);
+printf "[A] n = %o, level_norm = %o (MS in %o s)\n", n_A, lvl_A, Cputime(t_A);
+assert n_A eq 1;
+
+recs_A := incremental_hecke_decomposition(MS_A, lvl_A : label := g0_A);
+printf "[A] #recs = %o\n", #recs_A;
+assert #recs_A eq 1;
+V_A, kind_A, primes_A, eigs_A := Explode(recs_A[1]);
+printf "[A] kind=%o dim=%o primes_used=%o #eigs=%o\n",
+       kind_A, Dimension(V_A), primes_A, #eigs_A;
+assert kind_A eq "Q-line";
+assert Dimension(V_A) eq 1;
+assert V_A eq VectorSpace(Q, 1);     // the whole space, not a proper subspace
+assert primes_A eq [Z | ];           // zero primes consumed
+assert #eigs_A eq 0;                 // no eigenvalue data claimed
+printf "[A] PASS — trivially decomposed, no primes consumed\n";
+
+// --- Case B: n = 0 — preserved behavior ------------------------------------
+g0_B := order_lbl * ".2.2";
+printf "\n=== CASE B: n = 0 (%o) ===\n", g0_B;
+MS_B, n_B, lvl_B := gamma0_ms(SL2O, cl_mag, M2, order_lbl, g0_B);
+printf "[B] n = %o, level_norm = %o\n", n_B, lvl_B;
+assert n_B eq 0;
+
+recs_B := incremental_hecke_decomposition(MS_B, lvl_B : label := g0_B);
+printf "[B] #recs = %o\n", #recs_B;
+assert #recs_B eq 0;
+printf "[B] PASS — empty space returns []\n";
+
+printf "\n===================================================================\n";
+printf "ALL CASES PASS (he-1hq stopping condition)\n";
+printf "===================================================================\n";
+quit;

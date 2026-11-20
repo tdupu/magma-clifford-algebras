@@ -1,0 +1,106 @@
+// test-snfs-up-to-scaling-02.mag
+//
+// Extended version of test-snfs-up-to-scaling.mag.
+// Adds per-row arithmetic properties of n (omega, d, coprime_pairs) so
+// Python can fit complexity models directly from the TSV without recomputing.
+//
+// Output TSV columns:
+//   n, total_snfs, new_snfs, omega_n, d_n, coprime_pairs_n, incr_dt_s, cumul_dt_s
+//
+// omega_n        = number of distinct prime factors of n
+// d_n            = number of divisors of n
+// coprime_pairs_n = number of coprime pairs (a,b) with a<b, a*b=n, gcd(a,b)=1
+//                  (= the number of iterations in the composite branch of snfs_up_to)
+//
+// Run from magma/test/:
+//   magma test-snfs-up-to-scaling-02.mag
+//   N_MAX=100 magma test-snfs-up-to-scaling-02.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+n_max_str := GetEnv("N_MAX");
+N_MAX := (#n_max_str gt 0) select StringToInteger(n_max_str) else 50;
+printf "== snfs_up_to scaling test v02 (N_MAX=%o) ==\n\n", N_MAX;
+
+// Number of distinct prime factors of n
+function omega_n(n)
+    return #Factorization(n);
+end function;
+
+// Number of divisors of n
+function d_n(n)
+    fac := Factorization(n);
+    return &*[e[2] + 1 : e in fac];
+end function;
+
+// Number of coprime pairs (a,b) with 1 < a < b, a*b=n, gcd(a,b)=1
+function coprime_pairs(n)
+    count := 0;
+    for a in Divisors(n) do
+        if a le 1 then continue; end if;
+        b := Z!(n div a);
+        if a ge b then break; end if;
+        if GCD(a, b) eq 1 then count +:= 1; end if;
+    end for;
+    return count;
+end function;
+
+procedure run_scaling(O, order_name)
+    out_path := "/tmp/snfs-scaling-" * order_name * "-02.tsv";
+    fp := Open(out_path, "w");
+    Puts(fp, "n\ttotal_snfs\tnew_snfs\tomega_n\td_n\tcoprime_pairs_n\tincr_dt_s\tcumul_dt_s");
+    Flush(fp);
+
+    printf "Order: %o (%o)\n", get_label(O), order_name;
+    printf "%-4o %8o %8o %6o %5o %15o %12o %12o\n",
+        "n", "total", "new", "omega", "d(n)", "coprime_pairs", "incr_dt(s)", "cumul_dt(s)";
+    printf "%o\n", "-" ^ 75;
+
+    cumul_dt := 0.0;
+    prev_count := 0;
+
+    for n in [2..N_MAX] do
+        t0 := Cputime();
+        snfs_by_det, _ := snfs_up_to(O, n);
+        dt := Cputime() - t0;
+        cumul_dt +:= dt;
+
+        total := &+[#snfs_by_det[k] : k in Keys(snfs_by_det) | k le n];
+        new_snfs := total - prev_count;
+        prev_count := total;
+
+        om := omega_n(n);
+        dn := d_n(n);
+        cp := coprime_pairs(n);
+
+        printf "%-4o %8o %8o %6o %5o %15o %12o %12o\n",
+            n, total, new_snfs, om, dn, cp, dt, cumul_dt;
+
+        line := Sprintf("%o\t%o\t%o\t%o\t%o\t%o\t%o\t%o",
+            n, total, new_snfs, om, dn, cp, dt, cumul_dt);
+        Puts(fp, line);
+        Flush(fp);
+    end for;
+
+    printf "\nTSV saved to %o\n\n", out_path;
+    delete fp;
+end procedure;
+
+// Hurwitz order (the slow one — main focus of the study)
+cl3 := clifford_algebra(3, Q);
+O3  := get_maximal_orders(cl3)[1];
+printf "=== Hurwitz ===\n";
+run_scaling(O3, "hurwitz");
+
+// Gaussian order (fast comparison)
+cl2 := clifford_algebra(2, Q);
+O2  := get_maximal_orders(cl2)[1];
+printf "=== Gaussian ===\n";
+run_scaling(O2, "gaussian");
+
+printf "== scaling test v02 complete ==\n";
+quit;

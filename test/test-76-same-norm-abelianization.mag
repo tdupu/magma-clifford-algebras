@@ -1,0 +1,99 @@
+// test-76-same-norm-abelianization.mag
+//
+// Reproduces the observation from issue #76 (Adam Logan):
+// Let I = (2+i), J = (3+2i), J' = (3-2i) in Z[i].
+// Then IJ = 4+7i and IJ' = 8-i both have norm 65, but
+//   Gamma0(IJ)  has INFINITE abelianization
+//   Gamma0(IJ') has FINITE abelianization
+//
+// This shows that the alpha-factorization labeling is NOT well-defined
+// in general: swapping one prime above a rational prime for another
+// can change the isomorphism type of Gamma0(alpha).
+//
+// Runtime: Gamma0_fp at pdet=65 is not cached; expect ~5-15 min total.
+//
+// Run from magma/test/:  magma test-76-same-norm-abelianization.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ── Setup ────────────────────────────────────────────────────────────────────
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := get_clifford_order(SL2O);
+cl     := get_clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// Basis: cl_mag.1 = 1 (scalar), cl_mag.2 = i (imaginary unit, squares to -1)
+one  := cl_mag.1;
+im   := cl_mag.2;
+zero := 0 * one;
+
+// I = 2+i (norm 5, prime in Z[i])
+// J = 3+2i (norm 13, prime in Z[i])
+// J' = 3-2i (norm 13, the conjugate prime)
+// IJ  = (2+i)(3+2i) = 4+7i  (norm 65)
+// IJ' = (2+i)(3-2i) = 8-i   (norm 65)
+
+alpha1 := M2 ! [4*one + 7*im, zero, zero, one];   // IJ  = 4+7i
+alpha2 := M2 ! [8*one + (-1)*im, zero, zero, one]; // IJ' = 8-i
+
+norm1 := Z ! Norm(alpha1[1,1]);
+norm2 := Z ! Norm(alpha2[1,1]);
+Sprintf("alpha1 = IJ  = 4+7i,  norm = %o", norm1);
+Sprintf("alpha2 = IJ' = 8-i,   norm = %o", norm2);
+require norm1 eq 65 : "norm(alpha1) should be 65";
+require norm2 eq 65 : "norm(alpha2) should be 65";
+
+// ── Gamma0(IJ) ───────────────────────────────────────────────────────────────
+
+"";
+"--- Computing Gamma0(IJ = 4+7i) ---";
+t1 := Cputime();
+G1, _, _ := Gamma0_fp(SL2O, alpha1);
+Sprintf("  Done in %.1o s", Cputime(t1));
+
+A1   := AbelianQuotient(G1);
+inv1 := Invariants(A1);
+tfr1 := TorsionFreeRank(A1);
+Sprintf("  AbelianQuotient invariants: %o", inv1);
+Sprintf("  TorsionFreeRank: %o  (%o abelianization)",
+    tfr1, tfr1 gt 0 select "INFINITE" else "finite");
+
+// ── Gamma0(IJ') ──────────────────────────────────────────────────────────────
+
+"";
+"--- Computing Gamma0(IJ' = 8-i) ---";
+t2 := Cputime();
+G2, _, _ := Gamma0_fp(SL2O, alpha2);
+Sprintf("  Done in %.1o s", Cputime(t2));
+
+A2   := AbelianQuotient(G2);
+inv2 := Invariants(A2);
+tfr2 := TorsionFreeRank(A2);
+Sprintf("  AbelianQuotient invariants: %o", inv2);
+Sprintf("  TorsionFreeRank: %o  (%o abelianization)",
+    tfr2, tfr2 gt 0 select "INFINITE" else "finite");
+
+// ── Verify the issue-#76 observation ─────────────────────────────────────────
+
+"";
+"--- Checking issue-#76 observation ---";
+if not (tfr1 gt 0) then
+    printf "FAIL: Gamma0(IJ) should have infinite abelianization but TorsionFreeRank = %o\n", tfr1;
+    assert false;
+end if;
+if not (tfr2 eq 0) then
+    printf "FAIL: Gamma0(IJ') should have finite abelianization but TorsionFreeRank = %o\n", tfr2;
+    assert false;
+end if;
+"  Gamma0(IJ)  has infinite abelianization. PASS";
+"  Gamma0(IJ') has finite abelianization.   PASS";
+"  Observation confirmed: same-norm primes give non-isomorphic Gamma0 subgroups.";
+
+"";
+printf "test-76-same-norm-abelianization.mag: OK\n";

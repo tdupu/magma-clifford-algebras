@@ -1,0 +1,225 @@
+// test-transversal-algo-poc.mag
+//
+// POC for bead he-xw0k: transversal-finder for Γ₀(α) ⊆ SL₂(O) via
+// the a·b⁻¹ ∈ Γ₀(α) coset-detection primitive (Taylor 2026-06-23 sketch).
+//
+// Algorithm spec: ~/gt/tmp-for-taylor/he-xw0k-codex-algorithm/transversal-algo-APPROVED.md
+// Predicate reference: polecat/he-ebkt @ latex/scratch/he-ebkt-predicate-random-method-2026-06-24.md
+//
+// Run from magma/test/:  magma test-transversal-algo-poc.mag
+//
+// What it does:
+//  1. Constructs SL₂(O) for Gaussian integers (label 2.1).
+//  2. For a small panel of α ∈ M₂(O), computes the ground-truth
+//     transversal via Gamma0_fp(...:method:="rs_fp") (the default).
+//  3. Runs the A0 random-walk transversal-finder using the same
+//     Gamma0_test primitive.
+//  4. Verifies A0's output via is_right_transversal (3-condition check),
+//     matches |T_A0| against |T_truth|, and reports timing.
+//
+// Success criteria per bead spec: demonstrate viability on the small
+// panel — A0 recovers the correct transversal index and passes
+// is_right_transversal for every panel item.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+
+// ============================================================
+// A0: random-walk right-transversal finder (spec §"Algorithm A0")
+// ============================================================
+//
+// INPUTS
+//  SL2O            -- GrpPSL2Cliff, the parent group
+//  alpha           -- AlgMatElt over the underlying Clifford algebra
+//  target_index    -- RngIntElt, expected |T| (0 = unknown, use streak)
+//  len             -- RngIntElt, max sampled word length
+//  batch_size      -- RngIntElt, samples per word-length round
+//  streak_bound    -- RngIntElt, halt after this many consecutive-miss samples
+//
+// OUTPUT
+//  T          -- SeqEnum of AlgMatElt, the transversal
+//  T_inv      -- SeqEnum of AlgMatElt, elementwise inverses
+//  Twords     -- SeqEnum of SeqEnum[RngIntElt], word-in-S producing T[i]
+//  drew       -- RngIntElt, total samples drawn
+//  halted     -- MonStgElt, "target_index" | "streak" | "exhausted"
+function find_transversal_A0(SL2O, alpha, target_index, len, batch_size, streak_bound)
+    O_loc := get_clifford_order(SL2O);
+    Gamma0_test := get_Gamma0_test(O_loc, alpha);
+
+    // S = mat_gens ∪ mat_gens⁻¹ (matches package-grpcliff.mag:1831-1832)
+    mat_gens := [m : m in matrix_generators(SL2O)];
+    S        := mat_gens cat [g^(-1) : g in mat_gens];
+    n_S      := #S;
+    // inv_seq[i] = index of S[i]^(-1) inside S
+    inv_seq  := [0 : _ in S];
+    for i in [1..n_S] do
+        for j in [1..n_S] do
+            if S[j] eq S[i]^(-1) then
+                inv_seq[i] := j;
+                break;
+            end if;
+        end for;
+    end for;
+    error if exists{i : i in [1..n_S] | inv_seq[i] eq 0},
+        "A0: could not compute inv_seq — S not closed under inversion";
+
+    // Identity is the canonical rep of Γ₀(α)·I = Γ₀(α).
+    Id2 := Parent(alpha) ! 1;
+    T      := [Id2];
+    T_inv  := [Id2];
+    Twords := [[Z|]];
+
+    drew   := 0;
+    streak := 0;
+    halted := "exhausted";
+
+    for L in [1..len] do
+        for _ in [1..batch_size] do
+            // Sample a reduced word cseq of length L in S.
+            // Reduced means cseq[k+1] ≠ inv_seq[cseq[k]].
+            cseq := [Random(1, n_S)];
+            for k in [2..L] do
+                nxt := Random(1, n_S - 1);
+                if nxt ge inv_seq[cseq[k-1]] then nxt +:= 1; end if;
+                Append(~cseq, nxt);
+            end for;
+
+            c     := &*[S[j] : j in cseq];
+            c_inv := &*[S[inv_seq[cseq[k]]] : k in [L..1 by -1]];   // = c^-1
+            drew  +:= 1;
+
+            // Same-coset check: does c fall into Γ₀(α)·T[i] for some i?
+            hit := 0;
+            for i in [1..#T] do
+                if Gamma0_test(c * T_inv[i], T[i] * c_inv) then
+                    hit := i; break;
+                end if;
+            end for;
+
+            if hit eq 0 then
+                Append(~T,      c);
+                Append(~T_inv,  c^(-1));
+                Append(~Twords, cseq);
+                streak := 0;
+                if target_index gt 0 and #T eq target_index then
+                    halted := "target_index";
+                    return T, T_inv, Twords, drew, halted;
+                end if;
+            else
+                streak +:= 1;
+                if streak ge streak_bound then
+                    halted := "streak";
+                    return T, T_inv, Twords, drew, halted;
+                end if;
+            end if;
+        end for;
+    end for;
+
+    return T, T_inv, Twords, drew, halted;
+end function;
+
+
+// ============================================================
+// Ground-truth transversal from Gamma0_fp (method:="rs_fp")
+// ============================================================
+function truth_transversal(SL2O, alpha)
+    _ := Gamma0_fp(SL2O, alpha);   // populates SL2O`gamma0fp_dict[alpha]
+    d := SL2O`gamma0fp_dict[alpha];
+    return d["right_transversal_matrix"], d["index"];
+end function;
+
+
+// ============================================================
+// Panel: (label, alpha_ctor, human_name)
+// ============================================================
+//
+// Gaussian integers Z[i]. Non-central α (per corner-case-1 note in spec,
+// central α trivially gives Γ₀(α) = SL2O with index 1 — not a
+// meaningful POC case).
+
+printf "\n============================================================\n";
+printf "test-transversal-algo-poc.mag  (bead he-xw0k)\n";
+printf "============================================================\n\n";
+
+cl := clifford_algebra(Q, [-1]);         // Z[i], label 2.1
+O  := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+cl_o   := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_o, 2);
+
+// Panel: small non-central diagonal α with modest pdet.
+// Splitting behavior of rational p in Z[i]:
+//    2 ramified: (2) = (1+i)^2 · unit
+//    3 inert:    (3) is prime in Z[i]
+//    5 split:    (5) = (2+i)(2-i)
+// For α = diag(p, 1), the conjugation condition α⁻¹·g·α ∈ M2(O)
+// unfolds to b ≡ 0 mod p — the "upper-triangular mod p" congruence
+// subgroup — so the index equals |P¹(Z[i]/p)|.
+panel := [
+    <"alpha = [[2,0],[0,1]] (pdet=2, 2 ramified in Z[i])",  M2 ! [cl_o | 2, 0, 0, 1]>,
+    <"alpha = [[3,0],[0,1]] (pdet=3, 3 inert in Z[i])",     M2 ! [cl_o | 3, 0, 0, 1]>,
+    <"alpha = [[5,0],[0,1]] (pdet=5, 5 split in Z[i])",     M2 ! [cl_o | 5, 0, 0, 1]>
+];
+
+// POC parameters — small and fast; A0 is the point, not benchmarking.
+LEN          := 20;
+BATCH_SIZE   := 200;
+STREAK_BOUND := 1000;
+
+ok_all   := true;
+n_panel  := #panel;
+
+for k in [1..n_panel] do
+    name  := panel[k, 1];
+    alpha := panel[k, 2];
+    printf "\n--- Panel item %o/%o: %o ---\n", k, n_panel, name;
+
+    // Ground truth
+    t0 := Cputime();
+    T_truth, N_truth := truth_transversal(SL2O, alpha);
+    dt_truth := Cputime() - t0;
+    printf "  Truth (rs_fp): index=%o, |T_truth|=%o, time=%.3o s\n",
+           N_truth, #T_truth, dt_truth;
+
+    // A0 with target_index
+    t0 := Cputime();
+    T_a0, _, _, drew, halted := find_transversal_A0(SL2O, alpha, N_truth,
+                                                    LEN, BATCH_SIZE, STREAK_BOUND);
+    dt_a0 := Cputime() - t0;
+    printf "  A0 (target=%o):  |T_A0|=%o, samples=%o, halted=%o, time=%.3o s\n",
+           N_truth, #T_a0, drew, halted, dt_a0;
+
+    // Verify A0's transversal via the 3-condition check
+    Gamma0_test := get_Gamma0_test(get_clifford_order(SL2O), alpha);
+    mem := func<M | Gamma0_test(M, M^(-1))>;
+    ok  := is_right_transversal(SL2O, mem, T_a0);
+    printf "  is_right_transversal(A0 output): %o\n", ok;
+
+    // Index match
+    idx_match := (#T_a0 eq N_truth);
+    printf "  index match: %o (A0=%o, truth=%o)\n", idx_match, #T_a0, N_truth;
+
+    item_ok := ok and idx_match and (halted eq "target_index");
+    if not item_ok then
+        ok_all := false;
+        printf "  *** FAIL for this panel item ***\n";
+    end if;
+end for;
+
+printf "\n============================================================\n";
+if ok_all then
+    printf "test-transversal-algo-poc: OK — A0 recovers the correct\n";
+    printf "  transversal on all %o panel items (verified via\n", n_panel;
+    printf "  is_right_transversal + index-match against rs_fp).\n";
+else
+    printf "test-transversal-algo-poc: FAIL — see per-item output above.\n";
+    printf "  Note: A0 is a random-walk algorithm; failure may be a bad\n";
+    printf "  seed. Re-run before deducing a real bug.\n";
+end if;
+printf "============================================================\n\n";
+
+quit;

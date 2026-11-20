@@ -1,0 +1,149 @@
+// test-30-hecke-abelianization.mag — README coverage for:
+//   "Hecke operators on abelianizations (group-theoretic, issue #129)"
+//   "Fast Hecke operators on stored Gamma0 subgroups (issue #322)"
+//
+// Part 1: Exercises hecke_operator / hecke_matrix / hecke_matrix_tf on a
+// rank-2 subgroup found via low_index_subgroups_fp.
+// Part 2: Exercises hecke_operator_gamma0_fast on Gamma0(level 11) from
+// gamma0fp_dict — returns 1x1 Q-matrix; checks T_3 = -5, T_7 = -10 (Cremona).
+//
+// Requires DATA/sl2/2.1 (both parts); DATA/gamma0/ (Part 2 only).
+// Run from magma/test/README-tests/:  magma test-30-hecke-abelianization.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+sl2_path := get_data_folder() * "sl2/2.1";
+ok, _ := OpenTest(sl2_path, "r");
+if not ok then
+    printf "test-30: no sl2 data — SKIP\n";
+    printf "test-30-hecke-abelianization.mag: OK\n";
+    quit;
+end if;
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+// Find the first rank-2 subgroup at index <= 13.  Fast: ~0.02 s.
+t0 := Cputime();
+li := low_index_subgroups_fp(SL2O, <1, 13>);
+rank2 := [H : H in li | TorsionFreeRank(AbelianQuotient(H)) ge 2];
+require #rank2 gt 0 : "no rank-2 subgroup found at index <= 13";
+PSigma := rank2[1];
+printf "test-30: low_index in %.1o s  |rank2|=%o\n", Cputime(t0), #rank2;
+printf "test-30: PSigma index=%o  ab_inv=%o\n",
+    Index(fp_group(SL2O), PSigma),
+    AbelianInvariants(AbelianQuotient(PSigma));
+
+// Two conjugate Hecke primes above 5: diag(2+i, 1) and diag(1+2i, 1).
+alpha := M2 ! [cl_mag | 2 + cl_mag.2, 0, 0, 1];
+beta  := M2 ! [cl_mag | 1 + 2*cl_mag.2, 0, 0, 1];
+
+// hecke_operator: Map PSigma^ab -> PSigma^ab
+t0 := Cputime();
+T_a := hecke_operator(SL2O, PSigma, alpha);
+T_b := hecke_operator(SL2O, PSigma, beta);
+printf "test-30: hecke_operator x2: %.1o s\n", Cputime(t0);
+
+assert Type(T_a) eq Map;
+assert Type(Domain(T_a)) eq GrpAb;
+assert Codomain(T_a) eq Domain(T_a);
+
+// hecke_matrix_tf: 2x2 integer matrices on the torsion-free part.
+M_a := hecke_matrix_tf(SL2O, PSigma, alpha);
+M_b := hecke_matrix_tf(SL2O, PSigma, beta);
+assert NumberOfRows(M_a) eq 2;
+assert NumberOfRows(M_b) eq 2;
+printf "test-30: M(2+i)  = %o\n", M_a;
+printf "test-30: M(1+2i) = %o\n", M_b;
+
+// T(1+2i) is non-zero for rank2[1].
+assert M_b ne Matrix(Z, 2, 2, [0,0,0,0]);
+printf "test-30: M(1+2i) non-zero OK\n";
+
+// Commutativity: [T(2+i), T(1+2i)] = 0.
+assert M_a * M_b eq M_b * M_a;
+printf "test-30: commutativity OK\n";
+
+// Caching: second call is instant.
+T_a2 := hecke_operator(SL2O, PSigma, alpha);
+assert T_a eq T_a2;
+printf "test-30: cache hit OK\n";
+
+// --- hecke_operator_gamma0_fast + Manin symbols agreement (issue #322) ---
+// Loads a single Gamma0 entry (level 11) — avoids the 22-min load_gamma0_data.
+// Requires DATA/gamma0/2.1.m4.1.2.1.1.2.1.1/ — skip gracefully if absent.
+alpha0 := M2 ! [cl_mag | -11, 0, 0, -1];
+g0_fpath := get_lmfdb_gamma0_path(SL2O, alpha0);
+ok2, _ := OpenTest(g0_fpath, "r");
+if not ok2 then
+    printf "test-30: no gamma0 data for level 11 — skipping hecke_operator_gamma0_fast\n";
+else
+    // Reconstruct a single gamma0fp_dict entry from the stored file.
+    t0 := Cputime();
+    X  := read_lmfdb_gamma0(g0_fpath : single := true)[1];
+    if not assigned SL2O`gamma0fp_dict then SL2O`gamma0fp_dict := AssociativeArray(); end if;
+    sl2quo := sl2_fp(SL2O);
+    F      := FreeGroup(#X`fp_generators);
+    gamma0, _ := quo<F | X`relations>;
+    incl   := hom<gamma0 -> sl2quo | [&*[sl2quo.x : x in y] : y in X`fp_generators]>;
+    gm     := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_generators)];
+    rm     := [M2 ! Eltseq(m) : m in dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives)];
+    d30 := AssociativeArray();
+    d30["group"] := gamma0; d30["inclusion"] := incl;
+    d30["matrix_generators"] := gm; d30["index"] := X`index;
+    d30["right_transversal_matrix"] := rm;
+    SL2O`gamma0fp_dict[alpha0] := d30;
+    printf "test-30: level 11 gamma0 entry loaded: %.1o s\n", Cputime(t0);
+
+    alpha3 := M2 ! [cl_mag | 3, 0, 0, 1];
+    alpha7 := M2 ! [cl_mag | 7, 0, 0, 1];
+
+    // --- Fast path (group-theoretic) ---  SLOW ~25s for BFS+Schreier on first call
+    t0 := Cputime();
+    H3 := hecke_operator_gamma0_fast(SL2O, alpha0, alpha3);
+    printf "test-30: gamma0_fast T_3: %.1o s\n", Cputime(t0);
+    assert Nrows(H3) eq 1;
+    assert H3[1][1] eq -5;   // Cremona 11.2.a.a: a_3 = -5
+    printf "test-30: fast T_3 = %o  OK\n", H3[1][1];
+
+    t0 := Cputime();
+    H7 := hecke_operator_gamma0_fast(SL2O, alpha0, alpha7);  // reuses cached BFS+presentation
+    printf "test-30: gamma0_fast T_7: %.1o s\n", Cputime(t0);
+    assert H7[1][1] eq -10;  // Cremona 11.2.a.a: a_7 = -10
+    printf "test-30: fast T_7 = %o  OK\n", H7[1][1];
+
+    H3b := hecke_operator_gamma0_fast(SL2O, alpha0, alpha3);
+    assert H3b eq H3;
+    printf "test-30: gamma0_fast cache hit OK\n";
+
+    // --- Slow path (Manin symbols, reference) ---
+    PSigma2 := SL2O`sl2_to_psl2_fp(d30["inclusion"](d30["group"]));
+    t0 := Cputime();
+    MS := modular_symbols(PSigma2, SL2O
+              : method := "farey_cycles_v2", gamma0_defining_matrix := alpha0);
+    A3 := hecke_matrix_tf(MS, alpha3);
+    A7 := hecke_matrix_tf(MS, alpha7);
+    printf "test-30: Manin symbols T_3,T_7: %.1o s\n", Cputime(t0);
+    printf "test-30: slow T_3 = %o  slow T_7 = %o\n", A3[1][1], A7[1][1];
+
+    // --- Agreement: fast cusp-form eigenvalues appear in Manin charpoly ---
+    // The group-theoretic module (rank r) is smaller than the Manin tf module
+    // (rank = hrank + #cusps - 1).  Eisenstein parts may differ; cusp-form
+    // eigenvalues must agree, so cpH3 | cpA3 and cpH7 | cpA7.
+    cpH3 := CharacteristicPolynomial(ChangeRing(H3, Integers()));
+    cpA3 := CharacteristicPolynomial(A3);
+    ok3, _ := IsDivisibleBy(cpA3, cpH3);
+    assert ok3;
+    cpH7 := CharacteristicPolynomial(ChangeRing(H7, Integers()));
+    cpA7 := CharacteristicPolynomial(A7);
+    ok7, _ := IsDivisibleBy(cpA7, cpH7);
+    assert ok7;
+    printf "test-30: fast charpoly divides Manin charpoly  OK\n";
+end if;
+
+printf "test-30-hecke-abelianization.mag: OK\n";

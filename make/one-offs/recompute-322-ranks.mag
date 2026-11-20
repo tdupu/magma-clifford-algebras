@@ -1,0 +1,46 @@
+/*
+recompute-322-ranks.mag
+  One-off: recompute ranks for Q(sqrt(-7)) Gamma0(.12.2) using the fixed
+  make_gamma0_ranks_single (homological_rank now from relative_h1, not
+  the Manin formula). Confirms hom_rank=0, not 1.
+
+  Group: 2.7.m7.28.14.1.7.7.1.1.12.2
+    index=10, num_cusps=2, ab_rank=2
+    Old (wrong): manin_rank=2, homological_rank=1
+    Expected:    manin_rank=2, homological_rank=0
+
+Run from magma/make/one-offs/:  magma recompute-322-ranks.mag
+*/
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.2";
+
+T0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+printf "SL2O loaded. CPU=%.2os\n", Cputime(T0);
+
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+printf "Loaded %o: stored hom_rank=%o manin_rank=%o num_cusps=%o\n",
+    gamma0_label, X`homological_rank, X`manin_rank, X`num_cusps;
+
+printf "Recomputing via make_gamma0_ranks_single (do_over:=true)...\n";
+make_gamma0_ranks_single(SL2O, X : do_over := true);
+printf "Done. CPU=%.2os\n\n", Cputime(T0);
+
+printf "After fix:\n";
+printf "  homological_rank = %o  (expected 0)\n", X`homological_rank;
+printf "  manin_rank       = %o  (expected 2)\n", X`manin_rank;
+printf "  num_cusps        = %o  (expected 2)\n", X`num_cusps;
+
+assert X`homological_rank eq 0;
+assert X`manin_rank eq 2;
+assert X`num_cusps eq 2;
+
+printf "\nrecompute-322-ranks.mag: OK\n";
+quit;

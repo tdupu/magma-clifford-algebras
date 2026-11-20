@@ -1,0 +1,84 @@
+// test-15-gamma0-composite.mag — README coverage for: Composite-level Gamma0
+// Run from magma/test/README-tests/:  magma test-15-gamma0-composite.mag
+//
+// Verifies that Gamma0(D) for D with pdet = 6 = 2*3 is computed correctly
+// via the collision-based intersection (Gamma0_fp Case B), using the
+// Gaussian order (smallest indices; fast BFS).
+//
+// Strategy: load all stored Gamma0 data, identify the pdet=2 and pdet=3
+// factor SNFs from the collision tuple, prune the dict to only those two
+// entries, then call Gamma0_fp — confirming that only the two factor levels
+// are needed.  Skips gracefully if DATA/ does not contain pdet=2 and pdet=3.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---- Gaussian order (clifford_algebra(2,Q)) ----
+cl          := clifford_algebra(2, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+if #stored_ords eq 0 then
+    printf "test-15-gamma0-composite.mag: OK (skipped — no stored Gaussian order)\n";
+    quit;
+end if;
+SL2O := clifford_bianchi_group(stored_ords[1]`label);
+O    := get_clifford_order(SL2O);
+
+// ---- Load all stored prime-power Gamma0 data ----
+load_gamma0_data(SL2O);
+printf "[15] loaded %o stored Gamma0 entries\n", #Keys(SL2O`gamma0fp_dict);
+
+// ---- Collision data: get the pdet=6 class and its pdet=2, pdet=3 factor SNFs ----
+col  := snf_collision_data(O, 6);
+D6s  := [D : D in Keys(col) | Z!Eltseq(pdet(D))[1] eq 6];
+if #D6s eq 0 then
+    printf "test-15-gamma0-composite.mag: OK (skipped — no pdet=6 SNF class)\n";
+    quit;
+end if;
+D   := D6s[1];
+// col[D] is a SeqEnum of coherent candidates (issue #182).
+// For pdet=6 there's only one coprime split (2,3), so a single candidate;
+// any candidate works as a certificate — Gamma0_fp Case B picks the cheapest.
+t   := col[D][1];
+D_a := t[1];   // canonical SNF for one coprime factor (pdet=2 or 3)
+D_b := t[3];   // canonical SNF for the other
+
+if not IsDefined(SL2O`gamma0fp_dict, D_a) or
+   not IsDefined(SL2O`gamma0fp_dict, D_b) then
+    printf "test-15-gamma0-composite.mag: OK (skipped — pdet=2 or pdet=3 not in DATA/)\n";
+    quit;
+end if;
+
+idx_a    := SL2O`gamma0fp_dict[D_a]["index"];
+idx_b    := SL2O`gamma0fp_dict[D_b]["index"];
+expected := idx_a * idx_b;
+printf "[15] factor indices: %o * %o = %o\n", idx_a, idx_b, expected;
+
+// ---- Prune dict to only the two factor entries ----
+// Confirms Gamma0_fp Case B needs only D_a and D_b, nothing else.
+new_dict := AssociativeArray();
+new_dict[D_a] := SL2O`gamma0fp_dict[D_a];
+new_dict[D_b] := SL2O`gamma0fp_dict[D_b];
+SL2O`gamma0fp_dict := new_dict;
+
+// ---- Gamma0_fp at pdet=6: Case B (collision-based BFS intersection) ----
+_ := Gamma0_fp(SL2O, D);
+assert IsDefined(SL2O`gamma0fp_dict, D);
+
+idx_6 := SL2O`gamma0fp_dict[D]["index"];
+assert idx_6 eq expected;
+printf "[15] Gamma0_fp pdet=6: index %o = %o*%o: OK\n", idx_6, idx_a, idx_b;
+
+// ---- is_right_transversal: check stored transversals for loaded entries ----
+// Reload so we have all entries back.
+load_gamma0_data(SL2O);
+for alpha in Keys(SL2O`gamma0fp_dict) do
+    T := SL2O`gamma0fp_dict[alpha]["right_transversal_matrix"];
+    if #T eq 0 then continue; end if;
+    mem := Gamma0_mat_test(SL2O, alpha);
+    assert is_right_transversal(SL2O, mem, T);
+end for;
+printf "[15] is_right_transversal: all stored Gaussian transversals valid\n";
+
+printf "test-15-gamma0-composite.mag: OK\n";

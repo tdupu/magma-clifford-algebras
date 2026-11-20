@@ -1,0 +1,159 @@
+// what happens if we take a different algebra?
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+
+d:=3;
+cl := clifford_algebra([-1,-3],Q);
+O:=get_maximal_orders(cl)[1];
+SetLMFDBRootFolder(".");
+/*PSL2O:=clifford_bianchi_group(O: word_length:=10);
+write_lmfdb_clifford_orders(cl,[O]);
+write_lmfdb_sl2(PSL2O);*/
+
+PSL2O:=clifford_bianchi_group(get_label(O));
+O := clifford_order(PSL2O);
+cl := clifford_algebra(O);
+
+PSL2O_quo := fp_group(PSL2O);
+psl_fp := PSL2O`sl2_fp_group;
+ppsl_fp := PSL2O`psl2_fp_group;
+
+// for example, we could look at the conjugates by norm 2
+p2 := [cl|[1,1,0,0],[1,1/2,1/2,0],[1,1/2,-1/2,0]];
+us := units(O);
+assert forall{x: x,y in p2|x eq y or forall{u: u in us|x ne y*u}};
+
+p3 := [cl|[0,0,1,0]];
+p5 := [cl|[1,2,0,0],[1,1,1,0],[1,-2,0,0],[1,1,-1,0],[1,1,0,1],[1,1,0,-1]];
+p7 := [cl|[1,0,c,d]: c,d in [1,-1]] cat [cl|[2,0,c,d]: c,d in [-1..1]|#[s: s in [c,d]|s eq 0] eq 1];
+alpha_list := [Matrix(2,2,[cl|i,0,0,cl`prime(Eltseq(i))]): i in p2 cat p3/* cat p5 cat p7*/];
+
+t := Cputime();
+// don't need to print the groups, but the index is p^3+p^2+p+1, 
+// except for alpha of norm 2
+for alpha in alpha_list do
+  time _ := <Norm(alpha[1,1]),Index(psl_fp,g0(G0))> where G0,g0 is Gamma0_fp(PSL2O,alpha);
+  // time <x where _,x is IsSquare(Norm(alpha[1,1])),Index(psl_fp,ReduceGenerators(Gamma0_fp(PSL2O,alpha:batch_size:=5000,num_rels:=40000,len:=30)))>;
+end for;
+Cputime(t);
+
+beta := Matrix(2,2,[cl|p2[1],0,0,cl`prime(Eltseq(p2[1]))]);
+// beta := Matrix(2,2,[cl|2+cl.2,0,0,2-cl.2]);
+Gamma0_p,g0p_map:=Gamma0_fp(PSL2O,beta);
+psl_fp := PSL2O`sl2_fp_group;
+assert Index(psl_fp,g0p_map(Gamma0_p)) eq 15; // 2^3+2^2+2+1
+
+SL2O_quo:=PSL2O`sl2_fp_group;
+quot_map:=PSL2O`sl2_to_psl2_fp;
+PGamma0_p:=quot_map(g0p_map(Gamma0_p));
+// prgp := quot_map(rgp);
+time MSp:=modular_symbols(PGamma0_p,PSL2O);
+// time MSp:=modular_symbols(prgp,PSL2O);
+maninp:=manin_symbols(MSp);
+// torsion-free rank is 2.  Maybe we have 2 cusps?
+// When I said 3, I was somehow using a beta of norm 5 (though that also
+// gives abelianization of rank 1)
+
+// the cusp stabilizer at infinity has index 6, it seems, and likewise at 0.
+// So that means there must be a third cusp of index 3?  It looks like
+// (i+j)/2 is not equivalent to either of these, so we have a chance.
+
+// Oh, I see, 0 and infinity are actually equivalent.  So I only found
+// the second cusp, not the third one.
+m := Matrix(2,2,[cl|0,1,-1,0]);
+
+umats := [Matrix(2,2,[cl|u,0,0,cl`prime(Eltseq(u))]): u in us];
+units_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in umats];
+stabs_inf := [Matrix(2,2,[cl|1,i,0,1]): i in [cl.1,(cl.2+cl.3)/2,cl.3]];
+stabinf_fp := [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in stabs_inf];
+
+pg0p := quot_map(g0p_map(Gamma0_p));
+assert #units_fp/#[x: x in units_fp|x in pg0p] eq 3;
+assert forall{x: x in [stabinf_fp[1],stabinf_fp[2]^2,stabinf_fp[3]]|x in pg0p};
+assert #[x: x in units_fp|x*stabinf_fp[2] in pg0p] eq 0;
+// so this index is 6
+
+// take 0 to the other cusp (i+j)/2, which seems not to be in the same orbit
+mymat := Matrix(2,2,[cl|1,(cl.2+cl.3)/2,0,1]);
+u_cusp := [mymat*i*mymat^-1: i in umats];
+// these are the right conjugates to stabilize the cusp
+assert forall{x: x in u_cusp|(x[1,1]*v+x[1,2])/(x[2,1]*v+x[2,2]) eq v} where v is (cl.2+cl.3)/2;
+stabs_v := [mymat*Matrix(2,2,[cl|1,0,i,1])*mymat^-1: i in [cl.1,(cl.2+cl.3)/2,cl.3]];
+// as are these
+assert forall{x: x in stabs_v|(x[1,1]*v+x[1,2])/(x[2,1]*v+x[2,2]) eq v} where v is (cl.2+cl.3)/2;
+
+uc_fp := [&*[PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in [mymat,u,mymat^-1]]: u in umats];
+// m or m^-1?
+sv_fp := [&*[PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in [mymat,m,u^-1,m^-1,mymat^-1]]: u in stabs_inf];
+
+assert #uc_fp/#[x: x in uc_fp|x in pg0p] eq 3;
+assert forall{x: x in [1..3]|sv_fp[x]^2 in pg0p};
+assert #[i: i in uc_fp, j in Subsets({1..3})|i*&*[ppsl_fp|sv_fp[x]: x in j] in pg0p] eq #uc_fp*#Subsets({1..3})/8; // which I believe means the index is 8
+// so this one has index 8, which means we need a third cusp
+// I think (j-1)/2 may do it ....
+
+for x,y,z in Keys(PSL2O`psl2quo_to_mat) do
+  if exists{i: i in [-5..5]|pg0p.i eq &*[x,y,z]} then
+    PSL2O`psl2quo_to_mat[x*y*z] := &*[PSL2O`psl2quo_to_mat[i]: i in [x,y,z]];
+  end if;
+end for;
+
+mymats := {@PSL2O`psl2quo_to_mat[pg0p.i]: i in [0..5]@};
+myelts := {@x^i: x in mymats, i in [0,1,-1]@};
+for i in [1..3] do myelts join:= {@x*y: x,y in myelts@}; end for;
+
+// found by searching over elements of SL_2
+mymat2 := Matrix(2,2,[cl|[0,1,0,0],[-1,1,0,0],[1/2,0,0,1/2],[1/2,-1/2,1/2,1/2]]);
+v2 := cl![-1/2,0,1/2,0];
+u_cusp2 := [mymat2*i*mymat2^-1: i in umats];
+// these are the right conjugates to stabilize the cusp
+assert forall{x: x in u_cusp2|(x[1,1]*v2+x[1,2])/(x[2,1]*v2+x[2,2]) eq v2};
+stabs_v2 := [mymat2*Matrix(2,2,[cl|1,0,i,1])*mymat2^-1: i in [cl.1,(cl.2+cl.3)/2,cl.3]];
+assert forall{x: x in stabs_v2|(x[1,1]*v2+x[1,2])/(x[2,1]*v2+x[2,2]) eq v2};
+// in fact the stabilizer here has index 1
+// this doesn't quite work but by looking harder one can show that all the
+// matrices are in the group.
+// assert forall{x: x in u_cusp2 cat stabs_v2|x in myelts};
+goodu := {x: x in u_cusp2|x in myelts};
+assert {x*y: x,y in goodu} eq Set(u_cusp2);
+assert forall{x: x in stabs_v2|exists{i: i in myelts|x*i in myelts}};
+
+ks := Keys(PSL2O`mat_to_sl2quo);
+ks2 := {x*y: x,y in ks};
+ks3 := {x*y: x in ks2,y in ks};
+my3 := rep{x: x in ks3|mymat2*x^-1 in ks3};
+seq3 := rep{[a,b,c]: a,b,c in ks|a*b*c eq my3};
+seq6 := rep{[a,b,c] cat seq3: a,b,c in ks|&*([a,b,c] cat seq3) eq mymat2};
+uc2_fp := [&*([PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in seq6 cat [u]] cat [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i])^-1: i in Reverse(seq6)]): u in umats];
+sv2_fp := [&*([PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i]): i in seq6 cat [m,u,m^-1]] cat [PSL2O`sl2_to_psl2_fp(PSL2O`mat_to_sl2quo[i])^-1: i in Reverse(seq6)]): u in stabs_inf];
+// we can check it here too
+assert forall{x: x in uc2_fp cat sv2_fp|x in pg0p};
+
+"torsion-free rank of Manin symbols:", TorsionFreeRank(maninp); 
+TFp,tf_map:=FreeAbelianQuotient(maninp);
+
+function hecke_matrix_torsion_free(alpha)
+    Talpha:=hecke_matrix(MSp,alpha);
+    rows:=[];
+    for i in [1..Ngens(TFp)] do
+        v:=TFp.i;
+        prerow:=tf_map(maninp!Eltseq(Vector(Eltseq(v@@tf_map))*Talpha));
+        Append(~rows,Eltseq(prerow));
+    end for;
+    Talpha_tf:=Matrix(rows);
+    return Talpha_tf;
+end function;
+
+Talpha_tf_list:=[];
+for i in alpha_list do
+  time Append(~Talpha_tf_list,hecke_matrix_torsion_free(i));
+end for;
+
+Mn:=MatrixAlgebra(Rationals(),Ngens(TFp));
+hecke_mats_tf:=[Mn! M : M in Talpha_tf_list];
+
+// false!  Most of them don't commute.
+forall{x: x,y in hecke_mats_tf|x*y eq y*x};
+[Factorization(CharacteristicPolynomial(i)): i in hecke_mats_tf];
+// these all look predictable.

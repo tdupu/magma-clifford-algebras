@@ -1,0 +1,46 @@
+/*
+clear-gamma0-rank-fields-20260729-11s.mag
+
+  Blank rank-certification fields for the four 3.1_7...11.* Gamma0 labels
+  whose CBMF workers hit manin_rank_identity_violation on 2026-07-29.
+
+  Only these fields are cleared:
+    homological_rank, manin_rank, num_cusps
+*/
+
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetColumns(0);
+
+order_label := "3.1_7.m784.112.56.1.49.7.1.1";
+labels := [
+    "3.1_7.m784.112.56.1.49.7.1.1.11.2",
+    "3.1_7.m784.112.56.1.49.7.1.1.11.3",
+    "3.1_7.m784.112.56.1.49.7.1.1.11.4",
+    "3.1_7.m784.112.56.1.49.7.1.1.11.5"
+];
+
+for gamma0_label in labels do
+    fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+
+    ok, _ := OpenTest(fpath, "r");
+    if not ok then
+        printf "MISSING | %o | %o\n", order_label, gamma0_label;
+        continue;
+    end if;
+
+    X := read_lmfdb_gamma0(fpath : single := true)[1];
+    printf "BEFORE | %o | homological_rank=%o | manin_rank=%o | num_cusps=%o\n",
+        gamma0_label, X`homological_rank, X`manin_rank, X`num_cusps;
+
+    X`homological_rank := None();
+    X`manin_rank := None();
+    X`num_cusps := None();
+    write_lmfdb_gamma0(X : overwrite := true);
+
+    Y := read_lmfdb_gamma0(fpath : single := true)[1];
+    printf "AFTER  | %o | homological_rank=%o | manin_rank=%o | num_cusps=%o\n",
+        gamma0_label, Y`homological_rank, Y`manin_rank, Y`num_cusps;
+end for;
+
+quit;

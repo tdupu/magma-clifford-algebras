@@ -1,0 +1,350 @@
+// test-335-solver-hard.mag
+//
+// Development harness for the hecke#335 permutation solver on the HARD case
+// 2.1.m4.1.2.1.1.2.1.1.20.1 (33 generators, 92 relations).
+//
+// Key structural facts:
+//   - gen 3 and gen 13 are torsion (unary relators), domain size 5 after seeding
+//   - gen 3 appears in 49/58 long relators (dominant hub)
+//   - 4 long relators involve exactly 3 distinct generators (ternary)
+//
+// Algorithm:
+//   1. Classify relators into unary / binary / ternary (3-gen) / long (4+-gen).
+//   2. Precompute binary support tables (as before).
+//   3. Precompute ternary support tables: for each ternary relator k and each
+//      generator g in it, tval_g[k][p] = encoded set of compatible (q,r) pairs.
+//      Encoding: q*N+r where N=ng+1.
+//   4. Propagation: binary AC-3 + all-different + ternary AC-3 (fast set meets)
+//      + 1-free long-relator pinning + 2-free pair check for long relators.
+//   5. Backtracking with pick_var (close shortest long relator first, then MRV).
+//
+// Run from magma/test/:  magma test-335-solver-hard.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+item_label  := "2.1.m4.1.2.1.1.2.1.1.20.1";
+
+T0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+O    := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2   := MatrixAlgebra(cl_mag, 2);
+
+fpath := get_lmfdb_gamma0_path(O) * item_label;
+g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+D_grp := dejsonify_matrix(cl_mag, g0`defining_element);
+D := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+alpha_can, _, _ := smith_normal_form_canonical(D, O);
+if assigned SL2O`gamma0fp_dict and IsDefined(SL2O`gamma0fp_dict, alpha_can) then
+    Remove(~SL2O`gamma0fp_dict, alpha_can);
+end if;
+gamma0, incl, mat_gens := load_Gamma0_fp(SL2O, D);
+ng   := Ngens(gamma0);
+rels := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(gamma0)];
+printf "Loaded %o: ng=%o nrels=%o  (CPU=%.1os)\n", item_label, ng, #rels, Cputime(T0);
+
+inv   := [m^-1 : m in mat_gens];
+one   := mat_gens[1] * inv[1];
+minus := -one;
+
+eval_word := function(asg, w)
+    m := one;
+    for x in w do
+        j := asg[Abs(x)];
+        if j eq 0 then return "partial"; end if;
+        m := m * (x gt 0 select mat_gens[j] else inv[j]);
+    end for;
+    if (m eq one) or (m eq minus) then return "pass"; end if;
+    return "fail";
+end function;
+
+holds_bin := function(w, a, p, b, q)
+    m := one;
+    for x in w do
+        j := (Abs(x) eq a select p else q);
+        m := m * (x gt 0 select mat_gens[j] else inv[j]);
+    end for;
+    return (m eq one) or (m eq minus);
+end function;
+
+// ---- classify relators -------------------------------------------------------
+BINLEN := 16;
+unary  := [];
+binary := [];
+ternary := [];   // exactly 3 distinct generators
+longr  := [];    // 4+ distinct generators (or 2-gen length > BINLEN)
+for w in rels do
+    gs := Sort(Setseq({Abs(x) : x in w}));
+    if   #gs eq 1 then Append(~unary,   <gs[1], w>);
+    elif #gs eq 2 and #w le BINLEN then Append(~binary,  <gs[1], gs[2], w>);
+    elif #gs eq 3 then Append(~ternary, <gs[1], gs[2], gs[3], w>);
+    else                Append(~longr,   w);
+    end if;
+end for;
+printf "  unary=%o binary(tabled)=%o ternary(tabled)=%o long/fc=%o\n",
+    #unary, #binary, #ternary, #longr;
+
+// ---- precompute binary support tables ----------------------------------------
+Tpc := Cputime();
+supp_a := [];
+supp_b := [];
+for k in [1..#binary] do
+    a := binary[k][1]; b := binary[k][2]; w := binary[k][3];
+    ok := [ [(p ne q and holds_bin(w, a, p, b, q)) : q in [1..ng]] : p in [1..ng] ];
+    Append(~supp_a, [{q : q in [1..ng] | ok[p][q]} : p in [1..ng]]);
+    Append(~supp_b, [{p : p in [1..ng] | ok[p][q]} : q in [1..ng]]);
+end for;
+binadj := [[k : k in [1..#binary] | binary[k][1] eq i or binary[k][2] eq i]
+           : i in [1..ng]];
+printf "Precomputed %o binary support tables (CPU=%.2os)\n", #binary, Cputime(Tpc);
+
+// ---- precompute ternary support tables ----------------------------------------
+//
+// For ternary relator k with generators (fa, fb, fc):
+//   tval_a[k][p] = { q*N+r : (p,q,r) valid } -- encoded pairs for the (fb,fc) side
+//   tval_b[k][q] = { p*N+r : (p,q,r) valid } -- encoded pairs for the (fa,fc) side
+//   tval_c[k][r] = { p*N+q : (p,q,r) valid } -- encoded pairs for the (fa,fb) side
+//
+// Propagation uses: D[fa] := {p : tval_a[k][p] ∩ (D[fb]×D[fc]) ≠ ∅}
+// where D[fb]×D[fc] = {q*N+r : q ∈ D[fb], r ∈ D[fc]} -- also a set.
+//
+N := ng + 1;   // encoding base: q*N+r is unique for q,r in [1..ng]
+Tpc2 := Cputime();
+tval_a := []; tval_b := []; tval_c := [];
+for k in [1..#ternary] do
+    fa := ternary[k][1]; fb := ternary[k][2]; fc := ternary[k][3]; w := ternary[k][4];
+    // Collect valid triples first (singly-indexed Append is fine).
+    // Cannot use Include(~seq[i], ...) — doubly-indexed ~ fails in Magma.
+    vt := [];
+    for p in [1..ng] do
+        a2 := [0 : i in [1..ng]]; a2[fa] := p;
+        for q in [1..ng] do
+            if q eq p then continue; end if;
+            a2[fb] := q;
+            for r in [1..ng] do
+                if r eq p or r eq q then continue; end if;
+                a2[fc] := r;
+                if eval_word(a2, w) eq "pass" then
+                    Append(~vt, <p, q, r>);
+                end if;
+            end for;
+        end for;
+    end for;
+    // Derive per-index tables with comprehensions — no doubly-indexed mutation.
+    Append(~tval_a, [{t[2]*N + t[3] : t in vt | t[1] eq p} : p in [1..ng]]);
+    Append(~tval_b, [{t[1]*N + t[3] : t in vt | t[2] eq q} : q in [1..ng]]);
+    Append(~tval_c, [{t[1]*N + t[2] : t in vt | t[3] eq r} : r in [1..ng]]);
+end for;
+ternadj := [[k : k in [1..#ternary] |
+             ternary[k][1] eq i or ternary[k][2] eq i or ternary[k][3] eq i]
+            : i in [1..ng]];
+printf "Precomputed %o ternary support tables (CPU=%.2os)\n", #ternary, Cputime(Tpc2);
+
+// ---- propagation -------------------------------------------------------------
+//
+// Phases (repeat until quiescent):
+//   1. Binary AC-3 (table lookups)
+//   2. All-different (singleton removal)
+//   3. Ternary AC-3 (encoded set meets)
+//   4. Long-relator forward-check (1-free pin, 2-free pair enumeration)
+//
+propagate := function(D)
+    work := {<k, d> : k in [1..#binary], d in [0..1]};
+    repeat
+        progressed := false;
+
+        // 1. Binary AC-3
+        while #work gt 0 do
+            arc := Rep(work); Exclude(~work, arc);
+            k := arc[1];
+            if arc[2] eq 0 then
+                a := binary[k][1]; b := binary[k][2]; sup := supp_a[k];
+            else
+                a := binary[k][2]; b := binary[k][1]; sup := supp_b[k];
+            end if;
+            newa := {p : p in D[a] | #(sup[p] meet D[b]) gt 0};
+            if newa ne D[a] then
+                if #newa eq 0 then return []; end if;
+                D[a] := newa;
+                for kk in binadj[a] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+            end if;
+        end while;
+
+        // 2. All-different
+        for i in [1..ng] do
+            if #D[i] ne 1 then continue; end if;
+            v := Rep(D[i]);
+            for j in [1..ng] do
+                if j ne i and v in D[j] then
+                    D[j] := D[j] diff {v};
+                    if #D[j] eq 0 then return []; end if;
+                    progressed := true;
+                    for kk in binadj[j] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+                end if;
+            end for;
+        end for;
+
+        // 3. Ternary AC-3
+        for k in [1..#ternary] do
+            fa := ternary[k][1]; fb := ternary[k][2]; fc := ternary[k][3];
+            // Build encoded pair sets once per relator per iteration.
+            prod_bc := {q*N+r : q in D[fb], r in D[fc]};
+            newa := {p : p in D[fa] | #(tval_a[k][p] meet prod_bc) gt 0};
+            if newa ne D[fa] then
+                if #newa eq 0 then return []; end if;
+                D[fa] := newa; progressed := true;
+                for kk in binadj[fa] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+            end if;
+            prod_ac := {p*N+r : p in D[fa], r in D[fc]};
+            newb := {q : q in D[fb] | #(tval_b[k][q] meet prod_ac) gt 0};
+            if newb ne D[fb] then
+                if #newb eq 0 then return []; end if;
+                D[fb] := newb; progressed := true;
+                for kk in binadj[fb] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+            end if;
+            prod_ab := {p*N+q : p in D[fa], q in D[fb]};
+            newc := {r : r in D[fc] | #(tval_c[k][r] meet prod_ab) gt 0};
+            if newc ne D[fc] then
+                if #newc eq 0 then return []; end if;
+                D[fc] := newc; progressed := true;
+                for kk in binadj[fc] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+            end if;
+        end for;
+
+        // 4. Long-relator forward-check (4+-gen relators)
+        asg := [(#D[i] eq 1 select Rep(D[i]) else 0) : i in [1..ng]];
+        for w in longr do
+            gs := {Abs(x) : x in w};
+            free := [g : g in gs | asg[g] eq 0];
+            nf := #free;
+            if nf eq 0 then
+                if eval_word(asg, w) eq "fail" then return []; end if;
+            elif nf eq 1 then
+                fg := free[1];
+                newd := {};
+                for cand in D[fg] do
+                    a2 := asg; a2[fg] := cand;
+                    if eval_word(a2, w) eq "pass" then Include(~newd, cand); end if;
+                end for;
+                if newd ne D[fg] then
+                    if #newd eq 0 then return []; end if;
+                    D[fg] := newd; progressed := true;
+                    for kk in binadj[fg] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+                end if;
+            elif nf eq 2 then
+                fa := free[1]; fb := free[2];
+                comp_a := {}; comp_b := {};
+                for p in D[fa] do
+                    found_p := false;
+                    a2 := asg; a2[fa] := p;
+                    for q in D[fb] do
+                        a2[fb] := q;
+                        if eval_word(a2, w) eq "pass" then
+                            if not found_p then Include(~comp_a, p); found_p := true; end if;
+                            Include(~comp_b, q);
+                        end if;
+                    end for;
+                end for;
+                if comp_a ne D[fa] then
+                    if #comp_a eq 0 then return []; end if;
+                    D[fa] := comp_a; progressed := true;
+                    for kk in binadj[fa] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+                end if;
+                if comp_b ne D[fb] then
+                    if #comp_b eq 0 then return []; end if;
+                    D[fb] := comp_b; progressed := true;
+                    for kk in binadj[fb] do Include(~work, <kk,0>); Include(~work, <kk,1>); end for;
+                end if;
+            end if;
+        end for;
+    until not progressed and #work eq 0;
+    return D;
+end function;
+
+mrv := function(D)
+    bn := 10^9; bi := -1;
+    for i in [1..ng] do
+        if #D[i] le 1 then continue; end if;
+        if #D[i] lt bn then bn := #D[i]; bi := i; end if;
+    end for;
+    return bi;
+end function;
+
+// Close the long relator (4+-gen) with fewest free variables first; break by MRV.
+pick_var := function(D)
+    best_free := 10^9; best_gen := -1; best_dsz := 10^9;
+    for w in longr do
+        freeg := [g : g in {Abs(x) : x in w} | #D[g] gt 1];
+        if #freeg eq 0 then continue; end if;
+        if #freeg lt best_free then
+            best_free := #freeg;
+            best_gen := freeg[1]; best_dsz := #D[freeg[1]];
+            for g in freeg do
+                if #D[g] lt best_dsz then best_gen := g; best_dsz := #D[g]; end if;
+            end for;
+        end if;
+    end for;
+    if best_gen ne -1 then return best_gen; end if;
+    return mrv(D);
+end function;
+
+all_pass := function(D)
+    asg := [Rep(D[i]) : i in [1..ng]];
+    for w in rels do
+        if eval_word(asg, w) ne "pass" then return false; end if;
+    end for;
+    return true;
+end function;
+
+// ---- solve ------------------------------------------------------------------
+Ts := Cputime();
+D0 := [{1..ng} : i in [1..ng]];
+for u in unary do
+    a := u[1]; w := u[2];
+    D0[a] := {p : p in D0[a] | holds_bin(w, a, p, a, p)};
+end for;
+D0 := propagate(D0);
+error if #D0 eq 0, "root propagation wiped a domain.";
+free_ct := #[i : i in [1..ng] | #D0[i] gt 1];
+printf "After root propagation: free=%o of %o  (CPU=%.2os)\n", free_ct, ng, Cputime(Ts);
+printf "  domain sizes: %o\n", Sort([#D0[i] : i in [1..ng]]);
+
+LIMIT := 500000;
+stack := [D0]; iters := 0; sol := [];
+while #stack gt 0 and iters lt LIMIT do
+    iters +:= 1;
+    D := stack[#stack]; Prune(~stack);
+    i := pick_var(D);
+    if i eq -1 then
+        if all_pass(D) then sol := [Rep(D[k]) : k in [1..ng]]; break; end if;
+        continue;
+    end if;
+    for v in D[i] do
+        D2 := D; D2[i] := {v};
+        D2 := propagate(D2);
+        if #D2 gt 0 then Append(~stack, D2); end if;
+    end for;
+end while;
+
+printf "SEARCH: iters=%o solved=%o CPU=%.2os\n", iters, #sol gt 0, Cputime(Ts);
+if #sol gt 0 then
+    nfail := 0;
+    for w in rels do
+        m := one;
+        for x in w do
+            m := m * (x gt 0 select mat_gens[sol[Abs(x)]] else inv[sol[Abs(x)]]);
+        end for;
+        if not ((m eq one) or (m eq minus)) then nfail +:= 1; end if;
+    end for;
+    printf "VERIFY: %o/%o relators pass, %o fail\n", #rels - nfail, #rels, nfail;
+    assert nfail eq 0;
+    printf "*** SOLVED .20.1 in %.2os (search %.2os) ***\n", Cputime(T0), Cputime(Ts);
+else
+    printf "NOT SOLVED within %o iterations.\n", LIMIT;
+end if;
+quit;

@@ -1,0 +1,269 @@
+// test-db-roundtrip-01.mag
+//
+// Extensive round-trip tests: PostgreSQL lmfdb tables → pipe-delimited string
+// → Magma LMFDB wrapper object → (for orders) native CliffOrd.
+//
+// Covers:
+//   - Orders:     Gaussian integers (2.1.m4.1W6TEV) and Hurwitz (3.1_1.m64.42cfVP)
+//   - SL2 groups: both algebras above
+//   - Gamma0:     5 Gaussian + 5 Hurwitz entries
+//   - Subgroups:  5 Gaussian + 5 Hurwitz entries
+//
+// Prerequisites:
+//   - clifford_bianchi_local PostgreSQL database populated (run textfile-to-database)
+//   - magma/python/db_dump_for_test.py available
+//
+// Run from magma/test/:
+//   magma test-db-roundtrip-01.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("..");
+
+procedure check(name, cond)
+    if cond then
+        printf "PASS  %o\n", name;
+    else
+        error Sprintf("FAIL  %o", name);
+    end if;
+end procedure;
+
+// ── Generate /tmp/ test files from the database ──────────────────────────────
+
+printf "Dumping DB rows to /tmp/ ...\n";
+System("cd .. && python3 python/db_dump_for_test.py");
+printf "\n";
+
+// ── Helper: read non-empty lines from a file ─────────────────────────────────
+
+function read_lines(path)
+    return [H : H in Split(Read(path), "\n") | #H gt 0];
+end function;
+
+// ── Section 1: Orders ────────────────────────────────────────────────────────
+
+printf "=== Orders ===\n";
+
+ord_lines := read_lines("/tmp/db_test_orders.txt");
+
+check("orders: got 2 rows", #ord_lines eq 2);
+
+// Gaussian integers
+X_qi := load_lmfdb_clifford_order(ord_lines[1]);
+check("qi order: field count",        #Split(ord_lines[1], "|": IncludeEmpty := true) eq 9);
+check("qi order: label",              X_qi`label eq "2.1.m4.1W6TEV");
+check("qi order: dimension",          X_qi`dimension eq 2);
+check("qi order: discriminant",       X_qi`discriminant eq -4);
+check("qi order: is_maximal",         X_qi`is_maximal);
+check("qi order: is_norm_euclidean",  X_qi`is_norm_euclidean);
+check("qi order: is_star_invariant",  X_qi`is_star_invariant);
+check("qi order: basis non-empty",    #X_qi`basis eq 2);
+check("qi order: clifford_algebra non-empty", #X_qi`clifford_algebra eq 1);
+
+// Reconstruct native CliffOrd
+O_qi := clifford_order(X_qi);
+check("qi order native: dimension",    dimension(get_clifford_algebra(O_qi)) eq 2);
+check("qi order native: discriminant", discriminant(O_qi) eq -4);
+// legacy-01 label roundtrip removed (issue #252): hash-form labels are abolished.
+
+// Hurwitz order
+X_hurwitz := load_lmfdb_clifford_order(ord_lines[2]);
+check("hurwitz order: field count",        #Split(ord_lines[2], "|": IncludeEmpty := true) eq 9);
+check("hurwitz order: label",              X_hurwitz`label eq "3.1_1.m64.42cfVP");
+check("hurwitz order: dimension",          X_hurwitz`dimension eq 4);
+check("hurwitz order: discriminant",       X_hurwitz`discriminant eq -64);
+check("hurwitz order: is_maximal",         X_hurwitz`is_maximal);
+check("hurwitz order: is_norm_euclidean",  X_hurwitz`is_norm_euclidean);
+check("hurwitz order: is_star_invariant",  X_hurwitz`is_star_invariant);
+check("hurwitz order: basis non-empty",    #X_hurwitz`basis eq 4);
+check("hurwitz order: clifford_algebra",   #X_hurwitz`clifford_algebra eq 2);
+
+O_hurwitz := clifford_order(X_hurwitz);
+check("hurwitz order native: dimension",    dimension(get_clifford_algebra(O_hurwitz)) eq 4);
+check("hurwitz order native: discriminant", discriminant(O_hurwitz) eq -64);
+// legacy-01 label roundtrip removed (issue #252): hash-form labels are abolished.
+
+printf "\n";
+
+// ── Section 2: SL2 groups ─────────────────────────────────────────────────────
+
+printf "=== SL2 groups ===\n";
+
+sl2_lines := read_lines("/tmp/db_test_sl2.txt");
+check("sl2: got 2 rows", #sl2_lines eq 2);
+
+// Gaussian SL2
+X_sl2_qi := load_lmfdb_sl2(sl2_lines[1]);
+check("qi sl2: field count",            #Split(sl2_lines[1], "|": IncludeEmpty := true) eq 6);
+check("qi sl2: label",                  X_sl2_qi`label eq "2.1.m4.1W6TEV");
+check("qi sl2: order field",            X_sl2_qi`order eq "2.1.m4.1W6TEV");
+check("qi sl2: matrix_generators type", Type(X_sl2_qi`matrix_generators) eq SeqEnum);
+check("qi sl2: matrix_generators count gt 0", #X_sl2_qi`matrix_generators gt 0);
+check("qi sl2: relations type",         Type(X_sl2_qi`relations) eq SeqEnum);
+
+// Verify matrix generators parse into actual Clifford matrices
+cl_qi     := get_clifford_algebra(O_qi);
+cl_mag_qi := get_magma_algebra(cl_qi);
+gens_qi   := dejsonify_matrix_list(cl_mag_qi, X_sl2_qi`matrix_generators);
+check("qi sl2: generators parse to matrices", #gens_qi gt 0);
+check("qi sl2: each generator is 2x2",
+    &and[NumberOfRows(g) eq 2 and NumberOfColumns(g) eq 2 : g in gens_qi]);
+
+// Hurwitz SL2
+X_sl2_hurwitz := load_lmfdb_sl2(sl2_lines[2]);
+check("hurwitz sl2: field count",            #Split(sl2_lines[2], "|": IncludeEmpty := true) eq 6);
+check("hurwitz sl2: label",                  X_sl2_hurwitz`label eq "3.1_1.m64.42cfVP");
+check("hurwitz sl2: order field",            X_sl2_hurwitz`order eq "3.1_1.m64.42cfVP");
+check("hurwitz sl2: matrix_generators type", Type(X_sl2_hurwitz`matrix_generators) eq SeqEnum);
+check("hurwitz sl2: matrix_generators count gt 0", #X_sl2_hurwitz`matrix_generators gt 0);
+
+cl_hurwitz     := get_clifford_algebra(O_hurwitz);
+cl_mag_hurwitz := get_magma_algebra(cl_hurwitz);
+gens_hurwitz   := dejsonify_matrix_list(cl_mag_hurwitz, X_sl2_hurwitz`matrix_generators);
+check("hurwitz sl2: generators parse to matrices", #gens_hurwitz gt 0);
+check("hurwitz sl2: each generator is 2x2",
+    &and[NumberOfRows(g) eq 2 and NumberOfColumns(g) eq 2 : g in gens_hurwitz]);
+
+printf "\n";
+
+// ── Section 3: Gamma0 subgroups (Gaussian) ────────────────────────────────────
+
+printf "=== Gamma0: Gaussian integers (5 entries) ===\n";
+
+gamma0_qi_lines := read_lines("/tmp/db_test_gamma0_qi.txt");
+check("gamma0 qi: got 5 rows", #gamma0_qi_lines eq 5);
+
+// Expected: index=1 for all five; level_norms vary
+gamma0_qi_expected := [
+    <"2.1.m4.1W6TEV.4w74vb", 1, 2>,
+    <"2.1.m4.1W6TEV.4z5wsK", 1, 4>,
+    <"2.1.m4.1W6TEV.4oSEp0", 1, 2>,
+    <"2.1.m4.1W6TEV.3Mdm1M", 1, 8>,
+    <"2.1.m4.1W6TEV.IHsBP",  1, 16>
+];
+
+for i in [1..5] do
+    line := gamma0_qi_lines[i];
+    X    := load_lmfdb_gamma0(line);
+    exp  := gamma0_qi_expected[i];
+    check(Sprintf("qi gamma0[%o]: field count", i),
+        #Split(line, "|": IncludeEmpty := true) eq 14);
+    check(Sprintf("qi gamma0[%o]: label",      i), X`label eq exp[1]);
+    check(Sprintf("qi gamma0[%o]: index",      i), X`index eq exp[2]);
+    check(Sprintf("qi gamma0[%o]: level_norm", i), X`level_norm eq exp[3]);
+    check(Sprintf("qi gamma0[%o]: order",      i), X`order eq "2.1.m4.1W6TEV");
+    check(Sprintf("qi gamma0[%o]: defining_element non-empty", i),
+        Type(X`defining_element) eq SeqEnum and #X`defining_element gt 0);
+    check(Sprintf("qi gamma0[%o]: fp_generators non-empty", i),
+        Type(X`fp_generators) eq SeqEnum and #X`fp_generators gt 0);
+end for;
+
+printf "\n";
+
+// ── Section 4: Gamma0 subgroups (Hurwitz) ─────────────────────────────────────
+
+printf "=== Gamma0: Hurwitz order (5 entries) ===\n";
+
+gamma0_hurwitz_lines := read_lines("/tmp/db_test_gamma0_hurwitz.txt");
+check("gamma0 hurwitz: got 5 rows", #gamma0_hurwitz_lines eq 5);
+
+gamma0_hurwitz_expected := [
+    <"3.1_1.m64.42cfVP.2LDo76", 1, 9>,
+    <"3.1_1.m64.42cfVP.2mzi1A", 1, 8>,
+    <"3.1_1.m64.42cfVP.1jHWO3", 1, 4>,
+    <"3.1_1.m64.42cfVP.2FwCje", 1, 9>,
+    <"3.1_1.m64.42cfVP.2VT0Fa", 1, 9>
+];
+
+for i in [1..5] do
+    line := gamma0_hurwitz_lines[i];
+    X    := load_lmfdb_gamma0(line);
+    exp  := gamma0_hurwitz_expected[i];
+    check(Sprintf("hurwitz gamma0[%o]: field count", i),
+        #Split(line, "|": IncludeEmpty := true) eq 14);
+    check(Sprintf("hurwitz gamma0[%o]: label",      i), X`label eq exp[1]);
+    check(Sprintf("hurwitz gamma0[%o]: index",      i), X`index eq exp[2]);
+    check(Sprintf("hurwitz gamma0[%o]: level_norm", i), X`level_norm eq exp[3]);
+    check(Sprintf("hurwitz gamma0[%o]: order",      i), X`order eq "3.1_1.m64.42cfVP");
+    check(Sprintf("hurwitz gamma0[%o]: defining_element non-empty", i),
+        Type(X`defining_element) eq SeqEnum and #X`defining_element gt 0);
+    check(Sprintf("hurwitz gamma0[%o]: fp_generators non-empty", i),
+        Type(X`fp_generators) eq SeqEnum and #X`fp_generators gt 0);
+end for;
+
+printf "\n";
+
+// ── Section 5: Low-index subgroups (Gaussian) ─────────────────────────────────
+
+printf "=== Subgroups: Gaussian integers (5 entries) ===\n";
+
+subs_qi_lines := read_lines("/tmp/db_test_subs_qi.txt");
+check("subs qi: got 5 rows", #subs_qi_lines eq 5);
+
+subs_qi_expected := [
+    <"2.1.m4.1W6TEV.1.4fTz7R", 1, 0>,
+    <"2.1.m4.1W6TEV.2.2qxBQt", 2, 0>,
+    <"2.1.m4.1W6TEV.2.MGdap",  2, 0>,
+    <"2.1.m4.1W6TEV.2.4eU0eF", 2, 0>,
+    <"2.1.m4.1W6TEV.3.ex8ov",  3, 0>
+];
+
+for i in [1..5] do
+    line := subs_qi_lines[i];
+    X    := load_lmfdb_psl2_grp_cliff_sub(line);
+    exp  := subs_qi_expected[i];
+    check(Sprintf("qi sub[%o]: field count", i),
+        #Split(line, "|": IncludeEmpty := true) eq 22);
+    check(Sprintf("qi sub[%o]: label",            i), X`label eq exp[1]);
+    check(Sprintf("qi sub[%o]: index",            i), X`index eq exp[2]);
+    check(Sprintf("qi sub[%o]: homological_rank", i), X`homological_rank eq exp[3]);
+    check(Sprintf("qi sub[%o]: order",            i), X`order eq "2.1.m4.1W6TEV");
+    check(Sprintf("qi sub[%o]: generators_fp non-empty", i),
+        Type(X`generators_fp) eq SeqEnum and #X`generators_fp gt 0);
+    check(Sprintf("qi sub[%o]: right_transversal_fp non-empty", i),
+        Type(X`right_transversal_fp) eq SeqEnum and #X`right_transversal_fp gt 0);
+    // Legacy subgroups have NULL for coset_table/prelabel/provisional_ordinals
+    check(Sprintf("qi sub[%o]: coset_table is None (legacy)", i),
+        Type(X`coset_table) eq NoneType);
+end for;
+
+printf "\n";
+
+// ── Section 6: Low-index subgroups (Hurwitz) ──────────────────────────────────
+
+printf "=== Subgroups: Hurwitz order (5 entries) ===\n";
+
+subs_hurwitz_lines := read_lines("/tmp/db_test_subs_hurwitz.txt");
+check("subs hurwitz: got 5 rows", #subs_hurwitz_lines eq 5);
+
+subs_hurwitz_expected := [
+    <"3.1_1.m64.42cfVP.1.3vU9DD", 1, 0>,
+    <"3.1_1.m64.42cfVP.2.2nAwsh", 2, 0>,
+    <"3.1_1.m64.42cfVP.3.hT6eR",  3, 0>,
+    <"3.1_1.m64.42cfVP.3.1W7oj3", 3, 0>,
+    <"3.1_1.m64.42cfVP.4.3EAKAg", 4, 0>
+];
+
+for i in [1..5] do
+    line := subs_hurwitz_lines[i];
+    X    := load_lmfdb_psl2_grp_cliff_sub(line);
+    exp  := subs_hurwitz_expected[i];
+    check(Sprintf("hurwitz sub[%o]: field count", i),
+        #Split(line, "|": IncludeEmpty := true) eq 22);
+    check(Sprintf("hurwitz sub[%o]: label",            i), X`label eq exp[1]);
+    check(Sprintf("hurwitz sub[%o]: index",            i), X`index eq exp[2]);
+    check(Sprintf("hurwitz sub[%o]: homological_rank", i), X`homological_rank eq exp[3]);
+    check(Sprintf("hurwitz sub[%o]: order",            i), X`order eq "3.1_1.m64.42cfVP");
+    check(Sprintf("hurwitz sub[%o]: generators_fp non-empty", i),
+        Type(X`generators_fp) eq SeqEnum and #X`generators_fp gt 0);
+    check(Sprintf("hurwitz sub[%o]: right_transversal_fp non-empty", i),
+        Type(X`right_transversal_fp) eq SeqEnum and #X`right_transversal_fp gt 0);
+    check(Sprintf("hurwitz sub[%o]: coset_table is None (legacy)", i),
+        Type(X`coset_table) eq NoneType);
+end for;
+
+printf "\n";
+
+printf "=== All tests passed ===\n";

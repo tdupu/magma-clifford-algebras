@@ -1,0 +1,98 @@
+/*
+test-certify-gamma0-corrupt-detect.mag
+
+Regression test for the #335 corruption pattern: fp_generators = [] while
+matrix_generators is non-empty (ng_fp=0, ng_mat>0).
+
+During the #335 DRY_RUN sweep, several items (3.1_3.1.20.1, 3.1_3.1.20.7,
+3.1_1.25.6, etc.) were found with ng_fp=0 but ng_mat=27-38.  These corrupt
+records have been manually deleted and deferred for full recompute.
+
+This test scans all stored gamma0 files and asserts that every record satisfies
+    #fp_generators == #matrix_generators
+catching the ng_fp=0 / ng_mat>0 mismatch and any other generator-count
+corruption.  No SL2O is constructed; the check uses raw JSON field counts from
+load_lmfdb_gamma0, making the scan fast even over large corpora.
+
+Run from magma/test/:  magma test-certify-gamma0-corrupt-detect.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// -----------------------------------------------------------------------
+// Data guard: skip cleanly if no gamma0 data present locally.
+// -----------------------------------------------------------------------
+data_dir := GetLMFDBRootFolder();
+if data_dir[#data_dir] ne "/" then data_dir := data_dir * "/"; end if;
+gamma0_root := data_dir * "DATA/gamma0/";
+
+ok_dir, _ := OpenTest(gamma0_root, "r");
+if not ok_dir then
+    printf "test-certify-gamma0-corrupt-detect: SKIP — DATA/gamma0/ not found\n";
+    quit;
+end if;
+
+order_dirs := Split(Pipe("ls " * gamma0_root * " 2>/dev/null || true", ""), "\n");
+order_dirs := [d : d in order_dirs | #d gt 0];
+if #order_dirs eq 0 then
+    printf "test-certify-gamma0-corrupt-detect: SKIP — DATA/gamma0/ is empty\n";
+    quit;
+end if;
+
+// -----------------------------------------------------------------------
+// Scan every order directory and every stored gamma0 file.
+// -----------------------------------------------------------------------
+total     := 0;
+n_ok      := 0;
+n_corrupt := 0;
+corrupt_items := [];
+
+for od in order_dirs do
+    item_dir := gamma0_root * od * "/";
+    items := Split(Pipe("ls " * item_dir * " 2>/dev/null || true", ""), "\n");
+    items := [f : f in items | #f gt 0];
+    for itf in items do
+        fpath := item_dir * itf;
+        total +:= 1;
+
+        // Read the raw record line; load_lmfdb_gamma0 parses JSON fields
+        // without requiring a Clifford algebra or SL2O.
+        line := Split(Read(fpath), "\n")[1];
+        g0   := load_lmfdb_gamma0(line);
+
+        ng_fp  := #g0`fp_generators;
+        ng_mat := #g0`matrix_generators;
+
+        if ng_fp ne ng_mat then
+            n_corrupt +:= 1;
+            Append(~corrupt_items,
+                Sprintf("  CORRUPT %o  ng_fp=%o  ng_mat=%o", g0`label, ng_fp, ng_mat));
+            if n_corrupt le 10 then
+                printf "  CORRUPT %o  ng_fp=%o  ng_mat=%o\n", g0`label, ng_fp, ng_mat;
+            end if;
+        else
+            n_ok +:= 1;
+        end if;
+    end for;
+end for;
+
+// -----------------------------------------------------------------------
+// Summary + assert
+// -----------------------------------------------------------------------
+printf "test-certify-gamma0-corrupt-detect:\n";
+printf "  scanned %o item(s) across %o order director%o\n",
+    total, #order_dirs, #order_dirs eq 1 select "y" else "ies";
+printf "  clean=%o  corrupt=%o\n", n_ok, n_corrupt;
+
+if n_corrupt gt 10 then
+    printf "  (%o further corrupt items not shown above)\n", n_corrupt - 10;
+end if;
+
+assert n_corrupt eq 0;
+
+printf "test-certify-gamma0-corrupt-detect: OK\n";
+quit;

@@ -1,0 +1,158 @@
+// make-gamma0-hom-ranks-quat.mag
+//
+// Compute homological ranks (via relative_h1) for quaternion Gamma0 subgroups
+// with positive abelianization rank, in a given index range.
+//
+// Targets the canonical dim-4 quaternion orders that pass the 4-criterion filter:
+// maximal + star-invariant + Clifford-Euclidean + label ends `.1`. List derived
+// from DATA/orders/ via gen-rank-buckets.sh (8 orders, 5 with on-disk Γ₀ data).
+// Orders without Γ₀ data on disk are safely skipped via try_clifford_bianchi_group.
+//
+// Fast path: groups whose stored abelianization has no free part (ab_rank=0)
+// are skipped — relative_h1 ≤ ab_rank forces hom_rank = 0 by Hurewicz.
+//
+// Parameters via environment variables:
+//   MAGMA_INDEX_MIN  — lower bound of index range (inclusive, default 1)
+//   MAGMA_INDEX_MAX  — upper bound of index range (inclusive, default 200)
+//   MAGMA_WORKER_IDX — 0-based worker index for stride parallelism (default 0)
+//   MAGMA_NUM_WORKERS — total number of parallel workers (default 1)
+//   MAGMA_DO_OVER    — "true" forces recomputation of already-computed entries
+//                       (default "false"). Use "true" for backfill after a known-bad
+//                       compute (e.g. #322 fix) invalidated stored hom_rank values.
+//
+// Phase mapping (run one phase at a time):
+//   Phase 1:  MAGMA_INDEX_MIN=1    MAGMA_INDEX_MAX=200
+//   Phase 2:  MAGMA_INDEX_MIN=201  MAGMA_INDEX_MAX=400
+//   Phase 3:  MAGMA_INDEX_MIN=401  MAGMA_INDEX_MAX=600
+//   Phase 4:  MAGMA_INDEX_MIN=601  MAGMA_INDEX_MAX=800
+//   Phase 5:  MAGMA_INDEX_MIN=801  MAGMA_INDEX_MAX=1000
+//
+// Example (Phase 2 with 4 parallel workers):
+//   for i in 0 1 2 3; do
+//     MAGMA_INDEX_MIN=201 MAGMA_INDEX_MAX=400 MAGMA_WORKER_IDX=$i \
+//       MAGMA_NUM_WORKERS=4 magma make-gamma0-hom-ranks-quat.mag &
+//   done
+//   wait
+//
+// Run from magma/make/crunch/
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+SetColumns(0);
+
+idx_min_s     := GetEnv("MAGMA_INDEX_MIN");
+idx_max_s     := GetEnv("MAGMA_INDEX_MAX");
+worker_idx_s  := GetEnv("MAGMA_WORKER_IDX");
+num_workers_s := GetEnv("MAGMA_NUM_WORKERS");
+do_over_s     := GetEnv("MAGMA_DO_OVER");
+
+idx_min     := #idx_min_s     gt 0 select StringToInteger(idx_min_s)     else 1;
+idx_max     := #idx_max_s     gt 0 select StringToInteger(idx_max_s)     else 200;
+worker_idx  := #worker_idx_s  gt 0 select StringToInteger(worker_idx_s)  else 0;
+num_workers := #num_workers_s gt 0 select StringToInteger(num_workers_s) else 1;
+do_over     := do_over_s eq "true" or do_over_s eq "1";
+
+printf "=== make-gamma0-hom-ranks-quat.mag ===\n";
+printf "  index range: [%o, %o]\n", idx_min, idx_max;
+printf "  worker: %o / %o\n", worker_idx, num_workers;
+printf "  do_over: %o\n", do_over;
+
+T0 := Cputime();
+
+// Canonical dim-4 quaternion orders (max + star-inv + Clifford-Euclidean + label ends .1).
+// Generated from DATA/orders/ via gen-rank-buckets.sh on 2026-06-30. Orders without
+// on-disk Γ₀ data are safely skipped at load time via try_clifford_bianchi_group.
+quat_order_labels := [
+    "3.1_1.m64.1.2.1.4.2.1.1",
+    "3.1_2.m64.32.16.1.4.2.1.1",
+    "3.1_3.m144.48.24.1.9.3.1.1",
+    "3.1_7.m784.112.56.1.49.7.1.1",
+    "3.2_2.m64.64.8.1.4.2.1.1",
+    "3.2_a.m400.5120.160.1.25.5.1.1",
+    "3.2_e.m784.7168.224.1.49.7.1.1",
+    "3.2_q.m2704.13312.416.1.169.13.1.1"
+];
+
+n_processed := 0;
+n_skipped   := 0;
+n_positive  := 0;
+
+for ord_label in quat_order_labels do
+    ok, SL2O := try_clifford_bianchi_group(ord_label);
+    if not ok then
+        printf "WARN: could not load %o — skipping\n", ord_label;
+        continue;
+    end if;
+    printf "\n=== Order: %o (CPU=%.1os) ===\n", ord_label, Cputime(T0);
+
+    O := get_clifford_order(SL2O);
+    g0_dir := get_lmfdb_gamma0_path(O);
+    files := [f : f in Split(Pipe("ls " * g0_dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
+
+    // Sort files for reproducible stride assignment.
+    files := Sort(files);
+
+    n_files := #files;
+    for i := 1 to n_files do
+        // Stride: this worker handles files at positions i ≡ worker_idx (mod num_workers).
+        if (i - 1) mod num_workers ne worker_idx then continue; end if;
+
+        fname := g0_dir * files[i];
+        ok2, _ := OpenTest(fname, "r");
+        if not ok2 then continue; end if;
+
+        g0 := read_lmfdb_gamma0(fname : single := true)[1];
+
+        // Index range filter.
+        if g0`index lt idx_min or g0`index gt idx_max then continue; end if;
+
+        // Fast-path: skip zero-ab-rank groups (hom_rank must be 0).
+        ab_invs := Invariants(AbelianQuotient(g0`pres));
+        ab_rank := #[x : x in ab_invs | x eq 0];
+        if ab_rank eq 0 then
+            n_skipped +:= 1;
+            continue;
+        end if;
+
+        t := Cputime();
+        make_gamma0_ranks_single(SL2O, g0 : do_over := do_over);
+        elapsed := Cputime(t);
+        n_processed +:= 1;
+
+        h := g0`homological_rank;
+        printf "RESULT | %o | index=%o | hom_rank=%o | manin=%o cusps=%o | step=%.1os\n",
+            g0`label, g0`index, h, g0`manin_rank, g0`num_cusps, elapsed;
+
+        if h gt 0 then
+            n_positive +:= 1;
+            printf "\n";
+            printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n";
+            printf "!!!  POSITIVE HOM_RANK — CUSP FORM CANDIDATE      !!!\n";
+            printf "!!!  ORDER:    %o\n", ord_label;
+            printf "!!!  GROUP:    %o\n", g0`label;
+            printf "!!!  INDEX:    %o\n", g0`index;
+            printf "!!!  HOM_RANK: %o\n", h;
+            printf "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n";
+            printf "\n";
+
+            // Alert: append to ~/hecke/dispatch/session-positive-rank.log
+            // (mirrors session-ef.log for cbmf eigenform discoveries). Single quotes
+            // around the printf format keep shell from interpreting %o.
+            alert_cmd := Sprintf(
+                "printf '%%s\\t%%s\\t%%s\\t%%s\\t%%s\\n' \"$(date '+%%Y-%%m-%%d %%H:%%M:%%S')\" '%o' '%o' '%o' '%o' >> $HOME/hecke/dispatch/session-positive-rank.log 2>/dev/null || true",
+                ord_label, g0`label, g0`index, h);
+            _ := Pipe(alert_cmd, "");
+        end if;
+    end for;
+end for;
+
+printf "\n=== SUMMARY ===\n";
+printf "  index range:  [%o, %o]\n", idx_min, idx_max;
+printf "  worker:       %o / %o\n", worker_idx, num_workers;
+printf "  processed:    %o\n", n_processed;
+printf "  skipped (ab_rank=0): %o\n", n_skipped;
+printf "  positive hom_rank:   %o\n", n_positive;
+printf "  total CPU:    %.1os\n", Cputime(T0);
+quit;

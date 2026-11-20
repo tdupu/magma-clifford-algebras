@@ -1,0 +1,96 @@
+// test-43-sigma18-homological-rank.mag — README coverage for:
+//   Research Example: Sigma_18 in PSL₂(O_Hurwitz) — Homological rank
+//   + Hecke operators on the Manin module (canonical SNF classes)
+//
+// Exercises the rk_ab ≠ rk_H1 example from README.md §Research Example,
+// and the pdet-2 Hecke slice: hecke_matrix_tf on both canonical SNF
+// classes of pdet 2 (traces {1, 2}, both rank 1).
+//
+// SLOW: LowIndexSubgroups + relative_h1 ~20s; modular_symbols ~2min;
+//       snfs_up_to(O, 9) ~30s. Total ~3-4 min.
+// Run from magma/test/README-tests/:  magma test-43-sigma18-homological-rank.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+printf "test-43-sigma18-homological-rank.mag: START\n";
+T0 := Cputime();
+
+// --- Build PSL2(Hurwitz) ---
+cl   := clifford_algebra(3, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+G    := SL2O`psl2_fp_group;
+
+// --- Find Sigma_18 (SLOW: LowIndexSubgroups) ---
+printf "  LowIndexSubgroups(PSL2(Hurwitz), 20) ... ";
+t := Cputime();
+li := LowIndexSubgroups(G, 20);   // 38 subgroups
+printf "%.1os\n", Cputime(t);
+assert #li eq 38;
+
+rank1_subs := [H : H in li | 0 in AQInvariants(H)];
+assert #rank1_subs eq 1;
+H18   := rank1_subs[1];
+idx18 := Index(G, H18);
+assert idx18 eq 18;
+
+// --- AQInvariants: Z/2 × Z/2 × Z/2 × Z ---
+aq := AQInvariants(H18);
+assert Multiplicity(aq, 0) eq 1;       // rk_ab = 1
+assert Multiplicity(aq, 2) eq 3;       // three Z/2 torsion factors
+
+// --- Cusps ---
+cusp_reps := cusps(SL2O, H18);
+assert #cusp_reps eq 2;                // Sigma_18 has 2 cusps
+
+// --- Homological rank via relative_h1 (SLOW: ~6s) ---
+printf "  relative_h1 ... ";
+t := Cputime();
+_, rk_H1 := relative_h1(SL2O, H18);
+printf "%.1os\n", Cputime(t);
+assert rk_H1 eq 0;                     // b_1(X) = 0 despite rk_ab = 1
+
+// --- Manin rank from formula ---
+rk_MS := rk_H1 + #cusp_reps - 1;
+assert rk_MS eq 1;                     // rk_MS = 0 + 2 - 1 = 1
+
+// --- Formula delta ---
+delta := rk_MS - (rk_H1 + #cusp_reps - 1);
+assert delta eq 0;                     // formula holds
+
+printf "  rk_ab=%o  rk_H1=%o  #cusps=%o  rk_MS=%o  delta=%o\n",
+    Multiplicity(aq, 0), rk_H1, #cusp_reps, rk_MS, delta;
+
+// --- Hecke operators on the Manin module: canonical SNF classes (SLOW) ---
+// README §Research Example — "Hecke operators on the Manin module".
+printf "  modular_symbols (farey_cycles_v2) ... ";
+t := Cputime();
+MS := modular_symbols(H18, SL2O);
+printf "%.1os\n", Cputime(t);
+// Known farey_cycles_v2 over-count for this non-Gamma0 subgroup (README note):
+assert TorsionFreeRank(manin_symbols_tf(MS)) eq 13;
+
+printf "  snfs_up_to(O, 9) ... ";
+t := Cputime();
+snfs_by_det := snfs_up_to(O, 9);
+printf "%.1os\n", Cputime(t);
+assert #snfs_by_det[2] eq 2;
+
+printf "  hecke_matrix_tf on both pdet-2 canonical SNF classes ... ";
+t := Cputime();
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+traces := {};
+for alpha_raw in snfs_by_det[2] do
+    T := hecke_matrix_tf(MS, M2 ! alpha_raw);
+    assert Rank(ChangeRing(T, Q)) eq 1;
+    Include(~traces, Z ! Trace(T));
+end for;
+printf "%.1os\n", Cputime(t);
+assert traces eq {1, 2};   // diag(pi, pi-bar') class and [2,0;0,1] class
+
+printf "test-43-sigma18-homological-rank.mag: OK  (%.1os)\n", Cputime(T0);
+quit;

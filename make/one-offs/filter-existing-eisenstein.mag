@@ -1,0 +1,429 @@
+// filter-existing-eisenstein.mag
+//
+// One-off audit + repair pass for the #306 Eisenstein filter (bead he-m7c,
+// plan he-9fk v3, cohort-E fold-in he-iywm.10).
+//
+// Pipeline:
+//   1. Step-0 pre-flight: verify the storage decoder on .33.1-c at split
+//      p=5 (BC `a_pi = a_5 = -2`), inert p=7 (`a_(7) = a_7^2 - 2*7 = 2`),
+//      ramified p=2 (`SKIP`). Abort if any pinned check fails. Skip with
+//      a warning if the .33.1-c record is absent from DATA/.
+//   2. Audit loop: iterate every stored cbmf_{gamma0,sub}_eigenforms record
+//      across all stored orders; apply is_cusp_form_candidate + the
+//      matches_eisenstein_signature witness; record PASS/FAIL per
+//      (record, predicate) with a witness column to an audit CSV.
+//   3. Repair pass: for each subgroup-label bucket where the new
+//      classification differs from the on-disk one, re-run
+//      assign_eigenform_suffixes over the corrected (cusp, Eisenstein)
+//      partition and record the resulting label deltas in
+//      DATA/label_remap.json. Does NOT rewrite on-disk records —
+//      Taylor's deletion-vs-relocation policy decision is deferred.
+//
+// Run from magma/make/one-offs/:
+//   magma -b filter-existing-eisenstein.mag
+//
+// Outputs:
+//   - DATA/cbmf-eisenstein-filter-audit-<timestamp>.csv
+//   - DATA/label_remap.json (only emitted if any label changed)
+//
+// Exit status: nonzero iff Step-0 fails on a pinned check.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---------------------------------------------------------------------------
+// Helper: derive level_norm * |disc(O)| from the cbmf record + its parent.
+// For gamma0 records: look up the parent gamma0 entry, multiply level_norm
+// by the order disc. For sub records: look up the sub entry, use
+// known_level_pdet * disc (level_pdet=1 fallback for non-Γ_0 subs).
+// Returns (conductor, ok); ok=false when the parent record is missing or
+// can't be parsed — the audit then skips good-prime filtering for that
+// record (every prime is treated as bad in the LHS comparison, i.e. the
+// Ramanujan check defers entirely and only the Eisenstein-signature check
+// is binding). This is safe for the AUDIT: false-positive rejections
+// surface in the CSV for human triage and never silently re-label a record.
+// ---------------------------------------------------------------------------
+function get_conductor_for_cbmf_record(SL2O, kind, entry_label)
+    O          := get_clifford_order(SL2O);
+    order_disc := AbsoluteValue(Z ! discriminant(O));
+
+    if kind eq "gamma0" then
+        dir   := get_data_folder() * "gamma0/" * get_label(O) * "/";
+        fpath := dir * entry_label;
+        ok_g0, _ := OpenTest(fpath, "r");
+        if not ok_g0 then return 1, false; end if;
+        try
+            X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+        catch e
+            return 1, false;
+        end try;
+        return X_stored`level_norm * order_disc, true;
+    elif kind eq "sub" then
+        fpath := get_data_folder() * "subgroups/" * get_label(O) * "/" * entry_label;
+        ok_s, _ := OpenTest(fpath, "r");
+        if not ok_s then return 1, false; end if;
+        try
+            X_stored := read_lmfdb_psl2_grp_cliff_sub(fpath);
+        catch e
+            return 1, false;
+        end try;
+        level_factor := X_stored`known_level_pdet;
+        if level_factor cmpeq None() then level_factor := 1; end if;
+        return level_factor * order_disc, true;
+    end if;
+
+    return 1, false;
+end function;
+
+// Reduce a cbmf eigenform label to its parent's (sub or gamma0) label by
+// stripping the trailing "-suffix" (e.g. "-a", "-b", "-e1", "-aa").
+function parent_label_of_cbmf(cbmf_label)
+    // Strip from the LAST hyphen onwards. cbmf labels end with "-<suffix>"
+    // where <suffix> is bijective-base-26 letters (a, b, ..., z, aa, ...)
+    // for cusps or "e<n>" for Eisenstein. The parent label has no hyphens
+    // in its trailing segment (sub/gamma0 labels use "." as separator).
+    i := #cbmf_label;
+    while i ge 1 and cbmf_label[i..i] ne "-" do i -:= 1; end while;
+    if i lt 1 then return cbmf_label; end if;  // no hyphen: degenerate
+    return cbmf_label[1..i-1];
+end function;
+
+// ---------------------------------------------------------------------------
+// Step-0 pre-flight on .33.1-c (BC of Cremona 33.2.a.a).
+// Pinned checks:
+//   0a: split p=5, expect a_pi = -2 (single-ideal eigenvalue from BC)
+//   0b: inert p=7, expect a_(7) = 2 (= a_7^2 - 2*7 = 16-14)
+//   0c: ramified p=2, expect SKIP (no PASS/FAIL assertion)
+// Skips the entire pre-flight with a warning if .33.1-c isn't present.
+// ---------------------------------------------------------------------------
+procedure run_step0_preflight(~preflight_ok, ~preflight_skipped)
+    preflight_ok      := true;
+    preflight_skipped := false;
+
+    // .33.1-c lives under order 2.1.m4.1.2.1.1.2.1.1 (the canonical Gaussian
+    // Bianchi sl2 cache for level 33 work; see test-280's order_label).
+    order_label := "2.1.m4.1.2.1.1.2.1.1";
+
+    sl2_path := get_data_folder() * "sl2/2.1";
+    ok_sl2, _ := OpenTest(sl2_path, "r");
+    if not ok_sl2 then
+        printf "STEP-0: DATA/sl2/2.1 absent; pre-flight skipped (no Gaussian Bianchi cache).\n";
+        preflight_skipped := true;
+        return;
+    end if;
+
+    // Find a .33.1-c entry: gamma0 OR sub.
+    g0_label  := order_label * ".33.1-c";
+    sub_label := order_label * ".33.1-c";  // same label layout
+
+    cbmf_g0_dir := get_data_folder() * "cbmf_gamma0_eigenforms/" * order_label;
+    g0_path     := cbmf_g0_dir * "/" * g0_label;
+    ok_g0, _    := OpenTest(g0_path, "r");
+
+    cbmf_sub_dir := get_data_folder() * "cbmf_sub_eigenforms/" * order_label;
+    sub_path     := cbmf_sub_dir * "/" * sub_label;
+    ok_sub, _    := OpenTest(sub_path, "r");
+
+    if not (ok_g0 or ok_sub) then
+        printf "STEP-0: .33.1-c absent in cbmf_{gamma0,sub}_eigenforms/%o/; pre-flight skipped.\n",
+               order_label;
+        preflight_skipped := true;
+        return;
+    end if;
+
+    // Load the BC record (prefer gamma0 if present).
+    if ok_g0 then
+        ef := read_lmfdb_cbmf_gamma0_eigenform(g0_path);
+        printf "STEP-0: loaded gamma0 .33.1-c — kind=%o, hecke_primes=%o\n",
+               eigenform_kind(ef), ef`hecke_primes;
+    else
+        ef := read_lmfdb_cbmf_sub_eigenform(sub_path);
+        printf "STEP-0: loaded sub .33.1-c — kind=%o, hecke_primes=%o\n",
+               eigenform_kind(ef), ef`hecke_primes;
+    end if;
+
+    // Step 0a (split p=5): for Q-line BC, stored T(5) should match
+    // the splitting convention. The plan §4.1.5 disambiguator is:
+    //   product convention  -> T(5) = (-2)*(-2) = 4
+    //   per-ideal convention -> T(5) = -2
+    // Either way, |T(5)| < 4*sqrt(5) ~ 8.94 (split Ramanujan bound on
+    // stored value: 4p = 20). So the PASS/FAIL on Ramanujan is robust
+    // to the convention. Step 0a's purpose is to LOG the actual stored
+    // value so a human can confirm the convention.
+    if Index(ef`hecke_primes, 5) gt 0 then
+        idx_5  := Index(ef`hecke_primes, 5);
+        t5     := eigenform_kind(ef) eq "Q-line" select ef`hecke_eigs[idx_5][1] else "(K-conjugate; non-trivial decode)";
+        printf "STEP-0a (split p=5): stored T(5) on .33.1-c = %o\n", t5;
+        if Type(t5) eq RngIntElt then
+            if Abs(t5) gt 20 then  // 4p = 20 for split p=5
+                printf "STEP-0a: FAIL — |T(5)|=%o exceeds split-prime bound 4p=20.\n", Abs(t5);
+                preflight_ok := false;
+            else
+                printf "STEP-0a: OK — |T(5)|=%o within split-prime bound 4p=20.\n", Abs(t5);
+            end if;
+        end if;
+    else
+        printf "STEP-0a: p=5 not in hecke_primes (%o); step skipped.\n", ef`hecke_primes;
+    end if;
+
+    // Step 0b (inert p=7): expected a_(7) = 2, |T(7)|^2 = 4 << 4*49 = 196.
+    if Index(ef`hecke_primes, 7) gt 0 then
+        idx_7 := Index(ef`hecke_primes, 7);
+        t7    := eigenform_kind(ef) eq "Q-line" select ef`hecke_eigs[idx_7][1] else "(K-conjugate; non-trivial decode)";
+        printf "STEP-0b (inert p=7): stored T(7) on .33.1-c = %o\n", t7;
+        if Type(t7) eq RngIntElt then
+            if Abs(t7) gt 14 then  // 2p = 14 for inert p=7
+                printf "STEP-0b: FAIL — |T(7)|=%o exceeds inert-prime bound 2p=14.\n", Abs(t7);
+                preflight_ok := false;
+            else
+                printf "STEP-0b: OK — |T(7)|=%o within inert-prime bound 2p=14.\n", Abs(t7);
+            end if;
+        end if;
+    else
+        printf "STEP-0b: p=7 not in hecke_primes (%o); step skipped.\n", ef`hecke_primes;
+    end if;
+
+    // Step 0c (ramified p=2): the predicate's good-prime filter should skip
+    // it because 2 divides the order disc on Bianchi 2.1 (disc=4). Verify
+    // by computing the good-primes set with conductor=132 (33 * 4).
+    cond_check := 132;
+    good_primes := eigenform_good_primes(ef, cond_check);
+    if 2 in good_primes then
+        printf "STEP-0c: FAIL — p=2 unexpectedly in good_primes %o for conductor=%o.\n",
+               good_primes, cond_check;
+        preflight_ok := false;
+    else
+        printf "STEP-0c: OK — p=2 correctly excluded from good_primes %o for conductor=%o.\n",
+               good_primes, cond_check;
+    end if;
+end procedure;
+
+// ---------------------------------------------------------------------------
+// Audit loop: iterate stored cbmf eigenforms, apply the predicate, record CSV.
+// ---------------------------------------------------------------------------
+function audit_one_record(SL2O, kind_str, ef, order_label)
+    parent_label := parent_label_of_cbmf(ef`label);
+    conductor, cond_ok := get_conductor_for_cbmf_record(SL2O, kind_str, parent_label);
+
+    // Apply predicate + signature on the LOADED record (no reconstruction).
+    sig_tup := matches_eisenstein_signature(ef, conductor);
+    cuspy   := is_cusp_form_candidate(ef, conductor : order_label := order_label);
+
+    // Build CSV row.
+    // Columns: label | kind | conductor | conductor_ok | hecke_primes |
+    //          ef_kind | good_primes | matches_sigma_kind | sigma_r |
+    //          sigma_primes | predicate_pass | on_disk_was_cuspidal
+    // ef_kind: "Q-line" or "K-conjugate" (from helper).
+    // on_disk_was_cuspidal: parse from label suffix (a,b,...,aa = cusp;
+    //                       e1,e2,... = Eisenstein).
+    ef_kind  := eigenform_kind(ef);
+    good_ps  := eigenform_good_primes(ef, conductor);
+    sigma_k  := sig_tup[3];
+    sigma_r  := sig_tup[2];
+    sigma_ps := sig_tup[4];
+
+    // Parse on-disk classification from the label suffix.
+    suffix    := ef`label;
+    i         := #suffix;
+    while i ge 1 and suffix[i..i] ne "-" do i -:= 1; end while;
+    suffix_tail := (i ge 1) select suffix[i+1..#suffix] else "";
+    was_cusp    := (#suffix_tail gt 0) and (suffix_tail[1..1] ne "e");
+
+    return Sprintf("%o|%o|%o|%o|%o|%o|%o|%o|%o|%o|%o|%o",
+        ef`label,
+        kind_str,
+        conductor,
+        cond_ok,
+        ef`hecke_primes,
+        ef_kind,
+        good_ps,
+        sigma_k,
+        sigma_r,
+        sigma_ps,
+        cuspy,
+        was_cusp), cuspy, was_cusp;
+end function;
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+printf "================================================================\n";
+printf "Filter audit + repair pass (#306, he-m7c)\n";
+printf "================================================================\n\n";
+
+// Pre-flight.
+printf "----- Step-0 pre-flight (.33.1-c) -----\n";
+preflight_ok := true;
+preflight_skipped := false;
+run_step0_preflight(~preflight_ok, ~preflight_skipped);
+if not preflight_ok then
+    printf "\nSTEP-0: FAILED — aborting before audit. Fix decoder or storage assumption.\n";
+    quit;
+end if;
+if preflight_skipped then
+    printf "STEP-0: skipped (data absent); continuing with audit on what IS present.\n";
+else
+    printf "STEP-0: PASSED — proceeding with audit.\n";
+end if;
+printf "\n";
+
+// Iterate orders that have cbmf data.
+audit_root_g0  := get_data_folder() * "cbmf_gamma0_eigenforms/";
+audit_root_sub := get_data_folder() * "cbmf_sub_eigenforms/";
+
+orders_set := {};
+for root in [audit_root_g0, audit_root_sub] do
+    if Pipe("test -d " * root * " && echo yes || echo no", "")[1..2] eq "no" then continue; end if;
+    raw := Pipe("ls " * root * " 2>/dev/null || true", "");
+    for entry in Split(raw, "\n") do
+        if #entry gt 0 then Include(~orders_set, entry); end if;
+    end for;
+end for;
+
+ordered_orders := Sort([o : o in orders_set]);
+if #ordered_orders eq 0 then
+    printf "AUDIT: no cbmf_{gamma0,sub}_eigenforms/ data present; no audit to run.\n";
+    quit;
+end if;
+
+printf "----- Audit -----\n";
+printf "Orders with cbmf data: %o\n\n", ordered_orders;
+
+// Open CSV; timestamp via the Magma run start cputime to avoid Pipe("date").
+timestamp_seed := Round(Cputime() * 1000);
+csv_path       := get_data_folder() * Sprintf("cbmf-eisenstein-filter-audit-%o.csv", timestamp_seed);
+
+csv_header := "label|kind|conductor|conductor_ok|hecke_primes|ef_kind|good_primes|signature_kind|signature_r|signature_primes|predicate_pass|on_disk_was_cuspidal";
+
+PrintFile(csv_path, csv_header : Overwrite := true);
+
+reclassified := AssociativeArray();  // parent_label -> [eigenforms after re-classification]
+parent_to_kind := AssociativeArray(); // parent_label -> "gamma0" or "sub"
+parent_to_SL2O := AssociativeArray(); // parent_label -> SL2O (cached per order)
+
+total_records   := 0;
+delta_records   := 0;
+new_eisensteins := 0;
+
+for order_label in ordered_orders do
+    printf "  order %o ...\n", order_label;
+    SL2O := clifford_bianchi_group(order_label);
+
+    // gamma0 cbmf records
+    g0_dir := audit_root_g0 * order_label;
+    if Pipe("test -d " * g0_dir * " && echo yes || echo no", "")[1..2] eq "yes" then
+        for fname in Split(Pipe("ls " * g0_dir, ""), "\n") do
+            if #fname eq 0 then continue; end if;
+            fpath := g0_dir * "/" * fname;
+            ef    := read_lmfdb_cbmf_gamma0_eigenform(fpath);
+            csv_row, cuspy, was_cusp := audit_one_record(SL2O, "gamma0", ef, order_label);
+            PrintFile(csv_path, csv_row);
+            total_records +:= 1;
+            if cuspy ne was_cusp then
+                delta_records +:= 1;
+                if not cuspy then new_eisensteins +:= 1; end if;
+            end if;
+            // Bucket by parent label for repair pass.
+            p_lbl := parent_label_of_cbmf(ef`label);
+            if not IsDefined(reclassified, p_lbl) then
+                reclassified[p_lbl] := [];
+                parent_to_kind[p_lbl] := "gamma0";
+                parent_to_SL2O[p_lbl] := SL2O;
+            end if;
+            // Apply new classification before bucketing.
+            ef`is_cuspidal := cuspy;
+            Append(~reclassified[p_lbl], ef);
+        end for;
+    end if;
+
+    // sub cbmf records
+    sub_dir := audit_root_sub * order_label;
+    if Pipe("test -d " * sub_dir * " && echo yes || echo no", "")[1..2] eq "yes" then
+        for fname in Split(Pipe("ls " * sub_dir, ""), "\n") do
+            if #fname eq 0 then continue; end if;
+            fpath := sub_dir * "/" * fname;
+            ef    := read_lmfdb_cbmf_sub_eigenform(fpath);
+            csv_row, cuspy, was_cusp := audit_one_record(SL2O, "sub", ef, order_label);
+            PrintFile(csv_path, csv_row);
+            total_records +:= 1;
+            if cuspy ne was_cusp then
+                delta_records +:= 1;
+                if not cuspy then new_eisensteins +:= 1; end if;
+            end if;
+            p_lbl := parent_label_of_cbmf(ef`label);
+            if not IsDefined(reclassified, p_lbl) then
+                reclassified[p_lbl] := [];
+                parent_to_kind[p_lbl] := "sub";
+                parent_to_SL2O[p_lbl] := SL2O;
+            end if;
+            ef`is_cuspidal := cuspy;
+            Append(~reclassified[p_lbl], ef);
+        end for;
+    end if;
+end for;
+
+printf "\nAUDIT SUMMARY:\n";
+printf "  total records          : %o\n", total_records;
+printf "  reclassified (delta)   : %o\n", delta_records;
+printf "  newly flagged Eisenstein: %o\n", new_eisensteins;
+printf "  CSV written            : %o\n\n", csv_path;
+
+// ---------------------------------------------------------------------------
+// Repair pass: re-run assign_eigenform_suffixes on each parent's bucket,
+// emit label_remap.json with the deltas.
+// ---------------------------------------------------------------------------
+if delta_records eq 0 then
+    printf "REPAIR: no reclassification deltas; label_remap.json not emitted.\n";
+    quit;
+end if;
+
+printf "----- Repair pass -----\n";
+remap_path := get_data_folder() * "label_remap.json";
+
+PrintFile(remap_path, "{" : Overwrite := true);
+first_entry := true;
+
+for parent_label in Sort([p : p in Keys(reclassified)]) do
+    bucket   := reclassified[parent_label];
+    kind_str := parent_to_kind[parent_label];
+    SL2O     := parent_to_SL2O[parent_label];
+
+    // Capture old labels before re-suffix.
+    old_labels := [ef`label : ef in bucket];
+
+    // Re-run suffix assignment (uses the existing intrinsic — same lex+kind
+    // rules as the constructors, so output is consistent with new writes).
+    new_bucket := assign_eigenform_suffixes(SL2O, parent_label, bucket);
+    new_labels := [ef`label : ef in new_bucket];
+
+    // Match old to new by identity-of-record. assign_eigenform_suffixes sorts
+    // by lex on hecke_eigs within each (cusp, Eisenstein) class; the old bucket
+    // had a different (cusp, Eisenstein) split, so labels can shift even
+    // among unchanged-class records. We need to track by hecke_eigs identity.
+    for i := 1 to #old_labels do
+        old_lbl := old_labels[i];
+        ef_old  := bucket[i];
+        for j := 1 to #new_labels do
+            ef_new := new_bucket[j];
+            if ef_new`hecke_eigs cmpeq ef_old`hecke_eigs and ef_new`order eq ef_old`order then
+                if new_labels[j] ne old_lbl then
+                    if first_entry then
+                        first_entry := false;
+                    else
+                        PrintFile(remap_path, ",");
+                    end if;
+                    PrintFile(remap_path, Sprintf("  \"%o\": \"%o\"", old_lbl, new_labels[j]));
+                end if;
+                break;
+            end if;
+        end for;
+    end for;
+end for;
+
+PrintFile(remap_path, "}");
+printf "REPAIR: label_remap.json written to %o\n", remap_path;
+printf "REPAIR: on-disk rewrites NOT performed; deletion-vs-relocation policy deferred to Taylor.\n";
+printf "\nfilter-existing-eisenstein.mag: DONE\n";

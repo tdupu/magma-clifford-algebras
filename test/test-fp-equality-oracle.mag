@@ -1,0 +1,158 @@
+// test-fp-equality-oracle.mag
+//
+// Diagnostic: are PSigma and PSigma_from_mat actually equal as subgroups
+// of psl2_fp on .12.4, despite Magma's heuristic `eq` returning false?
+//
+// Taylor's oracle for psl2_fp FP-equality: two elements a, b are equal in
+// psl2_fp iff fp_element_to_matrix(a) eq fp_element_to_matrix(b) modulo ±I
+// (i.e., A * B^-1 ∈ {I, -I} as 2×2 matrices over the Clifford algebra).
+//
+// Bypasses Magma's potentially-heuristic eq on GrpFPElt / FP-subgroups.
+// Uses CosetAction sparingly per Taylor's stated suspicion of it.
+//
+// Tests:
+//  (1) Matrix-evaluate the IsConjugate conjugator c. Is it ±I?
+//      If yes → c is in kernel of π:psl2_fp→PSL2(O); if π is faithful c=Id.
+//  (2) For each generator g of PSigma (incl route) and each h of
+//      PSigma_from_mat (matrix route): are their matrix evaluations equal
+//      modulo ±I?
+//  (3) Matrix-subgroup test: are all generators of PSigma in matrix-Γ₀(α)
+//      and vice versa? (Gamma0_mat_test oracle, no CosetAction.)
+//  (4) Magma's eq for comparison (heuristic baseline).
+//  (5) The two specific psl2_fp words ff81f591 reported as "different" —
+//      do their matrix evaluations agree modulo ±I? (If yes, the words ARE
+//      equal as psl2_fp elements; Magma eq is misleading.)
+//
+// Run from magma/test/:  magma test-fp-equality-oracle.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+DATA_PATH := "/tmp/test-index-formula-data/gamma0/2.1.m4.1.2.1.1.2.1.1/2.1.m4.1.2.1.1.2.1.1.12.4";
+
+SL2O  := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O     := clifford_order(SL2O);
+cl    := clifford_algebra(O);
+clmag := get_algebra(cl);
+M2    := MatrixAlgebra(clmag, 2);
+psl2  := fp_group(SL2O);
+
+X := load_lmfdb_gamma0(Split(Read(DATA_PATH), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(clmag, X`defining_element)[i][j] : i, j in [1..2]];
+
+_ := Gamma0_fp(SL2O, alpha);
+_, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+mat_gens := d_entry["matrix_generators"];
+PSigma_from_mat := sub<psl2 | [matrix_to_fp_element(SL2O, g) : g in mat_gens]>;
+
+// --- Oracle helper: equal as psl2 elements? (modulo ±I via matrix eval) ---
+Id_M2  := M2 ! [1,0,0,1];
+NegId  := -Id_M2;
+
+eq_in_psl2 := function(a, b)
+    // Two psl2_fp elements equal iff their matrix images are equal mod ±I
+    Ma := fp_element_to_matrix(SL2O, a);
+    Mb := fp_element_to_matrix(SL2O, b);
+    return (Ma eq Mb) or (Ma eq -Mb);
+end function;
+
+is_id_in_psl2 := function(a)
+    Ma := fp_element_to_matrix(SL2O, a);
+    return (Ma eq Id_M2) or (Ma eq NegId);
+end function;
+
+mem_alpha := Gamma0_mat_test(SL2O, alpha);
+
+printf "=== test-fp-equality-oracle.mag — settle the conjugacy question on .12.4 ===\n\n";
+printf "Setup: PSigma index = %o, PSigma_from_mat index = %o\n",
+    Index(psl2, PSigma), Index(psl2, PSigma_from_mat);
+
+// --- Test 1: IsConjugate + matrix-eval of conjugator ---
+printf "\n--- Test 1: IsConjugate + matrix-eval of conjugator ---\n";
+T0 := Cputime();
+isc, conj := IsConjugate(psl2, PSigma, PSigma_from_mat);
+printf "  IsConjugate (Magma): %o, conjugator Eltseq=%o (%o s)\n",
+    isc, Eltseq(conj), Cputime(T0);
+if isc then
+    M_conj := fp_element_to_matrix(SL2O, conj);
+    is_id := is_id_in_psl2(conj);
+    printf "  conjugator matrix-eval: %o\n", M_conj;
+    printf "  conjugator matrix-eval = ±I (i.e. identity in psl2)? %o\n", is_id;
+    if not is_id then
+        printf "  → c is GENUINELY NON-TRIVIAL in psl2 (modulo ker(π))\n";
+        printf "  → Magma eq says: conj eq Id? %o (heuristic)\n", conj eq Id(psl2);
+    else
+        printf "  → c is identity in psl2 (via matrix oracle); Magma's IsConjugate\n";
+        printf "    just returned a length-3 WORD that's a relator\n";
+        printf "  → PSigma and PSigma_from_mat are LITERALLY EQUAL as subgroups\n";
+    end if;
+end if;
+
+// --- Test 2: per-generator matrix-eval comparison (incl vs matrix routes) ---
+printf "\n--- Test 2: per-generator: do incl(lg_loc.i) and matrix_to_fp_element(mat_gens[i]) match modulo ±I? ---\n";
+lg_loc := d_entry["group"];
+incl   := d_entry["inclusion"];
+ngens  := Ngens(lg_loc);
+
+n_match := 0;
+for i in [1..ngens] do
+    incl_img_sl2 := incl(lg_loc.i);   // sl2_fp element
+    incl_img_psl2 := SL2O`sl2_to_psl2_fp(incl_img_sl2);
+    direct_psl2  := matrix_to_fp_element(SL2O, mat_gens[i]);  // already psl2_fp
+    eq_via_matrix := eq_in_psl2(incl_img_psl2, direct_psl2);
+    eq_magma      := incl_img_psl2 eq direct_psl2;  // heuristic
+    if eq_via_matrix then n_match +:= 1; end if;
+    if i le 5 or not eq_via_matrix then
+        printf "  i=%o: matrix-equal? %o   Magma-eq? %o\n",
+            i, eq_via_matrix, eq_magma;
+    end if;
+end for;
+printf "Total: %o/%o generators match via matrix oracle\n", n_match, ngens;
+if n_match eq ngens then
+    printf "→ Every incl(lg_loc.i) is psl2-equal to matrix_to_fp_element(mat_gens[i])\n";
+    printf "  ⇒ sub<psl2 | incl images> = sub<psl2 | matrix images> = PSigma_from_mat = PSigma\n";
+    printf "  ⇒ The conjugacy 'bug' is a MAGMA EQ HEURISTIC ARTIFACT, not a real subgroup difference\n";
+end if;
+
+// --- Test 3: matrix-subgroup membership for all generators ---
+printf "\n--- Test 3: matrix-eval of every PSigma generator passes Gamma0_mat_test? ---\n";
+gens_P := [SL2O`sl2_to_psl2_fp(incl(lg_loc.i)) : i in [1..ngens]];
+in_P_mat   := [mem_alpha(fp_element_to_matrix(SL2O, g)) : g in gens_P];
+printf "  PSigma generators in matrix-Γ₀(α)?   %o/%o pass\n",
+    #[x : x in in_P_mat | x], #in_P_mat;
+
+gens_Pmat := [matrix_to_fp_element(SL2O, m) : m in mat_gens];
+in_Pmat_mat := [mem_alpha(fp_element_to_matrix(SL2O, g)) : g in gens_Pmat];
+printf "  PSigma_from_mat generators in matrix-Γ₀(α)? %o/%o pass\n",
+    #[x : x in in_Pmat_mat | x], #in_Pmat_mat;
+
+// --- Test 4: Magma's eq (heuristic baseline) ---
+printf "\n--- Test 4: Magma's eq baseline (heuristic) ---\n";
+printf "  Magma: PSigma eq PSigma_from_mat? %o\n", PSigma eq PSigma_from_mat;
+
+// --- Test 5: ff81f591's specific word evidence ---
+printf "\n--- Test 5: ff81f591's reported 'different' psl2_fp words on same matrix ---\n";
+// Reconstruct the two words from his message: incl-route and direct-route Eltseqs
+w_incl_seq   := [2,-4,2,2,-4,2,2,-4,2,-6,-4,6,1,-6,4,6,-2,4,-2,-2,4,-2,-2,4,-2];
+w_direct_seq := [2,-4,2,-6,-2,4,-2,-2,4,-2,-6,2,-4,2,2,-4,2,2,-4,2,2,-4,2,-6,-4];
+// Build them as psl2 elements
+build_word := function(seq, G)
+    w := Id(G);
+    for i in seq do
+        if i gt 0 then w := w * G.i; else w := w * (G.(-i))^-1; end if;
+    end for;
+    return w;
+end function;
+w1 := build_word(w_incl_seq, psl2);
+w2 := build_word(w_direct_seq, psl2);
+printf "  matrix-eval w1: %o\n", fp_element_to_matrix(SL2O, w1);
+printf "  matrix-eval w2: %o\n", fp_element_to_matrix(SL2O, w2);
+printf "  eq via matrix oracle: %o\n", eq_in_psl2(w1, w2);
+printf "  eq via Magma heuristic: %o\n", w1 eq w2;
+
+printf "\ntest-fp-equality-oracle.mag: DONE\n";
+quit;

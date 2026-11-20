@@ -1,0 +1,190 @@
+// test-textfiles-01.mag
+// In-memory unit tests for package-textfiles.mag.
+// Does not require DATA/ files or a database connection.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+n_pass := 0;
+n_fail := 0;
+
+procedure ok(~n_pass, ~n_fail, cond, msg)
+    if cond then
+        printf "  PASS: %o\n", msg;
+        n_pass +:= 1;
+    else
+        printf "  FAIL: %o\n", msg;
+        n_fail +:= 1;
+    end if;
+end procedure;
+
+//------------------------------------------------------------
+// Build a minimal LMFDBGrpSL2CliffGamma0 for testing.
+//------------------------------------------------------------
+function make_test_gamma0(lbl, ord, idx)
+    X := New(LMFDBGrpSL2CliffGamma0);
+    X`label       := lbl;
+    X`order       := ord;
+    X`index       := idx;
+    return X;
+end function;
+
+//------------------------------------------------------------
+// Test 1: clone copies set attrs, leaves unset attrs absent.
+//------------------------------------------------------------
+printf "Test 1: clone\n";
+X := make_test_gamma0("2.1.1.1", "2.1.m4.1.2.1.1.2.1.1", 6);
+Y := clone(X);
+ok(~n_pass, ~n_fail, Get(Y, "label") eq "2.1.1.1", "clone: label copied");
+ok(~n_pass, ~n_fail, Get(Y, "index") eq 6,         "clone: index copied");
+ok(~n_pass, ~n_fail, Type(Get(Y, "manin_rank")) eq NoneType, "clone: unset attr stays None");
+
+//------------------------------------------------------------
+// Test 2: Dictionary -> LMFDBObject roundtrip.
+//------------------------------------------------------------
+printf "Test 2: Dictionary <-> LMFDBObject\n";
+X2 := make_test_gamma0("2.1.2.1", "2.1.m4.1.2.1.1.2.1.1", 12);
+X2`manin_rank := 3;
+d  := Dictionary(X2);
+ok(~n_pass, ~n_fail, IsDefined(d, "label") and d["label"] eq "2.1.2.1", "Dictionary: label present");
+ok(~n_pass, ~n_fail, IsDefined(d, "manin_rank") and d["manin_rank"] eq 3, "Dictionary: manin_rank present");
+ok(~n_pass, ~n_fail, not IsDefined(d, "num_cusps"), "Dictionary: unset attr absent");
+
+Y2 := LMFDBObject("LMFDBGrpSL2CliffGamma0", d);
+ok(~n_pass, ~n_fail, Get(Y2, "label") eq "2.1.2.1",  "LMFDBObject: label restored");
+ok(~n_pass, ~n_fail, Get(Y2, "manin_rank") eq 3,     "LMFDBObject: manin_rank restored");
+
+// Verify unknown typename raises an error.
+ok_err := false;
+try
+    _ := LMFDBObject("FakeType", AssociativeArray());
+catch e
+    ok_err := true;
+end try;
+ok(~n_pass, ~n_fail, ok_err, "LMFDBObject: unknown typename raises error");
+
+//------------------------------------------------------------
+// Test 3: update_lmfdb_object does not mutate source.
+//------------------------------------------------------------
+printf "Test 3: update_lmfdb_object\n";
+X3 := make_test_gamma0("2.1.3.1", "2.1.m4.1.2.1.1.2.1.1", 18);
+function set_index_999(Z) W := clone(Z); W`index := 999; return W; end function;
+Y3 := update_lmfdb_object(X3, set_index_999);
+ok(~n_pass, ~n_fail, Get(Y3, "index") eq 999, "update_lmfdb_object: updater applied");
+ok(~n_pass, ~n_fail, Get(X3, "index") eq 18,  "update_lmfdb_object: source not mutated");
+
+//------------------------------------------------------------
+// Test 4: get_textfile_path returns correct subdirs.
+//------------------------------------------------------------
+printf "Test 4: get_textfile_path\n";
+root := GetLMFDBRootFolder();
+if root[#root] ne "/" then root *:= "/"; end if;
+p_ord  := get_textfile_path("LMFDBCliffOrd");
+p_sl2  := get_textfile_path("LMFDBGrpSL2Cliff");
+p_g0   := get_textfile_path("LMFDBGrpSL2CliffGamma0");
+p_sub  := get_textfile_path("LMFDBPSL2GrpCliffSub");
+ok(~n_pass, ~n_fail, p_ord[#p_ord-6..#p_ord] eq "orders/",    "get_textfile_path: LMFDBCliffOrd ends in orders/");
+ok(~n_pass, ~n_fail, p_sl2[#p_sl2-3..#p_sl2] eq "sl2/",      "get_textfile_path: LMFDBGrpSL2Cliff ends in sl2/");
+ok(~n_pass, ~n_fail, p_g0[#p_g0-6..#p_g0]    eq "gamma0/",   "get_textfile_path: gamma0 ends in gamma0/");
+ok(~n_pass, ~n_fail, p_sub[#p_sub-9..#p_sub]  eq "subgroups/","get_textfile_path: subgroups ends in subgroups/");
+
+//------------------------------------------------------------
+// Test 5: load_textfiles / write_textfile round-trip (uses /tmp/).
+//------------------------------------------------------------
+printf "Test 5: write_textfile / load_textfiles round-trip\n";
+tmp_root := "/tmp/tf_test_" * IntegerToString(Random(1, 100000));
+System("mkdir -p " * tmp_root);
+X5 := make_test_gamma0("2.1.m4.1.2.1.1.2.1.1.5.1", "2.1.m4.1.2.1.1.2.1.1", 5);
+X5`manin_rank       := 2;
+X5`num_cusps        := 2;
+X5`homological_rank := 1;
+write_textfile("LMFDBGrpSL2CliffGamma0", X5 : dump_path := tmp_root);
+
+loaded := load_textfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp_root);
+ok(~n_pass, ~n_fail, #loaded eq 1, "load_textfiles: found 1 object after write");
+ok(~n_pass, ~n_fail, Get(loaded[1], "label") eq Get(X5, "label"), "load_textfiles: label matches");
+ok(~n_pass, ~n_fail, Get(loaded[1], "manin_rank") eq 2,            "load_textfiles: manin_rank matches");
+
+// query_textfiles
+q := AssociativeArray(); q["order"] := "2.1.m4.1.2.1.1.2.1.1";
+qr := query_textfiles("LMFDBGrpSL2CliffGamma0", q : source_path := tmp_root);
+ok(~n_pass, ~n_fail, #qr eq 1, "query_textfiles: filtered result");
+q_miss := AssociativeArray(); q_miss["order"] := "doesnotexist";
+qr_miss := query_textfiles("LMFDBGrpSL2CliffGamma0", q_miss : source_path := tmp_root);
+ok(~n_pass, ~n_fail, #qr_miss eq 0, "query_textfiles: no match returns empty");
+
+System("rm -rf " * tmp_root);
+
+//------------------------------------------------------------
+// Test 6: update_textfiles (single updater).
+//------------------------------------------------------------
+printf "Test 6: update_textfiles\n";
+tmp2 := "/tmp/tf_test2_" * IntegerToString(Random(1, 100000));
+System("mkdir -p " * tmp2);
+X6 := make_test_gamma0("2.1.m4.1.2.1.1.2.1.1.6.1", "2.1.m4.1.2.1.1.2.1.1", 6);
+X6`manin_rank := 0;
+write_textfile("LMFDBGrpSL2CliffGamma0", X6 : dump_path := tmp2);
+
+function incr_manin_rank(X) Y := clone(X); Y`manin_rank := Get(X, "manin_rank") + 1; return Y; end function;
+update_textfiles("LMFDBGrpSL2CliffGamma0", incr_manin_rank
+    : source_path := tmp2, dump_path := tmp2);
+updated := load_textfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp2);
+ok(~n_pass, ~n_fail, #updated eq 1 and Get(updated[1], "manin_rank") eq 1, "update_textfiles: manin_rank incremented");
+System("rm -rf " * tmp2);
+
+//------------------------------------------------------------
+// Test 7: update_textfiles (multi-attr).
+//------------------------------------------------------------
+printf "Test 7: update_textfiles multi-attr\n";
+tmp3 := "/tmp/tf_test3_" * IntegerToString(Random(1, 100000));
+System("mkdir -p " * tmp3);
+X7 := make_test_gamma0("2.1.m4.1.2.1.1.2.1.1.7.1", "2.1.m4.1.2.1.1.2.1.1", 7);
+X7`manin_rank := 0; X7`num_cusps := 0;
+write_textfile("LMFDBGrpSL2CliffGamma0", X7 : dump_path := tmp3);
+
+update_textfiles("LMFDBGrpSL2CliffGamma0",
+    ["manin_rank", "num_cusps"],
+    [func<X | 5>, func<X | 3>]
+    : source_path := tmp3, dump_path := tmp3);
+updated7 := load_textfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp3);
+ok(~n_pass, ~n_fail, Get(updated7[1], "manin_rank") eq 5, "update_textfiles multi-attr: manin_rank");
+ok(~n_pass, ~n_fail, Get(updated7[1], "num_cusps") eq 3,  "update_textfiles multi-attr: num_cusps");
+System("rm -rf " * tmp3);
+
+//------------------------------------------------------------
+// Test 8: assign_ordinals
+//------------------------------------------------------------
+printf "Test 8: assign_ordinals\n";
+tmp4 := "/tmp/tf_test4_" * IntegerToString(Random(1, 100000));
+System("mkdir -p " * tmp4);
+X8a := make_test_gamma0("2.1.m4.1.2.1.1.2.1.1.2.z", "2.1.m4.1.2.1.1.2.1.1", 2);
+X8b := make_test_gamma0("2.1.m4.1.2.1.1.2.1.1.3.z", "2.1.m4.1.2.1.1.2.1.1", 3);
+write_textfile("LMFDBGrpSL2CliffGamma0", X8a : dump_path := tmp4);
+write_textfile("LMFDBGrpSL2CliffGamma0", X8b : dump_path := tmp4);
+
+// Sort by index ascending; ordinals should be 1, 2.
+// sort_func is a comparator (a,b) -> Int used directly by Sort().
+assign_ordinals("LMFDBGrpSL2CliffGamma0", "order",
+    func<a,b | Get(a,"index") - Get(b,"index")>
+    : source_path := tmp4, dump_path := tmp4);
+
+relabeled := load_textfiles("LMFDBGrpSL2CliffGamma0" : source_path := tmp4);
+relabeled_sorted := Sort(relabeled, func<a,b | Get(a,"index") - Get(b,"index")>);
+lbl1 := Get(relabeled_sorted[1], "label");
+lbl2 := Get(relabeled_sorted[2], "label");
+ok(~n_pass, ~n_fail, lbl1[#lbl1] eq "1", "assign_ordinals: first ordinal is 1");
+ok(~n_pass, ~n_fail, lbl2[#lbl2] eq "2", "assign_ordinals: second ordinal is 2");
+System("rm -rf " * tmp4);
+
+//------------------------------------------------------------
+// Summary
+//------------------------------------------------------------
+printf "\n=== test-textfiles-01: %o passed, %o failed ===\n", n_pass, n_fail;
+if n_fail eq 0 then
+    printf "=== All tests passed ===\n";
+else
+    printf "=== FAILURES: %o ===\n", n_fail;
+    error "Tests failed";
+end if;

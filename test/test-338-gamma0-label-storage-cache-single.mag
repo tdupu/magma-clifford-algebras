@@ -1,0 +1,79 @@
+/*
+test-338-gamma0-label-storage-cache-single.mag
+
+Read-only probe: compare current get_label behavior with and without attaching
+the stored LMFDBOrderSnfs cache for the concrete Gamma0 rows that exposed label
+drift during ranks-gamma0 recomputation.
+
+Run from magma/test/:
+  magma test-338-gamma0-label-storage-cache-single.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.1_7.m784.112.56.1.49.7.1.1";
+labels := [
+    "3.1_7.m784.112.56.1.49.7.1.1.16.3",
+    "3.1_7.m784.112.56.1.49.7.1.1.18.5"
+];
+
+function defining_element_from_record(SL2O, label)
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    fpath  := get_lmfdb_gamma0_path(O) * label;
+    X      := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+    D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+    D_can, _, _ := smith_normal_form_canonical(D, O);
+    return X, D, D_can;
+end function;
+
+printf "=== test-338 storage-backed label probe ===\n";
+printf "order=%o\n", order_label;
+
+do_live := GetEnv("DO_LIVE") eq "1";
+printf "DO_LIVE=%o\n", do_live;
+
+// This separate object has the stored order_snfs attached before get_label.
+SL2O_stored := clifford_bianchi_group(order_label);
+SL2O_live := SL2O_stored;
+if do_live then
+    // This object has no order_snfs attached before get_label, so get_label
+    // falls through to live snfs_up_to(O, pd) when it needs the ordinal list.
+    SL2O_live := clifford_bianchi_group(order_label);
+end if;
+O_stored := clifford_order(SL2O_stored);
+cache_path := get_lmfdb_order_snfs_path(O_stored);
+printf "order_snfs_path=%o\n", cache_path;
+require OpenTest(cache_path, "r") : "missing order_snfs cache";
+X_snfs := read_lmfdb_order_snfs(O_stored);
+printf "order_snfs_pdet_max=%o\n", X_snfs`pdet_max;
+attach_lmfdb_order_snfs(O_stored, X_snfs);
+printf "attached_pdet_buckets=%o\n", #Keys(O_stored`snfs_by_det);
+
+for label in labels do
+    X_stored, D_stored, D_can_stored := defining_element_from_record(SL2O_stored, label);
+
+    printf "\nlabel=%o\n", label;
+    printf "stored_record_label=%o\n", X_stored`label;
+    printf "stored_record_defining_element_label=%o\n", X_stored`defining_element_label;
+    printf "stored_index=%o\n", X_stored`index;
+    printf "D_is_currently_canonical=%o\n", D_stored eq D_can_stored;
+
+    if do_live then
+        X_live, D_live, D_can_live := defining_element_from_record(SL2O_live, label);
+        live_label := get_label(SL2O_live, D_can_live);
+        printf "live_recomputed_label=%o\n", live_label;
+    end if;
+    cache_label := get_label(SL2O_stored, D_can_stored);
+    printf "storage_attached_label=%o\n", cache_label;
+    printf "matches_file_with_storage=%o\n", cache_label eq label;
+end for;
+
+print "test-338-gamma0-label-storage-cache-single.mag: DONE";
+quit;

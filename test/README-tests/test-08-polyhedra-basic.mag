@@ -1,0 +1,41 @@
+// test-08-polyhedra-basic.mag
+// Covers README section "Basic Operations On Polyhedra".
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+cl<[I]> := clifford_algebra(Q, [-1, -1]);
+v1 := 1 + I[1] + 2*I[2];
+v2 := I[2];
+v3 := I[1];
+
+// Right action of a Clifford-group element u on a vector x: x^u = star(u)*x*u.
+assert v3^(v1*v2) eq (v3^v1)^v2;
+assert vector(v3)^(v1*v2) eq vector(v3^(v1*v2));
+
+print "[08] right action on clifford vectors: OK";
+
+// Polyhedra and polytopes from clifford vectors, plus action.
+ph := polyhedron([v1, v2, v3]);
+pl := polytope([v1, v2, v3]);
+pl_acted := pl^v3;
+assert Type(pl) eq TorPol;
+assert Type(pl_acted) eq TorPol;
+
+print "[08] polyhedron / polytope + action: OK";
+
+// --- bubble / hyperbolic_space identity (issue #110) ---
+// bubble(H) must return a HypPol whose parent space IS H, not a copy.
+// This was broken before commit 4a5f8c8 (pt_cusp lacked the H! coercion).
+cl2<[J]> := clifford_algebra(Q, [-1, -3]);
+H2       := hyperbolic_space_with_cusps(cl2);
+pol2     := bubble(H2);
+assert hyperbolic_space(pol2) eq H2;
+assert AmbientSpace(scheme(pol2)) eq affine_space(H2);
+
+print "[08] bubble hyperbolic_space identity: OK";
+print "test-08-polyhedra-basic.mag: OK";
+quit;

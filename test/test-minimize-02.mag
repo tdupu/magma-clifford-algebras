@@ -1,0 +1,216 @@
+// test-minimize-01.ipynb → test-minimize-02.mag
+// Coset-action pre-label for finite-index subgroups of PSL2(O).
+//
+// Pre-label: for each FP generator g_i, compute the cycle structure
+// of its coset-action permutation and encode as "{len}x{count}" parts
+// (decreasing length, dot-separated). Join across generators with "-".
+// Fixed-point-only permutations encode as "id".
+//
+// Cycle structure is a conjugacy invariant, so the pre-label is
+// invariant under simultaneous conjugation in S_n (i.e., relabeling
+// of cosets). No canonicalization pass needed -- much cheaper than
+// iterating over S_n.
+//
+// Full label = pre-label + "." + index (1-based, among subgroups
+// sharing the same pre-label, ordered by canonical coset tuple).
+//
+// Run from magma/test/:
+//   magma test-minimize-02.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// Cycle structure label for a single permutation.
+// Format: "{len}x{count}" parts sorted by decreasing cycle length, dot-joined.
+// 1-cycles (fixed points) are omitted. Pure identity returns "id".
+function cycle_structure_label(sigma)
+    cs := CycleStructure(sigma);
+    parts := [<c[1], c[2]> : c in cs | c[1] gt 1];
+    if #parts eq 0 then return "id"; end if;
+    Sort(~parts, func<a,b | b[1] - a[1]>);
+    s := "";
+    for i := 1 to #parts do
+        s cat:= IntegerToString(parts[i][1]) cat "x" cat IntegerToString(parts[i][2]);
+        if i lt #parts then s cat:= "."; end if;
+    end for;
+    return s;
+end function;
+
+// Pre-label for a tuple of permutations (one per FP generator):
+// cycle-structure labels joined by "-".
+function coset_prelabel(perms)
+    parts := [cycle_structure_label(p) : p in perms];
+    s := "";
+    for i := 1 to #parts do
+        s cat:= parts[i];
+        if i lt #parts then s cat:= "-"; end if;
+    end for;
+    return s;
+end function;
+
+// Compute the pre-label of subgroup H in FP group G directly.
+function subgroup_prelabel(G, H)
+    phi, _ := CosetAction(G, H);
+    perms := [phi(G.i) : i in [1..Ngens(G)]];
+    return coset_prelabel(perms);
+end function;
+
+// Greedy canonical form of a permutation tuple under simultaneous S_n-conjugation.
+// Used to assign a canonical ordering within a pre-label bucket.
+// Practical only for small n (iterates over S_n).
+function one_line(sigma)
+    n := Degree(Parent(sigma));
+    return [i^sigma : i in [1..n]];
+end function;
+
+function canonical_coset_tuple(perms)
+    Sn := Parent(perms[1]);
+    stab := Sn;
+    cur := perms;
+    for j := 1 to #perms do
+        best_rho := Identity(Sn);
+        min_img := one_line(cur[j]);
+        for rho in stab do
+            img := one_line(rho^-1 * cur[j] * rho);
+            if img lt min_img then
+                min_img := img;
+                best_rho := rho;
+            end if;
+        end for;
+        cur := [best_rho^-1 * p * best_rho : p in cur];
+        stab := Centralizer(stab, cur[j]);
+    end for;
+    return cur;
+end function;
+
+// Encode canonical tuple as string (one-line, comma/pipe separated).
+function canonical_tuple_string(perms)
+    n := Degree(Parent(perms[1]));
+    canon := canonical_coset_tuple(perms);
+    s := "";
+    for j := 1 to #canon do
+        p := canon[j];
+        for i := 1 to n do
+            s cat:= IntegerToString(i^p);
+            if i lt n then s cat:= ","; end if;
+        end for;
+        if j lt #canon then s cat:= "|"; end if;
+    end for;
+    return s;
+end function;
+
+// -----------------------------------------------------------------------
+// Setup: PSL2(Z[i]), the Gaussian Bianchi group.
+// -----------------------------------------------------------------------
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+G    := fp_group(SL2O);
+ngen := Ngens(G);
+
+print "PSL2(Z[i]) FP group:";
+print "  Generators:", ngen;
+print "  Relations: ", #Relations(G);
+
+// -----------------------------------------------------------------------
+// Test 1: Pre-label matches the expected value from the example.
+// The tuple from minimize.txt should give 6x2.2x4-2x10-2x10-6x2.2x4-id-2x10
+// -----------------------------------------------------------------------
+print "=== Test 1: Expected pre-label ===";
+S20 := Sym(20);
+example_perms := [
+    S20![2,4,11,10,1,3,6,5,12,8,13,9,16,17,18,7,14,15,20,19],
+    S20![3,6,1,7,11,2,4,13,14,16,5,17,8,9,20,10,12,19,18,15],
+    S20![2,1,6,5,4,3,11,10,15,8,7,18,16,19,9,13,20,12,14,17],
+    S20![5,1,6,2,8,7,16,10,12,4,3,9,11,17,18,13,14,15,20,19],
+    S20![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20],
+    S20![2,1,6,9,12,3,14,10,4,8,17,5,16,7,18,13,11,15,20,19]
+];
+expected := "6x2.2x4-2x10-2x10-6x2.2x4-id-2x10";
+got := coset_prelabel(example_perms);
+print "Expected:", expected;
+print "Got:     ", got;
+assert got eq expected;
+print "Pre-label: PASS";
+
+// -----------------------------------------------------------------------
+// Test 2: Pre-label is invariant under simultaneous conjugation.
+// -----------------------------------------------------------------------
+print "=== Test 2: Conjugation invariance ===";
+low2 := LowIndexSubgroups(G, <2, 2>);
+H := low2[1];
+phi, _ := CosetAction(G, H);
+perms := [phi(G.i) : i in [1..ngen]];
+n   := Index(G, H);
+Sn  := Parent(perms[1]);
+seq := [1..n]; seq[1] := 2; seq[2] := 1;
+rho := Sn ! seq;
+perms_relabeled := [rho^-1 * p * rho : p in perms];
+lbl_orig      := coset_prelabel(perms);
+lbl_relabeled := coset_prelabel(perms_relabeled);
+assert lbl_orig eq lbl_relabeled;
+print "Pre-label (original):   ", lbl_orig;
+print "Pre-label (relabeled):  ", lbl_relabeled;
+print "Conjugation invariance: PASS";
+
+// -----------------------------------------------------------------------
+// Test 3: Conjugate subgroups share a pre-label; non-conjugate may differ.
+// -----------------------------------------------------------------------
+print "=== Test 3: Index-3 conjugacy classification ===";
+low3 := LowIndexSubgroups(G, <3, 3>);
+print "Index-3 subgroups:", #low3;
+labels3 := [];
+for i := 1 to #low3 do
+    li := subgroup_prelabel(G, low3[i]);
+    Append(~labels3, li);
+    print "  Subgroup", i, ":", li;
+end for;
+for i := 1 to #low3 do
+    for j := i+1 to #low3 do
+        conj, _ := IsConjugate(G, low3[i], low3[j]);
+        if conj then assert labels3[i] eq labels3[j]; end if;
+    end for;
+end for;
+print "Conjugate => same pre-label: PASS";
+
+// -----------------------------------------------------------------------
+// Collision test: how many index-10 subgroups share the same pre-label?
+// A "collision" is two non-conjugate subgroups with identical pre-label.
+// -----------------------------------------------------------------------
+print "=== Collision test: index-10 subgroups ===";
+t0 := Cputime();
+low10 := LowIndexSubgroups(G, <10, 10>);
+print "Index-10 subgroups:", #low10, "  (found in", Cputime(t0), "s)";
+
+// Compute pre-label for each subgroup.
+prelabels := [];
+for i := 1 to #low10 do
+    Append(~prelabels, subgroup_prelabel(G, low10[i]));
+end for;
+
+// Count subgroups per pre-label.
+counts := AssociativeArray();
+for lbl in prelabels do
+    if IsDefined(counts, lbl) then
+        counts[lbl] +:= 1;
+    else
+        counts[lbl] := 1;
+    end if;
+end for;
+
+// Summarise.
+distinct := #Keys(counts);
+colliding := #[k : k in Keys(counts) | counts[k] gt 1];
+print "Distinct pre-labels:       ", distinct;
+print "Pre-labels with collisions:", colliding;
+print "";
+print "Pre-label breakdown (pre-label : count):";
+sorted_keys := Sort(SetToSequence(Keys(counts)));
+for k in sorted_keys do
+    print "  ", k, ":", counts[k];
+end for;
+print "";
+print "Total time:", Cputime(t0), "s";

@@ -1,0 +1,83 @@
+// test-sl2_data-intrinsic-157.mag
+//
+// Smoke test for GitHub issue #157:
+//   "Move sl2_data into package-fundamental-domain.mag as an intrinsic"
+//
+// sl2_data used to be a plain Magma `function` in
+// scripts/fundamental-domain-functions.mag, pulled into package-grpcliff.mag
+// via an `import`. It is now an `intrinsic` in package-fundamental-domain.mag
+// and resolves through the spec (no import). This test confirms:
+//
+//   1. clifford_bianchi_group(O) succeeds on the Gaussian order (label 2.1)
+//      and the Hurwitz order (label 3.1_1). Its default method "dirichlet"
+//      calls sl2_data internally, so success proves the intrinsic is reachable
+//      with a signature matching the real producer types (dirichlet_fd,
+//      side_pairing_infty, stabilizer_infty).
+//
+//   2. sl2_data dispatches directly as an intrinsic and returns its 11 values
+//      (checked on the small Gaussian order).
+//
+// Run from magma/test/:  magma test-sl2_data-intrinsic-157.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+Z := Integers(); Q := Rationals();
+SetVerbose("Clifford", 0);
+
+printf "test-sl2_data-intrinsic-157 (smoke test for GH#157)\n";
+printf "===================================================\n\n";
+
+// Canonical constructors (see CLAUDE.md Algebra Labels table):
+//   clifford_algebra(2, Q) -> Gaussian integers Z[i]      (label 2.1)
+//   clifford_algebra(3, Q) -> Hurwitz quaternions Z[i,j]  (label 3.1_1)
+cases := [<"2.1 (Gaussian)", clifford_algebra(2, Q)>,
+          <"3.1_1 (Hurwitz)", clifford_algebra(3, Q)>];
+
+gaussian_O := 0;   // captured for the direct-dispatch check below
+
+for c in cases do
+    name := c[1];
+    cl := c[2];
+    O := maximal_orders(cl)[1];
+    printf "Building clifford_bianchi_group for %o  [label %o] ...\n", name, get_label(O);
+
+    // Default method is "dirichlet", which calls the sl2_data intrinsic.
+    G := clifford_bianchi_group(O);
+    assert Type(G) eq GrpPSL2Cliff;
+
+    // The "dirichlet" path caches sl2_data's outputs on O. Their presence
+    // confirms the sl2_data intrinsic actually ran (and did not silently no-op).
+    assert assigned O`side_pair;
+    assert assigned O`fundamental_domain;
+    assert #O`fundamental_domain gt 0;
+
+    printf "  OK: GrpPSL2Cliff built; sl2_data populated O`side_pair and O`fundamental_domain.\n\n";
+
+    if name eq "2.1 (Gaussian)" then
+        gaussian_O := O;
+    end if;
+end for;
+
+// Direct dispatch check: call the sl2_data intrinsic through its documented
+// pipeline on the small Gaussian order. This exercises the exact intrinsic
+// signature (CliffOrd, SeqEnum[TorPol], Assoc, GrpFP, SetIndx[AlgMatElt]).
+printf "Direct sl2_data intrinsic dispatch on the Gaussian order ...\n";
+O := gaussian_O;
+fd := dirichlet_fd(O);
+side_pair_infty := side_pairing_infty(O, fd);
+stab_infty, gens_infty := stabilizer_infty(O, fd, side_pair_infty);
+
+group_generators, relations, G, side_pair, torsion_elements,
+    polyhedron1, polyhedron2, edge2, next_step, side_pair_poly, FD_SL2
+    := sl2_data(O, fd, side_pair_infty, stab_infty, gens_infty);
+
+assert #group_generators gt 0;
+assert Type(relations) eq SeqEnum;
+assert Type(G) eq GrphUnd;
+assert Type(side_pair) eq Assoc;
+assert Type(side_pair_poly) eq Assoc;
+assert #FD_SL2 gt 0;
+printf "  OK: sl2_data returned 11 values; generators=%o, |FD_SL2|=%o.\n",
+    #group_generators, #FD_SL2;
+
+printf "\nAll assertions passed.\n";

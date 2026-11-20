@@ -1,0 +1,421 @@
+// make-repair-gamma0-generators.mag
+//
+// One-time sweep: repair fp_generators / matrix_generators in every stored
+// Gamma0 record affected by the Generators(GrpFP) set-hash-order bug
+// (hecke#335, he-qbrp, he-66vr, he-b43l).
+//
+// Two helper intrinsics are used:
+//   repair_gamma0_generators(SL2O, label) -> BoolElt
+//   repair_gamma0_from_transversal(SL2O, label) -> BoolElt
+//
+//   Solver stages (applied in order):
+//     (A) look_here_perm + cyclic sweep [O(ord(perm)), fixes ~98%]
+//     (B) exhaustive Sym(ng) search [ng <= 11; handles non-<perm> permutations]
+//     (C) transversal Reidemeister-Schreier [O(n*ng) coset action, no enumeration;
+//         fixes entries where stored matrices are invalid but transversal is good]
+//   RECOMPUTE_IQ only for records where all three stages fail (both data and
+//   transversal corrupt — the couple of genuinely corrupt entries from hecke#335).
+//   certify_gamma0_presentation(SL2O, label) -> BoolElt, RngIntElt, RngIntElt
+//
+// ABORT POLICY (he-66vr, solver-only / no fallback): if repair_gamma0_generators
+// cannot recover a valid permutation for any record it hard-errors, and this
+// sweep DOES NOT swallow it — the whole sweep aborts so a human can investigate
+// that record. A single bad record blocks the rest by design (Taylor's choice).
+//
+// Run from magma/make/one-offs/:
+//   magma make-repair-gamma0-generators.mag
+//
+// Environment variables:
+//   ALLOW_RECOMPUTE_FALLBACK=1      enable fallback path (default: abort-on-failure)
+//   RESUME_FROM=<label>             skip items until reaching this label (inclusive)
+//   I_HAVE_A_BACKUP=1               confirm backup exists (gates writeback)
+//   BACKUP_DIR=<path>               backup directory path (gates writeback)
+//   DRY_RUN=1                       diagnose without writing repairs (skip backup gate)
+//
+// Output goes to both stdout and logs/make-repair-gamma0-generators.log.
+// Also produces logs/recompute-iq-list.txt (solver-fail items) and logs/timed-out-list.txt (DRY_RUN_TIMEB exceeded).
+//
+// Summary line printed at end:
+//   SUMMARY processed=N repaired=R already_clean=C inflight_skipped=S fallback_needed=F
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ---- logging setup --------------------------------------------------------
+
+System("mkdir -p logs");
+order_filter := Trim(GetEnv("ORDER_FILTER"));
+log_path := (order_filter ne "")
+    select "logs/dry-run-v2-" * order_filter * ".log"
+    else "logs/make-repair-gamma0-generators.log";
+
+procedure tee(msg)
+    // Print msg to stdout and append to log file.
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+tee("=======================================================");
+tee("make-repair-gamma0-generators.mag");
+tee("=======================================================");
+
+// ---- enumerate order directories in DATA/gamma0/ --------------------------
+
+data_folder   := get_data_folder();
+gamma0_dir    := data_folder * "gamma0/";
+
+order_dirs := [f : f in Split(Pipe("ls " * gamma0_dir * " 2>/dev/null || true", ""), "\n")
+               | #f gt 0];
+
+tee(Sprintf("Found %o order directories in %o", #order_dirs, gamma0_dir));
+
+// ---- item-level skip: specific inflight entries only (he-66vr, he-t5uq) ----
+//
+// We do NOT exclude whole orders — only the specific Gamma0 ENTRIES that a
+// live worker is currently rewriting. The only tier that overwrites an
+// EXISTING gamma0 record file (and would race the sweep / clobber its repair)
+// is ranks-gamma0: each such worker carries a concrete item= label. gamma0-pp
+// and gamma0-comp workers compute NEW items (field5 = "matrix=...", no file
+// yet) so the sweep never touches them; cbmf-gamma0 writes DATA/cbmf, not
+// gamma0 records. So the skip set = the ranks-gamma0 item labels.
+//
+// Read LIVE from the dispatch inflight file so the set reflects the actual
+// running state at sweep time. Absent on machines without dispatch (local
+// POC), leaving the set empty so everything is swept. These skipped entries
+// are redone afterwards by make-repair-gamma0-generators-patchlist.mag.
+env_inflight  := GetEnv("INFLIGHT_TXT");
+inflight_path := (env_inflight ne "") select env_inflight
+                 else "/home/tdupuy/hecke/dispatch/inflight.txt";
+skip_items := {};
+if Trim(Pipe("test -f " * inflight_path * " && echo yes || echo no", "")) eq "yes" then
+    raw := Pipe("grep '|ranks-gamma0|' " * inflight_path * " | cut -d'|' -f5 2>/dev/null || true", "");
+    for lbl in Split(raw, "\n") do
+        if #Trim(lbl) gt 0 then Include(~skip_items, Trim(lbl)); end if;
+    end for;
+end if;
+tee(Sprintf("Inflight item-skip set: %o entries (live ranks-gamma0 rewrites; patchlist redoes them)",
+            #skip_items));
+for s in skip_items do tee("    skip: " * s); end for;
+
+n_skipped_inflight := 0;
+
+// ---- optional env controls ------------------------------------------------
+//
+// ALLOW_RECOMPUTE_FALLBACK=1  — wrap repair+certify in try/catch; log failures
+//   to recompute_list (and logs/recompute-list.txt) instead of aborting.
+//   Intended for items where the permutation solver cannot recover (e.g. ng=79
+//   ternary-heavy items like 2.1.m4...40.1); those need Gamma0_fp(:redo:=true).
+//
+// RESUME_FROM=<item_label>  — skip all items before the named item (globally
+//   across orders) and START PROCESSING from that item (inclusive). Useful when
+//   restarting an aborted sweep; already-clean items certify in ~0.1s so omitting
+//   this is safe, but it saves wall time for long sweeps.
+
+allow_fallback    := GetEnv("ALLOW_RECOMPUTE_FALLBACK") eq "1";
+resume_from    := Trim(GetEnv("RESUME_FROM"));
+seen_resume    := resume_from eq "";  // false = skip until we hit resume_from
+
+dry_run           := GetEnv("DRY_RUN") eq "1";
+i_have_backup     := GetEnv("I_HAVE_A_BACKUP") eq "1";
+backup_dir        := Trim(GetEnv("BACKUP_DIR"));
+dry_run_timeb     := Trim(GetEnv("DRY_RUN_TIMEB"));
+dry_run_timeb_val := (dry_run_timeb ne "") select StringToInteger(dry_run_timeb) else 120;
+
+if order_filter ne "" then
+    tee("ORDER_FILTER=" * order_filter * ": processing only this order.");
+end if;
+
+// ---- Backup gate (before any writeback) ------------------------------------
+// If DRY_RUN=1, backup gate is not required (nothing is written).
+// Otherwise, require either I_HAVE_A_BACKUP=1 or a BACKUP_DIR that exists.
+if not dry_run then
+    backup_ok := false;
+    if i_have_backup then
+        backup_ok := true;
+        tee("I_HAVE_A_BACKUP=1: backup confirmation received.");
+    elif backup_dir ne "" then
+        backup_exists := Trim(Pipe("test -d " * backup_dir * " && echo yes || echo no", ""));
+        if backup_exists eq "yes" then
+            backup_ok := true;
+            tee("BACKUP_DIR=" * backup_dir * ": backup directory confirmed.");
+        else
+            backup_ok := false;
+            tee("BACKUP_DIR=" * backup_dir * ": directory does NOT exist.");
+        end if;
+    end if;
+
+    if not backup_ok then
+        tee("ERROR: No backup confirmed. DATA/gamma0 cannot be rewritten without a backup.");
+        tee("Set either I_HAVE_A_BACKUP=1 or BACKUP_DIR=<path> before re-running.");
+        tee("Aborting sweep (no changes made).");
+        error "Backup gate failed: repair sweep aborted.";
+    end if;
+end if;
+
+if dry_run then
+    tee("DRY_RUN=1: sweep will classify items WITHOUT writing any repairs.");
+end if;
+
+if allow_fallback then
+    tee("ALLOW_RECOMPUTE_FALLBACK=1: solver/certify errors logged to separate lists instead of aborting.");
+end if;
+if not seen_resume then
+    tee("RESUME_FROM=" * resume_from * ": skipping items until we reach this label.");
+end if;
+
+recompute_iq_list := [];
+timed_out_list    := [];
+
+// ---- main sweep -----------------------------------------------------------
+
+n_processed := 0;
+n_repaired  := 0;
+n_clean     := 0;
+n_fallback  := 0;
+// Under the default (no fallback) abort policy, any failure aborts the sweep;
+// reaching the summary means zero failures.
+
+for order_label in order_dirs do
+    if order_filter ne "" and order_label ne order_filter then continue; end if;
+    tee("");
+    tee("--- Order: " * order_label * " ---");
+
+    // Load the SL2O group for this order.  Reload per order to contain memory.
+    // An order dir under DATA/gamma0/ that will not load is itself an anomaly;
+    // per the he-66vr abort policy we surface it rather than silently skipping.
+    try
+        SL2O := clifford_bianchi_group(order_label);
+    catch e
+        tee("  ERROR loading clifford_bianchi_group for " * order_label * ": " * e`Object);
+        error "SWEEP ABORT: could not load clifford_bianchi_group(" * order_label *
+              ") — investigate this order's stored data before re-running (he-66vr).";
+    end try;
+
+    // Enumerate item files in DATA/gamma0/<order_label>/.
+    item_dir  := gamma0_dir * order_label * "/";
+    item_files := [f : f in Split(Pipe("ls " * item_dir * " 2>/dev/null || true", ""), "\n")
+                   | #f gt 0];
+    tee(Sprintf("  %o items", #item_files));
+
+    for item_label in item_files do
+        // RESUME_FROM: skip items until we reach the named label (inclusive skip).
+        if not seen_resume then
+            if item_label eq resume_from then
+                seen_resume := true;
+                tee("  RESUMED at " * item_label * ": processing from here.");
+            else
+                continue;  // silently skip; already processed in prior run
+            end if;
+        end if;
+
+        // Skip only the specific entries a live worker is rewriting right now.
+        if item_label in skip_items then
+            tee("  SKIP (inflight, live ranks-gamma0 rewrite): " * item_label);
+            n_skipped_inflight +:= 1;
+            continue;
+        end if;
+
+        // Pre-log so that, if the sweep aborts inside repair, the log names the
+        // exact record under investigation (he-66vr abort policy).
+        tee("  processing " * item_label * " ...");
+
+
+        if allow_fallback then
+            // Fallback mode: certify first, then cyclic sweep on failure.
+            ok_pre, np_pre, nf_pre := certify_gamma0_presentation(SL2O, item_label : verbose := false, quick_only := true);
+            if ok_pre then
+                tee(Sprintf("  %o: repaired=false  npass=%o nfail=0  [OK]", item_label, np_pre));
+                n_processed +:= 1;
+                n_clean +:= 1;
+            elif dry_run then
+                // Read-only classification: run the cyclic sweep (no writeback)
+                // to see whether a reorder would fix this record. Returns false
+                // if genuinely corrupt (cyclic sweep cannot find a permutation).
+                try
+                    found := repair_gamma0_generators(
+                        SL2O, item_label : verbose := false, detect_only := true, quick_only := true);
+                    if found then
+                        tee(Sprintf("  %o: [DRY_RUN] route=REORDER (solver found permutation)", item_label));
+                        n_processed +:= 1;
+                        n_repaired  +:= 1;
+                    else
+                        tee(Sprintf("  %o: [DRY_RUN] route=RECOMPUTE_IQ (solver-fail)", item_label));
+                        Append(~recompute_iq_list, item_label);
+                        n_fallback +:= 1;
+                    end if;
+                catch e
+                    if "TIMETOTAL" in e`Object then
+                        tee(Sprintf("  %o: [DRY_RUN] route=TIMED_OUT (%os limit exceeded)", item_label, dry_run_timeb_val));
+                        Append(~timed_out_list, item_label);
+                    else
+                        tee(Sprintf("  %o: [DRY_RUN] route=RECOMPUTE_IQ (solver-fail: %o)", item_label, e`Object));
+                        Append(~recompute_iq_list, item_label);
+                    end if;
+                    n_fallback +:= 1;
+                end try;
+            else
+                try
+                    was_repaired := repair_gamma0_generators(SL2O, item_label : verbose := false, quick_only := true);
+                    ok, np, nf   := certify_gamma0_presentation(SL2O, item_label : verbose := false);
+                    if not ok then
+                        error Sprintf("certify failed after repair (%o/%o relators fail)", nf, np + nf);
+                    end if;
+                    tee(Sprintf("  %o: repaired=%o  npass=%o nfail=%o  [OK]",
+                                item_label, was_repaired, np, nf));
+                    n_processed +:= 1;
+                    if was_repaired then n_repaired +:= 1; else n_clean +:= 1; end if;
+                catch e
+                    tee(Sprintf("  %o: FALLBACK_NEEDED  [%o]", item_label, e`Object));
+                    Append(~recompute_iq_list, item_label);
+                    n_fallback +:= 1;
+                end try;
+            end if;
+        elif dry_run then
+            // Default mode + DRY_RUN: read-only classification, never abort.
+            ok_pre_d := certify_gamma0_presentation(SL2O, item_label : verbose := false, quick_only := true);
+            if ok_pre_d then
+                tee(Sprintf("  %o: [DRY_RUN] route=ALREADY_CLEAN", item_label));
+                n_processed +:= 1;
+                n_clean +:= 1;
+            else
+                try
+                    found := repair_gamma0_generators(
+                        SL2O, item_label : verbose := false, detect_only := true, quick_only := true);
+                    if found then
+                        tee(Sprintf("  %o: [DRY_RUN] route=REORDER (solver found permutation)", item_label));
+                        n_processed +:= 1;
+                        n_repaired  +:= 1;
+                    else
+                        tee(Sprintf("  %o: [DRY_RUN] route=RECOMPUTE_IQ (solver-fail)", item_label));
+                        Append(~recompute_iq_list, item_label);
+                        n_fallback +:= 1;
+                    end if;
+                catch e
+                    if "TIMETOTAL" in e`Object then
+                        tee(Sprintf("  %o: [DRY_RUN] route=TIMED_OUT (%os limit exceeded)", item_label, dry_run_timeb_val));
+                        Append(~timed_out_list, item_label);
+                    else
+                        tee(Sprintf("  %o: [DRY_RUN] route=RECOMPUTE_IQ (solver-fail: %o)", item_label, e`Object));
+                        Append(~recompute_iq_list, item_label);
+                    end if;
+                    n_fallback +:= 1;
+                end try;
+            end if;
+        else
+            // Default abort-on-failure behavior (he-66vr solver-only policy).
+            // NO try/catch: a permutation solver failure MUST abort the sweep.
+            was_repaired := repair_gamma0_generators(SL2O, item_label : verbose := false, quick_only := true);
+
+            ok, np, nf   := certify_gamma0_presentation(SL2O, item_label : verbose := false);
+
+            // Belt-and-suspenders gate: abort loudly if still not clean.
+            error if not ok,
+                Sprintf("SWEEP ABORT: %o still fails certify after repair (%o/%o relators fail). Investigate before re-running (he-66vr).",
+                        item_label, nf, np + nf);
+
+            tee(Sprintf("  %o: repaired=%o  npass=%o nfail=%o  [OK]",
+                        item_label, was_repaired, np, nf));
+
+            n_processed +:= 1;
+            if was_repaired then n_repaired +:= 1; else n_clean +:= 1; end if;
+        end if;
+    end for;
+end for;
+
+// ---- final summary --------------------------------------------------------
+
+tee("");
+tee("=======================================================");
+tee(Sprintf("SUMMARY  processed=%o  repaired=%o  already_clean=%o  inflight_skipped=%o  fallback_needed=%o  failures=0",
+            n_processed, n_repaired, n_clean, n_skipped_inflight, n_fallback));
+
+if #recompute_iq_list gt 0 then
+    tee("");
+    tee(Sprintf("--- RECOMPUTE_IQ_LIST (%o items: all solver stages failed; need Gamma0_fp(:redo:=true)) ---",
+                #recompute_iq_list));
+    for lbl in recompute_iq_list do
+        tee("  RECOMPUTE_IQ: " * lbl);
+    end for;
+    tee("--- END RECOMPUTE_IQ_LIST ---");
+    p_iq := Open("logs/recompute-iq-list.txt", "a");
+    for lbl in recompute_iq_list do Puts(p_iq, lbl); end for;
+    delete p_iq;
+    tee(Sprintf("RECOMPUTE_IQ_LIST also written to logs/recompute-iq-list.txt (%o items)", #recompute_iq_list));
+end if;
+
+if #timed_out_list gt 0 then
+    tee("");
+    tee(Sprintf("--- TIMED_OUT_LIST (%o items: DRY_RUN_TIMEB=%os exceeded; retry with longer budget or route to RECOMPUTE_IQ) ---",
+                #timed_out_list, dry_run_timeb_val));
+    for lbl in timed_out_list do
+        tee("  TIMED_OUT: " * lbl);
+    end for;
+    tee("--- END TIMED_OUT_LIST ---");
+    p_to := Open("logs/timed-out-list.txt", "a");
+    for lbl in timed_out_list do Puts(p_to, lbl); end for;
+    delete p_to;
+    tee(Sprintf("TIMED_OUT_LIST also written to logs/timed-out-list.txt (%o items)", #timed_out_list));
+end if;
+
+tee("=======================================================");
+
+// ---- spot-check gate ------------------------------------------------------
+//
+// Assert that three known-corrupt-now-fixed examples certify cleanly.
+// These were the canonical examples from the bug report (hecke#335).
+
+tee("");
+if not dry_run then
+
+tee("--- Spot-check gate (3 swept, non-excluded Gaussian records) ---");
+
+// NB: the canonical hecke#335 examples (3.1_3...8.6, 3.1_7...16.3) live in
+// EXCLUDED inflight orders and are NOT swept by this run — spot-checking them
+// here would spuriously fail. Use Gaussian records from a swept order instead
+// (.10.1 was clean, .12.1/.13.1 were corrupt-and-repaired in the local POC).
+spot_labels := [
+    <"2.1.m4.1.2.1.1.2.1.1", "2.1.m4.1.2.1.1.2.1.1.10.1">,
+    <"2.1.m4.1.2.1.1.2.1.1", "2.1.m4.1.2.1.1.2.1.1.12.1">,
+    <"2.1.m4.1.2.1.1.2.1.1", "2.1.m4.1.2.1.1.2.1.1.13.1">
+];
+
+spot_pass := 0;
+spot_fail := 0;
+
+for pair in spot_labels do
+    ord_lbl  := pair[1];
+    item_lbl := pair[2];
+
+    try
+        SL2O_sc := clifford_bianchi_group(ord_lbl);
+        ok, np, nf := certify_gamma0_presentation(SL2O_sc, item_lbl : verbose := false);
+        if ok then
+            tee(Sprintf("  PASS  %o  (%o/%o relators)", item_lbl, np, np));
+            spot_pass +:= 1;
+        else
+            tee(Sprintf("  FAIL  %o  (%o/%o relators fail)", item_lbl, nf, np + nf));
+            spot_fail +:= 1;
+        end if;
+    catch e
+        tee(Sprintf("  ERROR  %o: %o", item_lbl, e`Object));
+        spot_fail +:= 1;
+    end try;
+end for;
+
+if spot_fail eq 0 then
+    tee("Spot-check gate: PASSED (3/3)");
+else
+    tee(Sprintf("Spot-check gate: FAILED (%o/3 passed)", spot_pass));
+end if;
+
+else
+    tee("");
+    tee("Spot-check gate: SKIPPED (DRY_RUN — nothing was written, so no post-sweep clean assertion).");
+end if;
+
+tee("");
+tee("Done.");

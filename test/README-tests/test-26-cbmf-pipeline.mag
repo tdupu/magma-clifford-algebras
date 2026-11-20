@@ -1,0 +1,54 @@
+// test-26-cbmf-pipeline.mag — README coverage for: Hecke commutativity + pipeline integration
+// Run from magma/test/README-tests/:  magma test-26-cbmf-pipeline.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- HECKE_DIAGONAL_INVOLUTIONS constant ---
+assert #HECKE_DIAGONAL_INVOLUTIONS eq 8;
+assert HECKE_DIAGONAL_INVOLUTIONS eq [0, 1, 0, 0, 1, 1, 0, 1];
+
+// --- hecke_commutative on Gamma0 subgroups (requires sl2 + gamma0 data) ---
+cl       := clifford_algebra(2, Q);
+O        := clifford_order(cl);
+sl2_path := get_data_folder() * "sl2/2.1.m4.1.2.1.1.2.1.1";
+ok, _ := OpenTest(sl2_path, "r");
+if not ok then
+    printf "test-26: skipping hecke_commutative Gamma0 check (no sl2 data)\n";
+else
+    SL2O := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+    g0_dir := get_data_folder() * "gamma0/2.1.m4.1.2.1.1.2.1.1";
+    ok2, _ := OpenTest(g0_dir, "r");
+    if ok2 then
+        load_gamma0_data(SL2O);
+        for k in Keys(SL2O`gamma0fp_dict) do
+            assert hecke_commutative(SL2O, SL2O`gamma0fp_dict[k]["group"]);
+        end for;
+        printf "test-26: all %o Gamma0 subgroups commutative\n",
+               #Keys(SL2O`gamma0fp_dict);
+    end if;
+end if;
+
+// --- Pipeline script integration: bomb.sh recognises the new step names ---
+bomb_sh := "../../scripts/bomb.sh";
+assert IsRegularFile(bomb_sh);
+content := Read(bomb_sh);
+assert "cbmf-gamma0" in content;
+assert "cbmf-sub"    in content;
+assert "make-cbmf-gamma0-eigenforms.mag" in content;
+assert "make-cbmf-sub-eigenforms.mag"    in content;
+printf "test-26: bomb.sh cbmf steps wired OK\n";
+
+// --- mini-crunch.sh knows the new job names ---
+mini := "../../scripts/mini-crunch.sh";
+assert IsRegularFile(mini);
+mini_content := Read(mini);
+assert "make-cbmf-gamma0-eigenforms-2" in mini_content;
+assert "make-cbmf-gamma0-eigenforms-3" in mini_content;
+assert "make-cbmf-sub-eigenforms-2"    in mini_content;
+assert "make-cbmf-sub-eigenforms-3"    in mini_content;
+printf "test-26: mini-crunch.sh job registration OK\n";
+
+printf "test-26-cbmf-pipeline.mag: OK\n";

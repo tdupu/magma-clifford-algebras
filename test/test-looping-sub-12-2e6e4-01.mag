@@ -1,0 +1,258 @@
+// test-investigate-sub-12-2e6e4.mag
+// Run from magma/test/ :
+//   cd magma/test && magma test-investigate-sub-12-2e6e4.mag
+//
+// Diagnoses why dispatch keeps retrying
+//   2.1.m4.1.2.1.1.2.1.1.12.2e6e4-1-2e6.h
+// with reason=no_eigenforms, even though stored homological_rank = 1.
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+Z := Integers();
+Q := Rationals();
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+sub_label   := "2.1.m4.1.2.1.1.2.1.1.12.2e6e4-1-2e6.h";
+fpath       := "../DATA/subgroups/" * order_label * "/" * sub_label;
+
+printf "\n===========================================================\n";
+printf " INVESTIGATE: %o\n", sub_label;
+printf "===========================================================\n\n";
+
+// -----------------------------------------------------------------
+// Step 1+2: Load the order (cached) via clifford_bianchi_group
+// -----------------------------------------------------------------
+printf "[Step 2] Loading SL2O = clifford_bianchi_group(\"%o\")...\n", order_label;
+t0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+printf "         done in %o s.\n\n", Cputime(t0);
+
+// -----------------------------------------------------------------
+// Step 3: Load the sub from disk and print every stored attribute
+// -----------------------------------------------------------------
+printf "[Step 3] Loading stored sub from %o ...\n", fpath;
+t0 := Cputime();
+X := read_lmfdb_psl2_grp_cliff_sub(fpath);
+printf "         loaded in %o s.\n", Cputime(t0);
+
+printf "\n--- stored attributes ---\n";
+attr_names := GetAttributes(LMFDBPSL2GrpCliffSub);
+for nm in Sort(attr_names) do
+    has := assigned X``nm;
+    if has then
+        v := X``nm;
+        // Try to print compactly; for big sequences just give a length.
+        try
+            tn := Type(v);
+            if Type(v) eq SeqEnum then
+                printf "  %-30o = SeqEnum of length %o (type %o)\n",
+                    nm, #v, tn;
+            elif Type(v) eq MonStgElt and #v gt 80 then
+                printf "  %-30o = (MonStgElt, len %o)\n", nm, #v;
+            else
+                printf "  %-30o = %o\n", nm, v;
+            end if;
+        catch e
+            printf "  %-30o = <unprintable>\n", nm;
+        end try;
+    else
+        printf "  %-30o = <UNASSIGNED>\n", nm;
+    end if;
+end for;
+printf "-------------------------\n\n";
+
+stored_hrank := assigned X`homological_rank
+                select X`homological_rank else None();
+stored_mrank := assigned X`manin_rank
+                select X`manin_rank else None();
+stored_ncusp := assigned X`num_cusps
+                select X`num_cusps else None();
+stored_index := assigned X`index
+                select X`index else None();
+
+printf "[Step 3] Stored homological_rank = %o\n", stored_hrank;
+printf "[Step 3] Stored manin_rank       = %o\n", stored_mrank;
+printf "[Step 3] Stored num_cusps        = %o\n", stored_ncusp;
+printf "[Step 3] Stored index            = %o\n", stored_index;
+
+if Type(stored_hrank) eq RngIntElt then
+    printf "[Step 3] (stored_hrank eq 1) ? %o\n", stored_hrank eq 1;
+end if;
+if Type(stored_mrank) eq RngIntElt then
+    printf "[Step 3] (stored_mrank eq 1) ? %o\n", stored_mrank eq 1;
+end if;
+printf "\n";
+
+// -----------------------------------------------------------------
+// Step 4: Reconstruct PSigma from X via subgroup_fp
+// -----------------------------------------------------------------
+printf "[Step 4] Reconstructing PSigma via subgroup_fp(SL2O, X)...\n";
+t0 := Cputime();
+grp, inclusion, _, _, _ := subgroup_fp(SL2O, X);
+PSigma := inclusion(grp);
+printf "         done in %o s.\n", Cputime(t0);
+printf "         #generators(grp) = %o\n", Ngens(grp);
+printf "         Index(fp_group(SL2O), PSigma) = %o\n",
+    Index(fp_group(SL2O), PSigma);
+printf "\n";
+
+// -----------------------------------------------------------------
+// Step 5: Compute modular symbols from scratch (farey_cycles_v2)
+// -----------------------------------------------------------------
+printf "[Step 5] Computing modular_symbols(PSigma, SL2O : method := \"farey_cycles_v2\")...\n";
+t0 := Cputime();
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+printf "         done in %o s.\n", Cputime(t0);
+
+printf "[Step 5] Computing manin_symbols_tf(MS) TorsionFreeRank...\n";
+t0 := Cputime();
+mstf := manin_symbols_tf(MS);
+n := TorsionFreeRank(mstf);
+printf "         n = TorsionFreeRank(manin_symbols_tf(MS)) = %o   (took %o s)\n",
+    n, Cputime(t0);
+
+printf "[Step 5] Computing cusps(SL2O, PSigma)...\n";
+t0 := Cputime();
+cusps_PSigma := cusps(SL2O, PSigma);
+nc := #cusps_PSigma;
+printf "         nc = #cusps = %o   (took %o s)\n\n", nc, Cputime(t0);
+
+// -----------------------------------------------------------------
+// Step 6: Live homological_rank vs stored
+// -----------------------------------------------------------------
+live_hrank := n - (nc - 1);
+printf "[Step 6] Live computation:\n";
+printf "         manin_rank (live)        = n            = %o\n", n;
+printf "         #cusps (live)            = nc           = %o\n", nc;
+printf "         homological_rank (live)  = n - (nc - 1) = %o\n", live_hrank;
+printf "         homological_rank (stored)              = %o\n", stored_hrank;
+
+if Type(stored_hrank) eq RngIntElt then
+    if stored_hrank eq live_hrank then
+        printf "         AGREE.\n";
+    else
+        printf "         DISAGREE!  (stored=%o vs live=%o)\n",
+            stored_hrank, live_hrank;
+    end if;
+end if;
+printf "\n";
+
+// -----------------------------------------------------------------
+// Step 7: If live homological_rank > 0, attempt to find eigenform
+// -----------------------------------------------------------------
+if live_hrank le 0 then
+    printf "[Step 7] live homological_rank = %o <= 0; SKIPPING Hecke step.\n",
+        live_hrank;
+    printf "         --> dispatch saying 'no_eigenforms' is CONSISTENT with live;\n";
+    printf "             but it CONTRADICTS the stored homological_rank.\n";
+    quit;
+end if;
+
+primes := [3, 5, 7, 11];
+printf "[Step 7] Building Hecke matrices over Q for primes = %o\n", primes;
+
+O      := get_clifford_order(SL2O);
+cl     := get_clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+
+alpha_list := [M2 ! [cl_mag | p, 0, 0, 1] : p in primes];
+
+TmatsQ := [];
+for i in [1..#alpha_list] do
+    t0 := Cputime();
+    Tm := hecke_matrix_tf(MS, alpha_list[i]);
+    TmQ := ChangeRing(Tm, Rationals());
+    Append(~TmatsQ, TmQ);
+    printf "         T(%o): nrows=%o, ncols=%o  (took %o s)\n",
+        primes[i], Nrows(TmQ), Ncols(TmQ), Cputime(t0);
+end for;
+printf "\n";
+
+// Commutativity sanity check
+printf "[Step 7] Commutativity check on TmatsQ pairs...\n";
+all_commute := true;
+for i in [1..#TmatsQ] do
+    for j in [i+1..#TmatsQ] do
+        if TmatsQ[i] * TmatsQ[j] ne TmatsQ[j] * TmatsQ[i] then
+            printf "         NON-COMMUTING: T(%o) and T(%o)\n",
+                primes[i], primes[j];
+            all_commute := false;
+        end if;
+    end for;
+end for;
+if all_commute then printf "         all commute (good).\n"; end if;
+printf "\n";
+
+// CommonEigenspaces
+printf "[Step 7] Computing CommonEigenspaces(TmatsQ)...\n";
+t0 := Cputime();
+ces := CommonEigenspaces(TmatsQ);
+printf "         done in %o s.\n", Cputime(t0);
+printf "         #ces = %o\n\n", #ces;
+
+q_rational_count := 0;
+deg_gt1_count    := 0;
+for i in [1..#ces] do
+    E := ces[i];
+    dE := Dimension(E);
+    BR := BaseRing(E);
+    printf "  ces[%o]: Dimension = %o, BaseRing = %o\n", i, dE, BR;
+    if dE eq 1 then
+        b := Basis(E)[1];
+        printf "          basis[1] type = %o\n", Type(b);
+        // attempt rationality via CanChangeRing
+        canQ := false;
+        try
+            canQ, bQ := CanChangeRing(b, Rationals());
+        catch e
+            canQ := false;
+        end try;
+        printf "          CanChangeRing(basis[1], Q) = %o\n", canQ;
+        if canQ then
+            q_rational_count +:= 1;
+        end if;
+    elif dE gt 1 then
+        deg_gt1_count +:= 1;
+    end if;
+end for;
+printf "\n";
+
+printf "[Step 7] Summary:\n";
+printf "         #ces                                = %o\n", #ces;
+printf "         #(dim-1 Q-rational eigenspaces)     = %o\n", q_rational_count;
+printf "         #(dim > 1 eigenspaces, K-rational)  = %o\n", deg_gt1_count;
+printf "\n";
+
+// -----------------------------------------------------------------
+// Step 8: Verdict
+// -----------------------------------------------------------------
+printf "===========================================================\n";
+printf "[VERDICT]\n";
+printf "===========================================================\n";
+
+printf "  stored homological_rank = %o\n", stored_hrank;
+printf "  live   homological_rank = %o\n", live_hrank;
+printf "  #ces                    = %o\n", #ces;
+printf "  Q-rational 1-dim ces    = %o\n", q_rational_count;
+printf "  K-rational dim>1 ces    = %o\n\n", deg_gt1_count;
+
+if Type(stored_hrank) eq RngIntElt and stored_hrank ne live_hrank then
+    printf "  --> H1 fits: stored homological_rank disagrees with live (stale cache).\n";
+end if;
+if q_rational_count gt 0 then
+    printf "  --> H3 fits: Q-rational eigenforms EXIST; cbmf-sub path is dropping them (bug).\n";
+elif deg_gt1_count gt 0 and live_hrank gt 0 then
+    printf "  --> H2 fits: live hrank>0 but only K-rational (dim>1) eigenspaces;\n";
+    printf "      the Dimension(E) ne 1 guard correctly skips them and returns no_eigenforms.\n";
+elif live_hrank gt 0 and #ces eq 0 then
+    printf "  --> Anomalous: live hrank>0 but CommonEigenspaces is empty.\n";
+end if;
+
+printf "\n===========================================================\n";
+printf " END OF INVESTIGATION\n";
+printf "===========================================================\n";
+
+quit;

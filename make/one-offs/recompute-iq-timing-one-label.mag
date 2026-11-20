@@ -1,0 +1,131 @@
+/*
+recompute-iq-timing-one-label.mag
+
+IN-MEMORY recompute timing for a single imaginary-quadratic Gamma0 record.
+Called by the shell wrapper with LABEL and GAMMA0_LABEL env vars.
+
+SAFETY: Never writes to disk. Only uses in-memory operations.
+*/
+
+// Set up spec path from environment
+label := GetEnv("LABEL");
+gamma0_label := GetEnv("GAMMA0_LABEL");
+hecke_root := GetEnv("HECKE_ROOT");
+
+if hecke_root eq "" then
+  hecke_root := "/Users/tdupuy/repos/hecke";
+end if;
+
+spec_path := Sprintf("%o/magma/hecke.spec", hecke_root);
+
+// ATTACH SPEC BEFORE ANYTHING ELSE
+AttachSpec(spec_path);
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder(Sprintf("%o/magma", hecke_root));
+
+// Now main procedure
+try
+  if label eq "" or gamma0_label eq "" then
+    error "LABEL and GAMMA0_LABEL env vars required";
+  end if;
+
+  // Define helper functions AFTER spec is attached
+
+  function eval_relation_word(mat_list, id, rel)
+    // rel is a relation; use LHS/RHS. Evaluate LHS(rel) * RHS(rel)^-1 which
+    // should be trivial in the group, so the matrix product should be +/- I.
+    result := id;
+    w := LHS(rel) * RHS(rel)^(-1);
+    for k in Eltseq(w) do
+      if k gt 0 then
+        result := result * mat_list[k];
+      else
+        result := result * mat_list[-k]^(-1);
+      end if;
+    end for;
+    return result;
+  end function;
+
+  function check_presentation_clean(SL2O, gamma0_group, gamma0_incl)
+    // Verify the presentation is clean:
+    // Build matrix list and check every relation evaluates to +/- I
+
+    ng := Ngens(gamma0_group);
+    if ng eq 0 then
+      return true;  // trivial group is clean
+    end if;
+
+    // Build matrix list from group in index order
+    mat_list := [fp_element_to_matrix(SL2O, gamma0_incl(gamma0_group.i)) : i in [1..ng]];
+
+    // Identity in the parent matrix algebra/group
+    A := Parent(mat_list[1]);
+    id := One(A);
+    neg_id := -id;
+
+    // Check all relations: evaluate LHS*RHS^-1 -> should be +/- I
+    rels := Relations(gamma0_group);
+    for rel in rels do
+      rel_mat := eval_relation_word(mat_list, id, rel);
+      if rel_mat ne id and rel_mat ne neg_id then
+        return false;
+      end if;
+    end for;
+
+    return true;
+  end function;
+
+  // Load group
+  SL2O := clifford_bianchi_group(label);
+
+  // Construct path to the stored gamma0 file
+  Folder := get_data_folder();
+  gamma0_file_path := Sprintf("%ogamma0/%o/%o", Folder, label, gamma0_label);
+
+  // Read the stored record from file
+  line := Split(Read(gamma0_file_path), "\n")[1];
+  stored_record := load_lmfdb_gamma0(line);
+
+  // Reconstruct D matrix from defining_element
+  O := get_clifford_order(SL2O);
+  cl_mag := get_algebra(get_clifford_algebra(O));
+  D := dejsonify_matrix(cl_mag, stored_record`defining_element);
+
+  // Time the recompute
+  t0 := Cputime();
+
+  // IN-MEMORY ONLY: recompute with redo:=true
+  // This populates gamma0fp_dict without writing to disk
+  gamma0_group, gamma0_incl, mat_gens := Gamma0_fp(SL2O, D : redo := true);
+
+  wall_seconds := Cputime(t0);
+
+  // Get presentation stats
+  ng := Ngens(gamma0_group);
+  nrels := #Relations(gamma0_group);
+
+  // Emit timing/ng/nrels immediately (before clean check, in case it throws)
+  printf "TIMING|%o|%o|%o|%o|%o\n", label, gamma0_label, wall_seconds, ng, nrels;
+
+  // Check if clean (defensive: catch any error in the check itself)
+  clean_ok := true;
+  clean_err := "";
+  try
+    clean_ok := check_presentation_clean(SL2O, gamma0_group, gamma0_incl);
+  catch ce
+    clean_ok := false;
+    clean_err := Sprintf("CLEAN_CHECK_ERROR: %o", ce`Object);
+  end try;
+
+  // Print results in a parseable format: label|gamma0_label|wall_s|ng|nrels|clean|result
+  if clean_err ne "" then
+    result_str := "CLEAN_CHECK_FAILED";
+    printf "%o|%o|%o|%o|%o|%o|%o (%o)\n", label, gamma0_label, wall_seconds, ng, nrels, clean_ok, result_str, clean_err;
+  else
+    result_str := clean_ok select "RECOMPUTED_CLEAN" else "RECOMPUTED_DIRTY";
+    printf "%o|%o|%o|%o|%o|%o|%o\n", label, gamma0_label, wall_seconds, ng, nrels, clean_ok, result_str;
+  end if;
+
+catch e
+  printf "%o|%o|EXCEPTION|||||%o\n", label, gamma0_label, e`Object;
+end try;

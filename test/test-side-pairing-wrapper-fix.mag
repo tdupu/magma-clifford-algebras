@@ -1,0 +1,76 @@
+// test-side-pairing-wrapper-fix.mag
+//
+// Gate test for the side_pairing(O) wrapper fix at
+// package-fundamental-domain.mag:2195 (polyhedron(H,f) → polyhedron(H,fg)).
+//
+// Pre-fix bug: every side_pair entry had paired_face identical to the key
+// face — i.e. side_pair[f] = <g, f>, which fails the side-pairing identity
+// g*f' eq f for non-stabilizer elements.
+//
+// Post-fix: each entry should satisfy g*f' eq f (the docstring's invariant
+// at fundamental-domain.mag:2157).
+//
+// Importantly, this test calls side_pairing(O) COLD — without first calling
+// clifford_bianchi_group(O) — to exercise the wrapper path directly.
+//
+// Run from magma/test/:  magma test-side-pairing-wrapper-fix.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+Q := Rationals();
+
+printf "=== test-side-pairing-wrapper-fix ===\n";
+
+// Use cl(Q,[-1,-3]): small algebra, fast FD, was used in the earlier
+// creek/trans probes that uncovered this bug.
+cl<[I]> := clifford_algebra(Q, [-1, -3]);
+O := maximal_orders(cl)[1];
+
+// COLD: do not call clifford_bianchi_group first
+sp := side_pairing(O);
+printf "side_pairing(O) entries: %o\n", #sp;
+assert #sp gt 0;
+
+// Verify g * f2 eq f1 per the docstring invariant. Also classify failures
+// as "S-action" (first loop, g = diag(-1,1)) vs "infinity-stabilizer" (second
+// loop, g from side_pair_infty). The line-2195 fix targets the second loop;
+// the first loop is independent.
+cl_mag := get_algebra(cl);
+M2 := MatrixAlgebra(cl_mag, 2);
+S := M2 ! [cl_mag!(-1), cl_mag!0, cl_mag!0, cl_mag!1];
+
+n_pass := 0;
+n_fail_s := 0;
+n_fail_other := 0;
+for k in Keys(sp) do
+    g, f2 := Explode(sp[k]);
+    f1_act := g * f2;
+    if f1_act eq k then
+        n_pass +:= 1;
+    elif g eq S then
+        n_fail_s +:= 1;
+        printf "  FAIL (first-loop S entry): cone dim k=%o, g*f2=%o\n",
+            Dimension(cone(k)), Dimension(cone(f1_act));
+    else
+        n_fail_other +:= 1;
+        printf "  FAIL (other): g=%o, cone dim k=%o, g*f2=%o\n",
+            g, Dimension(cone(k)), Dimension(cone(f1_act));
+    end if;
+end for;
+
+printf "\n=== Summary ===\n";
+printf "Identity g*f2 eq f1: PASS=%o, FAIL_S_first_loop=%o, FAIL_other=%o (total %o)\n",
+    n_pass, n_fail_s, n_fail_other, #sp;
+
+// The line-2195 fix targets the second loop (infinity-stabilizer entries).
+// Assertion: post-fix, every second-loop (non-S) entry must satisfy the
+// identity. First-loop S entries are a SEPARATE pre-existing bug, scoped
+// out of this fix.
+assert n_fail_other eq 0;
+printf "PASS: every second-loop (infinity-stabilizer) entry satisfies g*f2 eq f1.\n";
+if n_fail_s gt 0 then
+    printf "NOTE: %o first-loop S entries fail — separate pre-existing bug, not in scope.\n",
+        n_fail_s;
+end if;

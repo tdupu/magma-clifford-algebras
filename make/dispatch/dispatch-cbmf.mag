@@ -1,0 +1,147 @@
+// dispatch-cbmf.mag
+//
+// Per-item dispatch script for cbmf-gamma0 and cbmf-sub eigenform computation.
+// Called by dispatch.sh with one specific group label to process.
+//
+// Environment variables (set by dispatch.sh):
+//   DISPATCH_STEP      — "cbmf-gamma0" or "cbmf-sub"
+//   DISPATCH_ORDER     — order label (e.g. "2.1.m4.1.2.1.1.2.1.1")
+//   DISPATCH_ITEM      — group label (gamma0 or sub label)
+//   DISPATCH_DATA_DIR  — path to DATA/ directory (optional override)
+//
+// Exit protocol: prints one "DISPATCH: <STATUS> reason=<why> item=<label>" line.
+//
+// Run from magma/make/dispatch/ or via dispatch.sh.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+// Disable 80-col line wrap so STAGE: markers stay on one line for grep.
+SetColumns(0);
+
+step       := GetEnv("DISPATCH_STEP");
+order_lbl  := GetEnv("DISPATCH_ORDER");
+item_lbl   := GetEnv("DISPATCH_ITEM");
+
+if #step eq 0 or #order_lbl eq 0 or #item_lbl eq 0 then
+    printf "DISPATCH: ERROR reason=missing_env_vars item=unknown\n";
+    quit;
+end if;
+
+T0 := Cputime();
+
+// STAGE markers (issue: silent-kill diagnostics). dispatch_stage emits
+// "STAGE: <name> (cputime=N)" lines to stdout; the LAST line in worker-<pid>.out
+// brackets a SIGKILL to a specific computational stage. See package-utils.mag.
+dispatch_stage(Sprintf("dispatch-cbmf started step=%o item=%o", step, item_lbl));
+
+// Load the Clifford-Bianchi group for this order.
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+if not ok then
+    printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_lbl;
+    quit;
+end if;
+dispatch_stage("sl2_loaded");
+
+if step eq "cbmf-gamma0" then
+    // Check if eigenforms already exist for this gamma0 label.
+    ef_dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+    exists_s := Pipe("ls " * ef_dir * " 2>/dev/null | grep -m1 '^" * item_lbl * "-' || true", "");
+    if #[l : l in Split(exists_s, "\n") | #l gt 0] gt 0 then
+        printf "DISPATCH: SKIP reason=exists item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("existing_eigenforms_checked");
+
+    // Find the gamma0 entry (single-file read — O(1) per #297).
+    fname := get_lmfdb_gamma0_path(get_clifford_order(SL2O)) * item_lbl;
+    if not OpenTest(fname, "r") then
+        printf "DISPATCH: ERROR reason=gamma0_label_not_found item=%o\n", item_lbl;
+        quit;
+    end if;
+    g0 := read_lmfdb_gamma0(fname : single := true)[1];
+    dispatch_stage("gamma0_loaded");
+
+    // Skip if rank is 0 (no eigenforms possible).
+    rank := g0`rank;
+    if rank cmpeq None() then rank := 0; end if;
+    if rank eq 0 then
+        printf "DISPATCH: SKIP reason=rank_zero item=%o\n", item_lbl;
+        quit;
+    end if;
+
+    // Check prerequisites: ranks must be computed.
+    hrank := g0`homological_rank;
+    if hrank cmpeq None() then
+        printf "DISPATCH: WAIT reason=ranks_not_computed item=%o\n", item_lbl;
+        quit;
+    end if;
+    if hrank eq 0 then
+        printf "DISPATCH: SKIP reason=homological_rank_zero item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("prereqs_checked hrank=" * IntegerToString(hrank));
+
+    // Compute eigenforms.
+    primes := [3, 5, 7, 11];
+    dispatch_stage("entered make_cbmf_gamma0_eigenforms_single");
+    nw := make_cbmf_gamma0_eigenforms_single(SL2O, g0 : primes := primes);
+    dispatch_stage("returned from make_cbmf_gamma0_eigenforms_single nw=" * IntegerToString(nw));
+    elapsed := Cputime(T0);
+    if nw gt 0 then
+        printf "DISPATCH: DONE reason=written item=%o elapsed=%.1o\n", item_lbl, elapsed;
+    else
+        printf "DISPATCH: SKIP reason=no_eigenforms item=%o elapsed=%.1o\n", item_lbl, elapsed;
+    end if;
+    dispatch_stage("exit");
+
+elif step eq "cbmf-sub" then
+    // Analogous for subgroup eigenforms.
+    ef_dir := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+    exists_s := Pipe("ls " * ef_dir * " 2>/dev/null | grep -m1 '^" * item_lbl * "-' || true", "");
+    if #[l : l in Split(exists_s, "\n") | #l gt 0] gt 0 then
+        printf "DISPATCH: SKIP reason=exists item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("existing_eigenforms_checked");
+
+    sub_entries := read_lmfdb_subgroups(SL2O);
+    sub := false;
+    for e in sub_entries do
+        if e`label eq item_lbl then sub := e; break; end if;
+    end for;
+    if Type(sub) eq BoolElt then
+        printf "DISPATCH: ERROR reason=sub_label_not_found item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("sub_loaded");
+
+    hrank := sub`homological_rank;
+    if hrank cmpeq None() then
+        printf "DISPATCH: WAIT reason=ranks_not_computed item=%o\n", item_lbl;
+        quit;
+    end if;
+    if hrank eq 0 then
+        printf "DISPATCH: SKIP reason=homological_rank_zero item=%o\n", item_lbl;
+        quit;
+    end if;
+    dispatch_stage("prereqs_checked hrank=" * IntegerToString(hrank));
+
+    primes := [3, 5, 7, 11];
+    dispatch_stage("entered make_cbmf_sub_eigenforms_single");
+    nw := make_cbmf_sub_eigenforms_single(SL2O, sub : primes := primes);
+    dispatch_stage("returned from make_cbmf_sub_eigenforms_single nw=" * IntegerToString(nw));
+    elapsed := Cputime(T0);
+    if nw gt 0 then
+        printf "DISPATCH: DONE reason=written item=%o elapsed=%.1o\n", item_lbl, elapsed;
+    else
+        printf "DISPATCH: SKIP reason=no_eigenforms item=%o elapsed=%.1o\n", item_lbl, elapsed;
+    end if;
+    dispatch_stage("exit");
+
+else
+    printf "DISPATCH: ERROR reason=unknown_step_%o item=%o\n", step, item_lbl;
+end if;
+
+quit;

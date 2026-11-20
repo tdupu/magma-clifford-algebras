@@ -1,0 +1,375 @@
+// test-intersection-methods-02.mag
+//
+// Timing comparison: compute a presentation of Gamma0(D_15) for a single
+// composite SNF class at pdet = 15 = 3 * 5 in the Hurwitz group.
+//
+// Uses Formula (***): Gamma0(D_n) = Gamma0(D_alpha)^C1 meet Gamma0(D_beta')^C2
+// where C1 = L_ab * L_alpha^{-1}, C2 = L_ab * L_beta'^{-1}.
+//
+// Methods: A=meet, B=CosetAction+oracle, C=CosetAction+fiber_product, E=no TC at all
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+cl_obj      := get_clifford_algebra(O);
+cl_mag      := get_algebra(cl_obj);
+M2          := MatrixAlgebra(cl_mag, 2);
+
+"Loading stored Gamma0 data...";
+t0 := Cputime();
+load_gamma0_data(SL2O);
+Sprintf("Loaded %o entries in %.2o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+
+sl2 := sl2_fp(SL2O);
+
+// Precompute sl2 generators as matrices (used by build_ct_from_tv).
+sl2_mat_gens := [fp_element_to_matrix(SL2O, sl2.j) : j in [1..Ngens(sl2)]];
+
+
+procedure add_snfs_to_gamma0(~SL2O)
+/*
+Adds an entry to gamma0fp_dict for every smith normal form available. 
+*/
+    alphas:=levels(SL2O);
+    parts:=smith_normal_form_partitions(alphas,O);
+    
+    for part in parts do
+        alpha:=part[2][1];
+        Sigma,to_sl2,map_mats,idx,T:=Explode(SL2O`gamma0fp_dict[alpha]);
+        D,L,R:=smith_normal_form_canonical(alpha,O);
+        sl2:=Codomain(to_sl2);
+        L_fp:=matrix_to_sl2_fp_element(SL2O,L);
+        conj:=hom<sl2->sl2|[g^L_fp : g in Generators(sl2)]>;
+        to_sl2_new:=conj*to_sl2;
+        map_mats_new:=[(L^-1)*M*L : M in map_mats];
+        T_new:=[(L^-1)*M*L : M in T];
+        SL2O`gamma0fp_dict[D]:=<Sigma,to_sl2_new,map_mats_new,idx,T>;
+    end for;
+end procedure;
+
+// ============================================================
+// build_ct_from_tv(sl2, mat_reps, D, SL2O, sl2_mat_gens)
+//
+// Build (ct, tv) for Gamma0(D) from its stored matrix right transversal.
+// No Todd-Coxeter. mat_reps[1] must be the identity.
+//
+// Membership: Gamma0_mat_test(SL2O, D) checks D^{-1}*m*D in M_2(O).
+// For each coset i and generator j: find k with mat_reps[i]*g_j*mat_reps[k]^{-1} in H.
+// ============================================================
+function build_ct_from_tv(sl2, mat_reps, D, SL2O, sl2_mat_gens)
+    n   := #mat_reps;
+    ng  := Ngens(sl2);
+    mem := Gamma0_mat_test(SL2O, D);
+
+    mat_reps_inv := [mat_reps[i]^(-1) : i in [1..n]];
+
+    rows := [[Z| 0 : _ in [1..n]] : j in [1..ng]];
+    for i in [1..n] do
+        for j in [1..ng] do
+            Mig := mat_reps[i] * sl2_mat_gens[j];
+            found := false;
+            for k in [1..n] do
+                if mem(Mig * mat_reps_inv[k]) then
+                    rows[j][i] := k;
+                    found := true;
+                    break;
+                end if;
+            end for;
+            error if not found, Sprintf("build_ct_from_tv: coset not found for i=%o j=%o", i, j);
+        end for;
+    end for;
+    ct := [Sym(n) ! rows[j] : j in [1..ng]];
+
+    // Build tv via BFS from coset 1 (identity), tracking word and path.
+    tv    := [<sl2.0, [Z|]>];
+    order := [1];
+    seen  := {1};
+    queue := [1];
+    new_idx_of := AssociativeArray();
+    new_idx_of[1] := 1;
+    while #queue gt 0 do
+        curr     := queue[1]; Remove(~queue, 1);
+        curr_new := new_idx_of[curr];
+        for j in [1..ng] do
+            k := rows[j][curr];
+            if k notin seen then
+                Include(~seen, k);
+                new_k := #order + 1;
+                new_idx_of[k] := new_k;
+                Append(~order, k);
+                Append(~tv, <tv[curr_new][1] * sl2.j, Append(tv[curr_new][2], j)>);
+                Append(~queue, k);
+            end if;
+        end for;
+    end while;
+
+    // Remap ct to BFS order.
+    old_to_new := AssociativeArray();
+    for new_i in [1..n] do old_to_new[order[new_i]] := new_i; end for;
+    ct_bfs := [Sym(n) ! [old_to_new[rows[j][order[i]]] : i in [1..n]] : j in [1..ng]];
+
+    return ct_bfs, tv;
+end function;
+
+
+// ============================================================
+// fiber_product_ct(G, phi1, phi2, n2)
+//
+// BFS product automaton: (ct, tv) for H1 cap H2 given perm reps phi1, phi2.
+// No Todd-Coxeter for the intersection itself.
+// ============================================================
+function fiber_product_ct(G, phi1, phi2, n2)
+    ng    := Ngens(G);
+    gens1 := [phi1(G.j) : j in [1..ng]];
+    gens2 := [phi2(G.j) : j in [1..ng]];
+    encode := func<i,k | (i-1)*n2 + k>;
+
+    code_to_idx := AssociativeArray();
+    code_to_idx[encode(1,1)] := 1;
+    pairs := [<1,1>];
+    tv    := [<G.0, [Z|]>];
+    queue := [1];
+
+    while #queue gt 0 do
+        curr := queue[1]; Remove(~queue, 1);
+        i := pairs[curr][1]; k := pairs[curr][2];
+        for j in [1..ng] do
+            ni := i^gens1[j]; nk := k^gens2[j];
+            c  := encode(ni, nk);
+            if not IsDefined(code_to_idx, c) then
+                new_idx := #pairs + 1;
+                code_to_idx[c] := new_idx;
+                Append(~pairs, <ni, nk>);
+                Append(~tv, <tv[curr][1] * G.j, Append(tv[curr][2], j)>);
+                Append(~queue, new_idx);
+            end if;
+        end for;
+    end while;
+
+    n_cosets := #pairs;
+    rows := [[Z| 0 : _ in [1..n_cosets]] : j in [1..ng]];
+    for idx in [1..n_cosets] do
+        i := pairs[idx][1]; k := pairs[idx][2];
+        for j in [1..ng] do
+            rows[j][idx] := code_to_idx[encode(i^gens1[j], k^gens2[j])];
+        end for;
+    end for;
+    ct := [Sym(n_cosets) ! rows[j] : j in [1..ng]];
+    return ct, tv;
+end function;
+
+
+// ============================================================
+// Setup: populate SNF keys, find level-15 collision, build H1/H2.
+// ============================================================
+"Phase 1: populate_snf_keys...";
+t1 := Cputime();
+add_snfs_to_gamma0(~SL2O);
+Sprintf("Dict now has %o entries (%.2o s).", #Keys(SL2O`gamma0fp_dict), Cputime(t1));
+"";
+
+// Fast level-15 coprime pair: find D_alpha (pdet=3) and D_beta_prime (pdet=5)
+// directly from the dict, then compute L_ab from a single SNF call.
+// Since D_alpha and D_beta_prime are canonical SNF keys, L_alpha = L_beta_prime = I,
+// so C1 = C2 = L_ab and Gamma0(D_n) = (Gamma0(D_alpha)^{L_ab}) meet (Gamma0(D_beta_prime)^{L_ab}).
+"Finding level-15 coprime pair from dict...";
+t_find := Cputime();
+id2 := M2 ! [cl_mag!1, cl_mag!0, cl_mag!0, cl_mag!1];
+
+keys_by_pdet := AssociativeArray();
+for k in Keys(SL2O`gamma0fp_dict) do
+    if #SL2O`gamma0fp_dict[k] lt 5 then continue; end if;
+    kmat := M2 ! k;
+    if not &and[kmat[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    pd := Z ! Eltseq(pdet(kmat))[1];
+    if pd ge 2 then
+        if IsDefined(keys_by_pdet, pd) then Append(~keys_by_pdet[pd], k);
+        else keys_by_pdet[pd] := [k]; end if;
+    end if;
+end for;
+
+assert IsDefined(keys_by_pdet, 3),  "No Gamma0(D) with pdet=3 in dict";
+assert IsDefined(keys_by_pdet, 5),  "No Gamma0(D) with pdet=5 in dict";
+
+D_alpha      := M2 ! keys_by_pdet[3][1];
+D_beta_prime := M2 ! keys_by_pdet[5][1];
+D_n, L_ab, _ := smith_normal_form_canonical(D_alpha * D_beta_prime, O);
+L_alpha      := id2;
+L_beta_prime := id2;
+
+idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
+idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+idx_expected := idx_alpha * idx_beta;
+
+Sprintf("D_alpha pdet=%o  D_beta_prime pdet=%o  D_n pdet=%o",
+    Z!Eltseq(pdet(D_alpha))[1], Z!Eltseq(pdet(D_beta_prime))[1], Z!Eltseq(pdet(D_n))[1]);
+Sprintf("idx(D_alpha)=%o  idx(D_beta_prime)=%o  expected=%o",
+    idx_alpha, idx_beta, idx_expected);
+Sprintf("Found in %.2o s.", Cputime(t_find));
+"";
+
+// Build conjugated subgroups via Formula (***).
+// C1 = L_ab * L_alpha^{-1} = L_ab,  C2 = L_ab * L_beta_prime^{-1} = L_ab.
+C1_mat := L_ab * L_alpha^(-1);
+C2_mat := L_ab * L_beta_prime^(-1);
+C1_sl2 := matrix_to_sl2_fp_element(SL2O, C1_mat);
+C2_sl2 := matrix_to_sl2_fp_element(SL2O, C2_mat);
+
+sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
+sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+H1 := sg_alpha ^ C1_sl2;
+H2 := sg_beta  ^ C2_sl2;
+
+// Membership oracles for H1, H2 (conjugated Gamma0_mat_test).
+C1_inv := C1_mat^(-1);
+C2_inv := C2_mat^(-1);
+mem_D_alpha := Gamma0_mat_test(SL2O, D_alpha);
+mem_D_beta  := Gamma0_mat_test(SL2O, D_beta_prime);
+mem_H1 := func<m | mem_D_alpha(C1_mat * m * C1_inv)>;
+mem_H2 := func<m | mem_D_beta(C2_mat * m * C2_inv)>;
+
+"H1 and H2 built.";
+"";
+
+// ============================================================
+// Method A: Magma built-in `meet`
+// ============================================================
+"=== Method A: H1 meet H2 in sl2_fp ===";
+tA := Cputime();
+try
+    H_meet := H1 meet H2;
+    Sprintf("  %o generators  %.2o s", Ngens(H_meet), Cputime(tA));
+catch e
+    Sprintf("  FAILED: %o  %.2o s", e`Object, Cputime(tA));
+end try;
+"";
+
+
+// ============================================================
+// CosetAction x2: shared setup for Methods B and C.
+// ============================================================
+"Computing CosetAction for H1 and H2 (used by B and C)...";
+t_ca := Cputime();
+P1, phi1 := CosetAction(sl2, H1);  n1 := Degree(P1);
+Sprintf("  CosetAction(H1): degree=%o  %.2o s", n1, Cputime(t_ca));
+t_ca2 := Cputime();
+P2, phi2 := CosetAction(sl2, H2);  n2 := Degree(P2);
+Sprintf("  CosetAction(H2): degree=%o  %.2o s", n2, Cputime(t_ca2));
+Sprintf("  Index check: n1=%o (want %o), n2=%o (want %o)", n1, idx_alpha, n2, idx_beta);
+test_int := func<x | phi1(x)(1) eq 1 and phi2(x)(1) eq 1>;
+"";
+
+
+// ============================================================
+// Method B: CosetAction x2 + oracle coset_table
+// ============================================================
+"=== Method B: CosetAction x2 + oracle coset_table ===";
+tB := Cputime();
+try
+    ct_B, tv_B := coset_table(sl2, test_int);
+    Sprintf("  coset_table: %o cosets (expected %o)  %.2o s",
+        #tv_B, idx_expected, Cputime(tB));
+    Sprintf("  Coset count: %o", #tv_B eq idx_expected select "PASS" else "FAIL");
+    tP := Cputime();
+    pres_B, _, _ := presentation(sl2, ct_B, tv_B, test_int);
+    Sprintf("  presentation: %o gens, %o rels  %.2o s",
+        Ngens(pres_B), #Relations(pres_B), Cputime(tP));
+    tS := Cputime();
+    pres_Bs, _ := Simplify(pres_B);
+    Sprintf("  Simplified:   %o gens, %o rels  %.2o s",
+        Ngens(pres_Bs), #Relations(pres_Bs), Cputime(tS));
+catch e
+    Sprintf("  FAILED: %o  %.2o s", e`Object, Cputime(tB));
+end try;
+"";
+
+
+// ============================================================
+// Method C: CosetAction x2 + fiber product BFS
+// ============================================================
+"=== Method C: CosetAction x2 + fiber product BFS ===";
+tC := Cputime();
+try
+    ct_C, tv_C := fiber_product_ct(sl2, phi1, phi2, n2);
+    Sprintf("  fiber product: %o cosets (expected %o)  %.2o s",
+        #tv_C, idx_expected, Cputime(tC));
+    Sprintf("  Coset count: %o", #tv_C eq idx_expected select "PASS" else "FAIL");
+    tP := Cputime();
+    pres_C, _, _ := presentation(sl2, ct_C, tv_C, test_int);
+    Sprintf("  presentation: %o gens, %o rels  %.2o s",
+        Ngens(pres_C), #Relations(pres_C), Cputime(tP));
+    tS := Cputime();
+    pres_Cs, _ := Simplify(pres_C);
+    Sprintf("  Simplified:   %o gens, %o rels  %.2o s",
+        Ngens(pres_Cs), #Relations(pres_Cs), Cputime(tS));
+catch e
+    Sprintf("  FAILED: %o  %.2o s", e`Object, Cputime(tC));
+end try;
+"";
+
+
+// ============================================================
+// Method E: build_ct_from_tv x2 + fiber product BFS. No TC at all.
+//
+// Builds coset tables for Gamma0(D_alpha) and Gamma0(D_beta') from stored
+// matrix transversals, then conjugates the permutation actions by C1, C2
+// to obtain perm reps for H1 = Gamma0(D_alpha)^{C1} and H2 = Gamma0(D_beta')^{C2}.
+// Conjugation formula: psi_{H^C}(g) = C_perm^{-1} * psi_H(g) * C_perm
+// where C_perm = psi_H(C) shifts the base coset from H*1 to H*C.
+// ============================================================
+"=== Method E: build_ct_from_tv x2 + fiber product BFS (no TC) ===";
+tE := Cputime();
+try
+    stored_tv_alpha := SL2O`gamma0fp_dict[D_alpha][5];
+    stored_tv_beta  := SL2O`gamma0fp_dict[D_beta_prime][5];
+
+    t_ct1 := Cputime();
+    ct_E1, tv_E1 := build_ct_from_tv(sl2, stored_tv_alpha, D_alpha, SL2O, sl2_mat_gens);
+    Sprintf("  build_ct Gamma0(D_alpha): %o cosets  %.2o s", #tv_E1, Cputime(t_ct1));
+
+    t_ct2 := Cputime();
+    ct_E2, tv_E2 := build_ct_from_tv(sl2, stored_tv_beta, D_beta_prime, SL2O, sl2_mat_gens);
+    Sprintf("  build_ct Gamma0(D_beta'): %o cosets  %.2o s", #tv_E2, Cputime(t_ct2));
+
+    n1E := #tv_E1;  n2E := #tv_E2;
+    Sprintf("  Index check: n1=%o (want %o), n2=%o (want %o)", n1E, idx_alpha, n2E, idx_beta);
+
+    psi_alpha := hom<sl2 -> Sym(n1E) | ct_E1>;
+    psi_beta  := hom<sl2 -> Sym(n2E) | ct_E2>;
+
+    // Conjugate perm actions by C1, C2 to shift the base coset to H1, H2.
+    c1_perm := psi_alpha(C1_sl2);
+    c2_perm := psi_beta(C2_sl2);
+    psi1 := hom<sl2 -> Sym(n1E) | [c1_perm^(-1) * psi_alpha(sl2.j) * c1_perm : j in [1..Ngens(sl2)]]>;
+    psi2 := hom<sl2 -> Sym(n2E) | [c2_perm^(-1) * psi_beta(sl2.j)  * c2_perm : j in [1..Ngens(sl2)]]>;
+
+    t_fp := Cputime();
+    ct_E, tv_E := fiber_product_ct(sl2, psi1, psi2, n2E);
+    Sprintf("  fiber product: %o cosets (expected %o)  %.2o s",
+        #tv_E, idx_expected, Cputime(t_fp));
+    Sprintf("  Coset count: %o", #tv_E eq idx_expected select "PASS" else "FAIL");
+
+    test_E := func<x | psi1(x)(1) eq 1 and psi2(x)(1) eq 1>;
+    tP := Cputime();
+    pres_E, _, _ := presentation(sl2, ct_E, tv_E, test_E);
+    Sprintf("  presentation: %o gens, %o rels  %.2o s",
+        Ngens(pres_E), #Relations(pres_E), Cputime(tP));
+    tS := Cputime();
+    pres_Es, _ := Simplify(pres_E);
+    Sprintf("  Simplified:   %o gens, %o rels  %.2o s",
+        Ngens(pres_Es), #Relations(pres_Es), Cputime(tS));
+catch e
+    Sprintf("  FAILED: %o  %.2o s", e`Object, Cputime(tE));
+end try;
+"";
+
+Sprintf("Total elapsed: %.2o s", Cputime(t0));
+"Done.";
+

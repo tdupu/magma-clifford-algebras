@@ -1,0 +1,161 @@
+// test-intersection-presentation-02.mag
+//
+// Tests Adam's coset_table + presentation approach (package-magma-fixes.mag)
+// for computing a GrpFP presentation of H1 meet H2 using a fast permutation
+// membership oracle instead of the slow word-problem oracle.
+//
+// ALGORITHM:
+//   1. P1, phi1 := CosetAction(sl2, H1)   -- TC on G/H1, degree n1
+//   2. P2, phi2 := CosetAction(sl2, H2)   -- TC on G/H2, degree n2
+//   3. test_int := func<x | phi1(x)(1) eq 1 and phi2(x)(1) eq 1>
+//      -- membership test for H1 cap H2 via permutation evaluation: O(word_length)
+//   4. ct, tv := coset_table(sl2, test_int)
+//      -- TC for H1 cap H2 using the fast oracle; expects #tv = n1*n2
+//   5. pres, pres_to, rewrite, h_to_pres := presentation(sl2, ct, tv, test_int)
+//      -- GrpFP presentation of H1 cap H2
+//
+// Key distinction from test-intersection-presentation-01.mag:
+//   - No Index(sl2, ...) calls at all (use stored dict[4] instead)
+//   - No Stabilizer on a product permutation group
+//   - Membership oracle is O(word_length) permutation lookup, not word problem
+//
+// Indices taken from dict[4] so no TC is triggered to get them.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+
+"Loading stored Gamma0 data...";
+t0 := Cputime();
+load_gamma0_data(SL2O);
+Sprintf("Loaded %o entries in %o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+
+sl2 := sl2_fp(SL2O);
+
+// ---- Phase 1: populate canonical SNF keys (carry stored index as [4]) ----
+"Phase 1: populating canonical SNF keys...";
+t1 := Cputime();
+cl_obj := get_clifford_algebra(O);
+cl_mag := get_algebra(cl_obj);
+M2     := MatrixAlgebra(cl_mag, 2);
+
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+    gens_mats    := SL2O`gamma0fp_dict[k][3];
+    stored_index := SL2O`gamma0fp_dict[k][4];
+    L_inv        := L^(-1);
+    conj_gens    := [L * g * L_inv : g in gens_mats];
+    if #conj_gens eq 0 then
+        sg, sgto := sub<sl2 | [sl2.0]>;
+    else
+        sg, sgto := sub<sl2 | [matrix_to_sl2_fp_element(SL2O, m) : m in conj_gens]>;
+    end if;
+    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens, stored_index>;
+end for;
+Sprintf("Phase 1 done in %o s. Dict has %o entries.", Cputime(t1), #Keys(SL2O`gamma0fp_dict));
+"";
+
+// ---- Phase 2: test intersection presentations ----
+"Computing snf_collision_data...";
+bound_det := 50;
+col_data  := snf_collision_data(O, bound_det);
+Sprintf("  %o composite SNF classes at pdet <= %o.", #Keys(col_data), bound_det);
+"";
+
+n_tested := 0; n_skipped := 0;
+
+for key in Keys(col_data) do
+    t            := col_data[key];
+    D_n          := t[1];
+    D_alpha      := t[2];   L_alpha      := t[3];
+    D_beta_prime := t[4];   L_beta_prime := t[5];
+    L_ab         := t[6];
+
+    n := Z ! Eltseq(pdet(D_n))[1];
+
+    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) or
+       not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then
+        n_skipped +:= 1; continue;
+    end if;
+
+    // Use stored indices -- no Index(sl2,...) calls.
+    idx_alpha := SL2O`gamma0fp_dict[D_alpha][4];
+    idx_beta  := SL2O`gamma0fp_dict[D_beta_prime][4];
+    idx_expected := idx_alpha * idx_beta;
+
+    Sprintf("======= pdet=%o  idx_alpha=%o  idx_beta=%o  expected_intersection=%o =======",
+        n, idx_alpha, idx_beta, idx_expected);
+
+    t_case := Cputime();
+
+    // Extract embedded sl2 subgroups.
+    sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
+    sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+
+    // Compute conjugation elements.
+    C1_sl2 := matrix_to_sl2_fp_element(SL2O, L_ab * L_alpha^(-1));
+    C2_sl2 := matrix_to_sl2_fp_element(SL2O, L_ab * L_beta_prime^(-1));
+    H1 := sg_alpha ^ C1_sl2;
+    H2 := sg_beta  ^ C2_sl2;
+
+    // Step 1-2: CosetAction for each factor.
+    t_ca := Cputime();
+    P1, phi1 := CosetAction(sl2, H1);
+    n1 := Degree(P1);
+    Sprintf("  CosetAction(H1): degree=%o  %o s", n1, Cputime(t_ca));
+
+    t_ca2 := Cputime();
+    P2, phi2 := CosetAction(sl2, H2);
+    n2 := Degree(P2);
+    Sprintf("  CosetAction(H2): degree=%o  %o s", n2, Cputime(t_ca2));
+
+    Sprintf("  Index check: n1=%o idx_alpha=%o  n2=%o idx_beta=%o  match=%o",
+        n1, idx_alpha, n2, idx_beta, (n1 eq idx_alpha) and (n2 eq idx_beta));
+
+    // Step 3: fast membership oracle for H1 cap H2.
+    test_int := func<x | phi1(x)(1) eq 1 and phi2(x)(1) eq 1>;
+
+    // Step 4: coset table for H1 cap H2 using the fast oracle.
+    t_ct := Cputime();
+    ct, tv := coset_table(sl2, test_int);
+    n_cosets := #tv;
+    Sprintf("  coset_table: %o cosets  (expected %o)  %o s",
+        n_cosets, idx_expected, Cputime(t_ct));
+
+    // Verify index.
+    idx_ok := (n_cosets eq idx_expected);
+    Sprintf("  Index check: %o", idx_ok select "PASS" else "FAIL");
+
+    // Step 5: GrpFP presentation from coset table.
+    t_pres := Cputime();
+    try
+        pres, pres_to, rewrite, h_to_pres := presentation(sl2, ct, tv, test_int);
+        Sprintf("  presentation: %o generators, %o relations  %o s",
+            Ngens(pres), #Relations(pres), Cputime(t_pres));
+
+        // Simplify the presentation.
+        t_simp := Cputime();
+        pres_s, simp_to := Simplify(pres);
+        Sprintf("  Simplify: %o generators, %o relations  %o s",
+            Ngens(pres_s), #Relations(pres_s), Cputime(t_simp));
+
+    catch e
+        Sprintf("  presentation failed: %o  %o s", e`Object, Cputime(t_pres));
+    end try;
+
+    Sprintf("  Total: %o s", Cputime(t_case));
+    ""; n_tested +:= 1;
+end for;
+
+"";
+Sprintf("Tested %o, skipped %o.", n_tested, n_skipped);

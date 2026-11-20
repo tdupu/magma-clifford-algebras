@@ -1,0 +1,69 @@
+/*
+test-qst5-homological-torsion.mag — Q.8 homological torsion probe
+
+Addresses the "systematic investigation of homological torsion" part of
+[cliff-revised Q.8] / bead he-qst5.
+
+Extracts the torsion part of H₁(X, ℤ) for level-1 Clifford-Bianchi groups.
+Since b₁(X) = 0 for all level-1 groups, H₁(X, ℤ) is a pure torsion group.
+This script computes it explicitly.
+
+Mathematical note:
+  relative_h1(SL2O, psl2) = H₁(X, ℤ) (abelianized, modulo cusp-link elements)
+  AQInvariants(H1X) = [d₁, d₂, ..., dₖ] where dᵢ = 0 means free ℤ factor,
+  dᵢ > 0 means ℤ/dᵢ factor.
+  Torsion invariants = all non-zero dᵢ.
+
+Contrast with "element-level torsion" (finite-order elements of the group itself)
+vs "homological torsion" (torsion part of H*(Γ, ℤ)).
+
+Run from magma/test/:
+  magma test-qst5-homological-torsion.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Realtime();
+
+procedure probe_homological_torsion(O, label)
+    printf "=== %o ===\n", label;
+    SL2O := clifford_bianchi_group(O);
+    psl2 := fp_group(SL2O);
+    printf "  Computing relative_h1(SL2O, psl2) for level-1 group...\n";
+    H1X, rank := relative_h1(SL2O, psl2);
+    printf "  H₁(X, ℤ) torsion-free rank (b₁): %o\n", rank;
+    invs := AQInvariants(H1X);
+    tors_invs := [d : d in invs | d ne 0];
+    free_rank := Multiplicity(invs, 0);
+    printf "  AQInvariants(H₁(X, ℤ)): %o\n", invs;
+    printf "  Torsion invariants: %o\n", tors_invs;
+    printf "  Free rank: %o\n", free_rank;
+    if #tors_invs gt 0 then
+        printf "  H₁(X, ℤ)_tors ≅ ";
+        for i in [1..#tors_invs] do
+            printf "ℤ/%o", tors_invs[i];
+            if i lt #tors_invs then printf " × "; end if;
+        end for;
+        printf "\n";
+    else
+        printf "  H₁(X, ℤ)_tors = 0 (trivial torsion in degree 1)\n";
+    end if;
+    printf "  (wall: %os)\n\n", Realtime() - T0;
+end procedure;
+
+// ---- d=2: Gaussian integers ℤ[i] -------------------------------------------
+cl_2 := clifford_algebra(Q, [-1]);
+O_2  := get_maximal_orders(cl_2)[1];
+probe_homological_torsion(O_2, "Gaussian ℤ[i]");
+
+// ---- d=3: Hurwitz quaternions -----------------------------------------------
+cl_3 := clifford_algebra(3, Q);
+O_3  := get_maximal_orders(cl_3)[1];
+probe_homological_torsion(O_3, "Hurwitz quaternions");
+
+printf "=== Total wall time: %os ===\n", Realtime() - T0;
+quit;

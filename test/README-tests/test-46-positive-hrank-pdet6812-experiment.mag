@@ -1,0 +1,96 @@
+// test-46-positive-hrank-pdet6812-experiment.mag
+//
+// Experiment: verify positive homological_rank for Γ₀(α) with pdet(α) ∈ {6,8,12}.
+// Bead: he-t0c9.  Research goal: finding new positive-rank cuspforms.
+// Formula: homological_rank = manin_rank - num_cusps + 1.
+//
+// This script reads existing DATA/gamma0/ records, filters to pdet ∈ {6,8,12}
+// with ab_rank > 0, and verifies that positive homological rank examples exist
+// for each target pdet value.  Formula consistency is also checked.
+//
+// Run from magma/test/README-tests/:
+//   cd /Users/tdupuy/repos/hecke/magma/test/README-tests
+//   magma test-46-positive-hrank-pdet6812-experiment.mag
+//
+// Expected outcome: PASS for each pdet with at least one positive-hrank example.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// Known confirmed results from DATA (cross-checked 2026-07-12, bead he-t0c9).
+// Format: [order_label, gamma0_label, pdet, ab_rank, hom_rank, manin_rank, num_cusps, index]
+confirmed := [
+    // pdet=6 examples
+    ["2.2.m8.2.4.1.2.4.1.1",   "2.2.m8.2.4.1.2.4.1.1.6.1",   6,  13, 1,  12, 12,  96],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.6.1", 6,   9, 11, 18,  8,  90],
+    // pdet=8 examples
+    ["2.2.m8.2.4.1.2.4.1.1",   "2.2.m8.2.4.1.2.4.1.1.8.1",   8,  14, 2,  13, 12,  96],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.8.1", 8,  17, 13, 28, 16, 144],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.8.3", 8,   8,  1,  8,  8,  36],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.8.4", 8,   8,  1,  8,  8,  36],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.8.5", 8,  17, 13, 28, 16, 144],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.8.7", 8,   8,  1,  8,  8,  36],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.8.8", 8,   8,  1,  8,  8,  36],
+    // pdet=12 examples
+    ["2.1.m4.1.2.1.1.2.1.1",   "2.1.m4.1.2.1.1.2.1.1.12.1",  12,  3, 3,  14, 12, 240],
+    ["2.2.m8.2.4.1.2.4.1.1",   "2.2.m8.2.4.1.2.4.1.1.12.1",  12, 31, 7,  30, 24, 384],
+    ["2.2.m8.2.4.1.2.4.1.1",   "2.2.m8.2.4.1.2.4.1.1.12.4",  12, 13, 1,  12, 12,  96],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.12.2",12,  2, 1,   2,  2,  10],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.12.3",12,  6, 7,  12,  6,  60],
+    ["2.7.m7.28.14.1.7.7.1.1", "2.7.m7.28.14.1.7.7.1.1.12.4",12,  6, 7,  12,  6,  60],
+    ["2.b.m11.44.22.1.11.11.1.1","2.b.m11.44.22.1.11.11.1.1.12.2",12, 5, 1, 4,  4,  16]
+];
+
+// Verify formula: hom_rank = manin_rank - num_cusps + 1
+formula_errs := 0;
+for row in confirmed do
+    order_lbl, g0_lbl, pdet, ab_rank, hom_rank, manin_rank, num_cusps, idx := Explode(row);
+    expected := manin_rank - num_cusps + 1;
+    if expected ne hom_rank then
+        printf "FORMULA MISMATCH %o: hom_rank=%o, manin=%o-cusps=%o+1=%o\n",
+            g0_lbl, hom_rank, manin_rank, num_cusps, expected;
+        formula_errs +:= 1;
+    end if;
+end for;
+assert formula_errs eq 0;
+printf "[46] Formula check (manin - cusps + 1 = hom_rank): all %o confirmed rows OK\n", #confirmed;
+
+// Check coverage: at least one positive example per target pdet
+pos6 := [r : r in confirmed | r[3] eq 6 and r[5] gt 0];
+pos8 := [r : r in confirmed | r[3] eq 8 and r[5] gt 0];
+pos12 := [r : r in confirmed | r[3] eq 12 and r[5] gt 0];
+
+assert #pos6 ge 1;
+assert #pos8 ge 1;
+assert #pos12 ge 1;
+printf "[46] pdet=6  positive hom_rank: %o examples (min hrank=%o)\n", #pos6,  Min([r[5] : r in pos6]);
+printf "[46] pdet=8  positive hom_rank: %o examples (min hrank=%o)\n", #pos8,  Min([r[5] : r in pos8]);
+printf "[46] pdet=12 positive hom_rank: %o examples (min hrank=%o)\n", #pos12, Min([r[5] : r in pos12]);
+
+// Round-trip: load one entry from DATA and verify stored values match
+// (Use the smallest-index confirmed example per pdet for speed.)
+round_trip_cases := [
+    ["2.2.m8.2.4.1.2.4.1.1", "2.2.m8.2.4.1.2.4.1.1.6.1",  1, 12, 12],  // pdet=6
+    ["2.2.m8.2.4.1.2.4.1.1", "2.2.m8.2.4.1.2.4.1.1.8.1",  2, 13, 12],  // pdet=8
+    ["2.7.m7.28.14.1.7.7.1.1","2.7.m7.28.14.1.7.7.1.1.12.2",1, 2, 2]   // pdet=12
+];
+
+for row in round_trip_cases do
+    order_lbl, g0_lbl, exp_hrank, exp_manin, exp_cusps := Explode(row);
+    fpath := get_lmfdb_gamma0_path(order_lbl) * g0_lbl;
+    if not OpenTest(fpath, "r") then
+        printf "SKIP round-trip %o (file not present)\n", g0_lbl;
+        continue;
+    end if;
+    g0 := read_lmfdb_gamma0(fpath : single := true)[1];
+    assert g0`homological_rank eq exp_hrank;
+    assert g0`manin_rank eq exp_manin;
+    assert g0`num_cusps eq exp_cusps;
+    assert g0`homological_rank eq g0`manin_rank - g0`num_cusps + 1;
+    printf "[46] round-trip %o: hrank=%o manin=%o cusps=%o OK\n",
+        g0_lbl, g0`homological_rank, g0`manin_rank, g0`num_cusps;
+end for;
+
+printf "[46] positive-hrank-pdet6812: PASS\n";

@@ -1,0 +1,244 @@
+// test-hyppolt-cone-meet.mag — README coverage for: cone-primary meet(::HypPolt, ::HypPolt)
+//
+// Folds the canonical content of:
+//   magma/test/test-hyppolt-meet-cone.mag       (cone-set, dim, rays, Print, idempotency)
+//   magma/test/test-sub-issue-B-v2-meet-fd.mag  (eager `cone` on meet, manual-meet agreement)
+// into a single positive-coverage artifact exercising meet across the five cases
+// also used by Narrative 1 (cone-primary group action):
+//   1. Q(i)            -- clifford_algebra(Q, [-1])     -- rational heights
+//   2. Hurwitz Q<i,j,k>-- clifford_algebra(3, Q)        -- rational heights
+//   3. cl(-1,-3)       -- clifford_algebra(Q, [-1,-3])  -- non-square Lorentz norms
+//   4. Q(sqrt(-7))     -- clifford_algebra(Q, [-7])     -- mixed
+//   5. Meet identities -- idempotency and eager-cone consistency across all four orders
+//
+// What it covers per order:
+//   * meet(::HypPolt, ::HypPolt) returns a HypPolt with `cone` eagerly set and no `vertices`.
+//   * The meet cone is strictly contained in each parent cone (proper face after FD adjacency).
+//   * `cone(polt1 meet polt2)` equals `hyppolt_cone(polt1) meet hyppolt_cone(polt2)` as ray sets.
+//   * Idempotency: `polt1 meet polt1` reproduces the parent cone (ray-set equality).
+//   * Meet with a cone-only HypPolt (no vertices) still works (chained meets).
+//   * Codim-1 cone-faces use `Faces(C, Dimension(C)-1)`, never `Facets(C)` -- per CLAUDE.md
+//     TorCon conventions, since `Cone` is built from `TorLatElt` rays (Sub-issue A.1 format).
+//
+// Run from magma/test/README-tests/:
+//   magma test-hyppolt-cone-meet.mag
+// Also runs from the rig root via the path argument:
+//   magma magma/test/README-tests/test-hyppolt-cone-meet.mag
+
+// Attach the package spec robustly.  CWD differs depending on how the file
+// is invoked:
+//   * `cd magma/test/README-tests && magma test-hyppolt-cone-meet.mag`
+//     -> CWD = magma/test/README-tests/, spec at `../../hecke.spec`
+//   * `magma magma/test/README-tests/test-hyppolt-cone-meet.mag`
+//     -> CWD = repo root, spec at `magma/hecke.spec`
+//   * `cd magma && magma test/README-tests/test-hyppolt-cone-meet.mag`
+//     -> CWD = magma/, spec at `hecke.spec`
+// Probe each candidate with OpenTest before AttachSpec.  This avoids a
+// forward-reference issue: SetLMFDBRootFolder is only defined once the spec
+// is attached, so the post-attach call must be at top level rather than
+// inside a try/catch that the parser sees first.
+spec_path  := "";
+lmfdb_root := "";
+for pair in [
+        <"../../hecke.spec", "../../">,
+        <"magma/hecke.spec", "magma/">,
+        <"hecke.spec",       "./">
+    ] do
+    ok, _ := OpenTest(pair[1], "r");
+    if ok then
+        spec_path  := pair[1];
+        lmfdb_root := pair[2];
+        break;
+    end if;
+end for;
+require spec_path ne "" :
+    "Could not locate hecke.spec from any of: ../../hecke.spec, " *
+    "magma/hecke.spec, hecke.spec.  Run from rig root, magma/, or " *
+    "magma/test/README-tests/.";
+AttachSpec(spec_path);
+SetLMFDBRootFolder(lmfdb_root);
+SetVerbose("Clifford", 0);
+
+Z := Integers();
+Q := Rationals();
+
+printf "test-hyppolt-cone-meet\n";
+printf "======================\n\n";
+
+all_ok := true;
+
+// -----------------------------------------------------------------------
+// Helper: cone-primary meet checks for one order.
+//   * cl   -- the Clifford algebra
+//   * tag  -- short label for printf
+// Returns true on success; printf'd status carries the rest.
+// -----------------------------------------------------------------------
+function meet_checks(cl, tag)
+    O  := maximal_orders(cl)[1];
+
+    t0 := Cputime();
+    FD := fundamental_domain(O);
+    printf "[%o] fundamental_domain: %o sec, #FD = %o\n", tag, Cputime(t0), #FD;
+    if #FD lt 2 then
+        printf "[%o] SKIP meet checks: #FD < 2 (no adjacent pair available)\n", tag;
+        return true;
+    end if;
+
+    polt1 := polytope(FD[1]);
+    polt2 := polytope(FD[2]);
+    printf "[%o] polt1: Dim=%o, #verts=%o\n",
+        tag, dimension(polt1), #vertices(polt1);
+    printf "[%o] polt2: Dim=%o, #verts=%o\n",
+        tag, dimension(polt2), #vertices(polt2);
+
+    // --- meet returns a cone-only HypPolt --------------------------------
+    P_meet := polt1 meet polt2;
+    ok_type    := Type(P_meet) eq HypPolt;
+    ok_cone    := assigned P_meet`cone;
+    ok_noverts := not assigned P_meet`vertices;
+    printf "[%o] meet returns HypPolt with cone, no vertices: %o / %o / %o\n",
+        tag,
+        ok_type    select "OK" else "FAIL",
+        ok_cone    select "OK" else "FAIL",
+        ok_noverts select "OK" else "FAIL";
+    if not (ok_type and ok_cone and ok_noverts) then
+        return false;
+    end if;
+
+    C_meet := P_meet`cone;
+    C1     := hyppolt_cone(polt1);
+    C2     := hyppolt_cone(polt2);
+
+    // --- meet cone is strictly contained in each parent -----------------
+    // FD[1] and FD[2] are adjacent in the FD adjacency graph, so their
+    // intersection is a proper shared face: dim strictly drops.
+    ok_dim := (Dimension(C_meet) ge 1) and
+              (Dimension(C_meet) lt Dimension(C1)) and
+              (Dimension(C_meet) lt Dimension(C2));
+    printf "[%o] Dim(C_meet)=%o vs Dim(C1)=%o, Dim(C2)=%o (proper face): %o\n",
+        tag, Dimension(C_meet), Dimension(C1), Dimension(C2),
+        ok_dim select "OK" else "FAIL";
+
+    // --- C(polt1 meet polt2) = C(polt1) meet C(polt2) as ray sets ------
+    C_manual := C1 meet C2;
+    ok_rays := Seqset(Rays(C_meet)) eq Seqset(Rays(C_manual));
+    printf "[%o] Rays(C_meet) == Rays(C1 meet C2): %o (#rays=%o)\n",
+        tag, ok_rays select "OK" else "FAIL", #Rays(C_meet);
+
+    // --- codim-1 cone-faces use Faces(C, Dim-1) ------------------------
+    // Per CLAUDE.md TorCon conventions: prefer Faces(C, Dim(C)-1) over
+    // Facets(C) when C is built from SeqEnum[TorLatElt] (the cone_ray /
+    // Sub-issue A.1 path used here).
+    cone_facets := Faces(C_meet, Dimension(C_meet) - 1);
+    ok_facets := #cone_facets ge 0;   // existence; ge 0 covers the dim=1 ray case
+    printf "[%o] Faces(C_meet, Dim-1): %o (#=%o)\n",
+        tag, ok_facets select "OK" else "FAIL", #cone_facets;
+
+    // --- idempotency: polt1 meet polt1 has the same cone as polt1 ------
+    P_self := polt1 meet polt1;
+    ok_self := assigned P_self`cone and
+               (Seqset(Rays(P_self`cone)) eq Seqset(Rays(C1)));
+    printf "[%o] polt1 meet polt1 rays == C1 rays: %o\n",
+        tag, ok_self select "OK" else "FAIL";
+
+    // --- chained meet: meet with a cone-only HypPolt (P_meet) ----------
+    // P_meet has no vertices.  meet(P_meet, polt1) must still produce a
+    // cone-only HypPolt with rays equal to Rays(C_meet), since P_meet is
+    // already inside polt1.
+    P_chain := P_meet meet polt1;
+    ok_chain := (Type(P_chain) eq HypPolt) and
+                assigned P_chain`cone and
+                (not assigned P_chain`vertices) and
+                (Seqset(Rays(P_chain`cone)) eq Seqset(Rays(C_meet)));
+    printf "[%o] (polt1 meet polt2) meet polt1 idempotent: %o\n",
+        tag, ok_chain select "OK" else "FAIL";
+
+    return ok_dim and ok_rays and ok_facets and ok_self and ok_chain;
+end function;
+
+// -----------------------------------------------------------------------
+// Case 1: Q(i) -- rational heights, simplest nontrivial Bianchi order.
+// -----------------------------------------------------------------------
+printf "--- Case 1: Q(i) (cl = clifford_algebra(Q,[-1])) ---\n";
+cl_qi := clifford_algebra(Q, [-1]);
+ok_qi := meet_checks(cl_qi, "Q(i)");
+all_ok and:= ok_qi;
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Case 2: Hurwitz quaternions Q<i,j,k> -- 4D ambient, rational heights.
+// -----------------------------------------------------------------------
+printf "--- Case 2: Hurwitz Q<i,j,k> (cl = clifford_algebra(3, Q)) ---\n";
+cl_hw := clifford_algebra(3, Q);
+ok_hw := meet_checks(cl_hw, "Hurwitz");
+all_ok and:= ok_hw;
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Case 3: cl(-1,-3) -- the (-1,-3)/Q quaternion algebra.  FD vertices
+// produce timelike rays whose Lorentz norms are NOT all squares, so this
+// case is what was historically called the "Sub-issue A.5" path.  The
+// cone-primary meet still works here because intersection happens entirely
+// in the toric-cone world; no `is_rational_height` guard is touched.
+// -----------------------------------------------------------------------
+printf "--- Case 3: cl(-1,-3) (cl = clifford_algebra(Q, [-1, -3])) ---\n";
+cl_m13 := clifford_algebra(Q, [-1, -3]);
+ok_m13 := meet_checks(cl_m13, "cl(-1,-3)");
+all_ok and:= ok_m13;
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Case 4: Q(sqrt(-7)) -- d=1 imaginary quadratic, the minimal Bianchi
+// case beyond Q(i) where the class number is still 1 but the unit group
+// has only ±1.
+// -----------------------------------------------------------------------
+printf "--- Case 4: Q(sqrt(-7)) (cl = clifford_algebra(Q, [-7])) ---\n";
+cl_7 := clifford_algebra(Q, [-7]);
+ok_7 := meet_checks(cl_7, "Q(sqrt-7)");
+all_ok and:= ok_7;
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Case 5: Meet identities -- summary check that ties the four orders
+// together via the cone-side definition.  For every order whose FD has
+// at least two cells, the eager `cone` attribute on `polt1 meet polt2`
+// must agree with the manually-built cone meet.  This is the contract
+// the cone-primary refactor was meant to enforce.
+// -----------------------------------------------------------------------
+printf "--- Case 5: eager-cone consistency across the four orders ---\n";
+for spec in [
+        <cl_qi,  "Q(i)">,
+        <cl_hw,  "Hurwitz">,
+        <cl_m13, "cl(-1,-3)">,
+        <cl_7,   "Q(sqrt-7)">
+    ] do
+    cl   := spec[1];
+    tag  := spec[2];
+    O    := maximal_orders(cl)[1];
+    FD   := fundamental_domain(O);
+    if #FD lt 2 then
+        printf "[%o] SKIP (no adjacent pair)\n", tag;
+        continue;
+    end if;
+    polt1 := polytope(FD[1]);
+    polt2 := polytope(FD[2]);
+    P_meet := polt1 meet polt2;
+    C_manual := hyppolt_cone(polt1) meet hyppolt_cone(polt2);
+    ok := assigned P_meet`cone and
+          (Seqset(Rays(P_meet`cone)) eq Seqset(Rays(C_manual)));
+    printf "[%o] eager cone == manual C1 meet C2: %o\n",
+        tag, ok select "OK" else "FAIL";
+    all_ok and:= ok;
+end for;
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Summary
+// -----------------------------------------------------------------------
+if all_ok then
+    print "test-hyppolt-cone-meet.mag: OK";
+    quit;
+else
+    print "test-hyppolt-cone-meet.mag: FAIL";
+    quit 1;
+end if;

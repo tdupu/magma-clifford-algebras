@@ -1,0 +1,46 @@
+//Quaternion Gamma0 Storage
+
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford",4);
+SetVerbose("LMFDB",4);
+SetLMFDBRootFolder(".");
+
+cl := clifford_algebra(Q,3);
+lmfdb_orders:=read_lmfdb_clifford_orders(cl);
+O_lmfdb:=lmfdb_orders[1];
+O1:=clifford_order(O_lmfdb);
+my_label:=get_label(O1);
+SL2O:=clifford_bianchi_group(my_label);
+O2:=get_clifford_order(SL2O);
+cl:=get_clifford_algebra(O2); //for some reason it likes the clifford algebra from SL2O
+p:=5;
+alpha:=Matrix(2,2,[cl|p,0,0,1]);
+
+Gamma0:=Gamma0_fp(SL2O,alpha:batch_size:=2500,num_rels:=40000,len:=30);
+
+//This creates an LMFDB object
+//clean-up is done inside the function
+//maybe this is a bad choice?
+gamma0_lmfdb:=create_lmfdb_object(SL2O,alpha,Gamma0);
+
+//This is how you save lines 
+my_line:=SaveLMFDBObject(gamma0_lmfdb);
+
+//This is how you load an LMFDB object from a line
+X:=load_lmfdb_gamma0(my_line);
+X eq gamma0_lmfdb; //returns true
+
+//This is how you write something to disc
+write_lmfdb_gamma0(gamma0_lmfdb); 
+
+//This is how you read all the LMFDB objects from the file
+from_file:=read_lmfdb_gamma0(SL2O); //will return an error if no file exists
+
+//Here is one way to load from disc
+Gamma0:=Gamma0_fp(SL2O,alpha:from_disc:=true);
+
+//Another way is 
+alpha_label:=get_label(alpha);
+Gamma0:=Gamma0_fp(SL2O,alpha_label);

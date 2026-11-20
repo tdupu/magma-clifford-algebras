@@ -1,112 +1,35 @@
 //#########################################
-//#########################################
-//#########################################
-/*
-
-TODO:
-    --O1 eq O2
-    --basis(O)
-    --basis(O)[1] in O
-    --test get_maximal_orders
-    --test get_units_group
-    --add in optional parameters for get_maximal_orders
-    --implement code to order and order to code functionality (needs to test if "gaussian")
-    
-This sort of thing works:
-
-    >d:=2;
-    >cl := clifford(d,Q);
-    >mygens:=[cl.i : i in [1..2^d]];
-    >ord := cliff_order(Z,mygens);
-    >cliff_order("hurwitz")`basis[1] in ord`magma_order;
-    
-This sort of thing also works:
-    
-    >Z:=Integers();
-    >Q:=Rationals();
-    >Attach("package-cliff.mag");
-    >Attach("package-cusp.mag");
-    >Attach("package-order.mag");
-    >Attach("package-modular-symbols.mag");
-    >Attach("package-grpcliff.mag");
-    >d:=3;
-    >cl := clifford(d,Q);
-    >O:=get_maximal_orders(cl)[1];
-    >Ogrp,Ounits,Omat,repn:=units(O);
-    >gens,units_quo,map_quo:=units_fp(O);
-    >vec_units:=get_unit_vectors(O);
-    >v1:=vec_units[1];
-    >map_quo(v1);
-    
-    //Finding a clifford algebra, this is the Hurwitz order
-    d:=3;
-    cl := clifford_algebra(d,Q);
-    O:=get_maximal_orders(cl)[1];
-
-    //The Basis function behaves as it is supposed to
-    O_mag:=get_magma_order(O);
-    Basis(O_mag)[1] eq O_mag.1;
-    basis(O)[1] eq O!O_mag.1;
-
-    //The Order basis is not the clifford algebra basis
-    ord_elt(O,O_mag.1) eq ord_elt(O,cl_mag.1);
-    O_mag.1 eq cl_mag.1;
-
-
-    //We have change of basis functions for this
-    get_order_coordinates(O.1) eq Vector(Eltseq(O.1))*get_change_of_basis_matrix(O);
-
-
-    //The underlying eltseq is the same
-    Eltseq(x) eq Eltseq(y);
-
-
-    //Extensive testing for the types of coordinates and their compatibility
-    dim:=dimension(O);
-    i:=1;
-    j:=2;
-    prod:=(O.i)*(O.j);
-    get_order_coordinates(prod);
-    prod_cl:=cl!( (O.i)*(O.j));
-    prod_mag:=get_magma_elt(prod_cl);
-    prod_mag2:=get_magma_elt(prod);
-    prod_mag eq prod_mag2;
-    coord1:=get_order_coordinates(prod);
-    coord2:=get_order_coordinates(O,prod_cl);
-    coord3:=get_order_coordinates(O,prod_mag);
-    coord2 eq coord3;
-    coord1 eq coord2;
-
-    c:=coord2;
-    b:=basis(O);
-    prod eq &+[c[i]*b[i]: i in [1..#b]];
-
-    //testing coercion
-    O!prod_mag;
-    O!prod_cl;
-
-    //testing products of different types
-    a:=(O.1);
-    b:=(O.2);
-    cl:=get_clifford_algebra(O);
-    a_cl:=cl!a;
-    a_mag:=get_magma_elt(a);
-    a_cl*b eq a_mag*b;
-    b*a_cl eq b*a_mag;
-
-    //Creating New Elements
-    cl:=get_clifford_algebra(O);
-    cl_mag:=get_algebra(cl);
-    x := cl_mag.1;
-    y := New(CliffOrdElt);
-    y`parent := O;
-    y`elt := x;
-    y`seq := Eltseq(x);
-    y eq O!x;
-    
-*/
-//#########################################
-//#########################################
+// CliffOrd[CliffOrdElt]: orders in Clifford algebras.
+//
+// CliffOrd wraps Magma's AlgAssVOrd and tracks:
+//   - the ambient CliffAlg
+//   - the underlying 2^d-dimensional lattice (`lattice(O)`)
+//   - the rank-d sublattice of Clifford vectors (`vec(O)`)
+//   - unit-group data (`units`, `get_unit_vectors`, `units_matrix_group`)
+//   - covering radius (`get_vec_covering_radius`)
+//   - Euclidean-algorithm closures (`closest_vector`, `cliff_gcd`)
+//   - caches for SNF, fundamental-domain, and modular-symbol code.
+//
+// Quick start (Hurwitz, d=3):
+//
+//     cl := clifford_algebra(3, Q);
+//     O  := get_maximal_orders(cl)[1];    // maximal_orders(cl) also works
+//     is_norm_euclidean(O);
+//     lat := lattice(O);                  // rank 2^d = 8 over Z
+//     vec_lat := vec(O);                  // rank d = 3 sublattice
+//
+//     c_units := units(O);                // sequence of clifford-group units
+//     vec_units := get_unit_vectors(O);   // unit clifford vectors
+//
+//     a := O ! 10;
+//     b := O ! (1 + cl.2 + 2 * cl.3);
+//     g, _, _ := cliff_gcd(a, b);         // left gcd in the order
+//     closest_vector(O, cl.2 + cl.3/4);   // nearest order element
+//
+// Smith normal form (requires `is_norm_euclidean(O)` and star-invariance):
+//
+//     A := Matrix(2, 2, [cl | 3+cl.2, cl!2, cl!1, 1+cl.2]);
+//     D, L, R := smith_normal_form(A, O); // L * A * R = D, diagonal
 //#########################################
 
 
@@ -125,7 +48,7 @@ I'm not sure if this is implementable.
 //###############################################
 //###############################################
 
-declare attributes CliffOrd: all_units, arity, basis, cliff_lat, clifford_algebra, clifford_lattice, clifford_order, clifford_units, closest_vector, cob_matrix, covering_radius, dim, disc, euclidean_algorithm, get_change_of_basis_matrix, get_order_coordinates, get_order_coordinates_fast, get_units_easy, index, is_euclidean, is_maximal, is_norm_euclidean, label, magma_algebra, magma_basis, magma_order, order_lattice, psl2, Qn, repn_units, units_fp_group, units_fp_map, units_gens, units_matrix_group, vec, vec_basis, vec_covering_radius, vec_spc, vec_units, vector_space, Zn, vec_basis, lattice, unit_to_matn, matn_to_unit, vec_to_matn, matn_to_vec, fundamental_domain, fundamental_domain_infty, stabilizer_of_infinity, side_pair, generators_of_stabilizer, side_pair_infty, stab_to_sl2;
+declare attributes CliffOrd: all_units, arity, basis, cliff_lat, clifford_algebra, clifford_lattice, clifford_order, clifford_units, closest_vector, cob_matrix, covering_radius, dim, disc, euclidean_algorithm, get_change_of_basis_matrix, get_order_coordinates, get_order_coordinates_fast, get_units_easy, index, is_euclidean, is_maximal, is_norm_euclidean, label, magma_algebra, magma_basis, magma_order, order_lattice, psl2, Qn, repn_units, units_fp_group, units_fp_map, units_gens, units_matrix_group, vec, vec_basis, vec_covering_radius, vec_spc, vec_units, vector_space, Zn, vec_basis, lattice, unit_to_matn, matn_to_unit, vec_to_matn, matn_to_vec, fundamental_domain, fundamental_domain_infty, stabilizer_of_infinity, side_pair, generators_of_stabilizer, side_pair_infty, stab_to_sl2, torsion_cache, snfs, snfs_by_det, snf_collisions, cg_by_size, cg_of_size, alpha_elts;
 
 declare attributes CliffOrdElt: elt,seq,magma_algebra,magma_order, parent;
 
@@ -236,31 +159,11 @@ Clifford order from basis
     function closest_vector(x)
     //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
         /*
-        INPUT:
-        --x a rational clifford vector
-        --O order in cl
-        --cl clifford algebra
-        --Inds indices of the bases elements for clifford vectors
-        --Zn ambient space
-        --Qn ambient space
+        Internal closure: nearest element of Vec(O) to a rational clifford
+        vector x.  Captures O, cl, cl_alg, Zn, Qn from the enclosing scope.
 
-        OUTPUT:
-        --cx the element of Vec(O) closest to x.
-
-        EXAMPLE:
-        magma: mygens:=[cl.i : i in [1..8]];
-        magma: ord := Order(Z,mygens); //Lipschitz Order
-        magma: mos := all_max(mygens); //There is a unique maximal order containing the Lipschitz order
-        magma: O:=mos[1];
-        magma: inds:=[ 2^(n)+1 : n in [0..d-1]];
-        magma: I:=[cl.j : j in inds];
-        magma: Inds := Sort(inds cat [1]);
-        magma: Zn := RSpace(Z,#Eltseq(O.1));
-        magma: Qn := RSpace(Q,#Eltseq(O.1));
-        magma: x:=1/2 + I[1] + (3/2)*I[2]-(5/3)*I[3];
-        magma: cx := closest_vector(x);
-        magma: nm(cx-x)[1];
-
+        INPUT:  x — a rational clifford vector.
+        OUTPUT: the element of Vec(O) closest to x.
         */
         assert is_vec(x);
         den := LCM([Denominator(i): i in Eltseq(d), d in Basis(O)]);
@@ -375,6 +278,72 @@ intrinsic clifford_order(cl::CliffAlg) -> CliffOrd
 For certain special clifford algebras like the Hurwitz order we are writing special functions.
 }
     return clifford_order(Z,get_basis(cl));
+end intrinsic;
+
+//#################
+intrinsic code_to_order(code::CodeLinFld) -> CliffOrd, SeqEnum, SeqEnum, BoolElt
+//#################
+{
+Construct the Clifford order associated to a doubly-even binary linear code over GF(2).
+Returns (O, matvs, mati, integral): O is the CliffOrd in clifford_algebra(Length(code), Q);
+matvs are matrix reps of the half-vectors (c.I)/2 for each code generator; mati are matrix
+reps of 1, i_0, ..., i_(d-1) where d = Length(code) - 1; integral is true iff all entries
+of matvs and mati lie in Z.  Reference: R. L. Miller, rlmiller.org/de_codes.
+}
+    Z := Integers();
+    Q := Rationals();
+
+    require BaseField(code) eq GF(2) : "code must be over GF(2)";
+    require forall{m : m in Monomials(WeightEnumerator(code)) | Degree(m,2) mod 4 eq 0}
+        : "code must be doubly even";
+
+    d := Length(code) - 1;   // number of imaginary units
+    n := Dimension(code);
+
+    CL := clifford_algebra(d+1, Q);
+    cl := CL`alg;
+
+    vs := [cl.j : j in CL`vec_inds];
+
+    basis := Basis(code);
+
+    eiseqs := [[(1 + s * &*[vs[j] : j in [1..d+1] | basis[i,j] eq 1]) / 2
+                : s in [1,-1]]
+               : i in [1..n]];
+    eis := [&*[cl | eiseqs[i,s[i]] : i in [1..n]]
+            : s in CartesianPower({1,2}, n)];
+
+    vcl := VectorSpace(Q, Dimension(cl));
+
+    avs   := [&+[vs[i] : i in [1..d+1] | b[i] eq 1] / 2 : b in basis];
+    mults := [&*[cl | avs[i] : i in Sort(Setseq(s))] : s in Subsets({1..n})];
+
+    gens_cl := Basis(cl);
+    bas := [];
+    for g in gens_cl, e in eis do
+        newelts := [Eltseq(g * i * e) : i in mults];
+        snew := sub<vcl | bas, newelts>;
+        sold := sub<vcl | bas>;
+        if snew ne sold then
+            bas cat:= newelts;
+        end if;
+    end for;
+
+    matvs  := [Matrix([Solution(Matrix(bas), Vector(i * cl!v)) : v in bas]) : i in avs];
+    mati   := [Matrix([Solution(Matrix(bas), Vector(i * cl!v)) : v in bas]) : i in vs];
+    matall := [Matrix([Solution(Matrix(bas), Vector(i * cl!v)) : v in bas]) : i in gens_cl];
+
+    // Saturate directly in Clifford algebra coordinates.
+    V      := sub<vcl | bas>;
+    bas_li := [b : b in Basis(V)];
+    lcm_d  := LCM([Denominator(x) : x in &cat[Eltseq(b) : b in bas_li]]);
+    Zcl    := RSpace(Z, Dimension(cl));
+    Zmod   := sub<Zcl | [Zcl![Integers()!(lcm_d * x) : x in Eltseq(b)] : b in bas_li]>;
+    sat_b  := Basis(Saturation(Zmod));
+    O      := clifford_order(Z, [CL ! (cl![Q!(x)/lcm_d : x in Eltseq(v)]) : v in sat_b]);
+
+    integral := forall{c : c in Eltseq(i), i in matvs cat mati | c in Z};
+    return O, matvs, mati, integral;
 end intrinsic;
 
 //#################
@@ -723,13 +692,25 @@ intrinsic ord_elt(O::CliffOrd, x::AlgClffElt) -> CliffOrdElt
 end intrinsic;
 
 
+// AML: I had problems with code like "x notin O", so I got rid of the
+// second return value when it is false
 //#################
 intrinsic 'in'(x::., O::CliffOrd) -> BoolElt, .
 //#################
 {Determine whether a Clifford algebra element belongs to an order.}
-  return IsCoercible(O,x);
+  return tf where tf is IsCoercible(O,x);
 end intrinsic;
 
+intrinsic 'subset'(O1::CliffOrd, O2::CliffOrd) -> BoolElt
+{Decide whether one order is contained in another.}
+  return forall{x: x in basis(O1)|x in O2};
+end intrinsic;
+
+intrinsic 'eq'(O1::CliffOrd, O2::CliffOrd) -> BoolElt
+{Decide whether two orders are equal.}
+  return O1 subset O2 and O2 subset O1;
+end intrinsic;
+  
 //#################
 intrinsic IsCoercible(O::CliffOrd, x::.) -> BoolElt, .
 //#################
@@ -745,7 +726,7 @@ First coerce into the CliffAlg object, then check that that the AlgCliffElt is i
         if x_alg_cliff in O_alg_cliff then
             return true, ord_elt(O,x_alg_cliff);
         else
-            return false,"could not be coerced into the magma AlgCliffOrd."; //replace with formatted string
+            return false, "could not be coerced into the magma AlgCliffOrd."; //replace with formatted string
         end if;
     else
         return false, "could not be coerced into a Clifford algebra let alone the order."; //replace with formatted string
@@ -847,11 +828,11 @@ end intrinsic;
 //#################
 intrinsic '/'(a::CliffOrdElt, b::CliffOrdElt) -> CliffAlgElt
 //#################
-{product of order elements}
+{quotient of order elements}
     cla:=get_clifford_algebra(Parent(a));
     clb:=get_clifford_algebra(Parent(b));
     require cla eq clb: "elements must belong to orders in the same algebra";
-    return cliff_elt(cla,a`elt/b`elt);
+    return cliff_elt(cla,a`elt*(b`elt)^-1);
 end intrinsic;
 
 
@@ -888,6 +869,109 @@ intrinsic star(a::CliffOrdElt)->CliffOrdElt
     cl:=get_clifford_algebra(O);
     return O!star(cl!a); //this will throw an error sometimes and we want it to.
     
+end intrinsic;
+
+//#################
+intrinsic star(O::CliffOrd) -> CliffOrd
+//#################
+{The image of O under the star involution.}
+    cl := clifford_algebra(O);
+    return clifford_order(base_ring(O), [star(cl!b) : b in basis(O)]);
+end intrinsic;
+
+//#################
+intrinsic center(O::CliffOrd) -> Rng, Map
+//#################
+{
+The centre of the ambient Clifford algebra of O, as a ring, together with its
+embedding into the underlying magma algebra get_algebra(O).  See issue #227.
+
+For arity n EVEN and the quadratic form NON-DEGENERATE the Clifford algebra is
+central simple, so the centre is the base field and the intrinsic returns
+Integers() with the scalar embedding a :-> a*1.  A degenerate form is rejected
+rather than answered: Cl(q) is then no longer central simple and the centre is
+strictly larger than the base field (for q = [0,0] it is Q + Q*e1*e2, of
+dimension 2), so returning Integers() would be silently wrong.
+
+For arity n ODD the volume element omega := e_1*e_2*...*e_n is central and
+omega^2 = D is a scalar.  The intrinsic returns the equation order
+Z[sqrt(D)] = EquationOrder(x^2 - D) together with the embedding
+    a_0 + a_1*sqrt(D)  :->  a_0*1 + a_1*omega,
+so that (Z_D ! [0,1]) maps to omega.  Example: for (-1,-1,-2/QQ) (algebra
+label 4.1_1_2) omega^2 = 2 and the centre is Q(sqrt(2)).
+
+Note this is the centre of the ambient ALGEBRA, presented as an equation
+order.  It lies inside O exactly when omega lies in O, which is automatic for
+neither a general nor a non-maximal order; callers who need that must check it.
+
+An error is raised when D is a rational square, since Q[omega] is then not a
+field: for D = 0 it is the ring of dual numbers Q[x]/(x^2) and for a non-zero
+square it is the split algebra Q x Q.  Neither is an order in a number field.
+}
+    cl   := clifford_algebra(O);
+    cl_m := get_algebra(O);
+    n    := arity(cl);
+
+    if IsEven(n) then
+        // "even arity => centre is the base field" is the theorem for a
+        // NON-DEGENERATE form: Cl(q) is central simple only then.  Without this
+        // require the branch answers Integers() for every input, which is a
+        // silent wrong answer on a degenerate form -- e.g. q = [0,0] has centre
+        // Q + Q*e1*e2 of dimension 2, and q = [-1,-1,0,0] likewise.  The odd
+        // branch already refuses these (omega^2 = 0 is a square); this makes
+        // the even branch refuse them too instead of returning rank 1.
+        // All Clifford algebras built by this package are diagonal -- even the
+        // AlgMatElt constructor reads only the diagonal -- so squares(cl)
+        // determines the form and a zero entry is exactly degeneracy.
+        require forall{s : s in squares(cl) | s ne 0} :
+            "center: the quadratic form", squares(cl),
+            "is degenerate, so Cl(q) is not central simple and its centre is",
+            "strictly larger than the base field.  center() does not compute",
+            "the centre of a degenerate even-arity Clifford algebra.";
+        return Integers(), map< Integers() -> cl_m | a :-> cl_m ! a >;
+    end if;
+
+    dim := Dimension(cl_m);
+
+    // get_vector_indices returns the positions of 1, e_1, ..., e_n inside the
+    // bit-reversal binary basis of cl_m, i.e. [1] cat [2^i+1 : i in [0..n-1]].
+    // We build the generators from coordinate vectors rather than cl_m.i,
+    // because cl_m.i is the i-th BASIS element (cl_m.1 is the scalar 1).
+    vinds := get_vector_indices(cl);
+    require #vinds eq n+1 :
+        "center: get_vector_indices gave", #vinds, "entries but the arity is", n;
+    es := [cl_m ! [(j eq vinds[i+1]) select 1 else 0 : j in [1..dim]] :
+           i in [1..n]];
+
+    omega := &*es;
+
+    // omega is central precisely because n is odd.  This fails loudly if the
+    // basis convention recorded in vec_inds ever stops matching the algebra.
+    require forall{e : e in es | e*omega eq omega*e} :
+        "center: the volume element is not central; get_vector_indices no",
+        "longer picks out the degree-1 generators of the algebra.";
+
+    sq := Eltseq(omega^2);
+    require forall{i : i in [2..dim] | sq[i] eq 0} :
+        "center: omega^2 is not a scalar, its coordinates are", sq;
+
+    is_int, D := IsCoercible(Integers(), sq[1]);
+    require is_int :
+        "center: omega^2 =", sq[1],
+        "is not a rational integer, so Z[omega] is not an equation order.";
+    require not IsSquare(D) :
+        "center: omega^2 =", D,
+        "is a rational square, so Q[omega] is not a field: for D = 0 it is the",
+        "ring of dual numbers Q[x]/(x^2), and for a non-zero square it is the",
+        "split algebra Q x Q.  Neither is an order in a number field.";
+
+    P<x> := PolynomialRing(Rationals());
+    K    := NumberField(x^2 - D);
+    Z_D  := EquationOrder(K);
+    phi  := map< Z_D -> cl_m |
+                 a :-> (cl_m ! (Eltseq(a)[1])) + ((Eltseq(a)[2]) * omega) >;
+
+    return Z_D, phi;
 end intrinsic;
 
 //#################
@@ -1002,12 +1086,12 @@ end intrinsic;
 
 
 //
-//-------------AUXILLARY FUNCTIONS-------------------
+//-------------AUXILIARY FUNCTIONS-------------------
 //
 
 
 //#############################
-intrinsic get_maximal_orders_old(gens::SeqEnum) -> SeqEnum, BoolElt
+intrinsic get_maximal_orders_old(gens::SeqEnum, p::RngIntElt: rand := false, seek := false, stop := Infinity()) -> SeqEnum, BoolElt
 //#############################
 {
 
@@ -1029,19 +1113,15 @@ It stops when it cannot enlarge the basis any further, or when it has found the 
 
 The function returns a list of all the maximal orders found, and a list of all the orders that were checked.
 }
-    /*
-    I couldn't figure out the optional parameters here so I'm just sticking them in.
-    */
-    rand := false;
-    seek:=false;
-    stop := Infinity();
-    p := 2;
+    require IsPrime(p): "p must be prime";
     silent := false;
+    ord := Universe(gens);
+    cl := (Type(ord) eq CliffOrd select ord`clifford_algebra else ord);
     
     //this is needed for the grow function.
     Z:=Integers();
     //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-    function basis(vs)
+    function lat_basis(vs)
     //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     /*
     The `basis` function converts a set of vectors in a lattice to a basis for the lattice.
@@ -1053,7 +1133,7 @@ The function returns a list of all the maximal orders found, and a list of all t
     */
       d := LCM([Denominator(i): i in Eltseq(v), v in vs]);
       Zn := RSpace(Z,#Eltseq(vs[1]));
-      zvs := [Zn|d*i: i in vs];
+      zvs := [Zn|Eltseq(d*i): i in vs];
       basn := Basis(sub<Zn|zvs>);
       newbas := [(Universe(vs)!v)/d: v in basn];
       return newbas;
@@ -1075,40 +1155,45 @@ The function returns a list of all the maximal orders found, and a list of all t
     The function works by first computing the discriminant of the Clifford algebra generated by the given list of generators. It then checks to see if the vector is linearly independent of the existing generators. If so, it adds the vector to the list of generators and recomputes the discriminant. The function repeats this process until it is no longer able to enlarge the set of generators without changing the discriminant.
     */
         gens:=cliff_gens;
+        cl := Universe(gens);
+        if Type(cl) eq CliffOrd then
+          cl := cl`clifford_algebra;
+          gens := [cl!i: i in gens];
+        end if;
         //gens:=[get_algebra_elt(x) : x in cliff_gens];
         //cliff_order(Z,gens);
-        ord := Order(Z,gens);
-        disc := Discriminant(ord);
-        disc /:= LCM([Denominator(i): i in Eltseq(Solution(Matrix(gens),Vector(Eltseq(v))))])^2;
+        ord := clifford_order(Z,gens);
+        disc := discriminant(ord);
+        disc /:= LCM([Denominator(i): i in Eltseq(Solution(Matrix([Eltseq(i): i in gens]),Vector(Eltseq(v))))])^2;
         Append(~gens,v);
         repeat
-        gens := basis(gens);
+        gens := lat_basis(gens);
         genmat := Matrix([Eltseq(i): i in gens]);
-        if exists(newv){x*y: x,y in gens|exists{t: t in Eltseq(Solution(genmat,x*y))|t notin Z}} then
-            if not IsCoercible(PolynomialRing(Z),MinimalPolynomial(newv)) then
+        if exists(newv){x*y: x,y in gens|exists{t: t in Eltseq(Solution(genmat,Vector(Eltseq(x*y))))|t notin Z}} then
+            if not IsCoercible(PolynomialRing(Z),MinimalPolynomial(magma_algebra(cl)!Eltseq(newv))) then
                 return false, ord;
             end if;
-          disc /:= LCM([Denominator(i): i in Eltseq(Solution(genmat,newv))])^2;
+          disc /:= LCM([Denominator(i): i in Eltseq(Solution(genmat,Vector(Eltseq(newv))))])^2;
           Append(~gens,newv);
         end if;
         until not assigned newv or disc notin Z;
-        neword := disc in Z select Order(Z,gens) else ord;
+        neword := disc in Z select clifford_order(Z,gens) else ord;
         
         if neword eq ord then
-            disc := Discriminant(ord);
+            disc := discriminant(ord);
         end if;
         
-        assert Discriminant(neword) eq disc;
+        assert discriminant(neword) eq disc;
         return neword ne ord, neword;
     end function;
     
-    ord := Order(Z,gens);
+    ord := clifford_order(Z,gens);
     Zt := PolynomialRing(Z);
     done := {@@};
     max := {@@};
     left := {@ ord @};
         while #left gt 0 do
-            ind := (rand select Random(1,#left) else (seek select random{x: x in [1..#left]|Discriminant(left[x]) eq m} where m is Min([Discriminant(i): i in left]) else #left));
+            ind := (rand select Random(1,#left) else (seek select random{x: x in [1..#left]|discriminant(left[x]) eq m} where m is Min([discriminant(i): i in left]) else #left));
             no := left[ind];
             left := left[1..ind-1] join left[ind+1..#left];
             if no in done then
@@ -1117,7 +1202,7 @@ The function returns a list of all the maximal orders found, and a list of all t
                 end if;
             Include(~done,no);
             dps := [&+[v[i]*no.i: i in [1..#gens]]/p: v in CartesianPower({0..p-1},#gens)|v ne <0: i in [1..#gens]> and rep{v[i]: i in [1..#gens]|v[i] ne 0} eq 1];
-            grown := [<a,b> where a,b is grow(Basis(no),i): i in dps|IsCoercible(Zt,MinimalPolynomial(i))];
+            grown := [<a,b> where a,b is grow(basis(no),i): i in dps|IsCoercible(Zt,MinimalPolynomial(magma_algebra(cl)!Eltseq(i)))];
             if forall{x: x in grown|not x[1]} then
               Include(~max,no);
             else
@@ -1133,6 +1218,111 @@ The function returns a list of all the maximal orders found, and a list of all t
             end if;
         end while;
     return max, done;
+end intrinsic;
+
+//AML: I removed the BoolElt because I wasn't sure what it meant here
+//#############################
+intrinsic get_maximal_orders(gens::SeqEnum, ps::Setq[RngIntElt]: rand := false, seek := false, stop := Infinity(), total := Infinity()) -> SeqEnum
+//#############################
+{
+Given generators for an order and a set of primes ps, return all orders that are
+simultaneously p-maximal for every p in ps.  The result is obtained by taking the
+Clifford sum (lattice generated by the union of bases) over all choices of one
+p-maximal order per prime.  Optional parameters are forwarded to get_maximal_orders_old.
+The total parameter caps the number of orders returned.
+}
+  if #ps eq 0 then return [gens]; end if;
+  ord := Universe(gens);
+  cl := (Type(ord) eq CliffOrd select ord`clifford_algebra else ord);
+  max_ps := [get_maximal_orders_old(gens,p: rand := rand, seek := seek, stop := stop): p in ps];
+  cp := CartesianProduct([{1..#i}: i in max_ps]);
+  maxs := [];
+  Zn := RSpace(Z,#Eltseq(gens[1]));
+  for i in cp do
+    if #maxs eq Min(total,#cp) then break i; end if;
+    gen_list := &cat [ChangeUniverse(basis(max_ps[j,i[j]]),cl): j in [1..#ps]];
+    denom := LCM([Denominator(i): i in Eltseq(j), j in gen_list]);
+    szn := sub<Zn|[Eltseq(denom*i): i in gen_list]>;
+    new_order := clifford_order(Z,[cl!Eltseq(i)/denom: i in Basis(szn)]);
+    Append(~maxs,new_order);
+  end for;
+  return maxs;
+end intrinsic;
+
+//#############################
+intrinsic get_maximal_orders(gens::SeqEnum, p::RngIntElt: rand := false, seek := false, stop := Infinity(), total := Infinity()) -> SeqEnum
+//#############################
+{
+Convenience wrapper: returns all p-maximal orders containing the given generators.
+Equivalent to calling get_maximal_orders with a singleton prime set.
+}
+  return get_maximal_orders(gens,[p]: rand := rand, seek := seek, stop := stop, total := total);
+end intrinsic;
+
+//#############################
+intrinsic get_maximal_orders(gens::SeqEnum: rand := false, seek := false, stop := Infinity(), total := Infinity()) -> SeqEnum
+//#############################
+{
+Return all genuinely maximal orders containing the given generators.
+Determines the relevant primes from PrimeDivisors(discriminant(ord)) and delegates
+to get_maximal_orders(gens, ps).  This replaces the old behavior of get_maximal_orders_old
+which was hardcoded to p=2.
+}
+  ord := Universe(gens);
+  // If gens come from a CliffOrd (CliffOrdElt), coerce to CliffAlgElt via the parent algebra.
+  // If already CliffAlgElt (Universe is CliffAlg), leave them alone — cl!elt would
+  // silently downcast to the underlying AlgClffElt and break clifford_order below.
+  if Type(ord) eq CliffOrd then
+    cl := ord`clifford_algebra;
+    gens := [cl!i: i in gens];
+  end if;
+  ord := clifford_order(Z,gens);
+  disc := discriminant(ord);
+  ps := PrimeDivisors(disc);
+  return get_maximal_orders(gens,ps: rand := rand, seek := seek, stop:= stop, total := total);
+end intrinsic;
+
+intrinsic is_p_maximal(gens::SeqEnum, p::RngIntElt) -> BoolElt
+{Determine whether an order, specified by generators, is maximal at p.}
+  ord := Universe(gens);
+  cl := (Type(ord) eq CliffOrd select ord`clifford_algebra else ord);
+  gens := [cl!i: i in gens];
+  require IsPrime(p): "p must be prime";
+  pmo := get_maximal_orders(gens,p);
+  Zn := RSpace(Z,#Eltseq(gens[1]));
+  if #pmo eq 1 then
+    d1 := LCM([Denominator(i): i in Eltseq(g), g in gens]);
+    d2 := LCM([Denominator(i): i in Eltseq(b), b in basis(pmo[1])]);
+    if d1 eq d2 and sub<Zn|[Eltseq(d1*g): g in gens]> eq sub<Zn|[Eltseq(d2*b): b in basis(pmo[1])]> then return true; end if;
+  end if;
+  return false;
+end intrinsic;
+
+intrinsic is_maximal(gens::SeqEnum) -> BoolElt
+{Determine whether the order spanned by gens is maximal, i.e. p-maximal for all
+primes p dividing its discriminant.}
+  ord := Universe(gens);
+  cl := (Type(ord) eq CliffOrd select ord`clifford_algebra else ord);
+  gens := [cl!i: i in gens];
+  ord := clifford_order(Z,gens);
+  disc := discriminant(ord);
+  ps := PrimeDivisors(disc);
+  return is_p_maximal(gens,ps);
+end intrinsic;
+  
+intrinsic is_p_maximal(gens::SeqEnum, ps::Setq[RngIntElt]) -> BoolElt
+{Determine whether the order spanned by gens is p-maximal for every p in ps.}
+  return forall{p: p in ps|is_p_maximal(gens,p)};
+end intrinsic;
+
+intrinsic is_p_maximal(ord::CliffOrd, ps::Any) -> BoolElt
+{Determine whether ord is p-maximal for all primes p in ps.  Delegates to is_p_maximal(basis(ord), ps).}
+  return is_p_maximal(basis(ord),ps);
+end intrinsic;
+
+intrinsic is_maximal(ord::CliffOrd) -> BoolElt
+{Determine whether ord is a maximal order.  Recomputes from the basis; does not use the cached is_maximal attribute.}
+  return is_maximal(basis(ord));
 end intrinsic;
 
 //#################
@@ -1153,18 +1343,22 @@ The default output for getting maximal orders in a Clifford algebra.
 It returns all the clifford orders containing the basis elements.
 }
     if not assigned cl`maximal_orders then
-        gens:=get_basis(cl);
-        orders:=get_maximal_orders_old([get_algebra_elt(x) : x in gens]);
-        cl`maximal_orders:=[clifford_order(Z,[cl!x:x in Basis(order)]): order in orders];
-        d:=#cl`maximal_orders;
-        for i in [1..d] do
-            O:=cl`maximal_orders[i];
-            O`is_maximal:=true;
+        gens := get_basis(cl);
+        cl`maximal_orders := get_maximal_orders(gens);  // pass CliffAlgElt directly
+        for i in [1..#cl`maximal_orders] do
+            cl`maximal_orders[i]`is_maximal := true;
         end for;
     end if;
     
     return cl`maximal_orders;
-    
+
+end intrinsic;
+
+//#################
+intrinsic maximal_orders(cl::CliffAlg, p::RngIntElt) -> SeqEnum
+//#################
+{Returns the p-maximal orders of cl. Equivalent to get_maximal_orders(basis(cl), p).}
+    return get_maximal_orders(get_basis(cl), p);
 end intrinsic;
 
 //#########################################
@@ -1192,9 +1386,18 @@ OUTPUT:\n
         repn_on_order_elements:=func<x|repn(x`elt)>;
         O`repn_units:=repn_on_order_elements; //this should be defined on the units but currently we need to go to the algebra
     end if;
-    
-    return O`clifford_units,O`all_units,O`units_matrix_group,O`repn_units;
+        
+    return [O!x: x in O`clifford_units],[O! x: x in O`all_units],O`units_matrix_group,O`repn_units;
 
+end intrinsic;
+
+//#########################################
+intrinsic clifford_units(O :: CliffOrd) -> SeqEnum
+//#########################################
+{ The Clifford units of O — the star-invariant unit subgroup (24 for Hurwitz, 4 for Gaussian, etc.).
+Convenience accessor returning the first value of units(O). }
+    cu, _, _, _ := units(O);
+    return cu;
 end intrinsic;
 
 //#########################################
@@ -1346,12 +1549,26 @@ end intrinsic;
 
 
 //####################################
-intrinsic cliff_gcd(a::CliffOrdElt,b::CliffOrdElt : verbose:=false)->CliffOrdElt,CliffOrdElt,CliffOrdElt
+intrinsic cliff_gcd(a::CliffOrdElt,b::CliffOrdElt : verbose:=false, side:="right")->CliffOrdElt,CliffOrdElt,CliffOrdElt
 //###################################
 {
-This is the right gcd based on extended Euclidean algorithm for the right Clifford-Euclidean division.
-This returns g,s,t such that g = b*s+a*t.
+Computes the gcd of a and b in a norm Clifford-Euclidean, star-invariant order.
+
+When side is "right" (the default): returns g, T, S such that a*T + b*S = g,
+where g generates the right ideal aO + bO = gO.
+
+When side is "left": returns g, A, B such that A*a + B*b = g,
+where g generates the left ideal Oa + Ob = Og. This is computed by applying
+the right gcd to star(a) and star(b), then taking star of the result.
 }
+  error if side notin {"left","right"}, "side must be \"left\" or \"right\"";
+
+  if side eq "left" then
+    g0, T0, S0 := cliff_gcd(star(a), star(b) : verbose:=verbose, side:="right");
+    return star(g0), star(T0), star(S0);
+  end if;
+
+  // side eq "right": returns g, T, S such that a*T + b*S = g
   cl := clifford_algebra(Parent(a));
   if a eq 0 then return b,cl!0,cl!1;
   elif b eq 0 then return a,cl!1,cl!0;
@@ -1371,15 +1588,15 @@ This returns g,s,t such that g = b*s+a*t.
     r1:=b1-a1*q1;
     Append(~S,S[#S-1]-S[#S]*q1);
     Append(~T,T[#T-1]-T[#T]*q1);
-    
+
     if r1 ne 0 then
       b1:=a1; Append(~Bs,b1);
       a1:=r1; Append(~As,a1);
     end if;
   end while;
-  
+
   assert a1 eq b*S[#S-1]+a*T[#T-1];
-  
+
   return a1,T[#T-1],S[#S-1];
 end intrinsic;
 
@@ -1638,13 +1855,40 @@ end intrinsic;
 //#############################
 intrinsic closest_vectors(O::CliffOrd,x:: CliffAlgElt) -> CliffOrdElt
 //#############################
-{
-}
+{Find the closest clifford vectors in an order to a given clifford vector.}
         cl:=clifford_algebra(O);
         Qn := RSpace(Q,dim(cl));
         xv:=Qn!Eltseq(x);
         return [O!Eltseq(cv): cv in ClosestVectors(vec(O),xv)];
 end intrinsic;
+
+//#############################
+intrinsic close_vectors(O::CliffOrd,x:: CliffAlgElt,lbd::RngElt,ubd::RngElt) -> CliffOrdElt
+//#############################
+{Return integral elements within a given range of distances to a given Clifford element.  Note that the inequality for the upper bound is strict.
+}
+	cl := clifford_algebra(O);
+	Qn := RSpace(Q,dim(cl));
+        xv:=Qn!Eltseq(x);
+        return [O!Eltseq(cv[1]): cv in CloseVectors(vec(O),xv,Q!lbd,Q!ubd)|Norm(cv[1]-xv) lt ubd];
+end intrinsic;
+
+
+//#############################
+intrinsic close_vectors(O::CliffOrd,x:: CliffAlgElt,ubd::RngElt) -> CliffOrdElt
+//#############################
+{Return integral elements within a given range of distances to a given Clifford element.  Note that the inequality for the upper bound is strict.
+}
+	cl := clifford_algebra(O);
+	Qn := RSpace(Q,dim(cl));
+        xv:=Qn!Eltseq(x);
+	// It would make sense to me (AML) to be able to write just
+	// return close_vectors(O,x,0,ubd);
+	// but Magma doesn't allow this since the third argument to 
+	// close_vectors has to be positive.
+        return [O!Eltseq(cv[1]): cv in CloseVectors(vec(O),xv,Q!ubd)|Norm(cv[1]-xv) lt ubd];
+end intrinsic;
+
 
 //#############################
 intrinsic closest_vector(O::CliffOrd,x:: CliffAlgElt) -> CliffOrdElt
@@ -1675,6 +1919,42 @@ intrinsic closest_vector(O::CliffOrd,x:: CliffOrdElt) -> CliffOrdElt
     return closest_vector(O,cl!x);
 
 end intrinsic;
+
+
+//##########
+intrinsic many_cf(O::CliffOrd,r::CliffAlgElt:bound:=1)->SeqEnum[SeqEnum[CliffAlgElt]]
+//##########
+{Give and element in a Clifford algebra and an norm-Clifford-Euclidean order which is star-invariant compute a sequence of continued fractions using close integral elements at each stage. The output are the rational clifford vector approximations to the original elements r.}
+  cfs := [[[r]]];
+  repeat
+    next_cfs := [Append(c,(r-c[#c])^(-1)): r in close_vectors(O,c[#c],bound), c in cfs[#cfs]|not (c[#c] in O) and Eltseq(nm(c[#c]-r))[1] lt 1];
+    Append(~cfs,next_cfs);
+  until #next_cfs eq 0;
+  final_cfs := [x: x in &cat cfs| x[#x] in O]; // infinity is understood
+  return final_cfs;
+end intrinsic;
+
+
+//##########
+intrinsic cf_to_mats(O::CliffOrd,cf::SeqEnum[CliffAlgElt])->SeqEnum[AlgMatElt]
+//##########
+{Given a continued fraction return the sequence of matrices [A1,...,Am] where Am(infty) is the original element and Ai(infty) are the convergents.}
+  mats := [Matrix(2,2,[Universe(cf)|1,cf[#cf],0,1])*Matrix(2,2,[Universe(cf)|0,1,-1,0])];
+  for i in [#cf..2 by -1] do
+    factor := cf[i]^(-1)+cf[i-1];
+    assert factor in O;
+    // these are det -1 of course
+    next_mat := Matrix(2,2,[Universe(cf)|factor,-1,1,0]);
+    Append(~mats,next_mat);
+  end for;
+  prods := [&*Reverse(mats)[1..i]: i in [1..#mats]];
+  assert forall{i: i in [1..#prods-1]|(prods[i,2,1] eq 0 and prods[i+1,2,2] eq 0) or (prods[i,1,1]*prods[i,2,1]^-1 eq prods[i+1,1,2]*prods[i+1,2,2]^-1)};
+  // thus we have found a path from the cusp to infinity or 0
+  // multiply these matrices by infinity, 0
+  assert prods[#prods,1,1]*prods[#prods,2,1]^-1 eq cf[1];
+  return prods;
+end intrinsic;
+
 
 //#################
 intrinsic get_cliff_lattice(c::CliffOrd) -> Lat
@@ -1740,19 +2020,7 @@ time irreds:=primes_of_size(ord,3);
 intrinsic cg_up_to(ord::CliffOrd,n::RngIntElt)->SeqEnum
 //################################
 {Return elements of the clifford monoid (element of the rational clifford group that are in the order)}
-    cl:=clifford_algebra(ord);
-    lat:=lattice(ord);
-    shorts := ShortVectors(lat,n);
-    shorts_ord:=[];
-    for s in shorts do
-        if s[2] in Z then
-            x:=cl!Eltseq(s[1]);
-            if in_clifford_group(x) then
-                Append(~shorts_ord,<ord!x,s[2]>);
-            end if;
-        end if;
-    end for;
-    return shorts_ord;
+    return cg_up_to(ord,1,n);
 end intrinsic;
 
 //################################
@@ -1760,17 +2028,40 @@ intrinsic cg_up_to(ord::CliffOrd,a::RngIntElt,b::RngIntElt)->SeqEnum
 //################################
 {Return elements of the clifford monoid (element of the rational clifford group that are in the order)}
     cl:=clifford_algebra(ord);
-    lat:=lattice(ord);
-    shorts := ShortVectors(lat,a,b);
-    shorts_ord:=[];
-    for s in shorts do
-        if s[2] in Z then
-            x:=cl!Eltseq(s[1]);
-            if in_clifford_group(x) then
-                Append(~shorts_ord,<ord!x,s[2]>);
+    
+    if not assigned ord`cg_by_size then
+        ord`cg_by_size:=AssociativeArray();
+    end if;
+    
+    missing := [k : k in [a..b] | not IsDefined(ord`cg_by_size, k)];
+    if #missing gt 0 then
+        lo := missing[1]; hi := missing[#missing];
+        lat := lattice(ord);
+        shorts := ShortVectors(lat, lo, hi);
+        for k in missing do
+            if not IsDefined(ord`cg_by_size, k) then
+                ord`cg_by_size[k] := [];
             end if;
+        end for;
+        for s in shorts do
+            x := cl!Eltseq(s[1]);
+            len := s[2];
+            if len in Z and in_clifford_group(x) then
+                Append(~ord`cg_by_size[len], x);
+            end if;
+        end for;
+    end if;
+    
+    shorts_ord:=[];
+    
+    for i in [k : k in [a..b]] do
+        if IsDefined(ord`cg_by_size, i) then
+            for x in ord`cg_by_size[i] do
+                Append(~shorts_ord, <x, i>);
+            end for;
         end if;
     end for;
+    
     return shorts_ord;
 end intrinsic;
 
@@ -1821,6 +2112,9 @@ intrinsic short_clifford_vectors(O::CliffOrd,a::RngIntElt,b::RngIntElt) -> SeqEn
 {
     Returns the clifford vectors as OrdCliffElts of norm between a and b.
 }
+    /*
+    This should get cached.
+    */
 
     short_ord_elts:=[];
     shorts:=ShortVectors(vec(O),a,b);
@@ -1866,6 +2160,9 @@ intrinsic primes_up_to_sample(ord::CliffOrd,a::RngIntElt)->SetIndx
 {
 Return a single prime up to a certain size. This does not attempt to return a complete list of primes.
 }
+    /*
+     This needs to be cached.
+    */
     primes:=PrimesUpTo(a);
     cl:=clifford_algebra(ord);
     lat:=vec(ord);
@@ -1909,7 +2206,9 @@ The representation is with respect to the standard basis.}
         I:=get_I(cl);
         vs:=[cl!1] cat I;
         n:=#vs;
-        M:=Transpose(Matrix(n,n,[magma_vector(cl!(u1*v*star(u1))) : v in vs]));
+        Qcl := VectorSpace(Q, Dimension(cl));
+        A   := Matrix([Qcl | Eltseq(v) : v in vs]);
+        M   := Matrix([Solution(A, Qcl!Eltseq(cl!(u1*v*star(u1)))) : v in vs]);
         O`unit_to_matn[u1]:=M;
         O`matn_to_unit[M]:=u1;
     end if;
@@ -2021,7 +2320,7 @@ If the option include_inv is set to true, then the matrix group will include the
 
 end intrinsic;
 
-
+/*
 ////////////////////
 intrinsic cg_up_to(ord::CliffOrd, upper::RngIntElt:lower:=1)->SeqEnum
 ////////////////////
@@ -2043,20 +2342,10 @@ intrinsic cg_up_to(ord::CliffOrd, upper::RngIntElt:lower:=1)->SeqEnum
       Append(~elts,<cdiv,Z!(s[2]/scale^2)>);
     end for;
     return elts;
-    /* M:=Matrix([Eltseq(x) : x in basis(ord)]);
-    lat:=Lattice(M);
-    
-    shorts:=ShortVectors(lat,lower,upper);
-    shorts_cg:=[];
-    for short in shorts do
-        elt:=&+[Coordinates(short[1])[i]*bb[i] : i in [1..#bb]];
-        if in_clifford_group(cl!elt) then
-            Append(~shorts_cg,<elt,short[2]>);
-        end if;
-    end for;
-    return shorts_cg;*/
 end intrinsic;
+*/
 
+/*
 ////////////////////
 intrinsic cg_of_norm(ord::CliffOrd,p::RngIntElt)->SeqEnum
 ////////////////////
@@ -2078,6 +2367,7 @@ function partition(B0,test)
     return partitions;
 end function;
 
+
 ////////////////////
 intrinsic primes_of_size(ord::CliffOrd,p::RngIntElt)->SeqEnum
 ////////////////////
@@ -2095,10 +2385,691 @@ intrinsic primes_up_to(ord::CliffOrd,n::RngIntElt)->SeqEnum
     return &cat[primes_of_size(ord,p) : p in PrimesUpTo(n)];
 end intrinsic;
 
+*/
+
 ////////////////////
 intrinsic is_star_invariant(O::CliffOrd)->BoolElt
 ////////////////////
 {Determined if an order in a clifford algebra is closed under the star involution.}
     cl:=clifford_algebra(O);
     return forall{ b : b in basis(O) | star(cl!b) in O};
+end intrinsic;
+
+///////////////
+intrinsic alphas_of_pdet(O::CliffOrd, n::RngIntElt) -> SetIndx
+///////////////
+{}
+    cl   := clifford_algebra(O);
+    zero := cl!0;
+    one  := cl!1;
+
+    if not assigned O`alpha_elts then
+        O`alpha_elts := AssociativeArray();
+    end if;
+
+    if not IsDefined(O`alpha_elts, n) then
+        if IsPrime(n) then
+            alpha_diag := [Matrix(2, 2, [cl | cl!(pi), zero, zero, cl!(prime(pi))]) : pi in primes_of_size(O, n)];
+            upper_p    := Matrix(2, 2, [cl | cl!n, zero, zero, one]);
+            lower_p    := Matrix(2, 2, [cl | one, zero, zero, cl!n]);
+            O`alpha_elts[n] := {@ a : a in alpha_diag @} join {@ upper_p @} join {@ lower_p @};
+        elif IsPrimePower(n) then
+            p  := PrimeFactors(n)[1];
+            n0 := Z!(n/p);
+            O`alpha_elts[n] := {@ x * y : x in alphas_of_pdet(O, n0), y in alphas_of_pdet(O, p) @};
+        else
+            output := {@ @};
+            for p in PrimeFactors(n) do
+                n0 := Z!(n/p);
+                output := output join {@ x * y : x in alphas_of_pdet(O, n0), y in alphas_of_pdet(O, p) @}
+                               join {@ y * x : x in alphas_of_pdet(O, n0), y in alphas_of_pdet(O, p) @};
+            end for;
+            O`alpha_elts[n] := output;
+        end if;
+    end if;
+
+    return O`alpha_elts[n];
+end intrinsic;
+
+
+////////////////////
+intrinsic generate_alphas(O::CliffOrd, bound_p::RngIntElt, num_factors::RngIntElt, bound_det::RngIntElt) -> SeqEnum
+////////////////////
+{Wrapper for alphas_of_pdet: returns all alpha elements with pdet in [1..bound_det].
+The bound_p and num_factors parameters are ignored.}
+    result := [];
+    for n in [1..bound_det] do
+        for a in alphas_of_pdet(O, n) do
+            Append(~result, a);
+        end for;
+    end for;
+    return result;
+end intrinsic;
+
+///////////////////////////////////////////////////////////////
+// Smith Normal Form for 2x2 matrices over Clifford orders.
+// See notes.tex §"Smith Normal Forms" for the algorithm.
+///////////////////////////////////////////////////////////////
+
+// Private: pseudo-determinant for 2x2 matrices with CliffAlgElt entries.
+// Bypasses the AlgClffElt type check in the built-in pdet intrinsic.
+function snf_pdet(A)
+    return A[1][1]*star(A[2][2]) - A[1][2]*star(A[2][1]);
+end function;
+
+////////////////////
+intrinsic snf_reduce_to_diagonal(A::AlgMatElt, O::CliffOrd) -> AlgMatElt, AlgMatElt, AlgMatElt
+////////////////////
+{
+Reduce a matrix A in GL2*(K) cap M2(O) to diagonal form D by elementary SL2(O) row
+and column operations. Returns D, L, R with L and R in SL2(O) such that L * A * R = D.
+
+Uses norm_euclidean_algorithm to iteratively zero off-diagonal entries, pivoting the
+minimum-norm entry to position (2,2) at each step. Terminates because norms strictly
+decrease at each reduction step.
+
+Requires O to be norm-Clifford-euclidean (is_norm_euclidean) and closed under the
+star involution (is_star_invariant). See notes.tex section "Smith Normal Forms".
+}
+    require is_norm_euclidean(O) : "Order O must be norm-Clifford-euclidean.";
+    require is_star_invariant(O) : "Order O must be closed under the star involution.";
+    require is_integral(O, A)    : "Matrix A must have all entries in O.";
+
+    cl   := clifford_algebra(O);
+    zero := cl!0;
+    one  := cl!1;
+    // swap = [[0,-1],[1,0]]: pdet = 1; left-mult swaps rows, right-mult swaps cols.
+    swap := Matrix(2, 2, [cl | 0, -1, 1, 0]);
+    Id   := Matrix(2, 2, [cl | 1,  0, 0, 1]);
+
+    // Coerce entries to CliffAlgElt for uniform arithmetic throughout.
+    A_curr := Matrix(2, 2, [cl | cl!(A[1][1]), cl!(A[1][2]),
+                                 cl!(A[2][1]), cl!(A[2][2])]);
+    L_acc := Id;
+    R_acc := Id;
+
+    // Invariant: L_acc * A_orig * R_acc = A_curr.
+    while A_curr[1][2] ne zero or A_curr[2][1] ne zero do
+        a := A_curr[1][1];  b := A_curr[1][2];
+        c := A_curr[2][1];  d := A_curr[2][2];
+
+        // Collect nonzero entries with their Clifford norms for pivot selection.
+        entries := [];
+        if a ne zero then Append(~entries, <<1,1>, size(a)>); end if;
+        if b ne zero then Append(~entries, <<1,2>, size(b)>); end if;
+        if c ne zero then Append(~entries, <<2,1>, size(c)>); end if;
+        if d ne zero then Append(~entries, <<2,2>, size(d)>); end if;
+
+        require #entries gt 0 : "Matrix is zero; not in GL2*(K).";
+
+        // Find position of the minimum-norm nonzero entry.
+        min_idx := 1;
+        for i := 2 to #entries do
+            if entries[i][2] lt entries[min_idx][2] then
+                min_idx := i;
+            end if;
+        end for;
+        min_pos := entries[min_idx][1];
+
+        // Pivot the minimum-norm entry to position (2,2).
+        if min_pos eq <1,2> then
+            // Row swap: [[0,-1],[1,0]] * A moves (1,2)-entry to position (2,2).
+            A_curr := swap * A_curr;  L_acc := swap * L_acc;
+        elif min_pos eq <2,1> then
+            // Col swap: A * [[0,-1],[1,0]] moves (2,1)-entry to position (2,2).
+            A_curr := A_curr * swap;  R_acc := R_acc * swap;
+        elif min_pos eq <1,1> then
+            // Row swap then col swap moves (1,1)-entry to position (2,2).
+            A_curr := swap * A_curr;  L_acc := swap * L_acc;
+            A_curr := A_curr * swap;  R_acc := R_acc * swap;
+        end if;
+        // If min_pos eq <2,2>, already in place.
+
+        d_alg := get_algebra_elt(O ! (A_curr[2][2]));
+
+        // Reduce (1,2) entry b using (2,2) entry d: left division b = q*d + r.
+        // q = closest_vector(O, b * d^(-1)).
+        b := A_curr[1][2];
+        if b ne zero then
+            b_alg := get_algebra_elt(O ! b);
+            q_cl := cl!(closest_vector(O, cl!(b_alg * d_alg^(-1))));
+            E := Matrix(2, 2, [cl | 1, -q_cl, 0, 1]);
+            A_curr := E * A_curr;  L_acc := E * L_acc;
+        end if;
+
+        // Reduce (2,1) entry c using (2,2) entry d: right division c = d*q + r.
+        // q = closest_vector(O, d^(-1) * c).
+        // Note: left-multiplying by E above does not change row 2, so d_alg is valid.
+        c := A_curr[2][1];
+        if c ne zero then
+            c_alg := get_algebra_elt(O ! c);
+            q_cl := cl!(closest_vector(O, cl!(d_alg^(-1) * c_alg)));
+            F := Matrix(2, 2, [cl | 1, 0, -q_cl, 1]);
+            A_curr := A_curr * F;  R_acc := R_acc * F;
+        end if;
+    end while;
+
+    return A_curr, L_acc, R_acc;
+end intrinsic;
+
+////////////////////
+intrinsic snf_normalize_diagonal(D::AlgMatElt, O::CliffOrd) -> AlgMatElt, AlgMatElt, AlgMatElt
+////////////////////
+{
+Given a diagonal matrix D = diag(a, d) with entries in O, compute the Smith normal
+form diag(l, g) where g is the left gcd of a and d.
+
+Returns D_prime, L, R with L and R in SL2(O) such that L * D * R = D_prime.
+
+The algorithm converts D to [[a, a], [0, d]] and calls snf_reduce_to_diagonal,
+which runs the iterative Euclidean algorithm and correctly handles the non-commutative
+right-division at each step.  The previous explicit 4-step formula (step 4: q = a21/g)
+was incorrect for composite pdet because it only zeros A[2][1] when g and S*alpha commute.
+}
+    cl   := clifford_algebra(O);
+    zero := cl!0;
+    one  := cl!1;
+
+    require is_norm_euclidean(O)  : "Order O must be norm-Clifford-euclidean.";
+    require is_star_invariant(O)  : "Order O must be closed under the star involution.";
+    require is_integral(O, D)     : "Matrix D must have all entries in O.";
+    require cl!(D[1][2]) eq zero and cl!(D[2][1]) eq zero : "Matrix D must be diagonal.";
+    require cl!(D[1][1]) ne zero  : "Diagonal entry a is zero; matrix not in GL2*(K).";
+    require cl!(D[2][2]) ne zero  : "Diagonal entry d is zero; matrix not in GL2*(K).";
+
+    // Introduce an off-diagonal entry so snf_reduce_to_diagonal can run the
+    // Euclidean GCD algorithm.  diag(a, d) -> [[a, a], [0, d]] via R1 = [[1,1],[0,1]].
+    // The iterative algorithm handles non-commutative division correctly.
+    // The previous 4-step formula (step 4: q = a21*g_inv) only zeroed A[2][1]
+    // when g and S*alpha commute, which fails for composite pdet (e.g. 6, 9, 10).
+    R1 := Matrix(2, 2, [cl | one, one, zero, one]);
+    A1 := Matrix(2, 2, [cl | cl!(D[1][1]), cl!(D[1][1]), zero, cl!(D[2][2])]);
+    D_norm, L_out, R_out := snf_reduce_to_diagonal(A1, O);
+    return D_norm, L_out, R1 * R_out;
+end intrinsic;
+
+////////////////////
+intrinsic smith_normal_form(A::AlgMatElt, O::CliffOrd) -> AlgMatElt, AlgMatElt, AlgMatElt
+////////////////////
+{
+Compute the Smith normal form of A in GL2*(K) cap M2(O).
+Returns D, L, R where D = diag(d1, d2) is the canonical diagonal representative,
+L and R are in SL2(O), and L * A * R = D.
+The diagonal satisfies O*d1 supseteq O*d2 (d1 divides d2 in the left-ideal sense).
+Requires O to be norm-Clifford-euclidean and closed under the star involution.
+}
+    require is_norm_euclidean(O) : "Order O must be norm-Clifford-euclidean.";
+    require is_star_invariant(O) : "Order O must be closed under the star involution.";
+
+    // Step 1: reduce to diagonal form.
+    D1, L1, R1 := snf_reduce_to_diagonal(A, O);
+
+    // Step 2: normalize the diagonal entries to (gcd, lcm) form.
+    D_norm, L2, R2 := snf_normalize_diagonal(D1, O);
+
+    // Combined certificates: (L2*L1) * A * (R1*R2) = D_norm.
+    return D_norm, L2 * L1, R1 * R2;
+end intrinsic;
+
+function snf_unit_orbit_lex_min(D, O)
+    cl := clifford_algebra(O);
+    clifford_units, _, _, _ := units(O);
+
+    // Mathematical justification for including the diagonal-swap orbit:
+    //
+    // For any ring O (commutative or not), the matrices
+    //   A = [[0, 1], [-1, 0]]   B = [[0, -1], [1, 0]]
+    // both lie in SL2*(O) (integer entries lift to any O; det*(A) = det*(B) = 1
+    // since 1* = 1).  Direct computation:
+    //   A * diag(a, b) * B = diag(b, a)
+    // No commutativity is used.  So diag(a, b) ~ diag(b, a) under SL2*(O)-
+    // equivalence; the canonical SNF must lex-min over the union of unit
+    // orbits of BOTH diagonal arrangements.  The earlier snf_unit_orbit_lex_min
+    // only searched one arrangement, which is why pdet=5 D = diag(-2-i, -2+i)
+    // alternated with diag(-2+i, -2-i) under repeated smith_normal_form_canonical:
+    // they're in the same SL2*(O)-orbit but the lex-min over single-arrangement
+    // unit orbits was the wrong representative on one of them.
+    //
+    // Certificates for the swap case satisfy: (ru*S)*D*(S_inv*rv) = ru*D_swap*rv.
+    S      := Matrix(2, 2, [cl |  0,  1, -1, 0]);
+    S_inv  := Matrix(2, 2, [cl |  0, -1,  1, 0]);
+    D_swap := Matrix(2, 2, [cl | cl!(D[2][2]), cl!0, cl!0, cl!(D[1][1])]);
+
+    best_c11    := false;
+    best_c22    := false;
+    best_E      := D;
+    best_ru_raw := S;   // placeholder; replaced on first iteration
+    best_rv_raw := S;
+    best_swap   := false;
+
+    for do_swap := 0 to 1 do
+        D_curr := (do_swap eq 0) select D else D_swap;
+        for u in clifford_units do
+            ru := rotation_matrix(u);
+            for v in clifford_units do
+                rv := rotation_matrix(v);
+                E := ru * D_curr * rv;
+
+                c11 := Eltseq(get_order_coordinates(O ! (cl ! (E[1][1]))));
+                c22 := Eltseq(get_order_coordinates(O ! (cl ! (E[2][2]))));
+
+                if best_c11 cmpeq false
+                   or c11 lt best_c11
+                   or (c11 eq best_c11 and c22 lt best_c22) then
+                    best_c11    := c11;
+                    best_c22    := c22;
+                    best_E      := E;
+                    best_ru_raw := ru;
+                    best_rv_raw := rv;
+                    best_swap   := (do_swap eq 1);
+                end if;
+            end for;
+        end for;
+    end for;
+
+    // Build certificates satisfying best_ru * D * best_rv = best_E.
+    if best_swap then
+        return best_E, best_ru_raw * S, S_inv * best_rv_raw;
+    else
+        return best_E, best_ru_raw, best_rv_raw;
+    end if;
+end function;
+
+////////////////////
+intrinsic canonical_snf_of_diagonal(D::AlgMatElt, O::CliffOrd) -> AlgMatElt
+////////////////////
+{
+Given a diagonal SNF matrix D = diag(f, g), return the lex-minimum element
+of the extended orbit: all rotation_matrix(u)*D*rotation_matrix(v) and all
+rotation_matrix(u)*diag(g,f)*rotation_matrix(v), for (u,v) in clifford_units^2.
+
+The extended orbit covers all SL2*(O)-equivalent diagonal forms (the diagonal
+swap is achieved by the anti-diagonal element [[0,1],[-1,0]] in SL2*(O)).
+This makes canonical_snf_of_diagonal idempotent and unique per equivalence class.
+}
+    D_can, _, _ := snf_unit_orbit_lex_min(D, O);
+    return D_can;
+end intrinsic;
+
+////////////////////
+intrinsic smith_normal_form_canonical(A::AlgMatElt, O::CliffOrd) -> AlgMatElt, AlgMatElt, AlgMatElt
+////////////////////
+{
+Compute the canonical Smith normal form of A in GL2*(K) cap M2(O).
+
+Returns D_can, L, R where:
+  - L * A * R = D_can
+  - L, R are in SL2*(O)
+
+The canonical form is the lex-minimum of the extended orbit that covers both
+unit-rotation equivalence and the diagonal-swap symmetry of SL2*(O).  After
+each lex-min step, the result is fed back through smith_normal_form +
+snf_unit_orbit_lex_min until convergence, guaranteeing idempotency.
+
+This multi-pass iteration is necessary because snf_reduce_to_diagonal may
+halt at an intermediate diagonal form (e.g. diag(-3,-2) from input diag(2,3))
+that is NOT yet in gcd/lcm form, so a second application of smith_normal_form
+further reduces it (e.g. to diag(-6,-1)).  Convergence always occurs within a
+small constant number of iterations because norms strictly decrease.
+Fixes issue #191.
+}
+    if not assigned O`snfs then
+        O`snfs := AssociativeArray();
+    end if;
+
+    if not A in Keys(O`snfs) then
+        require is_norm_euclidean(O) : "Order O must be norm-Clifford-euclidean.";
+        require is_star_invariant(O) : "Order O must be closed under the star involution.";
+
+        // First pass: Smith normal form + lex-min orbit.
+        D0, L_acc, R_acc := smith_normal_form(A, O);
+        D_can, U, V := snf_unit_orbit_lex_min(D0, O);
+        L_acc := U * L_acc;  R_acc := R_acc * V;
+
+        // Iterate until fixed point: apply smith_normal_form + lex-min until
+        // D_can is unchanged.  Terminates because norms decrease each step.
+        for iter := 1 to 10 do
+            D1, L1, R1 := smith_normal_form(D_can, O);
+            D_next, U1, V1 := snf_unit_orbit_lex_min(D1, O);
+            if D_next eq D_can then break; end if;
+            L_acc := U1 * L1 * L_acc;
+            R_acc := R_acc * R1 * V1;
+            D_can := D_next;
+        end for;
+
+        O`snfs[A] := [D_can, L_acc, R_acc];
+    end if;
+
+    return Explode(O`snfs[A]);
+end intrinsic;
+
+////////////////////
+intrinsic equivalent_snfs(alpha::AlgMatElt, beta::AlgMatElt, O::CliffOrd : method:="lazy") -> BoolElt
+////////////////////
+{
+Decide whether alpha and beta have Smith-equivalent normal forms under the unit action
+(u,v) |-> rotation_matrix(u)*D*rotation_matrix(v).
+Methods: "canonical" (compare canonical forms), "full" (build full orbit of SNF(alpha), test SNF(beta)),
+"lazy" (generate orbit lazily, return true on first match with early exit).
+}
+    require is_norm_euclidean(O) : "Order O must be norm-Clifford-euclidean.";
+    require is_star_invariant(O) : "Order O must be closed under the star involution.";
+    D1, _, _ := smith_normal_form(alpha, O);
+    D2, _, _ := smith_normal_form(beta, O);
+    clifford_units, _, _, _ := units(O);
+    if method eq "canonical" then
+        return canonical_snf_of_diagonal(D1, O) eq canonical_snf_of_diagonal(D2, O);
+    elif method eq "full" then
+        orb := {};
+        for u in clifford_units do
+            for v in clifford_units do
+                Include(~orb, rotation_matrix(u) * D1 * rotation_matrix(v));
+            end for;
+        end for;
+        return D2 in orb;
+    elif method eq "lazy" then
+        for u in clifford_units do
+            for v in clifford_units do
+                if rotation_matrix(u) * D1 * rotation_matrix(v) eq D2 then
+                    return true;
+                end if;
+            end for;
+        end for;
+        return false;
+    else
+        error "Unknown method '" * method * "'. Use \"canonical\", \"full\", or \"lazy\".";
+    end if;
+end intrinsic;
+
+////////////////////
+intrinsic smith_normal_form_partitions(alphas::SeqEnum, O::CliffOrd : method:="batch") -> SeqEnum
+////////////////////
+{
+Partition a sequence of matrices into SNF equivalence classes under the unit action.
+Returns a sequence of tuples <D, members> where D is an SNF representative and members
+is the subsequence of alphas equivalent to D.
+Methods: "canonical" (bucket by canonical form), "batch" (build full orbit then batch
+membership test), "lazy" (generate orbit lazily, test candidates as each element is produced,
+exit early when all candidates are classified).
+}
+    require is_norm_euclidean(O) : "Order O must be norm-Clifford-euclidean.";
+    require is_star_invariant(O) : "Order O must be closed under the star involution.";
+    n := #alphas;
+    if n eq 0 then return []; end if;
+    if method eq "canonical" then
+        key_to_rep := AssociativeArray();
+        key_to_members := AssociativeArray();
+        for i in [1..n] do
+            can, _, _ := smith_normal_form_canonical(alphas[i], O);
+            key := Sprint(can);
+            if IsDefined(key_to_members, key) then
+                Append(~key_to_members[key], alphas[i]);
+            else
+                key_to_rep[key] := can;
+                key_to_members[key] := [alphas[i]];
+            end if;
+        end for;
+        return [<key_to_rep[k], key_to_members[k]> : k in Keys(key_to_members)];
+    end if;
+
+    snfs := [];
+    for alpha in alphas do
+        D, _, _ := smith_normal_form(alpha, O);
+        Append(~snfs, D);
+    end for;
+    clifford_units, _, _, _ := units(O);
+
+    if method eq "batch" then
+        class_of := [0 : i in [1..n]];
+        class_id := 0;
+        class_reps := [];
+        for i in [1..n] do
+            if class_of[i] ne 0 then continue; end if;
+            class_id +:= 1;
+            class_of[i] := class_id;
+            Append(~class_reps, snfs[i]);
+            orb := {};
+            for u in clifford_units do
+                for v in clifford_units do
+                    Include(~orb, rotation_matrix(u) * snfs[i] * rotation_matrix(v));
+                end for;
+            end for;
+            for j in [i+1..n] do
+                if class_of[j] eq 0 and snfs[j] in orb then
+                    class_of[j] := class_id;
+                end if;
+            end for;
+        end for;
+        return [<class_reps[c], [alphas[i] : i in [1..n] | class_of[i] eq c]> : c in [1..class_id]];
+    elif method eq "lazy" then
+        class_of := [0 : i in [1..n]];
+        class_id := 0;
+        class_reps := [];
+        for i in [1..n] do
+            if class_of[i] ne 0 then continue; end if;
+            class_id +:= 1;
+            class_of[i] := class_id;
+            Append(~class_reps, snfs[i]);
+            candidates := [j : j in [i+1..n] | class_of[j] eq 0];
+            done := #candidates eq 0;
+            for u in clifford_units do
+                if done then break; end if;
+                for v in clifford_units do
+                    img := rotation_matrix(u) * snfs[i] * rotation_matrix(v);
+                    still := [];
+                    for j in candidates do
+                        if snfs[j] eq img then
+                            class_of[j] := class_id;
+                        else
+                            Append(~still, j);
+                        end if;
+                    end for;
+                    candidates := still;
+                    if #candidates eq 0 then done := true; break; end if;
+                end for;
+            end for;
+        end for;
+        return [<class_reps[c], [alphas[i] : i in [1..n] | class_of[i] eq c]> : c in [1..class_id]];
+    else
+        error "Unknown method '" * method * "'. Use \"canonical\", \"batch\", or \"lazy\".";
+    end if;
+end intrinsic;
+
+///////////////////////////////////////////////////////////////
+// SNF representatives by pseudo-determinant.
+///////////////////////////////////////////////////////////////
+
+////////////////////
+intrinsic invariant_factors(D::AlgMatElt, O::CliffOrd) -> CliffOrdElt, CliffOrdElt
+////////////////////
+{
+Return the two invariant factors of a 2x2 diagonal Smith normal form matrix over O.
+Raises an error if D is not in SNF form (off-diagonal entries nonzero or
+entries not in O).  Note: canonical SNF representatives are lex-min under unit
+rotation, so the norm ordering Nrd(l) <= Nrd(m) is not enforced here.
+}
+    cl := clifford_algebra(O);
+    zero := cl!0;
+    require Nrows(D) eq 2 and Ncols(D) eq 2 :
+        "D must be a 2x2 matrix.";
+    require D[1][2] eq zero and D[2][1] eq zero :
+        "D is not diagonal; it is not in Smith normal form.";
+    ok1, l := IsCoercible(O, cl ! D[1][1]);
+    ok2, m := IsCoercible(O, cl ! D[2][2]);
+    require ok1 and ok2 :
+        "Diagonal entries of D are not in O; D is not in Smith normal form over O.";
+    return l, m;
+end intrinsic;
+
+////////////////////
+intrinsic snfs_up_to(O::CliffOrd, d::RngIntElt) -> Assoc, Assoc
+////////////////////
+{
+Return (snfs_by_det, collisions).
+
+snfs_by_det maps each integer n in [2..d] to the sequence of canonical SNF
+representatives of 2x2 matrices over O with pseudo-determinant n.
+
+collisions maps each composite canonical SNF D (pdet in [2..d]) to a SeqEnum
+of 6-tuples <D_alpha, L_alpha, D_beta, L_beta, L1, L2>, one per distinct
+coherent (D_alpha, D_beta) pair (issue #182). Each tuple satisfies:
+  L1 * aa1 * bb1 * R1 = D    (with pdet(aa1)=a, pdet(bb1)=b)
+  L2 * bb2 * aa2 * R2 = D    (with pdet(bb2)=b, pdet(aa2)=a)
+  L_alpha * aa1 * R_alpha = D_alpha   (SNF for aa1)
+  L_beta  * bb2 * R_beta  = D_beta    (SNF for bb2)
+  gcd(a,b) = 1
+Gamma0_fp Case B picks the cheapest candidate (smallest index product) at
+consumption time. These are the certificates needed for the conjugated
+intersection formula in Gamma0_fp Case B (issue #176, #182).
+
+For prime powers, calls generate_alphas(O, p, k, p^k) directly.
+For all other composites, exhausts every coprime binary split (a,b) with
+a*b=n and gcd(a,b)=1, accumulating the Cartesian product A×B over all splits.
+This handles any number of prime factors without a separate branch.
+
+Requires O to be norm-Clifford-euclidean and closed under the star involution.
+}
+
+    Z := Integers();
+    require is_norm_euclidean(O) : "Order O must be norm-Clifford-euclidean.";
+    require is_star_invariant(O) : "Order O must be closed under the star involution.";
+    require d ge 2 : "Bound d must be at least 2.";
+    
+    
+    if not assigned O`snfs_by_det then
+        O`snfs_by_det:=AssociativeArray();
+    end if;
+    
+    if not assigned O`snf_collisions then
+        O`snf_collisions:=AssociativeArray();
+    end if;
+
+    for n := 2 to d do
+        fac := Factorization(n);
+        
+        if not IsDefined(O`snfs_by_det, n) then
+            if #fac eq 1 then
+                p := fac[1][1]; k := fac[1][2];
+                elts := alphas_of_pdet(O, p^k);
+                elts := [e : e in elts | Z ! Eltseq(pdet(e))[1] eq n];
+                O`alpha_elts[n] := elts;
+                if #elts gt 0 then
+                    parts := smith_normal_form_partitions(elts, O : method := "canonical");
+                    O`snfs_by_det[n] := [part[1] : part in parts];
+                end if;
+
+            else
+                // All coprime binary splits (a,b) with a<b, gcd(a,b)=1, a*b=n.
+                // For #fac=2 this is exactly the old single-split code; for 3+
+                // factors we accumulate over all splits, giving unbounded coverage.
+                left_reps  := AssociativeArray();
+                right_reps := AssociativeArray();
+                for a in Divisors(n) do
+                    b := Z!(n div a);
+                    if a le 1 or a ge b or GCD(a, b) ne 1 then continue; end if;
+                    for aa in alphas_of_pdet(O, a) do
+                        for bb in alphas_of_pdet(O, b) do
+                            Dab, Lab, _ := smith_normal_form_canonical(aa*bb, O);
+                            Dba, Lba, _ := smith_normal_form_canonical(bb*aa, O);
+                            if IsDefined(left_reps, Dab) then
+                                Append(~left_reps[Dab], <aa, bb, Lab>);
+                            else
+                                left_reps[Dab] := [<aa, bb, Lab>];
+                            end if;
+                            if IsDefined(right_reps, Dba) then
+                                Append(~right_reps[Dba], <bb, aa, Lba>);
+                            else
+                                right_reps[Dba] := [<bb, aa, Lba>];
+                            end if;
+                        end for;
+                    end for;
+                end for;
+
+                // Issue #226: the equality Keys(left_reps) = Keys(right_reps)
+                // fails on orders with small Clifford-unit group (e.g. 3.2_q,
+                // |clifford_units|=2) at pdet=6 split (a,b)=(2,3). When the
+                // canonical-SNF lex-min orbit cannot absorb the bar involution
+                // (which acts trivially on diagonal entries up to sign of the
+                // bivector coordinate), the SNF of aa*bb and bb*aa may sit in
+                // different unit orbits even though both are valid pdet-n SNFs.
+                // Mathematically, snfs_by_det[n] should be the union of both
+                // orderings, and snf_collisions[D] only exists when D arises in
+                // BOTH orderings (so that the Case B coherent (a,b)-split
+                // certificate is realisable). Gamma0_fp falls back to the slow
+                // path for D with no collision certificate.
+                all_keys := Keys(left_reps) join Keys(right_reps);
+                O`snfs_by_det[n] := [D : D in all_keys];
+
+                for D in all_keys do
+                    if not IsDefined(left_reps, D) then continue; end if;
+                    if not IsDefined(right_reps, D) then continue; end if;
+                    // Enumerate ALL coherent (a,b)-split pairs (issue #182).
+                    // Dedupe left/right by (a, D_alpha) and (b, D_beta) so we
+                    // store one 6-tuple per distinct (D_alpha, D_beta), not
+                    // one per (aa1, bb2) matrix pair. Gamma0_fp Case B picks
+                    // the cheapest candidate (smallest index product) at
+                    // consumption time.
+
+                    left_by_aDa := AssociativeArray();
+                    for cand_ab in left_reps[D] do
+                        a := Z ! Eltseq(pdet(cand_ab[1]))[1];
+                        b := Z ! Eltseq(pdet(cand_ab[2]))[1];
+                        D_alpha, L_alpha, _ := smith_normal_form_canonical(cand_ab[1], O);
+                        key := <a, D_alpha>;
+                        if not IsDefined(left_by_aDa, key) then
+                            left_by_aDa[key] := <cand_ab[1], cand_ab[3], L_alpha, b>;
+                        end if;
+                    end for;
+
+                    right_by_bDb := AssociativeArray();
+                    for cand_ba in right_reps[D] do
+                        b := Z ! Eltseq(pdet(cand_ba[1]))[1];
+                        a := Z ! Eltseq(pdet(cand_ba[2]))[1];
+                        D_beta, L_beta, _ := smith_normal_form_canonical(cand_ba[1], O);
+                        key := <b, D_beta>;
+                        if not IsDefined(right_by_bDb, key) then
+                            right_by_bDb[key] := <cand_ba[1], cand_ba[3], L_beta, a>;
+                        end if;
+                    end for;
+
+                    cands := [];
+                    for key_l in Keys(left_by_aDa) do
+                        a_l := key_l[1]; D_alpha := key_l[2];
+                        rec_l := left_by_aDa[key_l];
+                        aa1 := rec_l[1]; L1 := rec_l[2];
+                        L_alpha := rec_l[3]; b_l := rec_l[4];
+                        for key_r in Keys(right_by_bDb) do
+                            if key_r[1] ne b_l then continue; end if;
+                            rec_r := right_by_bDb[key_r];
+                            if rec_r[4] ne a_l then continue; end if;
+                            D_beta := key_r[2];
+                            bb2 := rec_r[1]; L2 := rec_r[2]; L_beta := rec_r[3];
+                            Append(~cands, <D_alpha, L_alpha, D_beta, L_beta, L1, L2>);
+                        end for;
+                    end for;
+                    error if #cands eq 0,
+                        "snfs_up_to: no coherent (a,b)-split collision pair for D at pdet=" cat IntegerToString(n);
+                    O`snf_collisions[D] := cands;
+                end for;
+            end if;
+        end if;
+    end for;
+
+    return O`snfs_by_det, O`snf_collisions;
+end intrinsic;
+
+////////////////////
+intrinsic snf_collision_data(O::CliffOrd, d::RngIntElt) -> Assoc
+////////////////////
+{For each composite non-prime-power SNF class D with pdet(D) <= d, returns
+the full list of coherent collision certificates (issue #176, #182).
+Returns an Assoc keyed by D (AlgMatElt); each value is a SeqEnum of 6-tuples
+  <D_alpha, L_alpha, D_beta, L_beta, L1, L2>
+one per distinct (D_alpha, D_beta) pair across all coprime splits (a,b) of
+pdet(D). See snfs_up_to for the precise semantics. Gamma0_fp Case B picks
+the cheapest candidate at consumption time.}
+    require is_norm_euclidean(O) : "O must be norm-Clifford-euclidean.";
+    require is_star_invariant(O) : "O must be closed under the star involution.";
+    _, col := snfs_up_to(O, d);
+    return col;
 end intrinsic;

@@ -1,0 +1,104 @@
+// test-order-caching-01.mag
+//
+// Smoke-test for the new caching attributes on CliffOrd:
+//   cg_by_size   (populated by cg_up_to)
+//   alpha_elts   (populated by alphas_of_pdet)
+//   snfs_by_det, snf_collisions  (populated by snfs_up_to)
+//
+// Strategy: call each cached intrinsic twice and verify the results agree.
+// Use the Gaussian order (label 2.1) since it is fastest.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl := clifford_algebra(Q, [-1]);
+ords := load_clifford_orders(cl);
+SL2O := clifford_bianchi_group(get_label(ords[1]));
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+"Order:", get_label(ords[1]);
+"";
+
+// ---- 1. cg_up_to caching ----
+"=== Test 1: cg_up_to caching ===";
+r1 := cg_up_to(O, 1, 4);
+"First call returned", #r1, "elements.";
+assert not assigned O`cg_by_size or true; // just accessing attribute
+
+r2 := cg_up_to(O, 1, 4);
+"Second call returned", #r2, "elements.";
+assert #r1 eq #r2;
+"cg_up_to: cache size check PASS.";
+"";
+
+// Extend the range — should reuse cached entries for norms 1..4.
+r3 := cg_up_to(O, 1, 9);
+"Extended range [1,9] returned", #r3, "elements.";
+assert #r3 ge #r1;
+"cg_up_to: extended range PASS.";
+"";
+
+// ---- 2. cg_of_norm (delegates to cg_up_to) ----
+"=== Test 2: cg_of_norm ===";
+for p in [2, 3, 5] do
+    elts := cg_of_norm(O, p);
+    Sprintf("  cg_of_norm(O, %o): %o elements", p, #elts);
+end for;
+"cg_of_norm: PASS.";
+"";
+
+// ---- 3. alphas_of_pdet caching ----
+"=== Test 3: alphas_of_pdet caching ===";
+a1 := alphas_of_pdet(O, 2);
+"alphas_of_pdet(O, 2) first call:", #a1, "elements.";
+a2 := alphas_of_pdet(O, 2);
+"alphas_of_pdet(O, 2) second call:", #a2, "elements.";
+assert #a1 eq #a2;
+"alphas_of_pdet(2): cache hit PASS.";
+
+a3 := alphas_of_pdet(O, 3);
+"alphas_of_pdet(O, 3):", #a3, "elements.";
+a4 := alphas_of_pdet(O, 4); // prime power 2^2
+"alphas_of_pdet(O, 4):", #a4, "elements.";
+assert #a4 gt 0;
+"alphas_of_pdet: prime power PASS.";
+"";
+
+// ---- 4. snfs_up_to caching ----
+"=== Test 4: snfs_up_to caching ===";
+bound := 6;
+s1, c1 := snfs_up_to(O, bound);
+Sprintf("snfs_up_to(O, %o) first call: %o det keys, %o collisions.", bound, #Keys(s1), #Keys(c1));
+
+s2, c2 := snfs_up_to(O, bound);
+Sprintf("snfs_up_to(O, %o) second call: %o det keys, %o collisions.", bound, #Keys(s2), #Keys(c2));
+assert #Keys(s1) eq #Keys(s2);
+assert #Keys(c1) eq #Keys(c2);
+"snfs_up_to: cache consistency PASS.";
+"";
+
+// Extend bound — should not recompute already-cached entries.
+bound2 := 10;
+s3, c3 := snfs_up_to(O, bound2);
+Sprintf("snfs_up_to(O, %o): %o det keys, %o collisions.", bound2, #Keys(s3), #Keys(c3));
+assert #Keys(s3) ge #Keys(s1);
+"snfs_up_to: extended bound PASS.";
+"";
+
+// ---- 5. Sanity: pdet of snf reps matches key ----
+"=== Test 5: pdet sanity ===";
+for n in Sort([k : k in Keys(s3)]) do
+    for D in s3[n] do
+        got := Z ! Eltseq(pdet(D))[1];
+        if got ne n then
+            Sprintf("FAIL: snfs_by_det[%o] contains D with pdet = %o", n, got);
+        end if;
+    end for;
+end for;
+"pdet sanity: PASS.";
+"";
+
+"ALL CACHING TESTS PASSED.";

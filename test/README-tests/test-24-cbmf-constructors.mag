@@ -1,0 +1,68 @@
+// test-24-cbmf-constructors.mag — README coverage for: Computing Eigenforms
+// Run from magma/test/README-tests/:  magma test-24-cbmf-constructors.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- Gamma0 constructor (skips gracefully if DATA absent) ---
+order_label_qi := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_label   := order_label_qi * ".25.2";
+data_path      := GetLMFDBRootFolder() * "DATA/gamma0/" * order_label_qi * "/" * gamma0_label;
+ok_g0, _ := OpenTest(data_path, "r");
+if ok_g0 then
+    cl   := clifford_algebra(2, Q);
+    O    := get_maximal_orders(cl)[1];
+    SL2O := clifford_bianchi_group(O);
+    T0   := Cputime();
+    efs  := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label, [3, 5, 7]);
+    printf "  Gamma0 constructor: %o eigenform(s) in %.2f s\n", #efs, Cputime(T0);
+    assert Type(efs) eq SeqEnum;
+    for ef in efs do
+        assert Type(ef) eq LMFDBCBMFGamma0Eigenform;
+        assert #ef`label gt 0;
+        assert "-" in ef`label;
+        assert ef`hecke_primes eq [3, 5, 7];
+        assert #ef`hecke_eigs eq 3;
+    end for;
+else
+    printf "DATA/gamma0/%o absent — skipping Gamma0 constructor test\n", gamma0_label;
+end if;
+
+// --- Sub constructor + commutativity gate (skips gracefully if DATA absent) ---
+order_label_qi := "2.1.m4.1.2.1.1.2.1.1";
+sub_label      := order_label_qi * ".2.1-2-1e4.a";
+sub_path       := GetLMFDBRootFolder() * "DATA/subgroups/" * order_label_qi * "/" * sub_label;
+ok_sub, _ := OpenTest(sub_path, "r");
+if ok_sub then
+    cl   := clifford_algebra(2, Q);
+    O    := get_maximal_orders(cl)[1];
+    SL2O := clifford_bianchi_group(O);
+
+    // Verify commutativity gate via hecke_commutative
+    X_sub   := read_lmfdb_psl2_grp_cliff_sub(sub_path);
+    grp, inclusion, _, _, _ := subgroup_fp(SL2O, X_sub);
+    PSigma  := inclusion(grp);
+    is_comm := hecke_commutative(SL2O, PSigma);
+    printf "  hecke_commutative(%o): %o\n", sub_label, is_comm;
+    assert Type(is_comm) eq BoolElt;
+
+    // Constructor returns SeqEnum
+    T0  := Cputime();
+    efs := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label, [3, 5, 7]);
+    printf "  Sub constructor: %o eigenform(s) in %.2f s\n", #efs, Cputime(T0);
+    assert Type(efs) eq SeqEnum;
+    for ef in efs do
+        assert Type(ef) eq LMFDBCBMFSubEigenform;
+        assert #ef`label gt 0;
+        assert "-" in ef`label;
+        assert ef`hecke_primes eq [3, 5, 7];
+        assert #ef`hecke_eigs eq 3;
+        assert ef`order eq order_label_qi;
+    end for;
+else
+    printf "DATA/subgroups/%o absent — skipping Sub constructor test\n", sub_label;
+end if;
+
+printf "test-24-cbmf-constructors.mag: OK\n";

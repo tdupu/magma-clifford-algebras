@@ -1,0 +1,163 @@
+// test-274-cbmf-loud-errors.mag
+//
+// Verifies that the loud-errors patch on create_lmfdb_cbmf_{sub,gamma0}_eigenform
+// (#274) fires the expected DISPATCH: ERROR sentinel + Magma error at known
+// failure sites instead of silently `return []` / `continue`. The sentinel
+// prefix lets dispatcher's history.log capture a fingerprint per failure
+// class.
+//
+// This test covers FAST cases only — defensive-path errors on stored data
+// (hrank=None, hrank=0, inferred-vs-computed Manin-rank disagreement)
+// and structural sentinel coverage for the later decomposition/eigenvalue
+// guards. The K-rational and Galois-orbit cases require running the full
+// computation (10+ min); those are demonstrated via the math reproducer in
+// test-264-synthetic-h2.mag (already in this branch).
+//
+// Integration verdict on the slow cases will come from running on Creek's
+// `.31.1` (Gaussian gamma0 level 31, H4 case, 3 Q-rational eigenforms exist)
+// post-merge — that's a multi-hour computation not suitable for the test
+// loop.
+//
+// Run from magma/test/:  magma -b test-274-cbmf-loud-errors.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// --- Verify the patch sites are present in package-LMFDB.mag ---------------
+// Grep-style check: each expected `DISPATCH: ERROR reason=<tag>` site exists.
+// This is a structural test that the patch was applied correctly to BOTH
+// intrinsics (sub + gamma0) at all shared sites.
+
+// Reasons that must appear in BOTH sub and gamma0 intrinsics (2 hits each).
+// #309 adds hecke_noncommutative to sub only (gamma0 parallel tracked in #308).
+shared_reasons := [
+    "hrank_none",
+    "hrank_zero",
+    "manin_rank_identity_violation",
+    "incremental_decomp_failed",
+    "zero_eigenforms_after_decomp"
+];
+// This reason appears twice per intrinsic: once on Q-lines and once on
+// K-conjugate coefficient checks.
+shared_quad_reasons := [
+    "eigenvalue_not_integral"
+];
+// Reasons present in sub only (gamma0 parallel pending).
+sub_only_reasons := [
+    "hecke_noncommutative"
+];
+
+src := Read("../package-LMFDB.mag");
+total_hits := 0;
+for reason in shared_reasons do
+    pattern := "DISPATCH: ERROR reason=" * reason;
+    n_hits := 0;
+    pos := 1;
+    while true do
+        idx := Position(src, pattern, pos);
+        if idx eq 0 then break; end if;
+        n_hits +:= 1;
+        pos := idx + #pattern;
+    end while;
+    // Each reason should appear in BOTH sub and gamma0 intrinsics = 2 hits.
+    error if n_hits ne 2,
+        Sprintf("expected 2 occurrences of '%o' (one in sub, one in gamma0); found %o",
+                pattern, n_hits);
+    printf "  OK: reason=%o appears %o times (sub + gamma0).\n", reason, n_hits;
+    total_hits +:= n_hits;
+end for;
+printf "\nAll 5 shared reasons x 2 intrinsics = %o sentinel sites present.\n", total_hits;
+assert total_hits eq 10;
+
+for reason in shared_quad_reasons do
+    pattern := "DISPATCH: ERROR reason=" * reason;
+    n_hits := 0;
+    pos := 1;
+    while true do
+        idx := Position(src, pattern, pos);
+        if idx eq 0 then break; end if;
+        n_hits +:= 1;
+        pos := idx + #pattern;
+    end while;
+    // Two eigenvalue-integrality checks in BOTH sub and gamma0 intrinsics = 4 hits.
+    error if n_hits ne 4,
+        Sprintf("expected 4 occurrences of '%o' (two in sub, two in gamma0); found %o",
+                pattern, n_hits);
+    printf "  OK: reason=%o appears %o times (Q-line + K-conjugate in sub + gamma0).\n",
+           reason, n_hits;
+end for;
+
+// Sub-only sentinels (#309): must appear exactly once (in create_lmfdb_cbmf_sub_eigenform).
+for reason in sub_only_reasons do
+    pattern := "DISPATCH: ERROR reason=" * reason;
+    n_hits := 0;
+    pos := 1;
+    while true do
+        idx := Position(src, pattern, pos);
+        if idx eq 0 then break; end if;
+        n_hits +:= 1;
+        pos := idx + #pattern;
+    end while;
+    error if n_hits ne 1,
+        Sprintf("expected 1 occurrence of sub-only '%o'; found %o",
+                pattern, n_hits);
+    printf "  OK: sub-only reason=%o appears %o time (create_lmfdb_cbmf_sub_eigenform only).\n", reason, n_hits;
+end for;
+printf "\n";
+
+// --- Verify the patch did NOT introduce silent `return []` in the loop -----
+// The two cbmf intrinsics should have NO `return [];` lines (the legitimate
+// "all paths produce eigenforms or error" invariant).
+
+// We allow ONE legitimate return [] elsewhere in the file (other intrinsics).
+// Be precise: scan only the windows for create_lmfdb_cbmf_sub_eigenform and
+// _gamma0_eigenform, and assert their bodies contain zero `return []`.
+
+function intrinsic_window(src, name)
+    start := Position(src, "intrinsic " * name);
+    error if start eq 0, Sprintf("intrinsic %o not found", name);
+    // End at next "end intrinsic;" after start
+    eend := Position(src, "end intrinsic;", start);
+    return src[start..eend];
+end function;
+
+for name in ["create_lmfdb_cbmf_sub_eigenform(",
+             "create_lmfdb_cbmf_gamma0_eigenform("] do
+    body := intrinsic_window(src, name);
+    // The patch should have removed all `return [];` from these bodies.
+    n_silent := 0;
+    pos := 1;
+    while true do
+        idx := Position(body, "return [];", pos);
+        if idx eq 0 then break; end if;
+        n_silent +:= 1;
+        pos := idx + 10;
+    end while;
+    error if n_silent ne 0,
+        Sprintf("intrinsic %o still has %o silent `return []` occurrences", name, n_silent);
+    printf "  OK: %o has no silent `return []` in its body.\n", name;
+end for;
+
+// --- Verify `continue` was also removed from the eigenspace loop ----------
+// Both intrinsics had `continue` in the dim != 1 path; patch replaces those
+// with errors. Assert no `continue;` remains in the bodies.
+
+for name in ["create_lmfdb_cbmf_sub_eigenform(",
+             "create_lmfdb_cbmf_gamma0_eigenform("] do
+    body := intrinsic_window(src, name);
+    n_continue := 0;
+    pos := 1;
+    while true do
+        idx := Position(body, "continue;", pos);
+        if idx eq 0 then break; end if;
+        n_continue +:= 1;
+        pos := idx + 9;
+    end while;
+    error if n_continue ne 0,
+        Sprintf("intrinsic %o still has %o `continue;` statements", name, n_continue);
+    printf "  OK: %o has no `continue;` in its body.\n", name;
+end for;
+
+printf "\ntest-274-cbmf-loud-errors.mag: OK (all loud-error patches verified)\n";

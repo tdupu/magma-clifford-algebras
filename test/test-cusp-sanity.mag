@@ -1,0 +1,134 @@
+// test-cusp-sanity.mag
+//
+// Sanity checks for the issue #175 diagnostic, before concluding anything
+// about which layer is broken:
+//
+//   (1) Index(psl2_quo, PSigma) — should be 36 for entry 10.6.
+//   (2) Round-trip check on the "collision" matrices M = T_mat[i] * T_mat[j]^-1:
+//       does fp_element_to_matrix(matrix_to_fp_element(M)) recover M (or -M)?
+//       If yes, matrix_to_fp_element is faithful and the bug is elsewhere
+//       (PSigma definition, T projection convention, etc.).
+//       If no, matrix_to_fp_element is the bad layer.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(ord_label);
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2 := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+
+entry_label := "2.1.m4.1.2.1.1.2.1.1.10.6";
+X := load_lmfdb_gamma0(Split(Read(data_dir * entry_label), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                : i in [1..2], j in [1..2]];
+
+_ := Gamma0_fp(SL2O, alpha);
+_, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+T_mat := d_entry["right_transversal_matrix"];
+Gamma0_grp := d_entry["group"];
+incl := d_entry["inclusion"];
+PSigma := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+
+psl2_quo := fp_group(SL2O);
+
+printf "Entry: %o\n", entry_label;
+printf "Stored index (from X`index): %o\n", X`index;
+printf "#T_mat (should match index):  %o\n", #T_mat;
+
+// --- Check 1: Index(psl2_quo, PSigma) -----------------------------------
+printf "\n=== Check 1: Index(psl2_quo, PSigma) ===\n";
+printf "Ngens(PSigma):  %o\n", Ngens(PSigma);
+t := Cputime();
+idx := Index(psl2_quo, PSigma);
+printf "Index(psl2_quo, PSigma) = %o   (%o s)\n", idx, Cputime(t);
+if idx eq #T_mat then
+    printf "  OK: index matches #T_mat\n";
+else
+    printf "  MISMATCH: index %o vs #T_mat %o — PSigma may be the wrong subgroup!\n",
+        idx, #T_mat;
+end if;
+
+// --- Check 2: Round-trip on collision matrices --------------------------
+printf "\n=== Check 2: round-trip matrix_to_fp_element -> fp_element_to_matrix ===\n";
+printf "Format: i,j: M -> w -> fp_to_mat(w) :: match?\n";
+
+n_checks := 0;
+n_matches_M := 0;
+n_matches_negM := 0;
+n_fails := 0;
+fail_examples := [];
+
+for i in [1..Min(#T_mat, 8)] do
+    for j in [i+1..Min(#T_mat, 8)] do
+        M := T_mat[i] * T_mat[j]^-1;
+        w := matrix_to_fp_element(SL2O, M : group := "psl2");
+        Mp := fp_element_to_matrix(SL2O, w);
+        n_checks +:= 1;
+        if Mp eq M then
+            n_matches_M +:= 1;
+        elif Mp eq -M then
+            n_matches_negM +:= 1;
+        else
+            n_fails +:= 1;
+            if #fail_examples lt 3 then
+                Append(~fail_examples, <i, j, M, w, Mp>);
+            end if;
+        end if;
+    end for;
+end for;
+
+printf "  Total round-trips checked: %o\n", n_checks;
+printf "  fp_to_mat(w) == M:         %o\n", n_matches_M;
+printf "  fp_to_mat(w) == -M:        %o\n", n_matches_negM;
+printf "  fp_to_mat(w) NEITHER:      %o\n", n_fails;
+
+if n_fails gt 0 then
+    printf "\n  Failure examples:\n";
+    for ex in fail_examples do
+        printf "    i=%o, j=%o:\n", ex[1], ex[2];
+        printf "      M    = %o\n", Eltseq(ex[3]);
+        printf "      Mp   = %o\n", Eltseq(ex[5]);
+        printf "      w len = %o\n", #Eltseq(ex[4]);
+    end for;
+end if;
+
+// --- Check 2b: was the colliding w landing in PSigma legitimately? ------
+printf "\n=== Check 2b: where do the collision w's land? ===\n";
+printf "For collisions where round-trip succeeds (M or -M), examine if\n";
+printf "the FP word w is genuinely in PSigma:\n";
+shown := 0;
+for i in [1..Min(#T_mat, 8)] do
+    for j in [i+1..Min(#T_mat, 8)] do
+        if shown ge 5 then break i; end if;
+        M := T_mat[i] * T_mat[j]^-1;
+        w := matrix_to_fp_element(SL2O, M : group := "psl2");
+        Mp := fp_element_to_matrix(SL2O, w);
+        if Mp eq M or Mp eq -M then
+            in_PSigma := w in PSigma;
+            shown +:= 1;
+            printf "  i=%o, j=%o:  round-trip OK (%o);  w in PSigma = %o\n",
+                i, j,
+                Mp eq M select "M" else "-M",
+                in_PSigma;
+        end if;
+    end for;
+end for;
+
+printf "\n=== Verdict ===\n";
+if n_fails eq 0 then
+    printf "matrix_to_fp_element is FAITHFUL on the collision inputs.\n";
+    printf "If those w's are in PSigma per the FP-group check, then either\n";
+    printf "  (a) PSigma is wrong (Index check above settles this), or\n";
+    printf "  (b) matrix-level T[i]*T[j]^-1 is genuinely in Gamma0 (and stored\n";
+    printf "       T_mat is not a transversal in the way we believe).\n";
+else
+    printf "matrix_to_fp_element FAILED round-trip on %o/%o collision inputs.\n",
+        n_fails, n_checks;
+    printf "This DOES localize the bug to the matrix_to_fp_element conversion.\n";
+end if;

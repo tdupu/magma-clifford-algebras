@@ -1,0 +1,174 @@
+// test-index-formula-checker.mag
+//
+// Define a function that verifies the orbit-stabilizer index formula
+//
+//   Σ_c [Stab(c) : Stab(c) ∩ PSigma]  ==  Index(psl2, PSigma)
+//
+// computed TWO ways:
+//
+//   (M) cusps c come from matrix-side: matrix K-orbits on T (via Gamma0_mat_test)
+//   (F) cusps c come from FP-side: K_fp orbits on PSigma\psl2 (via CosetAction)
+//
+// By orbit-stabilizer, (F) is ALWAYS true if PSigma is a genuine FP-subgroup
+// (this is a tautology of coset decomposition). The interesting check is (M):
+// if (M) ALSO equals Index, then matrix-Γ₀(α) and FP-PSigma agree as subgroups
+// (matrix transversal IS an FP transversal too). If (M) differs, the bug fires
+// — matrix-Γ₀(α) and FP-PSigma are different subgroups (the #189 conjugation
+// case).
+//
+// The function returns <ok, M_sum, F_sum, expected_index, n_orbits>.
+//   ok = true iff M_sum == F_sum == expected_index.
+//
+// Function body is inline here; once validated, promote to package-certify.mag
+// as an intrinsic e.g. `certify_index_formula(SL2O, alpha)`.
+//
+// Run from magma/test/:  magma test-index-formula-checker.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+DATA_DIR := "/tmp/test-index-formula-data/gamma0/2.1.m4.1.2.1.1.2.1.1/";
+
+// --- The function under test ---
+check_index_formula := function(SL2O, alpha)
+    // Returns: ok, M_sum, F_sum, expected_index, info_string
+    psl2 := fp_group(SL2O);
+    O    := clifford_order(SL2O);
+    cl   := clifford_algebra(O);
+
+    // Build / fetch Gamma0_fp entry
+    _ := Gamma0_fp(SL2O, alpha);
+    _, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+    T_mat := d_entry["right_transversal_matrix"];
+    M2    := Parent(T_mat[1]);
+    T_mat := [M2 ! Eltseq(M) : M in T_mat];
+    n     := #T_mat;
+    PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+    expected_index := Index(psl2, PSigma);
+    assert expected_index eq n;
+
+    // --- Matrix-side K orbits via Gamma0_mat_test coset table ---
+    ct := coset_table(SL2O, alpha, T_mat);
+    Sn := SymmetricGroup(n);
+    uns       := units(O);
+    trans_inf := [translation_matrix(b) : b in vec_basis(O)];
+    unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`star(u)^-1])
+                  : u in uns | u ne -(cl ! 1)];
+    stab_mats := trans_inf cat unit_inf;
+    infty_perms_M := [];
+    for g in stab_mats do
+        word := Eltseq(matrix_to_sl2_fp_element(SL2O, g));
+        p := Sn ! [1..n];
+        for i in word do
+            if i gt 0 then p := p * ct[i];
+            else            p := p * (ct[-i])^-1;
+            end if;
+        end for;
+        Append(~infty_perms_M, p);
+    end for;
+    K_M        := sub<Sn | infty_perms_M>;
+    K_M_orbits := Orbits(K_M);
+
+    // --- FP-side K_fp orbits via CosetAction(psl2, PSigma) ---
+    sl2_infty, stab_to_psl2, _ := stabilizer_infty(SL2O);
+    psl2_infty := stab_to_psl2(sl2_infty);
+    act_to, act := CosetAction(psl2, PSigma);
+    psl2_infty_imgs := [act_to(psl2_infty.i) : i in [1..Ngens(psl2_infty)]];
+    K_F        := sub<act | psl2_infty_imgs>;
+    K_F_orbits := Orbits(K_F);
+
+    // --- (M) Σ ind_c: cusp_stabilizer over matrix-K orbit reps ---
+    M_reps_min  := Sort([Min({Z | j : j in orb}) : orb in K_M_orbits]);
+    M_cusp_mats := [T_mat[i] : i in M_reps_min];
+    M_csps      := [g(infinity(cusps(cl))) : g in M_cusp_mats];
+    M_inds := [];
+    for c in M_csps do
+        _, ind := cusp_stabilizer(SL2O, PSigma, c);
+        Append(~M_inds, ind);
+    end for;
+    M_sum := &+M_inds;
+
+    // --- (F) Σ ind_c: cusp_stabilizer over FP-K_fp orbit reps ---
+    // For each FP-orbit, find SOME T_mat[i] whose matrix_to_fp_element image
+    // lands in that orbit; use T_mat[i](∞) as the cusp.  If no T_mat covers
+    // the orbit, fall back to using fp_element_to_matrix on Magma's orbit rep.
+    T_psl2_fps    := [matrix_to_fp_element(SL2O, T_mat[i]) : i in [1..n]];
+    T_coset_pos   := [1^act_to(g) : g in T_psl2_fps];
+    pos_to_T_idx  := AssociativeArray();
+    for i in [1..n] do
+        if not IsDefined(pos_to_T_idx, T_coset_pos[i]) then
+            pos_to_T_idx[T_coset_pos[i]] := i;
+        end if;
+    end for;
+    F_inds := [];
+    n_uncovered := 0;
+    for orb in K_F_orbits do
+        rep_pos := Rep(orb);
+        if IsDefined(pos_to_T_idx, rep_pos) then
+            t_idx := pos_to_T_idx[rep_pos];
+            c_mat := T_mat[t_idx];
+        else
+            // Fallback: build matrix from the FP coset rep via Transversal
+            n_uncovered +:= 1;
+            // Magma's CosetAction comes with a transversal we can query
+            // (act_to^-1 isn't direct; use a different recovery)
+            // For now, mark as -1 and skip; we'll print uncovered count
+            Append(~F_inds, -1);
+            continue;
+        end if;
+        c := c_mat(infinity(cusps(cl)));
+        _, ind := cusp_stabilizer(SL2O, PSigma, c);
+        Append(~F_inds, ind);
+    end for;
+    F_sum := &+[i : i in F_inds | i ge 0];
+
+    ok := (M_sum eq expected_index) and (F_sum eq expected_index)
+          and (n_uncovered eq 0);
+
+    info := Sprintf(
+        "n=%o, expected_index=%o, M_sum=%o, F_sum=%o, n_orbits=%o/%o, n_uncovered=%o",
+        n, expected_index, M_sum, F_sum, #K_M_orbits, #K_F_orbits, n_uncovered);
+
+    return ok, M_sum, F_sum, expected_index, info;
+end function;
+
+
+// --- Run on a few entries ---
+printf "=== test-index-formula-checker.mag ===\n";
+printf "Function: check_index_formula(SL2O, alpha)\n\n";
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := clifford_order(SL2O);
+cl     := clifford_algebra(O);
+clmag  := get_algebra(cl);
+M2     := MatrixAlgebra(clmag, 2);
+
+labels := ["2.1.m4.1.2.1.1.2.1.1.4.1", "2.1.m4.1.2.1.1.2.1.1.12.4"];
+expected_results := ["PASS (Case A, prime-power)",
+                     "FAIL (Case B, composite-of-composite, the #189 bug)"];
+
+for k in [1..#labels] do
+    label := labels[k];
+    printf "--- %o : expected %o ---\n", label, expected_results[k];
+
+    path := DATA_DIR * label;
+    X := load_lmfdb_gamma0(Split(Read(path), "\n")[1]);
+    alpha := M2 ! [dejsonify_matrix(clmag, X`defining_element)[i][j]
+                   : i, j in [1..2]];
+
+    T0 := Cputime();
+    ok, M_sum, F_sum, exp_idx, info := check_index_formula(SL2O, alpha);
+    elapsed := Cputime(T0);
+
+    printf "  ok           : %o\n", ok;
+    printf "  M_sum        : %o\n", M_sum;
+    printf "  F_sum        : %o\n", F_sum;
+    printf "  expected     : %o\n", exp_idx;
+    printf "  details      : %o\n", info;
+    printf "  time         : %.3o s\n\n", elapsed;
+end for;
+
+printf "test-index-formula-checker.mag: DONE\n";
+quit;

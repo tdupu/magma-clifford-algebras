@@ -1,0 +1,54 @@
+// test-certify-gamma0-entry-smoke.mag -- smoke test for certify_gamma0_entry.
+//
+// Exercises certify_gamma0_entry against a few prime-power Gamma0 entries
+// loaded from disk.  These are known-good after the issue #176 fix, so all
+// three methods ("spot_check", "distinct_cosets", "full" for small |T|)
+// should return true.
+//
+// Run from magma/test/:  magma test-certify-gamma0-entry-smoke.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "[issue#183] certify_gamma0_entry smoke test\n";
+
+cl   := clifford_algebra(2, Q);
+SL2O := clifford_bianchi_group(read_lmfdb_clifford_orders(cl)[1]`label);
+load_gamma0_data(SL2O : method := "v2");
+printf "  #gamma0fp_dict = %o\n", #Keys(SL2O`gamma0fp_dict);
+
+// Pick up to 3 prime-power keys with stored transversals.
+keys := [];
+for D in Keys(SL2O`gamma0fp_dict) do
+    n := Z ! Eltseq(pdet(D))[1];
+    if n ge 2 and IsPrimePower(n)
+       and #SL2O`gamma0fp_dict[D]["right_transversal_matrix"] ge 2 then
+        Append(~keys, D);
+        if #keys ge 3 then break; end if;
+    end if;
+end for;
+
+require #keys ge 1: "no prime-power Gamma0 entries loaded; cannot run smoke test";
+printf "  using %o prime-power keys\n", #keys;
+
+for D in keys do
+    T := SL2O`gamma0fp_dict[D]["right_transversal_matrix"];
+    n := Z ! Eltseq(pdet(D))[1];
+
+    T0 := Cputime();
+    ok_sp := certify_gamma0_entry(SL2O, D : method := "spot_check", seed := 1);
+    t_sp  := Cputime(T0);
+
+    T0 := Cputime();
+    ok_dc := certify_gamma0_entry(SL2O, D : method := "distinct_cosets");
+    t_dc  := Cputime(T0);
+
+    printf "  pdet=%-3o |T|=%-4o  spot_check=%o (%os)  distinct_cosets=%o (%os)\n",
+        n, #T, ok_sp, t_sp, ok_dc, t_dc;
+    assert ok_sp;
+    assert ok_dc;
+end for;
+
+printf "test-certify-gamma0-entry-smoke.mag: OK\n";

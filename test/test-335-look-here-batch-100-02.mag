@@ -1,0 +1,251 @@
+// test-335-look-here-batch-100-02.mag
+//
+// Two-pass LOOK HERE batch test (hecke#335), baked in by hand from the
+// 2026-07-09 notebook (test-335-mre-stored-pres-relators-false.ipynb).
+//
+// PASS 1  Fast raw-line reader (same path as certify_gamma0_stored_matrix_presentation
+//         with fail_fast=false): reads only matrix_generators and relations from the
+//         pipe-delimited file, no full LMFDB deserialization. Break on first fail.
+//         Collect corrupt entries (mat_gens + rels cached in memory, no second disk read).
+//
+// PASS 2  For each corrupt entry (cached): rebuild PSigma := quo<FreeGroup(ng) | rels>,
+//         compute the Generators(G) vs G.i permutation inline (LOOK HERE), reindex
+//         mat_gens by perm^-1 to get mat_gens1, verify every relator, break on first fail.
+//
+// Run from magma/test/:
+//   magma test-335-look-here-batch-100-02.mag
+//
+// Optional env:
+//   CORPUS=<path>     (default: ../make/one-offs/logs/gamma0-repair-sample-100.txt)
+//   ASSERT_COUNTS=1   fail hard if pass-2 has any unfixed/skipped entry
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ============================================================
+// Parse corpus
+// ============================================================
+corpus_path := Trim(GetEnv("CORPUS"));
+if corpus_path eq "" then
+    corpus_path := "../make/one-offs/logs/gamma0-repair-sample-100.txt";
+end if;
+assert_counts := Trim(GetEnv("ASSERT_COUNTS")) eq "1";
+
+raw := Pipe("awk 'NF && $0 !~ /^#/ {print $1, $2}' " * corpus_path, "");
+entries := [];
+for line in Split(raw, "\n") do
+    s := Trim(line);
+    if #s eq 0 then continue; end if;
+    parts := Split(s, " ");
+    if #parts lt 2 then continue; end if;
+    Append(~entries, <Trim(parts[1]), Trim(parts[2])>);
+end for;
+
+printf "test-335-look-here-batch-100-02.mag\n";
+printf "Corpus: %o  (%o entries)\n", corpus_path, #entries;
+printf "ASSERT_COUNTS=%o\n\n", assert_counts select "1" else "0";
+
+// ============================================================
+// Compute field indices once (same logic as certify fast path).
+// ============================================================
+legacy_attrs := Sort(["abelianization", "defining_element", "defining_element_label",
+    "fp_coset_representatives", "fp_generators", "index", "label",
+    "level_norm", "matrix_coset_representatives", "matrix_generators",
+    "order", "rank", "relations", "timing"]);
+new_attrs    := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+
+// ============================================================
+// PASS 1  — fast raw-line reader, break on first relator failure.
+//           Cache corrupt (mat_gens, rels) for pass 2 without re-reading disk.
+// ============================================================
+printf "=== PASS 1: stored mat_gens vs stored relations (break on first fail) ===\n";
+
+n_clean       := 0;
+n_corrupt     := 0;
+n_p1_err      := 0;
+corrupt_list  := [];   // sequence of <order_label, item_label>  (file re-read in pass 2)
+sl2o_cache    := AssociativeArray();
+
+for e in entries do
+    order_lbl := e[1];
+    item_lbl  := e[2];
+
+    if not IsDefined(sl2o_cache, order_lbl) then
+        try
+            sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+        catch err
+            printf "[P1-ERROR] %o reason=order_load error=%o\n", item_lbl, err`Object;
+            n_p1_err +:= 1;
+            continue;
+        end try;
+    end if;
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    // Raw-line read: same as _stored_gamma0_matrix_data_from_label in package-certify.
+    mat_gens := []; rels := [];
+    try
+        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        raw_line := Split(Read(fpath), "\n")[1];
+        data     := Split(raw_line, "|" : IncludeEmpty := true);
+        if #data eq 14 then
+            attrs   := legacy_attrs;
+        else
+            attrs   := new_attrs;
+        end if;
+        mat_idx  := Index(attrs, "matrix_generators");
+        rel_idx  := Index(attrs, "relations");
+        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        rels     := LoadJsonb(data[rel_idx]);
+    catch err
+        printf "[P1-ERROR] %o reason=read_error error=%o\n", item_lbl, err`Object;
+        n_p1_err +:= 1;
+        continue;
+    end try;
+
+    if #mat_gens eq 0 then
+        printf "[P1-ERROR] %o reason=no_mat_gens\n", item_lbl;
+        n_p1_err +:= 1;
+        continue;
+    end if;
+
+    one       := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+
+    is_ok   := true;
+    fail_ri := 0;
+    for ri in [1..#rels] do
+        w := [Integers() ! x : x in rels[ri]];
+        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        if not (m eq one or m eq minus_one) then
+            is_ok   := false;
+            fail_ri := ri;
+            break;
+        end if;
+    end for;
+
+    if is_ok then
+        printf "[CLEAN]   %o\n", item_lbl;
+        n_clean +:= 1;
+    else
+        printf "[CORRUPT] %o  first_fail_rel=%o\n", item_lbl, fail_ri;
+        n_corrupt +:= 1;
+        Append(~corrupt_list, <order_lbl, item_lbl>);
+    end if;
+end for;
+
+printf "\nPASS 1 TOTAL: %o CLEAN / %o CORRUPT", n_clean, n_corrupt;
+if n_p1_err gt 0 then printf " / %o ERRORS", n_p1_err; end if;
+printf "\n\n";
+
+// ============================================================
+// PASS 2  — LOOK HERE permutation, baked in by hand.
+//           (notebook: test-335-mre-stored-pres-relators-false.ipynb, 2026-07-09)
+//
+//   G         := quo< FreeGroup(ng) | rels >
+//   gens      := [G.i : i in [1..Ngens(G)]]
+//   perm      := SymmetricGroup(ng) ! [Index(gens, g) : g in Generators(G)]
+//   mat_gens1 := [mat_gens[i^(perm^-1)] : i in [1..ng]]
+//
+// mat_gens and rels are cached from pass 1 — no disk read.
+// Breaks on first relator failure.
+// ============================================================
+printf "=== PASS 2: LOOK HERE permutation + relator verification ===\n";
+
+n_fixed     := 0;
+n_still_bad := 0;
+n_p2_skip   := 0;
+
+for e in corrupt_list do
+    order_lbl := e[1];
+    item_lbl  := e[2];
+
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    // Re-read file (fast: single raw line, no coset reps).
+    mat_gens := []; rels := [];
+    try
+        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        raw_line := Split(Read(fpath), "\n")[1];
+        data     := Split(raw_line, "|" : IncludeEmpty := true);
+        if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
+        mat_idx  := Index(attrs, "matrix_generators");
+        rel_idx  := Index(attrs, "relations");
+        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        rels     := LoadJsonb(data[rel_idx]);
+    catch err
+        printf "[P2-SKIP] %o reason=read_error error=%o\n", item_lbl, err`Object;
+        n_p2_skip +:= 1;
+        continue;
+    end try;
+
+    ng := #mat_gens;
+    if ng eq 0 then
+        printf "[P2-SKIP] %o reason=no_mat_gens\n", item_lbl;
+        n_p2_skip +:= 1;
+        continue;
+    end if;
+
+    // Rebuild PSigma from rels — cheap, no coset reps.
+    F    := FreeGroup(ng);
+    G, _ := quo< F | rels >;
+
+    // Guard: every Generators(G) element must be atomic.
+    sigma_bad := false;
+    for g in Generators(G) do
+        e2 := Eltseq(g);
+        if #e2 ne 1 or e2[1] le 0 or e2[1] gt ng then
+            sigma_bad := true; break;
+        end if;
+    end for;
+    if sigma_bad then
+        printf "[P2-SKIP] %o reason=sigma_bad\n", item_lbl;
+        n_p2_skip +:= 1;
+        continue;
+    end if;
+
+    // LOOK HERE (verbatim from notebook).
+    gens      := [G.i : i in [1..Ngens(G)]];
+    perm      := SymmetricGroup(Ngens(G)) ! [Index(gens, g) : g in Generators(G)];
+    mat_gens1 := [mat_gens[i^(perm^-1)] : i in [1..#mat_gens]];
+
+    one       := mat_gens1[1] * mat_gens1[1]^-1;
+    minus_one := -one;
+
+    is_fixed := true;
+    fail_ri  := 0;
+    for ri in [1..#rels] do
+        w := [Integers() ! x : x in rels[ri]];
+        m := (#w eq 0) select one else evaluate_relation(mat_gens1, w);
+        if not (m eq one or m eq minus_one) then
+            is_fixed := false;
+            fail_ri  := ri;
+            break;
+        end if;
+    end for;
+
+    if is_fixed then
+        printf "[FIXED]     %o  all %o relators pass\n", item_lbl, #rels;
+        n_fixed +:= 1;
+    else
+        printf "[STILL-BAD] %o  first_fail_rel=%o\n", item_lbl, fail_ri;
+        n_still_bad +:= 1;
+    end if;
+end for;
+
+printf "\nPASS 2 TOTAL: %o FIXED / %o STILL-BAD / %o SKIPPED\n\n",
+    n_fixed, n_still_bad, n_p2_skip;
+
+if assert_counts then
+    assert n_still_bad eq 0;
+    assert n_p2_skip eq 0;
+    printf "PASS 2 ASSERTION: all %o corrupt entries fixed by LOOK HERE  OK\n", n_corrupt;
+end if;
+
+printf "test-335-look-here-batch-100-02.mag: DONE\n";

@@ -1,0 +1,70 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+
+function snf_coord_key(D, O)
+    c11 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[1][1]))));
+    c22 := Eltseq(get_order_coordinates(O ! (clifford_algebra(O) ! (D[2][2]))));
+    return <c11, c22>;
+end function;
+
+function canonicalize_partition_reps(parts, O)
+    reps := [canonical_snf_of_diagonal(part[1], O) : part in parts];
+    for i in [1..#reps] do
+        for j in [i+1..#reps] do
+            kx := snf_coord_key(reps[i], O);
+            ky := snf_coord_key(reps[j], O);
+            if kx gt ky then
+                tmp := reps[i]; reps[i] := reps[j]; reps[j] := tmp;
+            end if;
+        end for;
+    end for;
+    return reps;
+end function;
+
+// For a target pdet d, use only the prime factors of d and Omega(d) factors.
+// This avoids the combinatorial explosion of using all primes up to d.
+function snf_reps_for_det(O, d)
+    fac := Factorization(d);
+    max_p := Maximum([f[1] : f in fac]);
+    omega  := &+[f[2] : f in fac];
+    alphas := generate_alphas(O, max_p, omega, d);
+    alphas := [a : a in alphas | Z ! Eltseq(pdet(a))[1] eq d];
+    if #alphas eq 0 then return []; end if;
+    parts := smith_normal_form_partitions(alphas, O : method := "canonical");
+    return canonicalize_partition_reps(parts, O);
+end function;
+
+"Computing SNF classes for Hurwitz order, pdet = 2..21";
+"(per-pdet generate_alphas using only relevant prime factors)";
+"";
+"pdet  #SNF_classes  time(s)";
+
+t_total := Cputime();
+results := AssociativeArray();
+for d in [2..21] do
+    t0 := Cputime();
+    reps := snf_reps_for_det(O, d);
+    t1 := Cputime();
+    results[d] := reps;
+    d, #reps, t1-t0;
+end for;
+
+"";
+"Detail: canonical SNF keys per pdet";
+for d in [2..21] do
+    reps := results[d];
+    "";
+    "pdet =", d, " (", #reps, "classes )";
+    for D in reps do
+        "  ", snf_coord_key(D, O);
+    end for;
+end for;
+
+"";
+"Total time:", Cputime()-t_total, "s";

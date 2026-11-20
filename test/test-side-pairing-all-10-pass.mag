@@ -1,0 +1,64 @@
+// test-side-pairing-all-10-pass.mag
+// Gate test for fix/327-wrapper-deprecate-body.
+// Verifies that side_pairing(O) via the new body (delegates to O`side_pair from
+// clifford_bianchi_group) satisfies g*Fp eq F for ALL entries, including the 2
+// S-type (bottom-face) entries that failed in the old hand-rolled wrapper.
+//
+// Run from: magma/test/
+//   magma test-side-pairing-all-10-pass.mag
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+Z := Integers(); Q := Rationals();
+
+printf "test-side-pairing-all-10-pass\n";
+printf "=============================\n\n";
+
+// -----------------------------------------------------------------------
+// Test 1: cl(Q,[-1,-3]) — the algebra where 2 S-type entries failed
+// -----------------------------------------------------------------------
+printf "Test 1: cl(Q,[-1,-3]) — all side_pairing entries satisfy g*Fp eq F\n";
+cl_m13 := clifford_algebra(Q, [-1, -3]);
+O_m13  := maximal_orders(cl_m13)[1];
+
+// Call side_pairing COLD — no prior clifford_bianchi_group call.
+sp := side_pairing(O_m13);
+n_entries := #Keys(sp);
+printf "  #entries = %o\n", n_entries;
+assert n_entries gt 0;
+
+n_fail := 0;
+for F in Keys(sp) do
+    g, Fp := Explode(sp[F]);
+    if g * Fp ne F then
+        n_fail +:= 1;
+        printf "  FAIL: g*Fp ne F for an entry\n";
+    end if;
+end for;
+assert n_fail eq 0;
+printf "Test 1: PASS (all %o entries satisfy g*Fp eq F, 0 failures)\n\n", n_entries;
+
+// -----------------------------------------------------------------------
+// Test 2: Q(i) — Gaussian integers
+// -----------------------------------------------------------------------
+printf "Test 2: Q(i) — all side_pairing entries satisfy g*Fp eq F\n";
+cl_qi := clifford_algebra(2, Q);
+O_qi  := maximal_orders(cl_qi)[1];
+
+sp_qi := side_pairing(O_qi);
+n_qi  := #Keys(sp_qi);
+printf "  #entries = %o\n", n_qi;
+assert n_qi gt 0;
+
+n_fail_qi := 0;
+for F in Keys(sp_qi) do
+    g, Fp := Explode(sp_qi[F]);
+    if g * Fp ne F then
+        n_fail_qi +:= 1;
+        printf "  FAIL: g*Fp ne F for an entry\n";
+    end if;
+end for;
+assert n_fail_qi eq 0;
+printf "Test 2: PASS (all %o entries satisfy g*Fp eq F, 0 failures)\n\n", n_qi;
+
+printf "All side-pairing-all-10-pass tests PASSED.\n";

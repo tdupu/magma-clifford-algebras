@@ -1,0 +1,38 @@
+// Reproduces bug in snf_normalize_diagonal for the second level-6 matrix
+// in the Hurwitz order (d=3).
+//
+// The matrix alpha is already diagonal, so snf_reduce_to_diagonal returns it
+// unchanged. Then snf_normalize_diagonal fails with:
+//   "b^{-1}*lcm is not in O; cannot construct the SL2(O) certificate R."
+//
+// Run from magma/test/ with:
+//   magma repro-snf-normalize-bug.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+// d=3: Hurwitz order
+cl := clifford_algebra(Q, [-1,-1]);
+O3 := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O3));
+O3 := clifford_order(SL2O);
+
+load_gamma0_data(SL2O);
+
+level_dict := levels_by_det(SL2O);
+lvl6 := level_dict[6];
+
+// The second level-6 matrix (already diagonal).
+alpha := lvl6[2];
+print "alpha =", alpha;
+
+// Step 1 works fine: alpha is already diagonal.
+D, L, R := snf_reduce_to_diagonal(alpha, O3);
+print "snf_reduce_to_diagonal succeeded. L*alpha*R eq D:", L*alpha*R eq D;
+print "D =", D;
+
+// Step 2 fails: snf_normalize_diagonal cannot construct R.
+print "Calling snf_normalize_diagonal(D, O3) -- expect error:";
+D2, L2, R2 := snf_normalize_diagonal(D, O3);

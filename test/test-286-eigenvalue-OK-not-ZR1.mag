@@ -1,0 +1,104 @@
+// test-286-eigenvalue-OK-not-ZR1.mag
+//
+// Synthetic regression for #286 (Option 2+) — exercises the unified Q/K
+// extraction block from create_lmfdb_cbmf_{sub,gamma0}_eigenform without
+// building real Hecke matrices. Constructs a 2-D "K-rational eigenspace"
+// over K = Q[x]/(x²-12x+16) with a known eigenvalue φ = (1+√5)/2 ∈ O_K
+// but NOT in Z[K.1]. Verifies that:
+//   - OptimisedRepresentation + Eltseq yields integer coefficient list
+//     for the eigenvalue (the #286 bug fix).
+//   - reason=eigenvalue_not_integral sentinel does NOT fire.
+//   - hecke_field_poly_primitive returns the OR poly (post-iso).
+//
+// This bypasses the full constructor by replaying the algorithm inline
+// against a known-K vector + known-K matrix — fast (<5 s), no DATA, no
+// modular_symbols.
+//
+// Run from magma/test/:
+//   magma -b test-286-eigenvalue-OK-not-ZR1.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+P<x> := PolynomialRing(Q);
+K := NumberField(x^2 - 12*x + 16);
+K_opt, iso := OptimisedRepresentation(K);
+
+// Build a "2-D module" over K and a basis vector b_K whose eigenvalue under
+// a constructed T is φ = (1+√5)/2.
+//
+// In K = Q[x]/(x²-12x+16), sqrt(5) = (K.1 - 6)/2.
+// phi = (1 + sqrt(5))/2 = (1 + (K.1 - 6)/2)/2 = (K.1 - 4)/4.
+sqrt5_K := (K.1 - 6) / 2;
+phi_K   := (1 + sqrt5_K) / 2;
+
+// "T" is a 2x2 diagonal matrix over K with entries phi (eigenvalue) and
+// 7 (a placeholder integer for the orthogonal subspace).
+V_K := VectorSpace(K, 2);
+T_K := DiagonalMatrix(K, [phi_K, K!7]);
+b_K_orig := V_K ! [K!1, K!0];   // eigenvector for the phi eigenvalue.
+assert b_K_orig * T_K eq phi_K * b_K_orig;
+
+printf "Synthetic K-eigenspace: K = Q[x]/(x^2-12x+16), eigenvalue = phi = (1+sqrt5)/2\n";
+printf "  b_K_orig = %o\n", b_K_orig;
+printf "  T_K diag = [phi, 7]; T * b_K_orig = %o = phi * b_K_orig\n", b_K_orig * T_K;
+
+// --- Replay the constructor's #286 Option 2+ block --------------------------
+R_orig := K;
+n := 2;
+
+if R_orig cmpeq Rationals() then
+    R := R_orig;
+    b_K := b_K_orig;
+    T_list := [T_K];
+else
+    R, iso_local := OptimisedRepresentation(R_orig);
+    V_R := VectorSpace(R, n);
+    b_K := V_R ! [iso_local(c) : c in Eltseq(b_K_orig)];
+    // Promote T_K to R via element-by-element iso of its entries (this is
+    // T_K over R_orig — we mimic the constructor by mapping coordinates).
+    T_R := Matrix(R, n, n, [iso_local(T_K[i,j]) : i, j in [1..n]]);
+    T_list := [T_R];
+end if;
+
+printf "\nAfter OptimisedRepresentation:\n";
+printf "  R DefiningPolynomial: %o\n", DefiningPolynomial(R);
+printf "  b_K (promoted): %o\n", b_K;
+
+j0 := Min({k : k in [1..n] | b_K[k] ne 0});
+ev_vec := [(b_K * T_K)[j0] / b_K[j0] : T_K in T_list];
+
+printf "\nEigenvalue extracted: %o\n", ev_vec;
+
+// Verify integer Eltseq (the #286 bug-fix assertion).
+eigs_seq := [];
+for ev in ev_vec do
+    inner := [];
+    for c in Eltseq(ev) do
+        ok, c_Z := IsCoercible(Z, c);
+        error if not ok,
+            Sprintf("#286 BUG STILL PRESENT: eigenvalue coefficient %o not in Z (R=%o, ev=%o)",
+                    c, R, ev);
+        Append(~inner, c_Z);
+    end for;
+    Append(~eigs_seq, inner);
+end for;
+
+printf "  Integer Eltseq: %o\n", eigs_seq;
+assert #eigs_seq eq 1;
+assert #eigs_seq[1] eq 2;   // Q(sqrt 5) has degree 2.
+printf "  Inner-seq length = 2 (= Degree(K_opt)): OK\n";
+
+// Verify hecke_field_poly_primitive on the promoted b_K returns the OR poly.
+hfp := hecke_field_poly_primitive(b_K);
+printf "  hecke_field_poly_primitive(b_K) = %o\n", hfp;
+acceptable_polys := [
+    [Z | -1,  1, 1],   // x^2 + x - 1
+    [Z | -1, -1, 1]    // x^2 - x - 1
+];
+error if hfp notin acceptable_polys,
+    Sprintf("hecke_field_poly_primitive returned %o; expected one of %o", hfp, acceptable_polys);
+printf "  Acceptable Q(sqrt 5) integral poly: OK\n";
+
+printf "\ntest-286-eigenvalue-OK-not-ZR1.mag: OK (#286 bug-fix: O_K eigenvalue phi = (1+sqrt5)/2 has integer Eltseq under OptimisedRepresentation)\n";

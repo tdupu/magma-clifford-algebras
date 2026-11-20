@@ -1,0 +1,142 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+time load_gamma0_data(SL2O);
+
+lvls_by_det:=levels_by_det(SL2O);
+integer_levels:=Sort([k : k in Keys(lvls_by_det) | k ge 1]);
+alphas:=levels(SL2O);
+
+snfs:=smith_normal_form_partitions(alphas,O);
+
+alphas_by_snf:=AssociativeArray();
+snfs_by_det:=AssociativeArray();
+for x in snfs do
+    D:=smith_normal_form_canonical(x[1],O);
+    alphas_by_snf[D]:=x[2];
+    n:=Eltseq(pdet(D))[1];
+    if n in Keys(snfs_by_det) then
+        Append(~snfs_by_det[n],D);
+    else
+        snfs_by_det[n]:=[D];
+    end if;
+end for;
+
+// ---- Cache helpers ----------------------------------------------------------
+
+order_label := get_label(O);
+cache_path := get_data_folder() cat "snf-invariants/" cat order_label cat ".txt";
+
+function serialize_inv(snf_key, n, inv)
+    // inv = <torsion_part, abelian_rank, homology_rank, num_cusps, manin_rank, ok>
+    torsion_csv := Join([IntegerToString(t) : t in inv[1]], ",");
+    ok_str := inv[6] select "true" else "false";
+    return Join([snf_key, IntegerToString(n), torsion_csv,
+                 IntegerToString(inv[2]), IntegerToString(inv[3]),
+                 IntegerToString(inv[4]), IntegerToString(inv[5]), ok_str], "|");
+end function;
+
+function parse_inv_line(line)
+    parts := PySplit(line, "|");
+    snf_key := parts[1];
+    n := StringToInteger(parts[2]);
+    torsion_str := parts[3];
+    torsion := (#torsion_str eq 0) select [] else [StringToInteger(x) : x in Split(torsion_str, ",")];
+    ab   := StringToInteger(parts[4]);
+    hom  := StringToInteger(parts[5]);
+    nc   := StringToInteger(parts[6]);
+    mr   := StringToInteger(parts[7]);
+    ok   := parts[8] eq "true";
+    return snf_key, n, <torsion, ab, hom, nc, mr, ok>;
+end function;
+
+// Load existing cache
+cache := AssociativeArray();
+if OpenTest(cache_path, "r") then
+    for line in Split(Read(cache_path), "\n") do
+        if #line gt 0 then
+            snf_key, _, inv := parse_inv_line(line);
+            cache[snf_key] := inv;
+        end if;
+    end for;
+    Sprintf("Loaded %o cached SNF classes from %o", #Keys(cache), cache_path);
+end if;
+
+// ---- Main loop --------------------------------------------------------------
+
+formula_failures := [];
+
+for n in integer_levels do
+    for D in snfs_by_det[n] do
+        snf_key := get_label(D);
+
+        if snf_key in Keys(cache) then
+            inv := cache[snf_key];
+            Sprintf("det %o snf %o: CACHED torsion=%o ab_rank=%o homology=%o cusps=%o manin=%o ok=%o",
+                n, snf_key, inv[1], inv[2], inv[3], inv[4], inv[5], inv[6]);
+            if not inv[6] then Append(~formula_failures, <n, snf_key, inv>); end if;
+            continue;
+        end if;
+
+        all_inv := [];
+        for alpha in alphas_by_snf[D] do
+            PSigma      := PGamma0_fp(SL2O, [alpha]);
+            num_cusps   := #cusps(SL2O, PSigma);
+            _, hom_rank := relative_h1(SL2O, PSigma);
+            aq_invs     := AQInvariants(PSigma);
+            torsion     := [x : x in aq_invs | x ne 0];
+            ab_rank     := Multiplicity(aq_invs, 0);
+            MS          := modular_symbols(PSigma, SL2O);
+            manin_rank  := TorsionFreeRank(manin_symbols_tf(MS));
+            expected    := hom_rank + num_cusps - 1;
+            ok          := manin_rank eq expected;
+            Append(~all_inv, <torsion, ab_rank, hom_rank, num_cusps, manin_rank, ok>);
+        end for;
+
+        // Assert SNF invariance across all alphas in this class
+        for i in [2..#all_inv] do
+            assert all_inv[i][1] eq all_inv[1][1]
+                : Sprintf("torsion not SNF-invariant at det=%o snf=%o", n, snf_key);
+            assert all_inv[i][2] eq all_inv[1][2]
+                : Sprintf("abelian_rank not SNF-invariant at det=%o snf=%o", n, snf_key);
+            assert all_inv[i][3] eq all_inv[1][3]
+                : Sprintf("homology_rank not SNF-invariant at det=%o snf=%o", n, snf_key);
+            assert all_inv[i][4] eq all_inv[1][4]
+                : Sprintf("num_cusps not SNF-invariant at det=%o snf=%o", n, snf_key);
+            assert all_inv[i][5] eq all_inv[1][5]
+                : Sprintf("manin_rank not SNF-invariant at det=%o snf=%o", n, snf_key);
+        end for;
+
+        inv := all_inv[1];
+        cache[snf_key] := inv;
+
+        // Persist to cache file (one line per SNF class, appended)
+        System("mkdir -p " cat get_data_folder() cat "snf-invariants");
+        print_file(cache_path, serialize_inv(snf_key, n, inv));
+
+        Sprintf("det %o snf %o: torsion=%o ab_rank=%o homology=%o cusps=%o manin=%o ok=%o",
+            n, snf_key, inv[1], inv[2], inv[3], inv[4], inv[5], inv[6]);
+        if not inv[6] then Append(~formula_failures, <n, snf_key, inv>); end if;
+
+    end for;
+end for;
+
+// ---- Summary ----------------------------------------------------------------
+
+if #formula_failures eq 0 then
+    "All SNF classes passed the rank formula.";
+else
+    Sprintf("FAILURES (%o):", #formula_failures);
+    for f in formula_failures do
+        Sprintf("  det=%o snf=%o homology=%o cusps=%o manin=%o",
+            f[1], f[2], f[3][3], f[3][4], f[3][5]);
+    end for;
+end if;

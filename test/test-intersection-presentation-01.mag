@@ -1,0 +1,197 @@
+// test-intersection-presentation-01.mag
+//
+// Tests the "product coset action" method for computing H1 meet H2 with
+// a finitely presented group structure, without a membership oracle.
+//
+// ALGORITHM (from Codex suggestion):
+//   1. P1, phi1 := CosetAction(G, H1)   -- TC on G/H1, degree n1
+//   2. P2, phi2 := CosetAction(G, H2)   -- TC on G/H2, degree n2
+//   3. Build diagonal permutation action G -> Sym(n1*n2):
+//        g sends (a,b) to (phi1(g)(a), phi2(g)(b))
+//   4. Iperm := Stabilizer(P_diag, 1)   -- stabilizer of (1,1) = H1 meet H2
+//   5. Pull generators of Iperm back to G via @@ on the diagonal map
+//   6. I_sub := sub<G | Igens>
+//   7. Rewrite(P_diag, Iperm) for the GrpFP presentation (GrpPerm version)
+//
+// WHY this might be faster than schreier_present_sub / the direct meet:
+//   - Steps 1+2 each need coset tables of size n1 and n2 separately
+//   - Steps 3+4 are Schreier-Sims on GrpPerm of degree n1*n2 (fast)
+//   - Step 7: Rewrite on GrpPerm uses the product coset table directly
+//   - The direct meet in GrpFP needs a coset table of size n1*n2 from scratch
+//
+// COMPARISON: also times the built-in GrpFP meet for the same pair.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+
+"Loading stored Gamma0 data...";
+t0 := Cputime();
+load_gamma0_data(SL2O);
+Sprintf("Loaded %o entries in %o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+
+sl2 := sl2_fp(SL2O);
+
+// Phase 1: populate canonical SNF keys.
+t1 := Cputime();
+cl_obj := get_clifford_algebra(O);
+cl_mag := get_algebra(cl_obj);
+M2     := MatrixAlgebra(cl_mag, 2);
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+    gens_mats := SL2O`gamma0fp_dict[k][3];
+    L_inv     := L^(-1);
+    conj_gens := [L * g * L_inv : g in gens_mats];
+    if #conj_gens eq 0 then
+        sg, sgto := sub<sl2 | [sl2.0]>;
+    else
+        sg, sgto := sub<sl2 | [matrix_to_sl2_fp_element(SL2O, m) : m in conj_gens]>;
+    end if;
+    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens>;
+end for;
+Sprintf("Phase 1 done in %o s.", Cputime(t1));
+"";
+
+// Get collision pairs.
+col_data := snf_collision_data(O, 50);
+Sprintf("%o composite SNF classes.", #Keys(col_data));
+"";
+
+// Test on all available collision pairs.
+n_tested := 0;
+
+for key in Keys(col_data) do
+    t       := col_data[key];
+    D_n     := t[1];
+    D_alpha := t[2];   L_alpha      := t[3];
+    D_bp    := t[4];   L_beta_prime := t[5];
+    L_ab    := t[6];
+
+    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) or
+       not IsDefined(SL2O`gamma0fp_dict, D_bp) then continue; end if;
+
+    n := Z ! Eltseq(pdet(D_n))[1];
+    Sprintf("======= pdet=%o =======", n);
+
+    sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
+    sg_beta  := SL2O`gamma0fp_dict[D_bp][2](SL2O`gamma0fp_dict[D_bp][1]);
+    C1_sl2   := matrix_to_sl2_fp_element(SL2O, L_ab * L_alpha^(-1));
+    C2_sl2   := matrix_to_sl2_fp_element(SL2O, L_ab * L_beta_prime^(-1));
+    H1       := sg_alpha ^ C1_sl2;
+    H2       := sg_beta  ^ C2_sl2;
+
+    // -------------------------------------------------------
+    // Method A: built-in GrpFP meet
+    // -------------------------------------------------------
+    "Method A: GrpFP built-in meet";
+    tA := Cputime();
+    meetA := H1 meet H2;
+    tA_meet := Cputime(tA);
+    tA2 := Cputime();
+    idxA := Index(sl2, meetA);
+    Sprintf("  meet: %o s  Index: %o s  result: %o", tA_meet, Cputime(tA2), idxA);
+
+    // -------------------------------------------------------
+    // Method B: product coset action
+    // -------------------------------------------------------
+    "Method B: product coset action";
+    tB := Cputime();
+
+    // Step 1-2: coset actions on factors.
+    t_ca1 := Cputime();
+    P1, phi1 := CosetAction(sl2, H1);
+    n1 := Degree(P1);
+    Sprintf("  CosetAction(H1): n1=%o  %o s", n1, Cputime(t_ca1));
+
+    t_ca2 := Cputime();
+    P2, phi2 := CosetAction(sl2, H2);
+    n2 := Degree(P2);
+    Sprintf("  CosetAction(H2): n2=%o  %o s", n2, Cputime(t_ca2));
+
+    // Step 3: build diagonal permutation action on [1..n1*n2].
+    // Point encoding: (a,b) -> (a-1)*n2 + b  (1-indexed).
+    // The (1,1) coset corresponds to point 1.
+    t_diag := Cputime();
+    gensG := [sl2.i : i in [1..Ngens(sl2)]];
+    perms := [];
+    for g in gensG do
+        p1 := phi1(g);
+        p2 := phi2(g);
+        perm_list := [0 : _ in [1..n1*n2]];
+        for a in [1..n1] do
+            for b in [1..n2] do
+                perm_list[(a-1)*n2 + b] := (a^p1 - 1)*n2 + b^p2;
+            end for;
+        end for;
+        Append(~perms, Sym(n1*n2)!perm_list);
+    end for;
+    P_diag := sub<Sym(n1*n2) | perms>;
+    Sprintf("  Diagonal action (degree %o): %o s", n1*n2, Cputime(t_diag));
+
+    // Step 4: stabilizer of point 1 = H1 meet H2 as GrpPerm.
+    t_stab := Cputime();
+    Iperm := Stabilizer(P_diag, 1);
+    Sprintf("  Stabilizer: order=%o  %o s", #Iperm, Cputime(t_stab));
+
+    // Sanity: index of H1 meet H2 in sl2 should equal n1*n2.
+    idx_B_expected := n1 * n2;
+    Sprintf("  Expected index of H1 meet H2: %o", idx_B_expected);
+
+    // Step 5: pull generators of Iperm back to sl2 via preimage of diagonal map.
+    t_pull := Cputime();
+    phi_diag := hom<sl2 -> P_diag | perms>;
+    Igens_sl2 := [];
+    for s in Generators(Iperm) do
+        g := s @@ phi_diag;
+        Append(~Igens_sl2, g);
+    end for;
+    Sprintf("  Pullback: %o generators  %o s", #Igens_sl2, Cputime(t_pull));
+
+    // Step 6: subgroup in sl2.
+    t_sub := Cputime();
+    I_sub := sub<sl2 | Igens_sl2>;
+    Sprintf("  sub<sl2|Igens>: %o s", Cputime(t_sub));
+
+    // Step 7: Rewrite on the GrpPerm stabilizer for a presentation.
+    // Rewrite(P_diag, Iperm) gives a GrpFP with Schreier generators.
+    t_rw := Cputime();
+    try
+        IFP_perm, phi_rw := Rewrite(P_diag, Iperm);
+        Sprintf("  Rewrite(GrpPerm): %o gens, %o rels  %o s",
+            Ngens(IFP_perm), #Relations(IFP_perm), Cputime(t_rw));
+    catch e
+        Sprintf("  Rewrite(GrpPerm) failed: %o  %o s", e`Object, Cputime(t_rw));
+    end try;
+
+    // Also try Rewrite on the GrpFP subgroup (if supported).
+    t_rw2 := Cputime();
+    try
+        IFP_fp, phi_rw2 := Rewrite(I_sub);
+        Sprintf("  Rewrite(GrpFP sub): %o gens, %o rels  %o s",
+            Ngens(IFP_fp), #Relations(IFP_fp), Cputime(t_rw2));
+    catch e
+        Sprintf("  Rewrite(GrpFP sub) failed: %o  %o s", e`Object, Cputime(t_rw2));
+    end try;
+
+    Sprintf("Method B total: %o s", Cputime(tB));
+
+    // Verify index agreement.
+    idxA_check := n1 * n2;
+    Sprintf("Index check: A=%o, B_expected=%o  => %o",
+        idxA, idxA_check, idxA eq idxA_check select "AGREE" else "MISMATCH");
+
+    n_tested +:= 1;
+    "";
+end for;
+
+Sprintf("Tested %o collision pairs.", n_tested);

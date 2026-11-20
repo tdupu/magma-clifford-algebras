@@ -1,0 +1,257 @@
+// test-sub-issue-B-meet.mag
+// Sub-issue B: meet / is_subset / is_empty for HypPol via Magma TorCon.
+// Closes #109. Spec: .claude/plans/sub-issue-B-cone-respec.md.
+// Run from magma/test/:
+//   magma test-sub-issue-B-meet.mag
+//
+// Tests:
+//   B0  Reverse-map round-trip: cone_ray <-> elt/cusp
+//   B1  Idempotent meet: P meet P == P (halfspace-set equality)
+//   B2  Antimonotonicity:  P meet Q ⊆ P (via is_subset, cone path)
+//   B3  Commutativity:     P meet Q == Q meet P
+//   B4  Empty detection: trivial cone => is_empty true
+//   B5  4D meet witness from trans's MRE: new ray [2,1,1,0] in C1 meet C2
+//   B6  is_full + is_empty fast-paths (no halfspaces => full, not empty)
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+Q := Rationals();
+
+printf "=== Sub-issue B: meet / is_subset / is_empty ===\n";
+nerr := 0;
+
+// Helper: HypPol from a manually-built HypPolt vertex set (bypasses the
+// broken vertices(::HypPol):1097 path during testing).
+function hyppol_from_polt(polt)
+    P := New(HypPol);
+    P`hyperbolic_space   := hyperbolic_space(polt);
+    P`flat_halfspaces    := {};
+    P`curved_halfspaces  := {};
+    P`polytope           := polt;
+    return P;
+end function;
+
+function build_polt(verts, H)
+    polt := New(HypPolt);
+    polt`hyperbolic_space := H;
+    polt`vertices         := {@ v : v in verts @};
+    return polt;
+end function;
+
+//----------------------------------------------------------------------
+// Setup: Gaussian H^3 — finite vertex sets for two overlapping tetrahedra
+//----------------------------------------------------------------------
+cl := clifford_algebra(Q, [-1]);
+H  := hyperbolic_space(cl);
+
+// Tetrahedron P1: 4 finite UHS points (general position).
+verts1 := [
+    elt(H, [Q!0, Q!0, Q!1]),
+    elt(H, [Q!1, Q!0, Q!1]),
+    elt(H, [Q!0, Q!1, Q!1]),
+    elt(H, [Q!0, Q!0, Q!2])
+];
+polt1 := build_polt(verts1, H);
+P1    := hyppol_from_polt(polt1);
+
+// Tetrahedron P2 sharing 3 vertices with P1, plus one new one above.
+verts2 := [
+    elt(H, [Q!0, Q!0, Q!1]),
+    elt(H, [Q!1, Q!0, Q!1]),
+    elt(H, [Q!0, Q!1, Q!1]),
+    elt(H, [Q!1, Q!1, Q!1])
+];
+polt2 := build_polt(verts2, H);
+P2    := hyppol_from_polt(polt2);
+
+//----------------------------------------------------------------------
+// B0  Reverse-map round-trip: cone_ray(elt) -> elt(H, r)
+//      and cone_ray(cusp) -> cusp(cs, r).
+//----------------------------------------------------------------------
+printf "--- B0: cone_ray reverse maps round-trip ---\n";
+cs := cusps(H);
+
+// Finite point round-trip
+pt0 := elt(H, [Q!1, Q!2, Q!1]);
+r0  := cone_ray(pt0);
+pt0_back := elt(H, r0);
+if Eltseq(pt0_back) ne Eltseq(pt0) then
+    printf "  FAIL: finite round-trip: %o -> %o\n", Eltseq(pt0), Eltseq(pt0_back);
+    nerr +:= 1;
+else
+    printf "  pass: finite round-trip %o\n", Eltseq(pt0);
+end if;
+
+// Cusp round-trip (including infinity)
+inf_c     := infinity(cs);
+r_inf     := cone_ray(inf_c);
+inf_back  := cusp(cs, r_inf);
+if not is_infinite(inf_back) then
+    printf "  FAIL: infinity round-trip\n"; nerr +:= 1;
+else
+    printf "  pass: infinity round-trip\n";
+end if;
+
+i_g  := get_I(cl)[1];
+c0   := cusp(cs, cl!1 + i_g);   // 1 + i
+r0c  := cone_ray(c0);
+c0_back := cusp(cs, r0c);
+if Eltseq(c0_back) ne Eltseq(c0) then
+    printf "  FAIL: cusp 1+i round-trip: %o -> %o\n",
+        Eltseq(c0), Eltseq(c0_back);
+    nerr +:= 1;
+else
+    printf "  pass: cusp round-trip %o\n", Eltseq(c0);
+end if;
+
+//----------------------------------------------------------------------
+// B1  Idempotent meet: halfspaces(P1 meet P1) == halfspaces(P1).
+//----------------------------------------------------------------------
+printf "--- B1: idempotent meet ---\n";
+P1meetP1 := P1 meet P1;
+if P1meetP1`flat_halfspaces eq P1`flat_halfspaces
+   and P1meetP1`curved_halfspaces eq P1`curved_halfspaces then
+    printf "  pass: P1 meet P1 has same halfspaces as P1\n";
+else
+    printf "  FAIL: P1 meet P1 halfspace set differs\n"; nerr +:= 1;
+end if;
+
+//----------------------------------------------------------------------
+// B3  Commutativity: halfspaces(P1 meet P2) == halfspaces(P2 meet P1).
+//----------------------------------------------------------------------
+printf "--- B3: meet commutativity ---\n";
+P12 := P1 meet P2;
+P21 := P2 meet P1;
+if P12`flat_halfspaces eq P21`flat_halfspaces
+   and P12`curved_halfspaces eq P21`curved_halfspaces then
+    printf "  pass: P1 meet P2 == P2 meet P1 (halfspace sets agree)\n";
+else
+    printf "  FAIL: meet not commutative on halfspaces\n"; nerr +:= 1;
+end if;
+
+//----------------------------------------------------------------------
+// B2  Antimonotonicity: cone of P1 meet P2 is contained in cones of
+//      both P1 and P2. Verified at the cone level via TorCon subset.
+//----------------------------------------------------------------------
+printf "--- B2: cone-level antimonotonicity ---\n";
+C1   := hyppolt_cone(polt1);
+C2   := hyppolt_cone(polt2);
+Cmeet := C1 meet C2;
+if Cmeet subset C1 and Cmeet subset C2 then
+    printf "  pass: C1 meet C2 ⊆ C1 and ⊆ C2  (dim=%o, #rays=%o)\n",
+        Dimension(Cmeet), #Rays(Cmeet);
+else
+    printf "  FAIL: cone-meet not a subset of both parents\n"; nerr +:= 1;
+end if;
+
+// is_subset on HypPol via the cone path: build P_meet manually with
+// the meet-cone as its polytope, then test subset against P1.
+polt_meet := cone_to_hyppolt(Cmeet, H);
+P_meet    := hyppol_from_polt(polt_meet);
+if (P_meet subset P1) and (P_meet subset P2) then
+    printf "  pass: (P_meet subset P1) and (P_meet subset P2)\n";
+else
+    printf "  FAIL: (P_meet subset P_i) returned false\n"; nerr +:= 1;
+end if;
+
+//----------------------------------------------------------------------
+// B4  Empty detection: trivial cone (Dimension 0) => is_empty true.
+//      Two disjoint single-vertex cones meet at origin only; cone-level
+//      empty check. HypPol-level is_empty needs at least one halfspace
+//      to defeat the is_full fast-path; we attach a decoy bubble.
+//----------------------------------------------------------------------
+printf "--- B4: empty detection ---\n";
+
+// Construct two single-vertex sets whose Lorentz cones meet only at origin.
+v_a := elt(H, [Q!0, Q!0, Q!1]);
+v_b := elt(H, [Q!5, Q!5, Q!1]);
+C_a := Cone([cone_ray(v_a)]);
+C_b := Cone([cone_ray(v_b)]);
+C_ab := C_a meet C_b;
+printf "  Cone({v_a}) meet Cone({v_b}): dim=%o, #rays=%o\n",
+    Dimension(C_ab), #Rays(C_ab);
+if Dimension(C_ab) ne 0 then
+    printf "  FAIL: cone-level meet not trivial (dim=%o)\n", Dimension(C_ab);
+    nerr +:= 1;
+end if;
+
+// HypPol-level: a genuinely empty polyhedron {u0 >= 1} meet {u0 <= 0}.
+// (Earlier versions planted a stale cached polytope with a trivial cone on
+// the halfspaces of bubble(H); that region is nonempty, and is_empty now
+// decides from the halfspaces, not from a cached polytope -- he-p2hcnk.)
+R_ab := CoordinateRing(affine_space(H));
+P_ab := flat_halfspace(H, R_ab.1 - 1, 1) meet flat_halfspace(H, R_ab.1, -1);
+if is_empty(P_ab) then
+    printf "  pass: is_empty returns true on {u0>=1} meet {u0<=0}\n";
+else
+    printf "  FAIL: is_empty returned false on an empty polyhedron\n"; nerr +:= 1;
+end if;
+if not is_empty(bubble(H)) then
+    printf "  pass: is_empty returns false on bubble(H)\n";
+else
+    printf "  FAIL: is_empty returned true on bubble(H)\n"; nerr +:= 1;
+end if;
+
+//----------------------------------------------------------------------
+// B5  4D meet witness from trans's MRE.
+//      C1 = Cone(r_inf, r_0, r_1, r_i)        — Lorentz simplex
+//      C2 = Cone(r_inf, r_0, r_1, r_{1+i})
+//      C1 meet C2 has a 4th ray [2,1,1,0] that is in NEITHER generator list.
+//----------------------------------------------------------------------
+printf "--- B5: 4D meet — new ray [2,1,1,0] in C1 meet C2 ---\n";
+L4    := ToricLattice(4);
+r_inf := L4![1, 0, 0,  1];
+r_0   := L4![1, 0, 0, -1];
+r_1   := L4![2, 2, 0,  0];
+r_i   := L4![2, 0, 2,  0];
+r_1pi := L4![3, 2, 2,  1];
+
+C1_4d  := Cone([r_inf, r_0, r_1, r_i]);
+C2_4d  := Cone([r_inf, r_0, r_1, r_1pi]);
+M_4d   := C1_4d meet C2_4d;
+witness := L4![2,1,1,0];
+
+ray_seqs := [Eltseq(r) : r in Rays(M_4d)];
+printf "  Rays of meet: %o\n", ray_seqs;
+if [2,1,1,0] in ray_seqs then
+    printf "  pass: [2,1,1,0] appears among Rays(C1 meet C2)\n";
+else
+    printf "  FAIL: [2,1,1,0] missing from meet rays\n"; nerr +:= 1;
+end if;
+// The witness ray IS in both parents (by trans's MRE coefficients).
+if Cone([witness]) subset C1_4d and Cone([witness]) subset C2_4d then
+    printf "  pass: [2,1,1,0] ⊆ C1 and ⊆ C2 (verified via Cone subset)\n";
+else
+    printf "  FAIL: witness ray not in both parents\n"; nerr +:= 1;
+end if;
+
+//----------------------------------------------------------------------
+// B6  is_full fast-path (no halfspaces => is_empty false).
+//----------------------------------------------------------------------
+printf "--- B6: is_full + is_empty fast-paths ---\n";
+P_full := empty_polyhedron(H);   // misleadingly named: returns "all of H"
+if not is_full(P_full) then
+    printf "  FAIL: is_full(empty_polyhedron(H)) returned false\n"; nerr +:= 1;
+elif is_empty(P_full) then
+    printf "  FAIL: is_empty(all-of-H) returned true\n"; nerr +:= 1;
+else
+    printf "  pass: empty_polyhedron(H) is_full and not is_empty\n";
+end if;
+
+// (P1 subset full-H) trivially true.
+if (P1 subset P_full) then
+    printf "  pass: P1 ⊆ all-of-H\n";
+else
+    printf "  FAIL: (P1 subset full-H) returned false\n"; nerr +:= 1;
+end if;
+
+//----------------------------------------------------------------------
+// Summary
+//----------------------------------------------------------------------
+if nerr eq 0 then
+    printf "\nALL PASS\n";
+else
+    printf "\n%o FAILURES\n", nerr;
+    error "test-sub-issue-B-meet FAILED";
+end if;

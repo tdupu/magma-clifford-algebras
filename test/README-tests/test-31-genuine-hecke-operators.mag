@@ -1,0 +1,105 @@
+// test-31-genuine-hecke-operators.mag — README coverage for:
+//   "Genuine Hecke operators T_{(π,π')} (Adam Logan, issue #73)"
+//
+// Exercises four observations at level (4+7i) = (2+i)*(3+2i) in Z[i]:
+//  (1) product formula for eigenvalues at good primes
+//  (2) inert prime T_{(3,3)} = identity
+//  (3) non-commutativity at bad prime above 5
+//  (4) commutativity at good primes above 17 and 29
+//
+// Requires DATA/sl2/2.1. // SLOW — ~90s total.
+// Run from magma/test/README-tests/:  magma test-31-genuine-hecke-operators.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+ok, _ := OpenTest("../../DATA/sl2/2.1", "r");
+if not ok then "No SL2 data for 2.1; SKIP"; quit; end if;
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+cl_mag := get_algebra(clifford_algebra(clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+one    := cl_mag.1;  im := cl_mag.2;
+
+// Level (4+7i) = (2+i)*(3+2i), norm 65.
+alpha_level := M2 ! [4*one + 7*im, 0*one, 0*one, one];
+
+printf "Computing Gamma0(4+7i)... ";
+t0 := Cputime();
+G0, g0_map, _ := Gamma0_fp(SL2O, alpha_level);
+PSigma := SL2O`sl2_to_psl2_fp(g0_map(G0));
+printf "%.1o s\n", Cputime(t0);
+
+printf "Computing modular symbols... ";  // SLOW
+t0 := Cputime();
+MS    := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+manin := manin_symbols(MS);
+TFp, tf_map := FreeAbelianQuotient(manin);
+dim := Ngens(TFp);
+printf "%.1o s  (torsion-free rank = %o)\n", Cputime(t0), dim;
+
+Mn := MatrixAlgebra(Q, dim);
+
+function hmtf(alpha)
+    T    := hecke_matrix(MS, alpha);
+    rows := [];
+    for i in [1..dim] do
+        v := TFp.i;
+        Append(~rows, Eltseq(tf_map(manin ! Eltseq(Vector(Eltseq(v @@ tf_map)) * T))));
+    end for;
+    return Mn ! Matrix(rows);
+end function;
+
+// --- Obs (2): inert prime p=3 → T_{(3,3)} = identity ---
+printf "  T(3,3)... "; t0 := Cputime();
+H3_33 := hmtf(M2 ! [3*one, 0*one, 0*one, 3*one]);
+printf "%.1o s\n", Cputime(t0);
+assert H3_33 eq Mn ! 1;
+"  T(3,3) = I.  PASS";
+
+// --- Obs (3): bad prime π=2+i (divides level) → non-commutativity ---
+pi5  := 2*one + im;  pip5 := prime(pi5);
+printf "  T(2+i,2-i)... "; t0 := Cputime();
+H5_pp  := hmtf(M2 ! [pi5,  0*one, 0*one, pip5]);  // SLOW ~28s
+printf "%.1o s\n", Cputime(t0);
+printf "  T(2-i,2+i)... "; t0 := Cputime();
+H5_ppp := hmtf(M2 ! [pip5, 0*one, 0*one, pi5]);   // SLOW ~28s
+printf "%.1o s\n", Cputime(t0);
+assert H5_pp * H5_ppp - H5_ppp * H5_pp ne Mn ! 0;
+"  [T(2+i,2-i), T(2-i,2+i)] ne 0.  PASS";
+
+// --- Obs (4): good prime π=4+i (norm 17) → commutativity ---
+pi17 := 4*one + im;  pip17 := prime(pi17);
+printf "  T(4+i,1)... ";  t0 := Cputime();
+H17_1  := hmtf(M2 ! [pi17,  0*one, 0*one, one]);  // SLOW ~12s
+printf "%.1o s\n", Cputime(t0);
+printf "  T(4-i,1)... ";  t0 := Cputime();
+H17p_1 := hmtf(M2 ! [pip17, 0*one, 0*one, one]);  // SLOW ~12s
+printf "%.1o s\n", Cputime(t0);
+assert H17_1 * H17p_1 eq H17p_1 * H17_1;
+"  T(4+i,1) and T(4-i,1) commute.  PASS";
+
+// --- Obs (1): product formula — a_{4+i} * a_{4-i} via char poly ---
+x   := PolynomialRing(Q).1;
+cp17 := CharacteristicPolynomial(H17_1);
+cusp17, r17 := Quotrem(cp17, (x-18)^3);
+assert r17 eq 0;
+// cusp17 = x - 6, so a_{4+i} = 6.
+
+// Verified against Magma's BianchiCuspForms:
+Qi  := QuadraticField(-1);  Zi := MaximalOrder(Qi);
+bmf := BianchiCuspForms(Qi, ideal<Zi | Zi ! (4 + 7*Qi.1)>);
+if Dimension(bmf) gt 0 then
+    ev17  := Setseq(Eigenvalues(HeckeOperator(bmf, ideal<Zi | Zi ! (4+Qi.1)>)))[1][1];
+    ev17p := Setseq(Eigenvalues(HeckeOperator(bmf, ideal<Zi | Zi ! (4-Qi.1)>)))[1][1];
+    assert ev17 eq 6;
+    assert ev17p eq 0;
+    // product formula: a_{4+i} * a_{4-i} = 6 * 0 = 0
+    assert ev17 * ev17p eq 0;
+    "  Product formula a_{4+i}*a_{4-i} = 6*0 = 0 matches BianchiCuspForms.  PASS";
+end if;
+
+"";
+printf "test-31-genuine-hecke-operators.mag: OK\n";

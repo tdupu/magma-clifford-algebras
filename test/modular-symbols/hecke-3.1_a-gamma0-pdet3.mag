@@ -1,0 +1,121 @@
+// hecke-3.1_a-gamma0-pdet3.mag
+// Hecke eigenvalue computation for the Gamma0(pdet=3) subgroup of SL2(O)
+// where O is the 3.1_a quaternion order (disc = -1600 = -2^6 * 5^2).
+//
+// Subgroup: 3.1_a.m1600.160.80.1.100.10.1.1.3.1
+//   stored: hrank=1, index=40, manin=4, cusps=4
+//   defining element: diag(-3, -1)  (level_norm = 3)
+//
+// Bad primes (dividing disc = -1600): 2, 5  ->  T(2)=T(5)=0 expected.
+// Good primes tested: 3 (level prime), 7, 11, 13.
+//
+// Note: 3 exactly divides the level; its Hecke eigenvalue is the Atkin-Lehner sign.
+//
+// Run: cd magma/test && magma modular-symbols/hecke-3.1_a-gamma0-pdet3.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.1_a.m1600.160.80.1.100.10.1.1";
+gamma0_label := order_label * ".3.1";
+
+print "Loading SL2O for", order_label, "...";
+SL2O   := clifford_bianchi_group(order_label);
+O      := clifford_order(SL2O);
+cl     := get_clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+print "Loaded SL2O.";
+
+// Load the stored Gamma0 entry
+dir   := get_data_folder() * "gamma0/" * order_label * "/";
+fpath := dir * gamma0_label;
+print "Reading:", gamma0_label;
+X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+printf "  stored hrank=%o  index=%o  manin=%o  cusps=%o  level_norm=%o\n",
+    X`homological_rank, X`index, X`manin_rank, X`num_cusps, X`level_norm;
+
+// Reconstruct PSigma via Gamma0_fp
+print "Building Gamma0_fp ...";
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_     := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok;
+
+Gamma0_grp := d_entry["group"];
+incl       := d_entry["inclusion"];
+PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+printf "  Index(PSL2O, PSigma) = %o\n", Index(fp_group(SL2O), PSigma);
+
+// Verify hrank via relative_h1
+print "Computing relative_h1 ...";
+H1X, hrank := relative_h1(SL2O, PSigma);
+printf "  computed hrank = %o\n", hrank;
+
+// Modular symbols
+print "Building modular symbols (farey_cycles_v2) ...";
+MS    := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+MS_tf := manin_symbols_tf(MS);
+n     := TorsionFreeRank(MS_tf);
+nc    := #cusps(SL2O, PSigma);
+printf "  manin_rank=%o  num_cusps=%o  expected=%o\n", n, nc, hrank + nc - 1;
+assert n eq hrank + nc - 1;
+
+// Hecke operators
+// bad primes: 2, 5 (divide disc); level prime: 3; good primes: 7, 11, 13
+primes     := [2, 3, 5, 7, 11, 13];
+alpha_list := [Matrix(2, 2, [cl_mag | p, 0, 0, 1]) : p in primes];
+
+print "";
+print "=== Hecke matrices T(p) for p =", primes, " ===";
+Tmats := [];
+for k in [1..#alpha_list] do
+    T := hecke_matrix_tf(MS, alpha_list[k]);
+    printf "T(%o):\n%o\n", primes[k], T;
+    Append(~Tmats, T);
+end for;
+TmatsQ := [ChangeRing(M, Q) : M in Tmats];
+
+print "";
+print "=== Characteristic polynomials ===";
+facs := [];
+for k in [1..#primes] do
+    cp  := CharacteristicPolynomial(Tmats[k]);
+    fac := Factorization(cp);
+    Append(~facs, fac);
+    printf "CharPoly(T(%o)) = %o\n", primes[k], cp;
+    printf "Factored: ";
+    for f in fac do printf "(%o)^%o ", f[1], f[2]; end for;
+    printf "\n";
+end for;
+
+print "";
+print "=== Rational eigenvalues ===";
+for k in [1..#TmatsQ] do
+    printf "T(%o):", primes[k];
+    for f in facs[k] do
+        if Degree(f[1]) eq 1 then
+            ev := -Coefficient(f[1], 0);
+            es := Eigenspace(TmatsQ[k], ev);
+            printf " %o (mult %o/%o)", ev, f[2], Dimension(es);
+        end if;
+    end for;
+    printf "\n";
+end for;
+
+print "";
+print "=== Simultaneous eigenspaces ===";
+ces := CommonEigenspaces(TmatsQ);
+printf "Number of simultaneous eigenspaces: %o\n\n", #ces;
+for i in [1..#ces] do
+    E  := ces[i];
+    b  := Basis(E)[1];
+    j0 := Min({k : k in [1..n] | b[k] ne 0});
+    evs := [Sprintf("T(%o)=%o", primes[k], (b * TmatsQ[k])[j0] / b[j0]) : k in [1..#TmatsQ]];
+    printf "Space %o (dim %o): %o\n", i, Dimension(E), Join(evs, ", ");
+end for;
+
+quit;

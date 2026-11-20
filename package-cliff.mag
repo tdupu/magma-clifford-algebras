@@ -457,12 +457,13 @@ Coercion for Clifford algebras.
         end if;
         
     elif Type(x) eq CliffOrdElt then
-    
+
         vprintf Clifford, 6:"detected CliffOrdElt in coercion to CliffAlgElt...\n";
-        
-        y:=get_algebra_elt(x);
-        y:=x`elt;
-        return true,cliff_elt(cl,y);
+
+        // Convert via coordinates so cross-instance coercion works correctly.
+        // x`elt belongs to a possibly different AlgClff instance; using it
+        // directly in cliff_elt causes a segfault when the instances differ.
+        return IsCoercible(cl, Eltseq(x`elt));
         
     elif Type(x) eq SetCspCliffElt then
     
@@ -514,39 +515,6 @@ intrinsic 'in'(e::., C::CliffAlg) -> BoolElt
     
 end intrinsic;
 
-//#############################
-intrinsic IsCoercible(e::CliffAlgElt, O::CliffOrd) -> BoolElt, CliffOrdElt
-//#############################
-{This only works over Z because I am lazy}
-  if Parent(e) ne O`clifford_algebra then return false; end if;
-  bas := Basis(get_magma_order(O));
-  lat := LatticeWithBasis(Matrix(bas));
-  if IsCoercible(lat,Eltseq(e)) then
-    coords := Coordinates(lat!Eltseq(e));
-    o_elt := O!coords;
-    return true, o_elt;
-  else
-    return false;
-  end if;
-end intrinsic;
-
-//#############################
-intrinsic IsCoercible(e::AlgClffElt, O::CliffOrd) -> BoolElt, CliffOrdElt
-//#############################
-{}
-  return IsCoercible(O`clifford_algebra!e,O);
-end intrinsic;
-
-//#############################
-intrinsic 'in'(e::., O::CliffOrd) -> BoolElt
-//#############################
-{}
-  if e in O`clifford_algebra then
-    e0 := O`clifford_algebra!e;
-    return IsCoercible(e0,O);
-  else return false;
-  end if;
-end intrinsic;
 
 //#############################
 intrinsic '!'(R::Rng, x::CliffAlgElt) -> RngElt
@@ -770,7 +738,19 @@ end intrinsic;
 intrinsic '/'(x:: CliffAlgElt, y::CliffAlgElt) -> CliffAlgElt
 //#############################
 {Divide elements of Clifford algebra}
+  cls := [Parent(i): i in [x,y]];
+  require cls[1] eq cls[2]: "cannot divide elements of different algebras";
   return cliff_elt(Parent(x),(x`elt)*(y`elt)^-1);
+end intrinsic;
+
+//#############################
+intrinsic '/'(x:: CliffAlgElt, y::CliffOrdElt) -> CliffAlgElt
+//#############################
+{Divide elements of Clifford algebra}
+    cl := Parent(x);
+    mo := Parent(y);
+    require clifford_algebra(mo) eq cl: "elements must belong to the same algebra";
+    return x/cl!y;
 end intrinsic;
 
 //#############################
@@ -788,13 +768,41 @@ intrinsic '/'(x:: CliffOrdElt, y::CliffAlgElt) -> CliffAlgElt
   return cliff_elt(x`clifford_algebra,(x`clifford_algebra!x`elt)*(y`elt)^-1);
 end intrinsic;
 
+// this actually duplicates an intrinsic in package-order.mag, though I (AML)
+// think I prefer this one
+//#############################
+intrinsic '/'(x:: CliffOrdElt, y::CliffOrdElt) -> CliffAlgElt
+//#############################
+{Divide elements of Clifford algebra}
+	"dividing 1";
+    require Parent(x) eq Parent(y): "can't divide elements of different Clifford algebras";
+    cl := clifford_algebra(Parent(x));
+    return (cl!x)/(cl!y);
+end intrinsic;
+
+// AML: I changed this to return the quotient as an element in the algebra
+// rather than trying to return an element of the order and returning an error
+// if it's not there
 //#############################
 intrinsic '/'(x:: CliffOrdElt, y::RngElt) -> CliffAlgElt
 //#############################
 {Divide elements of Clifford algebra}
-    require y in x`clifford_algebra`base_ring: "denominator must be in the base ring";
-    return cliff_elt(x`clifford_algebra,(x`clifford_algebra!x`elt)*y^-1);
+    cl := Parent(x)`clifford_algebra;
+    require y in cl`base_ring: "denominator must be in the base ring";
+    return cl!x/cl!y;
 end intrinsic;
+
+//#############################
+intrinsic '/'(x:: RngElt, y::CliffOrdElt) -> CliffAlgElt
+//#############################
+{Divide elements of Clifford algebra}
+    cl := clifford_algebra(Parent(y));
+    try clx := cl!x;
+    catch e error "can't coerce the first argument into the algebra of the second";
+    end try;
+    return clx/y;
+end intrinsic;
+
 
 
 //#############################
@@ -846,7 +854,12 @@ end intrinsic;
 intrinsic 'eq'(y::CliffOrd,x::CliffOrd) -> BoolElt
 //#############################
 {}
-  return x`clifford_algebra eq y`clifford_algebra and Basis(get_magma_order(x)) eq Basis(get_magma_order(y));
+  // Compare basis element coordinates rather than the elements themselves:
+  // Basis() returns elements of possibly distinct Magma AlgClff instances,
+  // so direct sequence equality fails with "Incompatible sequences".
+  return x`clifford_algebra eq y`clifford_algebra and
+         [Eltseq(b) : b in Basis(get_magma_order(x))] eq
+         [Eltseq(b) : b in Basis(get_magma_order(y))];
 end intrinsic;
 
 //#############################
@@ -899,6 +912,31 @@ intrinsic size(x:: CliffAlgElt) -> RngElt
 //#############################
 {Euclidean norm for CliffAlgElt}
   return  Eltseq(x*bar(x))[1];
+end intrinsic;
+
+//#############################
+intrinsic lorentz_form_value(u :: CliffOrdElt) -> FldRatElt
+//#############################
+{
+Weighted quadratic form Q(u) for u = u_0 + u_1*I[1] + ... in Vec(O):
+    Q(u) = u_0^2 + a_1*u_1^2 + ... + a_d*u_d^2
+where a_k = -I[k]^2 (the generator weights; a_k > 0 for imaginary generators).
+
+Computed from the Vec-coordinates via vector() and squares().
+
+Examples: a^2 + b^2 for Gaussian (a_1=1); a^2 + 7*b^2 for Q(sqrt(-7)) (a_1=7).
+}
+    cl  := clifford_algebra(Parent(u));
+    v   := cl ! u;
+    sqs := squares(cl);      // [I[k]^2 : k=1..d], each negative integer
+    d   := #sqs;
+    // vector(v) returns [u_0, u_1, ..., u_d] in the basis {1, I[1], ..., I[d]}
+    vec := Eltseq(vector(v));
+    Q_u := vec[1]^2;
+    for k in [1..d] do
+        Q_u +:= (-sqs[k]) * vec[k+1]^2;
+    end for;
+    return Rationals() ! Q_u;
 end intrinsic;
 
 //#############################
@@ -1099,6 +1137,12 @@ intrinsic Matrix(x::RngIntElt,y::RngIntElt,seq::SeqEnum[CliffAlgElt]) -> AlgMatE
   return Matrix(x,y,[i`elt: i in seq]);
 end intrinsic;
 
+intrinsic Matrix(x::RngIntElt,y::RngIntElt,seq::SeqEnum[CliffOrdElt]) -> AlgMatElt
+//#############################
+{Make a matrix}
+  return Matrix(x,y,[i`elt: i in seq]);
+end intrinsic;
+
 intrinsic Matrix(seq::SeqEnum[SeqEnum[CliffAlgElt]]) -> AlgMatElt
 //#############################
 {Make a matrix}
@@ -1115,10 +1159,23 @@ intrinsic DiagonalMatrix(cl::CliffAlg,seq::SeqEnum[RngElt]) -> AlgMatElt
   return DiagonalMatrix([cl!i: i in seq]);
 end intrinsic;
 
+intrinsic DiagonalMatrix(ord::CliffOrd,seq::SeqEnum[RngElt]) -> AlgMatElt
+{}
+  cl := ord`clifford_algebra;
+  return DiagonalMatrix([cl!(ord!i): i in seq]);
+end intrinsic;
+
 intrinsic ScalarMatrix(x::RngIntElt,y::CliffAlgElt) -> AlgMatElt
 {Make a scalar matrix}
   require x ge 0: "Matrices may not have a negative number of rows.";
   return DiagonalMatrix([y^^x]);
+end intrinsic;
+
+intrinsic ScalarMatrix(x::RngIntElt,y::CliffOrdElt) -> AlgMatElt
+{Make a scalar matrix}
+  require x ge 0: "Matrices may not have a negative number of rows.";
+  cl := Parent(y)`clifford_algebra;
+  return DiagonalMatrix([cl!y^^x]);
 end intrinsic;
 
 intrinsic ScalarMatrix(cl::CliffAlg,x::RngIntElt,y::RngElt) -> AlgMatElt
@@ -1127,7 +1184,19 @@ intrinsic ScalarMatrix(cl::CliffAlg,x::RngIntElt,y::RngElt) -> AlgMatElt
   return DiagonalMatrix(cl,[y^^x]);
 end intrinsic;
 
+intrinsic ScalarMatrix(O::CliffOrd,x::RngIntElt,y::RngElt) -> AlgMatElt
+{Make a scalar matrix}
+  require x ge 0: "Matrices may not have a negative number of rows.";
+  cl := O`clifford_algebra;
+  return DiagonalMatrix(cl,[y^^x]);
+end intrinsic;
+
 intrinsic IdentityMatrix(y::CliffAlg,x::RngIntElt) -> AlgMatElt
+{Make an identity matrix}
+  return ScalarMatrix(x,y!1);
+end intrinsic;
+
+intrinsic IdentityMatrix(y::CliffOrd,x::RngIntElt) -> AlgMatElt
 {Make an identity matrix}
   return ScalarMatrix(x,y!1);
 end intrinsic;
@@ -1183,24 +1252,335 @@ end intrinsic;
 
 
 //##############################
-intrinsic clifford_adjoint(A::AlgMatElt) -> AlgMatElt
+intrinsic adjugate_cliff(A::AlgMatElt) -> AlgMatElt
 //##############################
 {
- The the clifford adjoint of a 2 by 2 matrix with AlgClffElt entries.
+ The Clifford adjugate of a 2x2 matrix with AlgClffElt entries:
+   [[a,b],[c,d]] -> [[d*,-b*],[-c*,a*]]
+ where x* denotes the Clifford reversal (star involution).
+ This is the unique contravariant involution satisfying A * adjugate_cliff(A) = pdet(A)*I.
+ Aliases: adj_mat, clifford_adjoint.
 }
-    m:=NumberOfRows(A);
-    n:=NumberOfColumns(A);
-    require m eq n: "need a square matrix.";
-    require n eq 2: "need a 2 by 2 matrix.";
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
     require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
-    
-    a:=A[1][1];
-    b:=A[1][1];
-    c:=A[1][1];
-    d:=A[1][1];
-    
-    rev_conj:=Matrix(2,2,[bar(a),bar(c),bar(b),bar(d)]);
-    return rev_conj;
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[star(d),-star(b),-star(c),star(a)]);
+end intrinsic;
+
+//##############################
+intrinsic clifford_adjoint(A::AlgMatElt) -> AlgMatElt
+//##############################
+{ Alias for adjugate_cliff. }
+    return adjugate_cliff(A);
+end intrinsic;
+
+//##############################
+intrinsic adj_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{ Alias for adjugate_cliff. }
+    return adjugate_cliff(A);
+end intrinsic;
+
+//##############################
+intrinsic tau_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ z*adj = tprime*adj (transported-reversal) of a 2x2 matrix:
+   [[a,b],[c,d]] -> [[d-bar, b-bar],[c-bar, a-bar]]
+ where x-bar = prime(star(x)) is Clifford conjugation.
+ Contravariant involution (z=tprime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[bar(d),bar(b),bar(c),bar(a)]);
+end intrinsic;
+
+//##############################
+intrinsic tstar(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ Transported-star of a 2x2 matrix with AlgClffElt entries:
+   [[a,b],[c,d]] -> [[a*,c*],[b*,d*]]
+ where x* denotes the Clifford reversal.
+ This is xy*adj in the canonical ordering (x=cartan, y=prime).
+ Contravariant involution. Alias: rt_mat.
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[star(a),star(c),star(b),star(d)]);
+end intrinsic;
+
+//##############################
+intrinsic rt_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{ Alias for tstar. }
+    return tstar(A);
+end intrinsic;
+
+//##############################
+intrinsic prime(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ Entry-wise grade involution (prime) of a 2x2 matrix with AlgClffElt entries:
+   [[a,b],[c,d]] -> [[a',b'],[c',d']]
+ Generator y of the covariant group G ~ (Z/2)^3. Alias: prime_mat.
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[prime(a),prime(b),prime(c),prime(d)]);
+end intrinsic;
+
+//##############################
+intrinsic prime_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{ Alias for prime(A::AlgMatElt). }
+    return prime(A);
+end intrinsic;
+
+//##############################
+intrinsic tprime(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ Transported-prime (sigma) involution of a 2x2 matrix with AlgClffElt entries:
+   [[a,b],[c,d]] -> [[a',-b'],[-c',d']]
+ Generator z of the covariant group G ~ (Z/2)^3. Alias: sigma_mat.
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[prime(a),-prime(b),-prime(c),prime(d)]);
+end intrinsic;
+
+//##############################
+intrinsic sigma_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{ Alias for tprime. }
+    return tprime(A);
+end intrinsic;
+
+//##############################
+intrinsic cartan_involution(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ Cartan involution of a 2x2 matrix with AlgClffElt entries:
+   [[a,b],[c,d]] -> [[d',-c'],[-b',a']]
+ Generator x of the covariant group G ~ (Z/2)^3. Alias: theta_mat.
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[prime(d),-prime(c),-prime(b),prime(a)]);
+end intrinsic;
+
+//##############################
+intrinsic theta_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{ Alias for cartan_involution. }
+    return cartan_involution(A);
+end intrinsic;
+
+// ---------------------------------------------------------------------------
+// The remaining intrinsics are products of generators in G x <adj>.
+// G = <cartan_involution, prime, tprime> ~ (Z/2)^3 (covariant group),
+// with generators x=cartan_involution, y=prime, z=tprime.
+// Canonical ordering: {1,x,y,z,xy,xz,yz,xyz} for covariant,
+//                     {adj, x*adj, y*adj, z*adj, xy*adj, xz*adj, yz*adj, xyz*adj} for contravariant.
+// ---------------------------------------------------------------------------
+
+//##############################
+intrinsic prime_sigma_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ yz = prime*tprime applied to a 2x2 matrix: [[a,b],[c,d]] -> [[a,-b],[-c,d]].
+ Covariant involution (y=prime, z=tprime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[a,-b,-c,d]);
+end intrinsic;
+
+//##############################
+intrinsic prime_theta_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ xy = cartan*prime applied to a 2x2 matrix: [[a,b],[c,d]] -> [[d,-c],[-b,a]].
+ Covariant involution (x=cartan, y=prime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[d,-c,-b,a]);
+end intrinsic;
+
+//##############################
+intrinsic sigma_theta_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ xz = cartan*tprime applied to a 2x2 matrix: [[a,b],[c,d]] -> [[d,c],[b,a]].
+ Covariant involution (x=cartan, z=tprime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[d,c,b,a]);
+end intrinsic;
+
+//##############################
+intrinsic prime_sigma_theta_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ xyz = cartan*prime*tprime applied to a 2x2 matrix: [[a,b],[c,d]] -> [[d',c'],[b',a']].
+ Covariant involution (x=cartan, y=prime, z=tprime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[prime(d),prime(c),prime(b),prime(a)]);
+end intrinsic;
+
+//##############################
+intrinsic prime_adj_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ y*adj = prime*adj applied to a 2x2 matrix: [[a,b],[c,d]] -> [[d-bar,-b-bar],[-c-bar,a-bar]].
+ Contravariant involution (y=prime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[bar(d),-bar(b),-bar(c),bar(a)]);
+end intrinsic;
+
+//##############################
+intrinsic prime_tau_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ yz*adj = prime*tprime*adj applied to a 2x2 matrix: [[a,b],[c,d]] -> [[d*,b*],[c*,a*]].
+ Contravariant involution (y=prime, z=tprime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[star(d),star(b),star(c),star(a)]);
+end intrinsic;
+
+//##############################
+intrinsic bar_transpose(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ Bar-transpose of a 2x2 matrix with AlgClffElt entries:
+   [[a,b],[c,d]] -> [[a-bar,c-bar],[b-bar,d-bar]]
+ where x-bar = prime(star(x)) is Clifford conjugation.
+ This is x*adj (x=cartan) in the canonical ordering. Contravariant involution.
+ Alias: theta_adj_mat.
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[bar(a),bar(c),bar(b),bar(d)]);
+end intrinsic;
+
+//##############################
+intrinsic theta_adj_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{ Alias for bar_transpose. }
+    return bar_transpose(A);
+end intrinsic;
+
+//##############################
+intrinsic sigma_theta_adj_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ xz*adj = cartan*tprime*adj applied to a 2x2 matrix: [[a,b],[c,d]] -> [[a*,-c*],[-b*,d*]].
+ Contravariant involution (x=cartan, z=tprime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[star(a),-star(c),-star(b),star(d)]);
+end intrinsic;
+
+//##############################
+intrinsic prime_sigma_theta_adj_mat(A::AlgMatElt) -> AlgMatElt
+//##############################
+{
+ xyz*adj = cartan*prime*tprime*adj applied to a 2x2 matrix:
+   [[a,b],[c,d]] -> [[a-bar,-c-bar],[-b-bar,d-bar]].
+ Contravariant involution (x=cartan, y=prime, z=tprime).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    a:=A[1][1]; b:=A[1][2]; c:=A[2][1]; d:=A[2][2];
+    return Matrix(2,2,[bar(a),-bar(c),-bar(b),bar(d)]);
+end intrinsic;
+
+// ---------------------------------------------------------------------------
+// Sequence intrinsics: return all images of A under a family of involutions.
+// Order is canonical and matches the (Z/2)^4 bit encoding (0000..1111).
+// ---------------------------------------------------------------------------
+
+//##############################
+intrinsic covariant_involution_generators(A::AlgMatElt) -> SeqEnum
+//##############################
+{
+ Returns [cartan_involution(A), prime(A), tprime(A)], the images of A under
+ the three generators x, y, z of the covariant group G ~ (Z/2)^3.
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    return [cartan_involution(A), prime(A), tprime(A)];
+end intrinsic;
+
+//##############################
+intrinsic contravariant_involution_generators(A::AlgMatElt) -> SeqEnum
+//##############################
+{
+ Returns [adjugate_cliff(A), bar_transpose(A), tstar(A)], the images of A under
+ adj (the fundamental contravariant), x*adj, and xy*adj.
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    return [adjugate_cliff(A), bar_transpose(A), tstar(A)];
+end intrinsic;
+
+//##############################
+intrinsic covariant_involutions(A::AlgMatElt) -> SeqEnum
+//##############################
+{
+ Returns the 8 images of A under the full covariant group G ~ (Z/2)^3,
+ in the canonical order [1, x, y, z, xy, xz, yz, xyz] where
+   x = cartan_involution, y = prime, z = tprime:
+   [id, cartan, prime, tprime, cartan*prime, cartan*tprime, prime*tprime, cartan*prime*tprime].
+ Here id means A itself (the identity involution).
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    return [A,
+            cartan_involution(A), prime(A), tprime(A),
+            prime_theta_mat(A), sigma_theta_mat(A), prime_sigma_mat(A),
+            prime_sigma_theta_mat(A)];
+end intrinsic;
+
+//##############################
+intrinsic contravariant_involutions(A::AlgMatElt) -> SeqEnum
+//##############################
+{
+ Returns the 8 images of A under the full G-orbit of contravariant involutions,
+ in the canonical order [adj, x*adj, y*adj, z*adj, xy*adj, xz*adj, yz*adj, xyz*adj]
+ where x=cartan_involution, y=prime, z=tprime:
+   [adj, x*adj=bar_transpose, y*adj=prime_adj, z*adj=tau,
+    xy*adj=tstar, xz*adj=sigma_theta_adj, yz*adj=prime_tau, xyz*adj=prime_sigma_theta_adj].
+}
+    require NumberOfRows(A) eq 2 and NumberOfColumns(A) eq 2: "need a 2 by 2 matrix.";
+    require Type(A[1][1]) eq AlgClffElt: "need matrix of AlgClffElt entries.";
+    return [adjugate_cliff(A),
+            bar_transpose(A), prime_adj_mat(A), tau_mat(A),
+            tstar(A), sigma_theta_adj_mat(A), prime_tau_mat(A),
+            prime_sigma_theta_adj_mat(A)];
 end intrinsic;
 
 
@@ -1384,6 +1764,14 @@ intrinsic cliff2x2(X::CliffAlg,x::AlgMatElt[AlgClff]) -> Cliff2x2
 end intrinsic;
 
 //#######################
+intrinsic cliff2x2(x::AlgMatElt[AlgClff]) -> Cliff2x2
+//#######################
+{Make a matrix}
+  cl := BaseRing(x);
+  return cliff2x2(cl,[cl!i: i in Eltseq(x)]);
+end intrinsic;
+
+//#######################
 intrinsic identity_2x2(X::CliffAlg,x::AlgMatElt[AlgClff]) -> Cliff2x2
 //#######################
 {Make identity matrix}
@@ -1477,7 +1865,7 @@ intrinsic '^'(m::Cliff2x2, n::RngIntElt) -> Cliff2x2
   if n lt 0 then
     return cliff2x2(cl,(m`mat^-1)^(-n));
   elif n eq 0 then
-    return cliff2x2(cl,[m`alg|1,0,0,1]);
+    return cliff2x2([m`alg|1,0,0,1]);
   else
     return cliff2x2(cl,m`mat^n);
   end if;

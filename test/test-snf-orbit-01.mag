@@ -1,0 +1,100 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+cl := clifford_algebra(Q, [-1,-1]);
+ords := load_clifford_orders(cl);
+O := ords[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+time load_gamma0_data(SL2O);
+
+lvls_by_det := levels_by_det(SL2O);
+integer_levels := Sort([k : k in Keys(lvls_by_det) | k ge 1]);
+clifford_units, _, _, _ := units(O);
+
+// Full orbit under all 576 pairs (u,v) in U x U.
+function full_orbit(D)
+    orb := {};
+    for u in clifford_units do
+        for v in clifford_units do
+            Include(~orb, rotation_matrix(u) * D * rotation_matrix(v));
+        end for;
+    end for;
+    return orb;
+end function;
+
+// Left orbit: vary u, fix v = identity.
+function left_orbit(D)
+    orb := {};
+    Id := IdentityMatrix(cl, 2);
+    for u in clifford_units do
+        Include(~orb, rotation_matrix(u) * D * Id);
+    end for;
+    return orb;
+end function;
+
+// Right orbit: fix u = identity, vary v.
+function right_orbit(D)
+    orb := {};
+    Id := IdentityMatrix(cl, 2);
+    for v in clifford_units do
+        Include(~orb, Id * D * rotation_matrix(v));
+    end for;
+    return orb;
+end function;
+
+// Diagonal orbit: (u,v) = (u, u) -- same unit on both sides.
+// Acts as rotation_matrix(u) * D * rotation_matrix(u).
+function diag_orbit(D)
+    orb := {};
+    for u in clifford_units do
+        Include(~orb, rotation_matrix(u) * D * rotation_matrix(u));
+    end for;
+    return orb;
+end function;
+
+// -----------------------------------------------------------------------
+// Pick one representative SNF from each of three different pdet classes.
+// We use pdet = 2, 3, 5 (the first three distinct prime levels).
+// -----------------------------------------------------------------------
+test_dets := [2, 3, 5];
+test_alphas := [];
+for n in test_dets do
+    if IsDefined(lvls_by_det, n) and #lvls_by_det[n] gt 0 then
+        alpha := Eltseq(lvls_by_det[n])[1];
+        D, _, _ := smith_normal_form(alpha, O);
+        Append(~test_alphas, <n, D>);
+    end if;
+end for;
+
+print "== Orbit size tests ==";
+print "";
+print "Full orbit has size = |U x U| / |Stab(D)| = 576 / 24 = 24 (by Proposition snf-fiber-size).";
+print "";
+
+for pair in test_alphas do
+    n := pair[1];
+    D := pair[2];
+    d11 := Eltseq(get_order_coordinates(O ! cl!(D[1][1])));
+    d22 := Eltseq(get_order_coordinates(O ! cl!(D[2][2])));
+    print "pdet =", n, ": D[1][1] coords =", d11, ", D[2][2] coords =", d22;
+
+    F := full_orbit(D);
+    L := left_orbit(D);
+    R := right_orbit(D);
+    Dg := diag_orbit(D);
+
+    print "  |full orbit|  =", #F;
+    print "  |left orbit|  =", #L, "  (left-only: rotation_matrix(u) * D)";
+    print "  |right orbit| =", #R, "  (right-only: D * rotation_matrix(v))";
+    print "  |diag orbit|  =", #Dg, "  (diagonal: rotation_matrix(u) * D * rotation_matrix(u))";
+    print "  left orbit  == full orbit:", L eq F;
+    print "  right orbit == full orbit:", R eq F;
+    print "  diag orbit  == full orbit:", Dg eq F;
+    print "";
+end for;
+
+print "Done.";

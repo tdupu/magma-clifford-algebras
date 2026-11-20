@@ -1,0 +1,244 @@
+// test-335-look-here-batch-100-03.mag
+//
+// Diagnostic for STILL-BAD entries after LOOK HERE perm^-1 fix (hecke#335).
+//
+// PASS 1  Same fast corrupt check as -02 (break on first fail, collect labels).
+//
+// PASS 2  For each corrupt entry apply LOOK HERE (perm^-1).
+//         If STILL-BAD, also try the perm direction and print:
+//           - perm, ng, #rels
+//           - first failing relator word (both directions)
+//           - the actual matrix evaluate_relation returns
+//           - eq one / eq minus_one checks
+//
+// Run from magma/test/:
+//   magma test-335-look-here-batch-100-03.mag
+//
+// Optional env:
+//   CORPUS=<path>   (default: ../make/one-offs/logs/gamma0-repair-sample-100.txt)
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ============================================================
+// Parse corpus
+// ============================================================
+corpus_path := Trim(GetEnv("CORPUS"));
+if corpus_path eq "" then
+    corpus_path := "../make/one-offs/logs/gamma0-repair-sample-100.txt";
+end if;
+
+raw := Pipe("awk 'NF && $0 !~ /^#/ {print $1, $2}' " * corpus_path, "");
+entries := [];
+for line in Split(raw, "\n") do
+    s := Trim(line);
+    if #s eq 0 then continue; end if;
+    parts := Split(s, " ");
+    if #parts lt 2 then continue; end if;
+    Append(~entries, <Trim(parts[1]), Trim(parts[2])>);
+end for;
+
+printf "test-335-look-here-batch-100-03.mag\n";
+printf "Corpus: %o  (%o entries)\n\n", corpus_path, #entries;
+
+// Field indices (same logic as certify fast path)
+legacy_attrs := Sort(["abelianization", "defining_element", "defining_element_label",
+    "fp_coset_representatives", "fp_generators", "index", "label",
+    "level_norm", "matrix_coset_representatives", "matrix_generators",
+    "order", "rank", "relations", "timing"]);
+new_attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+
+sl2o_cache := AssociativeArray();
+
+// ============================================================
+// PASS 1 — fast raw-line reader, break on first relator failure.
+// ============================================================
+printf "=== PASS 1: mark CORRUPT ===\n";
+
+n_clean := 0; n_corrupt := 0; n_p1_err := 0;
+corrupt_list := [];   // sequence of <order_label, item_label>
+
+for ent in entries do
+    order_lbl := ent[1]; item_lbl := ent[2];
+
+    if not IsDefined(sl2o_cache, order_lbl) then
+        try
+            sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+        catch err
+            printf "[P1-ERROR] %o order_load=%o\n", item_lbl, err`Object;
+            n_p1_err +:= 1; continue;
+        end try;
+    end if;
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    mat_gens := []; rels := [];
+    try
+        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        raw_line := Split(Read(fpath), "\n")[1];
+        data     := Split(raw_line, "|" : IncludeEmpty := true);
+        if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
+        mat_idx  := Index(attrs, "matrix_generators");
+        rel_idx  := Index(attrs, "relations");
+        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        rels     := LoadJsonb(data[rel_idx]);
+    catch err
+        printf "[P1-ERROR] %o read=%o\n", item_lbl, err`Object;
+        n_p1_err +:= 1; continue;
+    end try;
+
+    if #mat_gens eq 0 then
+        printf "[P1-ERROR] %o no_mat_gens\n", item_lbl;
+        n_p1_err +:= 1; continue;
+    end if;
+
+    one := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+    is_ok := true;
+    for ri in [1..#rels] do
+        w := [Integers() ! x : x in rels[ri]];
+        m := (#w eq 0) select one else evaluate_relation(mat_gens, w);
+        if not (m eq one or m eq minus_one) then is_ok := false; break; end if;
+    end for;
+
+    if is_ok then
+        printf "[CLEAN]   %o\n", item_lbl;
+        n_clean +:= 1;
+    else
+        n_corrupt +:= 1;
+        Append(~corrupt_list, <order_lbl, item_lbl>);
+    end if;
+end for;
+
+printf "\nPASS 1: %o CLEAN / %o CORRUPT", n_clean, n_corrupt;
+if n_p1_err gt 0 then printf " / %o ERRORS", n_p1_err; end if;
+printf "\n\n";
+
+// ============================================================
+// PASS 2 + DIAG — LOOK HERE perm^-1; diagnose STILL-BAD.
+//
+// For STILL-BAD entries print:
+//   perm, ng, #rels
+//   perm^-1 direction: first failing relator word + evaluate_relation result
+//   perm direction:    first failing relator word + evaluate_relation result (or FIXED)
+// ============================================================
+printf "=== PASS 2 + DIAG: LOOK HERE both directions ===\n\n";
+
+n_fixed := 0; n_still_bad := 0; n_p2_skip := 0;
+
+for ent in corrupt_list do
+    order_lbl := ent[1]; item_lbl := ent[2];
+
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    // Re-read (fast single raw line)
+    mat_gens := []; rels := [];
+    try
+        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        raw_line := Split(Read(fpath), "\n")[1];
+        data     := Split(raw_line, "|" : IncludeEmpty := true);
+        if #data eq 14 then attrs := legacy_attrs; else attrs := new_attrs; end if;
+        mat_idx  := Index(attrs, "matrix_generators");
+        rel_idx  := Index(attrs, "relations");
+        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[mat_idx]));
+        rels     := LoadJsonb(data[rel_idx]);
+    catch err
+        printf "[P2-SKIP] %o read=%o\n", item_lbl, err`Object;
+        n_p2_skip +:= 1; continue;
+    end try;
+
+    ng := #mat_gens;
+    if ng eq 0 then
+        printf "[P2-SKIP] %o no_mat_gens\n", item_lbl;
+        n_p2_skip +:= 1; continue;
+    end if;
+
+    one := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+
+    // Rebuild G from stored relations
+    F    := FreeGroup(ng);
+    G, _ := quo< F | rels >;
+
+    // sigma_bad guard
+    sigma_bad := false;
+    for g in Generators(G) do
+        e2 := Eltseq(g);
+        if #e2 ne 1 or e2[1] le 0 or e2[1] gt ng then
+            sigma_bad := true; break;
+        end if;
+    end for;
+    if sigma_bad then
+        printf "[P2-SKIP] %o sigma_bad\n", item_lbl;
+        n_p2_skip +:= 1; continue;
+    end if;
+
+    // LOOK HERE (verbatim from notebook)
+    gens      := [G.i : i in [1..Ngens(G)]];
+    perm      := SymmetricGroup(ng) ! [Index(gens, g) : g in Generators(G)];
+    mat_gens1 := [mat_gens[i^(perm^-1)] : i in [1..ng]];  // perm^-1 reindex
+    mat_gens2 := [mat_gens[i^perm]       : i in [1..ng]];  // perm reindex
+
+    // Check perm^-1 direction
+    is_fixed1  := true;
+    fail_ri1   := 0; fail_w1 := [Integers() | ]; fail_m1 := one;
+    for ri in [1..#rels] do
+        w := [Integers() ! x : x in rels[ri]];
+        m := (#w eq 0) select one else evaluate_relation(mat_gens1, w);
+        if not (m eq one or m eq minus_one) then
+            is_fixed1 := false; fail_ri1 := ri; fail_w1 := w; fail_m1 := m; break;
+        end if;
+    end for;
+
+    // Check perm direction
+    is_fixed2  := true;
+    fail_ri2   := 0; fail_w2 := [Integers() | ]; fail_m2 := one;
+    for ri in [1..#rels] do
+        w := [Integers() ! x : x in rels[ri]];
+        m := (#w eq 0) select one else evaluate_relation(mat_gens2, w);
+        if not (m eq one or m eq minus_one) then
+            is_fixed2 := false; fail_ri2 := ri; fail_w2 := w; fail_m2 := m; break;
+        end if;
+    end for;
+
+    if is_fixed1 then
+        printf "[FIXED]     %o\n", item_lbl;
+        n_fixed +:= 1;
+    else
+        printf "[STILL-BAD] %o\n", item_lbl;
+        printf "  perm    = %o\n", perm;
+        printf "  ng      = %o,  #rels = %o\n", ng, #rels;
+        printf "  Generators(G) Eltseqs: %o\n",
+            [[Integers() ! x : x in Eltseq(g)] : g in Generators(G)];
+
+        printf "  -- perm^-1 direction --\n";
+        printf "  fail_rel  = %o\n", fail_ri1;
+        printf "  fail_word = %o\n", fail_w1;
+        printf "  eq  one   = %o\n", fail_m1 eq one;
+        printf "  eq -one   = %o\n", fail_m1 eq minus_one;
+        printf "  matrix    =\n%o\n", fail_m1;
+
+        printf "  -- perm direction --\n";
+        if is_fixed2 then
+            printf "  FIXED (all %o relators pass)\n", #rels;
+        else
+            printf "  fail_rel  = %o\n", fail_ri2;
+            printf "  fail_word = %o\n", fail_w2;
+            printf "  eq  one   = %o\n", fail_m2 eq one;
+            printf "  eq -one   = %o\n", fail_m2 eq minus_one;
+            printf "  matrix    =\n%o\n", fail_m2;
+        end if;
+        printf "\n";
+        n_still_bad +:= 1;
+    end if;
+end for;
+
+printf "PASS 2 TOTAL: %o FIXED / %o STILL-BAD / %o SKIPPED\n\n",
+    n_fixed, n_still_bad, n_p2_skip;
+printf "test-335-look-here-batch-100-03.mag: DONE\n";

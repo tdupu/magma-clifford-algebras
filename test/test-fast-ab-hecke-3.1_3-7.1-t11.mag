@@ -1,0 +1,376 @@
+/*
+test-fast-ab-hecke-3.1_3-7.1-t11.mag
+
+Fast Hecke operators on the torsion-free abelianization of
+
+  Gamma0 label: 3.1_3.m144.48.24.1.9.3.1.1.7.1
+
+This test is intentionally abelianization-only.  It avoids modular symbols,
+Magma meet, and formal-subgroup Todd-Coxeter enumeration.
+
+Fast route used:
+  1. load_Gamma0_fp_from_label reads the one stored Gamma0 record.
+  2. The stored right_transversal_matrix for Gamma0(D) builds the ambient
+     coset table via coset_table(SL2O, D, T), then package-magma-fixes
+     presentation() builds a standalone GrpFP for AbelianQuotient.
+  3. For T_p, the intersection Gamma0(D) cap Gamma0(diag(1,p)) is computed
+     as the orbit of Gamma0(D) on the stored right transversal for
+     Gamma0(diag(1,p)).  This uses stored transversals instead of
+     right_transversal_matrices(..., G1_test) or Magma meet.
+
+The level pdet is 7, so p=2,3,5,11 are good primes even though 2 and 3 divide
+the order discriminant.  p=7 is deliberately skipped.
+
+Run from magma/test/:
+  magma test-fast-ab-hecke-3.1_3-7.1-t11.mag
+*/
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+ORDER_LABEL  := "3.1_3.m144.48.24.1.9.3.1.1";
+GAMMA0_LABEL := "3.1_3.m144.48.24.1.9.3.1.1.7.1";
+GOOD_PS      := [2, 3, 5, 11];
+
+printf "=== fast abelianization Hecke test ===\n";
+printf "order  = %o\n", ORDER_LABEL;
+printf "Gamma0 = %o\n\n", GAMMA0_LABEL;
+
+SL2O   := clifford_bianchi_group(ORDER_LABEL);
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+G      := fp_group(SL2O);
+
+function coerce_mats(M2, S)
+    return [M2 ! Eltseq(M) : M in S];
+end function;
+
+function gamma0_record_and_key(SL2O, label)
+    O_loc      := clifford_order(SL2O);
+    cl_mag_loc := get_algebra(get_clifford_algebra(O_loc));
+    M2_loc     := MatrixAlgebra(cl_mag_loc, 2);
+    fpath      := get_lmfdb_gamma0_path(O_loc) * label;
+    ok_f, _    := OpenTest(fpath, "r");
+    error if not ok_f, "missing Gamma0 data file: " * fpath;
+
+    X     := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_raw := dejsonify_matrix(cl_mag_loc, X`defining_element);
+    D     := M2_loc ! [D_raw[i][j] : i in [1..2], j in [1..2]];
+    D_can, _, _ := smith_normal_form_canonical(D, O_loc);
+    return X, D_can;
+end function;
+
+function transversal_with_identity_first(SL2O, alpha, T_in)
+    T   := T_in;
+    mem := Gamma0_mat_test(SL2O, alpha);
+    id  := T[1]^0;
+    pos := 0;
+    for i in [1..#T] do
+        if mem(T[i]) then
+            pos := i;
+            break;
+        end if;
+    end for;
+    error if pos eq 0, "stored transversal has no representative of the identity coset";
+    T[pos] := id;
+    if pos ne 1 then
+        tmp := T[1];
+        T[1] := T[pos];
+        T[pos] := tmp;
+    end if;
+    return T;
+end function;
+
+function gamma0_diag_1_p_mat_test(SL2O, p)
+    O_loc := clifford_order(SL2O);
+    return func<m | (m[2][1] / p) in O_loc>;
+end function;
+
+function transversal_with_identity_first_mem(mem, T_in)
+    T   := T_in;
+    id  := T[1]^0;
+    pos := 0;
+    for i in [1..#T] do
+        if mem(T[i]) then
+            pos := i;
+            break;
+        end if;
+    end for;
+    error if pos eq 0, "stored transversal has no representative of the identity coset";
+    T[pos] := id;
+    if pos ne 1 then
+        tmp := T[1];
+        T[1] := T[pos];
+        T[pos] := tmp;
+    end if;
+    return T;
+end function;
+
+function psl_transversal_paths_from_ct(SL2O, ct, n)
+    G_loc := fp_group(SL2O);
+    ng    := Ngens(G_loc);
+    tv    := [<G_loc.0, [Z|]> : i in [1..n]];
+    seen  := {1};
+    queue := [1];
+
+    while #queue gt 0 do
+        i := queue[1];
+        Remove(~queue, 1);
+        for j in [1..ng] do
+            ni := i^ct[j];
+            if ni notin seen then
+                Include(~seen, ni);
+                tv[ni] := <tv[i][1] * G_loc.j, Append(tv[i][2], j)>;
+                Append(~queue, ni);
+            end if;
+        end for;
+    end while;
+
+    assert #seen eq n;
+    return tv;
+end function;
+
+function stored_gamma0_presentation_data(SL2O, D, T)
+    ct      := coset_table(SL2O, D, T);
+    tv      := psl_transversal_paths_from_ct(SL2O, ct, #T);
+    test_fp := PGamma0_fp_test(SL2O, D);
+    pres, _, rewrite := presentation(fp_group(SL2O), ct, tv, test_fp);
+    return pres, rewrite, ct, tv;
+end function;
+
+function ensure_exact_gamma0_entry(SL2O, delta)
+    // Load the canonical stored prime-level row, then let Gamma0_fp Case A
+    // derive the exact Gamma0(delta) row by conjugating the stored transversal.
+    _, _, _ := load_Gamma0_fp(SL2O, delta);
+    if not IsDefined(SL2O`gamma0fp_dict, delta) then
+        _, _, _ := Gamma0_fp(SL2O, delta);
+    end if;
+    assert IsDefined(SL2O`gamma0fp_dict, delta);
+    return delta;
+end function;
+
+function coset_table_from_stored_transversal(SL2O, mem, T)
+    mat_gens := matrix_generators(SL2O);
+    n        := #T;
+    Sn       := SymmetricGroup(n);
+    T_inv    := [t^(-1) : t in T];
+    rows     := [];
+
+    for g in mat_gens do
+        row := [Z|];
+        for i in [1..n] do
+            M := T[i] * g;
+            found := 0;
+            for k in [1..n] do
+                if mem(M * T_inv[k]) then
+                    found := k;
+                    break;
+                end if;
+            end for;
+            assert found ne 0;
+            Append(~row, found);
+        end for;
+        Append(~rows, Sn ! row);
+    end for;
+
+    return rows;
+end function;
+
+function relative_transversal_from_stored_delta(SL2O, Sigma_gens, delta, p)
+    delta_key := ensure_exact_gamma0_entry(SL2O, delta);
+    d_delta   := SL2O`gamma0fp_dict[delta_key];
+    mem_delta := gamma0_diag_1_p_mat_test(SL2O, p);
+    T_delta   := coerce_mats(M2, d_delta["right_transversal_matrix"]);
+    T_delta   := transversal_with_identity_first_mem(mem_delta, T_delta);
+    assert mem_delta(T_delta[1]);
+
+    ct_delta := coset_table_from_stored_transversal(SL2O, mem_delta, T_delta);
+    G_loc    := fp_group(SL2O);
+
+    id_mat := Sigma_gens[1]^0;
+
+    all_gens := Sigma_gens cat [g^(-1) : g in Sigma_gens];
+    all_words := [Eltseq(G_loc ! matrix_to_fp_element(SL2O, g)) : g in all_gens];
+    function apply_delta_word(i, word)
+        idx := i;
+        for letter in word do
+            if letter gt 0 then
+                idx := idx ^ ct_delta[letter];
+            else
+                idx := idx ^ (ct_delta[-letter]^(-1));
+            end if;
+        end for;
+        return idx;
+    end function;
+    delta_actions := [
+        [Z | apply_delta_word(i, all_words[j]) : i in [1..#T_delta]]
+        : j in [1..#all_gens]
+    ];
+
+    idx_to_pos := AssociativeArray();
+    idx_to_pos[1] := 1;
+    T_rel := [id_mat];
+    T_rel_delta_idx := [Z | 1];
+    ct_rel := [[Z|] : i in [1..#all_gens]];
+    queue := [1];
+
+    while #queue gt 0 do
+        pos := queue[1];
+        Remove(~queue, 1);
+        for j in [1..#all_gens] do
+            g   := all_gens[j];
+            im  := T_rel[pos] * g;
+            idx := delta_actions[j][T_rel_delta_idx[pos]];
+            if not IsDefined(idx_to_pos, idx) then
+                Append(~T_rel, im);
+                Append(~T_rel_delta_idx, idx);
+                idx_to_pos[idx] := #T_rel;
+                Append(~queue, #T_rel);
+                for k in [1..#all_gens] do
+                    Append(~ct_rel[k], 0);
+                end for;
+            end if;
+            while #ct_rel[j] lt pos do
+                Append(~ct_rel[j], 0);
+            end while;
+            ct_rel[j][pos] := idx_to_pos[idx];
+        end for;
+    end while;
+
+    return T_rel, ct_rel, #T_delta;
+end function;
+
+function rational_eigenvalues(M)
+    cp  := CharacteristicPolynomial(ChangeRing(M, Q));
+    fac := Factorisation(cp);
+    evs := [];
+    for f in fac do
+        if Degree(f[1]) eq 1 then
+            lam := -Coefficient(f[1], 0) / Coefficient(f[1], 1);
+            for i in [1..f[2]] do
+                Append(~evs, lam);
+            end for;
+        end if;
+    end for;
+    return Sort(evs), cp;
+end function;
+
+X, D := gamma0_record_and_key(SL2O, GAMMA0_LABEL);
+_, _, _ := load_Gamma0_fp_from_label(SL2O, GAMMA0_LABEL);
+assert IsDefined(SL2O`gamma0fp_dict, D);
+
+d := SL2O`gamma0fp_dict[D];
+d["matrix_generators"]        := coerce_mats(M2, d["matrix_generators"]);
+d["right_transversal_matrix"] := coerce_mats(M2, d["right_transversal_matrix"]);
+SL2O`gamma0fp_dict[D] := d;
+
+level_pdet := Z ! Eltseq(pdet(D))[1];
+printf "loaded index=%o pdet=%o stored_ab_rank=%o hom_rank=%o cusps=%o\n",
+    d["index"], level_pdet, X`rank, X`homological_rank, X`num_cusps;
+assert level_pdet eq 7;
+assert #d["right_transversal_matrix"] eq d["index"];
+
+printf "building standalone Gamma0 presentation from stored right transversal ...\n";
+T_base := transversal_with_identity_first(SL2O, D, d["right_transversal_matrix"]);
+tp := Cputime();
+pres, rewrite, ct_base, tv_base := stored_gamma0_presentation_data(SL2O, D, T_base);
+printf "  presentation gens=%o cosets=%o step=%.2os total=%.2os\n",
+    Ngens(pres), #tv_base, Cputime(tp), Cputime(T0);
+
+printf "abelianizing standalone presentation ...\n";
+ta := Cputime();
+pres_ab, to_pres_ab := AbelianQuotient(pres);
+r := TorsionFreeRank(pres_ab);
+Ators := TorsionSubgroup(pres_ab);
+Btf, pi := pres_ab / Ators;
+printf "  AQInvariants=%o tf_rank=%o step=%.2os total=%.2os\n",
+    AQInvariants(pres), r, Cputime(ta), Cputime(T0);
+if Type(X`rank) ne NoneType then
+    assert r eq X`rank;
+end if;
+
+function phi_mat(mat)
+    fp_w := matrix_to_fp_element(SL2O, mat);
+    word, tail := rewrite(G ! fp_w);
+    assert tail[1] eq G.0;
+    if #word eq 0 then
+        return Zero(Btf);
+    end if;
+    pres_elt := &*[pres.(word[i]) : i in [1..#word]];
+    return pi(to_pres_ab(pres_elt));
+end function;
+
+Sigma_gens := d["matrix_generators"];
+ng_sigma   := #Sigma_gens;
+U_cols := [Eltseq(Btf ! phi_mat(g)) : g in Sigma_gens];
+U := ChangeRing(Transpose(Matrix(Z, ng_sigma, r, &cat U_cols)), Q);
+assert Rank(U * Transpose(U)) eq r;
+
+function hecke_ab_fast_from_stored_transversals(p)
+    alpha := M2 ! [cl_mag | p, 0, 0, 1];
+    delta := M2 ! [cl_mag | 1, 0, 0, p];
+    alpha_inv := alpha^(-1);
+
+    T_rel, ct_rel, ambient_delta_index :=
+        relative_transversal_from_stored_delta(SL2O, Sigma_gens, delta, p);
+    T_rel_inv := [t^(-1) : t in T_rel];
+
+    V_cols := [];
+    mem_D := Gamma0_mat_test(SL2O, D);
+    for j in [1..ng_sigma] do
+        v_j := Zero(Btf);
+        g_j := Sigma_gens[j];
+        for k in [1..#T_rel] do
+            prod := T_rel[k] * g_j;
+            kk := ct_rel[j][k];
+            assert kk ne 0;
+            h  := prod * T_rel_inv[kk];
+            c_h := alpha * h * alpha_inv;
+            assert mem_D(c_h);
+            v_j +:= phi_mat(c_h);
+        end for;
+        Append(~V_cols, Eltseq(Btf ! v_j));
+    end for;
+
+    V   := ChangeRing(Transpose(Matrix(Z, ng_sigma, r, &cat V_cols)), Q);
+    Ut  := Transpose(U);
+    H   := V * Ut * (U * Ut)^(-1);
+    return H, #T_rel, ambient_delta_index;
+end function;
+
+Hs := AssociativeArray();
+for p in GOOD_PS do
+    assert GCD(p, level_pdet) eq 1;
+    printf "\ncomputing T_%o using stored-transversal intersections ...\n", p;
+    th := Cputime();
+    H, rel_deg, ambient_deg := hecke_ab_fast_from_stored_transversals(p);
+    Hs[p] := H;
+    evs, cp := rational_eigenvalues(H);
+    printf "  relative_degree=%o ambient_delta_index=%o step=%.2os total=%.2os\n",
+        rel_deg, ambient_deg, Cputime(th), Cputime(T0);
+    printf "  T_%o = %o\n", p, H;
+    printf "  charpoly(T_%o) = %o\n", p, cp;
+    printf "  rational eigenvalues(T_%o) = %o\n", p, evs;
+end for;
+
+printf "\nchecking good-prime commutativity on Gamma0(D)^ab_tf ...\n";
+for i in [1..#GOOD_PS] do
+    for j in [i+1..#GOOD_PS] do
+        p := GOOD_PS[i];
+        q := GOOD_PS[j];
+        C := Hs[p] * Hs[q] - Hs[q] * Hs[p];
+        printf "  [T_%o,T_%o] zero=%o\n", p, q, IsZero(C);
+        assert IsZero(C);
+    end for;
+end for;
+
+printf "\nskipped T_7 because 7 divides the Gamma0 level pdet.\n";
+printf "test-fast-ab-hecke-3.1_3-7.1-t11.mag: OK  CPU=%.2os\n", Cputime(T0);
+quit;

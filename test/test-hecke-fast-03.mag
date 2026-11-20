@@ -1,0 +1,165 @@
+// test-hecke-fast-03.mag
+//
+// Performance benchmark: fast Hecke paths on 3.2_6 (Hurwitz).
+// Loads a single Gamma0 entry (first prime-level_norm file) to avoid the
+// multi-minute load_gamma0_data call. Uses beta = alpha0 so only one dict
+// entry is needed.
+//
+// No assumption is made about |T| (no classical-formula expectation).
+// Correctness against the slow path is verified by test-hecke-fast-01
+// (gamma0_fast) and test-hecke-fast-02 (subgroup_fast) on the Gaussian
+// order, where the slow path is tractable. This test verifies internal
+// consistency (gamma0_fast vs subgroup_fast multiset agreement, mod sign)
+// and timing only.
+//
+// Run from magma/test/:  magma test-hecke-fast-03.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "3.2_6.m576.192.24.1.36.6.1.1";
+
+ok, _ := OpenTest("../DATA/orders/" cat ord_label, "r");
+if not ok then
+    Sprintf("Order %o not in DATA/orders/; SKIP", ord_label);
+    quit;
+end if;
+O    := clifford_order(ord_label);
+SL2O := load_clifford_bianchi_group(O);
+Sprintf("Loaded order: %o", get_label(O));
+
+// Load one prime-pdet Gamma0 entry (same helper as test-01).
+// Uses cl/cl_mag derived from SL2O to avoid parent mismatches.
+function load_one_prime_gamma0(SL2O)
+    Z      := Integers();
+    O      := get_clifford_order(SL2O);
+    cl     := get_clifford_algebra(O);
+    cl_mag := get_algebra(cl);
+    M2     := MatrixAlgebra(cl_mag, 2);
+    sl2quo := sl2_fp(SL2O);
+    dir    := get_lmfdb_gamma0_path(O);
+    if not assigned SL2O`gamma0fp_dict then
+        SL2O`gamma0fp_dict := AssociativeArray();
+    end if;
+    fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
+    for fname in fnames do
+        X   := read_lmfdb_gamma0(dir * fname : single := true)[1];
+        lvn := Z ! X`level_norm;
+        if not IsPrime(lvn) then continue; end if;
+        beta_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+        beta      := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+        F         := FreeGroup(#X`fp_generators);
+        gamma0, _ := quo<F | X`relations>;
+        imgs      := [&*[sl2quo.x : x in y] : y in X`fp_generators];
+        inclusion := hom<gamma0 -> sl2quo | imgs>;
+        raw_gens  := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+        gens_mats := [M2 ! Eltseq(m) : m in raw_gens];
+        raw_reps  := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+        mat_reps  := [M2 ! Eltseq(m) : m in raw_reps];
+        d := AssociativeArray();
+        d["group"]                    := gamma0;
+        d["inclusion"]                := inclusion;
+        d["matrix_generators"]        := gens_mats;
+        d["index"]                    := X`index;
+        d["right_transversal_matrix"] := mat_reps;
+        SL2O`gamma0fp_dict[beta]      := d;
+        return beta, lvn;
+    end for;
+    error "No prime-level_norm Gamma0 file found in " * dir;
+end function;
+
+ok2, _ := OpenTest("../DATA/gamma0/" cat ord_label cat "/", "r");
+if not ok2 then
+    "No Gamma0 data for 3.2_6; SKIP";
+    quit;
+end if;
+
+"Loading one prime-pdet Gamma0 entry for 3.2_6...";
+t0 := Cputime();
+alpha0, target_pdet := load_one_prime_gamma0(SL2O);
+Sprintf("Loaded: pdet = %o  index = %o  (%.2o s)",
+    target_pdet, SL2O`gamma0fp_dict[alpha0]["index"], Cputime(t0));
+
+// beta = alpha0: single entry needed; expected degree = pdet + 1.
+beta := alpha0;
+
+// Build PSigma for the subgroup fast track.
+PSigma_fp := SL2O`gamma0fp_dict[alpha0]["group"];
+inc       := SL2O`gamma0fp_dict[alpha0]["inclusion"];
+PSL2O_quo := fp_group(SL2O);
+psl_imgs  := [SL2O`sl2_to_psl2_fp(inc(PSigma_fp.i)) : i in [1..Ngens(PSigma_fp)]];
+PSigma    := sub<PSL2O_quo | psl_imgs>;
+
+"";
+"--- Benchmark A: hecke_double_cosets_gamma0_fast ---";
+t1       := Cputime();
+reps_g0  := hecke_double_cosets_gamma0_fast(SL2O, alpha0, beta);
+elapsed1 := Cputime(t1);
+Sprintf("  |T| = %o  (%.2o s)", #reps_g0, elapsed1);
+
+if not (elapsed1 lt 60.0) then
+    printf "FAIL: gamma0_fast took %.1o s; expected < 60 s\n", elapsed1;
+    assert false;
+end if;
+Sprintf("  Timing check: PASS");
+
+"";
+"--- Benchmark B: hecke_double_cosets_subgroup_fast ---";
+t2       := Cputime();
+reps_sub := hecke_double_cosets_subgroup_fast(SL2O, PSigma, beta);
+elapsed2 := Cputime(t2);
+Sprintf("  |T| = %o  (%.2o s)", #reps_sub, elapsed2);
+
+if not (elapsed2 lt 60.0) then
+    printf "FAIL: subgroup_fast took %.1o s; expected < 60 s\n", elapsed2;
+    assert false;
+end if;
+Sprintf("  Timing check: PASS");
+
+"";
+"--- Cross-check: gamma0_fast and subgroup_fast agree ---";
+if not (#reps_g0 eq #reps_sub) then
+    printf "FAIL: |gamma0_fast|=%o != |subgroup_fast|=%o\n", #reps_g0, #reps_sub;
+    assert false;
+end if;
+// Helper: multiset agreement (mod sign).
+function match_mod_sign(reps_a, reps_b)
+    ref_set := {* r : r in reps_b *};
+    for m in reps_a do
+        if m in ref_set then
+            Exclude(~ref_set, m);
+        elif -m in ref_set then
+            Exclude(~ref_set, -m);
+        else
+            return false;
+        end if;
+    end for;
+    return #ref_set eq 0;
+end function;
+if not match_mod_sign(reps_g0, reps_sub) then
+    printf "FAIL: gamma0_fast and subgroup_fast reps differ (mod sign)\n";
+    assert false;
+end if;
+Sprintf("  |T| = %o on both paths; multisets match (mod sign). PASS", #reps_g0);
+
+"--- pdet check ---";
+pdet_beta := pdet(beta);
+for r in reps_g0 do
+    if not (pdet(r) eq pdet_beta) then
+        printf "FAIL: gamma0_fast rep has pdet %o != pdet(beta) = %o\n", pdet(r), pdet_beta;
+        assert false;
+    end if;
+end for;
+for r in reps_sub do
+    if not (pdet(r) eq pdet_beta) then
+        printf "FAIL: subgroup_fast rep has pdet %o != pdet(beta) = %o\n", pdet(r), pdet_beta;
+        assert false;
+    end if;
+end for;
+Sprintf("  all reps have pdet = pdet(beta). PASS");
+
+"";
+printf "test-hecke-fast-02.mag: OK\n";

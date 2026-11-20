@@ -1,0 +1,37 @@
+// test-335-solver-23-1.mag
+//
+// Regression test for the he-e5kv hang: 2.1.m4.1.2.1.1.2.1.1.23.1
+// (ng=15, 31 relators; 16 long relators of length 189..1742 spanning 14-15
+// generators each).  Pre-fix, _recover_gen_permutation hung indefinitely:
+// the short relators pin only gens 1,9 to {7,11} (both square to -I, so all
+// 13 ternary relators are vacuous), Phase A found no admissible modulus
+// (pdet 23 was missing from the hardcoded list), and the phase-B DFS
+// exploded over ~13! assignments with node-level shaving.
+//
+// Post-fix (data-derived Phase-A moduli + equation-guided DFS ordering),
+// Phase A solves the record in a few seconds CPU.
+//
+// Note: this test MODIFIES the on-disk DATA/gamma0/ record (that is the
+// point of repair).  Safe to re-run: repair is idempotent on clean records.
+//
+// Run from magma/test/:  magma test-335-solver-23-1.mag
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+SL2O := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+label := "2.1.m4.1.2.1.1.2.1.1.23.1";
+
+T0 := Cputime();
+was_repaired := repair_gamma0_generators(SL2O, label : verbose := true);
+printf "repair result: %o  (CPU=%.1os)\n", was_repaired, Cputime(T0);
+
+ok2, np, nf := certify_gamma0_presentation(SL2O, label);
+printf "certify: ok=%o npass=%o nfail=%o\n", ok2, np, nf;
+assert ok2;
+assert nf eq 0;
+printf "test-335-solver-23-1: PASS  (total CPU=%.1os)\n", Cputime(T0);
+quit;

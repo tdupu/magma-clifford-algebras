@@ -1,0 +1,189 @@
+// certify-gamma0-audit.mag
+//
+// Read-only Gamma0 stored-matrix presentation audit for hecke#335.
+// This script never calls repair_gamma0_generators and never writes DATA.
+//
+// Run from magma/make/one-offs/:
+//   magma certify-gamma0-audit.mag
+//
+// Optional environment controls:
+//   PAUSED_LABELS=path       text file with labels to skip/certify separately
+//                            default: logs/gamma0-audit-paused-labels.txt
+//   CERTIFY_PAUSED=1        certify paused labels instead of skipping them
+//   ONLY_PAUSED=1           audit only labels in PAUSED_LABELS
+//   FAIL_FAST=0             count all relators for every certified label
+//                            default: fail-fast except certified paused labels
+//   RESUME_FROM=label       skip until this item label, then process it
+//   ORDER_LABEL=order       process only one order directory
+//   LIMIT=N                 stop after N certifies/skips for smoke testing
+
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+System("mkdir -p logs");
+
+timestamp := Trim(Pipe("date +%Y%m%d-%H%M%S", ""));
+log_path := "logs/gamma0-certify-audit-" * timestamp * ".log";
+
+procedure tee(msg)
+    printf "%o\n", msg;
+    p := Open(log_path, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+function env_bool(name)
+    return Trim(GetEnv(name)) eq "1";
+end function;
+
+paused_path := Trim(GetEnv("PAUSED_LABELS"));
+if paused_path eq "" then
+    paused_path := "logs/gamma0-audit-paused-labels.txt";
+end if;
+
+certify_paused := env_bool("CERTIFY_PAUSED");
+only_paused := env_bool("ONLY_PAUSED");
+fail_fast_env := Trim(GetEnv("FAIL_FAST"));
+fail_fast_default := (fail_fast_env eq "") select true else fail_fast_env ne "0";
+resume_from := Trim(GetEnv("RESUME_FROM"));
+seen_resume := resume_from eq "";
+order_filter := Trim(GetEnv("ORDER_LABEL"));
+limit_str := Trim(GetEnv("LIMIT"));
+limit := (limit_str ne "") select StringToInteger(limit_str) else 0;
+
+paused := {};
+paused_raw := Pipe("test -f " * paused_path * " && awk 'NF && $1 !~ /^#/ {print $1}' " * paused_path * " || true", "");
+for line in Split(paused_raw, "\n") do
+    lbl := Trim(line);
+    if #lbl gt 0 then
+        Include(~paused, lbl);
+    end if;
+end for;
+
+data_folder := get_data_folder();
+gamma0_dir := data_folder * "gamma0/";
+
+order_raw := Pipe("find " * gamma0_dir * " -mindepth 1 -maxdepth 1 -type d -exec basename {} \\; 2>/dev/null | sort", "");
+order_dirs := [Trim(f) : f in Split(order_raw, "\n") | #Trim(f) gt 0];
+if order_filter ne "" then
+    order_dirs := [f : f in order_dirs | f eq order_filter];
+end if;
+
+tee("=======================================================");
+tee("certify-gamma0-audit.mag");
+tee(Sprintf("Checker: certify_gamma0_stored_matrix_presentation(fail_fast_default=%o)",
+            fail_fast_default));
+tee("=======================================================");
+tee("Log: " * log_path);
+tee("Paused labels file: " * paused_path);
+tee(Sprintf("Paused labels loaded: %o", #paused));
+tee(Sprintf("CERTIFY_PAUSED=%o  ONLY_PAUSED=%o  FAIL_FAST_DEFAULT=%o",
+            certify_paused, only_paused, fail_fast_default));
+if resume_from ne "" then
+    tee("RESUME_FROM=" * resume_from);
+end if;
+if order_filter ne "" then
+    tee("ORDER_LABEL=" * order_filter);
+end if;
+if limit gt 0 then
+    tee(Sprintf("LIMIT=%o", limit));
+end if;
+tee(Sprintf("Found %o order directories in %o", #order_dirs, gamma0_dir));
+
+n_seen := 0;
+n_certified := 0;
+n_clean := 0;
+n_still_permuted := 0;
+n_paused_skipped := 0;
+n_unverified := 0;
+n_order_load_failed := 0;
+stop_now := false;
+
+for order_label in order_dirs do
+    if stop_now then
+        break;
+    end if;
+
+    tee("");
+    tee("--- Order: " * order_label * " ---");
+
+    item_dir := gamma0_dir * order_label * "/";
+    item_raw := Pipe("find " * item_dir * " -mindepth 1 -maxdepth 1 -type f -exec basename {} \\; 2>/dev/null | sort", "");
+    item_files := [Trim(f) : f in Split(item_raw, "\n") | #Trim(f) gt 0];
+    tee(Sprintf("  %o items", #item_files));
+
+    load_ok := true;
+    try
+        SL2O := clifford_bianchi_group(order_label);
+    catch e
+        load_ok := false;
+        n_order_load_failed +:= 1;
+        tee("ORDER_UNVERIFIED " * order_label * " reason=clifford_bianchi_group error=" * e`Object);
+    end try;
+
+    for item_label in item_files do
+        if stop_now then
+            break;
+        end if;
+
+        if not seen_resume then
+            if item_label eq resume_from then
+                seen_resume := true;
+                tee("RESUMED " * item_label);
+            else
+                continue;
+            end if;
+        end if;
+
+        is_paused := item_label in paused;
+        if only_paused and not is_paused then
+            continue;
+        end if;
+
+        n_seen +:= 1;
+
+        if is_paused and not certify_paused then
+            tee("PAUSED_SKIPPED " * item_label);
+            n_paused_skipped +:= 1;
+        elif not load_ok then
+            tee("UNVERIFIED " * item_label * " reason=order_load_failed");
+            n_unverified +:= 1;
+        else
+            try
+                record_fail_fast := fail_fast_default;
+                if is_paused and certify_paused then
+                    record_fail_fast := false;
+                end if;
+                ok, np, nf, first_fail := certify_gamma0_stored_matrix_presentation(SL2O, item_label
+                    : verbose := false, fail_fast := record_fail_fast);
+                n_certified +:= 1;
+                if ok then
+                    tee(Sprintf("CLEAN %o npass=%o nfail=0 fail_fast=%o",
+                        item_label, np, record_fail_fast select 1 else 0));
+                    n_clean +:= 1;
+                else
+                    tee(Sprintf("STILL_PERMUTED %o npass=%o nfail=%o first_fail=%o fail_fast=%o",
+                        item_label, np, nf, first_fail, record_fail_fast select 1 else 0));
+                    n_still_permuted +:= 1;
+                end if;
+            catch e
+                tee("UNVERIFIED " * item_label * " reason=certify_error error=" * e`Object);
+                n_unverified +:= 1;
+            end try;
+        end if;
+
+        if limit gt 0 and n_seen ge limit then
+            stop_now := true;
+            tee(Sprintf("LIMIT_REACHED %o", limit));
+        end if;
+    end for;
+end for;
+
+tee("");
+tee("=======================================================");
+tee(Sprintf("SUMMARY seen=%o certified=%o clean=%o still_permuted=%o paused_skipped=%o unverified=%o order_load_failed=%o",
+            n_seen, n_certified, n_clean, n_still_permuted, n_paused_skipped,
+            n_unverified, n_order_load_failed));
+tee("=======================================================");
+tee("Done.");

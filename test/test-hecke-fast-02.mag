@@ -1,0 +1,145 @@
+// test-hecke-fast-02.mag
+//
+// Correctness test for hecke_double_cosets_subgroup_fast against the slow-path
+// ground truth (conjugate_intersection + RightTransversal). Exercises ONLY
+// the subgroup_fast entry point; see test-hecke-fast-01.mag for gamma0_fast.
+//
+// No assumption is made about |T|: Clifford-Bianchi Hecke double-coset counts
+// are not pdet+1, and there is no closed-form count being asserted here.
+// Correctness is established by multiset agreement (mod sign) of the fast
+// reps against the slow-path reps.
+//
+// Loads a single Gamma0 entry from disk (not the full order) to avoid the
+// multi-minute load_gamma0_data call.
+//
+// Run from magma/test/:  magma test-hecke-fast-02.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// For each fast rep, check whether m or -m appears in the reference multiset.
+function match_mod_sign(fast_reps, ref_reps)
+    ref_set := {* r : r in ref_reps *};
+    for m in fast_reps do
+        if m in ref_set then
+            Exclude(~ref_set, m);
+        elif -m in ref_set then
+            Exclude(~ref_set, -m);
+        else
+            return false;
+        end if;
+    end for;
+    return #ref_set eq 0;
+end function;
+
+// Load one Gamma0 entry from DATA into SL2O`gamma0fp_dict. Picks the first
+// file with prime level_norm. Uses cl/cl_mag derived from SL2O so dejsonified
+// matrix entries share the loaded order's Clifford-algebra parent.
+function load_one_prime_gamma0(SL2O)
+    Z      := Integers();
+    O      := get_clifford_order(SL2O);
+    cl     := get_clifford_algebra(O);
+    cl_mag := get_algebra(cl);
+    M2     := MatrixAlgebra(cl_mag, 2);
+    sl2quo := sl2_fp(SL2O);
+    dir    := get_lmfdb_gamma0_path(O);
+    if not assigned SL2O`gamma0fp_dict then
+        SL2O`gamma0fp_dict := AssociativeArray();
+    end if;
+    fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
+    for fname in fnames do
+        X   := read_lmfdb_gamma0(dir * fname : single := true)[1];
+        lvn := Z ! X`level_norm;
+        if not IsPrime(lvn) then continue; end if;
+        beta_grp  := dejsonify_matrix(cl_mag, X`defining_element);
+        beta      := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+        F         := FreeGroup(#X`fp_generators);
+        gamma0, _ := quo<F | X`relations>;
+        imgs      := [&*[sl2quo.x : x in y] : y in X`fp_generators];
+        inclusion := hom<gamma0 -> sl2quo | imgs>;
+        raw_gens  := dejsonify_matrix_list(cl_mag, X`matrix_generators);
+        gens_mats := [M2 ! Eltseq(m) : m in raw_gens];
+        raw_reps  := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+        mat_reps  := [M2 ! Eltseq(m) : m in raw_reps];
+        d := AssociativeArray();
+        d["group"]                    := gamma0;
+        d["inclusion"]                := inclusion;
+        d["matrix_generators"]        := gens_mats;
+        d["index"]                    := X`index;
+        d["right_transversal_matrix"] := mat_reps;
+        SL2O`gamma0fp_dict[beta]      := d;
+        return beta, lvn;
+    end for;
+    error "No prime-level_norm Gamma0 file found in " * dir;
+end function;
+
+// ----------------------------------------------------------------
+// Setup: load 2.1 (Gaussian integers) and one prime-pdet Gamma0 entry.
+// ----------------------------------------------------------------
+cl   := clifford_algebra(2, Q);
+ords := read_lmfdb_clifford_orders(cl);
+require #ords gt 0 : "No 2D orders found; check DATA/orders/";
+SL2O := clifford_bianchi_group(ords[1]`label);
+
+ok, _ := OpenTest("../DATA/gamma0/" cat get_label(clifford_order(SL2O)) cat "/", "r");
+if not ok then
+    "No Gamma0 data for 2.1; SKIP";
+    quit;
+end if;
+
+"Loading one prime-pdet Gamma0 entry for 2.1...";
+t_load := Cputime();
+alpha0, min_det := load_one_prime_gamma0(SL2O);
+Sprintf("  Loaded entry with pdet = %o in %.2o s.", min_det, Cputime(t_load));
+
+beta := alpha0;
+
+// Build PSigma from matrix_generators via matrix_to_fp_element — gives a small,
+// clean generator set that avoids TC failure in `in PSigma` membership checks.
+PSL2O_quo := fp_group(SL2O);
+mat_gens  := SL2O`gamma0fp_dict[alpha0]["matrix_generators"];
+fp_gens   := [matrix_to_fp_element(SL2O, m) : m in mat_gens];
+PSigma    := sub<PSL2O_quo | fp_gens>;
+
+"";
+"--- Test 2a: hecke_double_cosets_subgroup_fast ---";
+t0       := Cputime();
+sub_fast := hecke_double_cosets_subgroup_fast(SL2O, PSigma, beta);
+Sprintf("  subgroup_fast: |T| = %o  (%.2o s)", #sub_fast, Cputime(t0));
+
+"";
+"--- Test 2b: slow-path ground truth (conjugate_intersection + RightTransversal) ---";
+t1 := Cputime();
+PSigma_conj := conjugate_intersection(SL2O, PSigma, beta);
+single_quo  := [PSL2O_quo ! x : x in RightTransversal(PSigma, PSigma_conj)];
+slow        := [beta * fp_element_to_matrix(SL2O, x) : x in single_quo];
+t_slow      := Cputime(t1);
+Sprintf("  slow: |T| = %o  (%.2o s)", #slow, t_slow);
+
+if not (#sub_fast eq #slow) then
+    printf "FAIL: |sub_fast|=%o != |slow|=%o\n", #sub_fast, #slow;
+    assert false;
+end if;
+if not match_mod_sign(sub_fast, slow) then
+    printf "FAIL: subgroup_fast reps differ from slow-path reps (mod sign)\n";
+    assert false;
+end if;
+Sprintf("  subgroup_fast matches slow-path (mod sign). PASS");
+
+"";
+"--- Test 2c: pdet of Hecke reps matches pdet(beta) ---";
+pdet_beta := pdet(beta);
+for r in sub_fast do
+    if not (pdet(r) eq pdet_beta) then
+        printf "FAIL: subgroup_fast rep has pdet %o != pdet(beta) = %o\n", pdet(r), pdet_beta;
+        assert false;
+    end if;
+end for;
+Sprintf("  all %o subgroup_fast reps have pdet = pdet(beta) = %o. PASS",
+    #sub_fast, pdet_beta);
+
+"";
+printf "test-hecke-fast-02.mag: OK\n";

@@ -144,7 +144,15 @@ The output is the permutation representation of the coset representatives.
   while ct le #transversal and ct le limit do
     ims := [transversal[ct,1]*g.i: i in [1..Ngens(g)]];
     for i in [1..#ims] do
-      if exists(n){n: n in [1..#transversal]|test(ims[i]*transversal[n,1]^-1)} then
+      // Issue #275 workaround: exists{...} crashes with (eval):1 on closures
+      // involving user-defined Clifford types. See d5df905 (right_transversal_matrices).
+      found := false; n := 0;
+      for k in [1..#transversal] do
+        if test(ims[i]*transversal[k,1]^-1) then
+          found := true; n := k; break;
+        end if;
+      end for;
+      if found then
         rows[i,ct] := n;
       else
         Append(~transversal,<ims[i],Append(transversal[ct,2],i)>);
@@ -153,12 +161,20 @@ The output is the permutation representation of the coset representatives.
     end for;
     ct +:= 1;
     if ct/10^exp in Z then
-      vprintf Clifford, 1: "%o", (ct div 10^exp) mod 10;
+      vprintf Clifford, 1: "%o ", <(ct div 10^exp), #transversal>;
     end if;
   end while;
 
   perms := [SymmetricGroup(#transversal)!i: i in rows];
   return perms,transversal;
+end intrinsic;
+
+//////////////////////////
+intrinsic coset_table(g::GrpFP,h::GrpFP: limit := Infinity()) -> SeqEnum[GrpPermElt], SeqEnum
+{Construct a coset table for a subgroup of a finitely-presented group defined by generators.}
+//////////////////////////
+  ct,tv := coset_table(g,func<x|x in h>: limit := limit);
+  return ct, tv;
 end intrinsic;
 
 //////////////////////////
@@ -188,7 +204,15 @@ intrinsic coset_table_matrices(g::GrpFP,test::UserProgram,g_to_mat::Assoc,cl::Cl
     for i in [1..#rows] do
       if IsDefined(rows[i],ct) then continue; end if;
       im := transversal[ct,1]*mat_gens[i];
-      if exists(n){n: n in [1..#invs]|test(im*invs[n,1])} then
+      // Issue #275 workaround: exists{...} crashes with (eval):1 on closures
+      // involving user-defined Clifford types. See d5df905 (right_transversal_matrices).
+      found := false; n := 0;
+      for k in [1..#invs] do
+        if test(im*invs[k,1]) then
+          found := true; n := k; break;
+        end if;
+      end for;
+      if found then
         rows[i,ct] := n;
         rows[ch(i),n] := ct;
       else
@@ -200,7 +224,7 @@ intrinsic coset_table_matrices(g::GrpFP,test::UserProgram,g_to_mat::Assoc,cl::Cl
     end for;
     ct +:= 1;
     if ct/10^exp in Z then
-      vprintf Clifford, 1: "%o", (ct div 10^exp) mod 10;
+      vprintf Clifford, 1: "%o ", <(ct div 10^exp), #transversal>;
     end if;
   end while;
 
@@ -209,14 +233,373 @@ intrinsic coset_table_matrices(g::GrpFP,test::UserProgram,g_to_mat::Assoc,cl::Cl
   return perms,transversal;
 end intrinsic;
 
+
+//////////////////////////
+intrinsic right_transversal_matrices(gens::SeqEnum, gens_inv::SeqEnum,
+    test_H::UserProgram) -> SeqEnum
+{BFS right transversal for H\<gens> where H is defined by a membership predicate.
+test_H(a * b^-1) returns true iff a and b lie in the same right H-coset.
+Returns matrix reps T such that <gens> = disjoint union of H*T[i].
+No coset table, no FP group, no Reidemeister-Schreier.}
+//////////////////////////
+    all_gens := gens cat gens_inv;
+    T     := [gens[1]^0];
+    T_inv := [gens[1]^0];
+    ct    := 1;
+    while ct le #T do
+        for g in all_gens do
+            im := T[ct] * g;
+            // Issue #265 workaround: Magma's exists{...} quantifier crashes
+            // with (eval):1: == not found on a closure body involving
+            // Clifford-algebra-typed operations after ~27K invocations.
+            // Manual for-loop with break has identical semantics and works
+            // — V15 validated 17.7M iterations without crash. (eval):1
+            // escapes try/catch so the symptom was elusive; V17 located
+            // the crash at ct=119, j=46, |T|=363 in right_transversal_matrices
+            // BFS via stdout-flushed per-iteration trace.
+            found := false;
+            for k in [1..#T] do
+                if test_H(im * T_inv[k]) then
+                    found := true;
+                    break;
+                end if;
+            end for;
+            if not found then
+                Append(~T,     im);
+                Append(~T_inv, im^(-1));
+            end if;
+        end for;
+        ct +:= 1;
+    end while;
+    return T;
+end intrinsic;
+
+//////////////////////////
+intrinsic matrix_ct_bfs(SL2O::GrpPSL2Cliff, mem0::UserProgram) -> SeqEnum, SeqEnum
+{Build a coset table for a subgroup H of PSL_2(O) defined by the matrix-level
+membership predicate mem0, without doing any Todd-Coxeter on the ambient
+fp_group(SL2O). Returns (ct, tv) in the same format as coset_table /
+coset_table_matrices, suitable for passing into presentation(G, ct, tv, test).
+
+This is the natural extension of coset_table for the case where the only
+practical membership test is at the matrix level (e.g. a formal Gamma0(D)
+subgroup whose ambient TC is intractable). See issue #322 for the
+hecke_operator_gamma0_fast use case.
+
+INPUT:
+  SL2O — a Clifford-Bianchi group whose fp_group has generators g_1,..,g_ng
+         and lift map fp_element_to_matrix.
+  mem0 — UserProgram: matrix -> Bool, returning true iff the matrix lies in
+         the subgroup H.
+
+OUTPUT:
+  ct — SeqEnum of 2*ng permutations of [1..nc] (nc = #cosets), one per
+       generator and its inverse, suitable as ct argument to presentation.
+  tv — SeqEnum of <fp_element, path>, where fp_element is a short word in
+       fp_group(SL2O) representing the coset and path is the gen-index sequence.
+}
+//////////////////////////
+    G  := fp_group(SL2O);
+    ng := Ngens(G);
+    gen_mats     := [fp_element_to_matrix(SL2O, G.j) : j in [1..ng]];
+    gen_inv_mats := [g^(-1) : g in gen_mats];
+    all_mats     := gen_mats cat gen_inv_mats;
+    id_mat := gen_mats[1]^0;
+    tv_mats  := [id_mat]; tv_invs := [id_mat]; tv_paths := [[Z|]];
+    ct_tbl := [[Z|] : j in [1..2*ng]];
+    bfs := 1;
+    vprintf Clifford, 2:
+        "matrix_ct_bfs: start ambient_gens=%o\n", ng;
+    while bfs le #tv_mats do
+        if bfs eq 1 or bfs mod 25 eq 0 or bfs eq #tv_mats then
+            vprintf Clifford, 2:
+                "matrix_ct_bfs: bfs=%o/%o\n", bfs, #tv_mats;
+        end if;
+        for j in [1..2*ng] do
+            if bfs le #ct_tbl[j] and ct_tbl[j][bfs] ne 0 then continue; end if;
+            im := tv_mats[bfs] * all_mats[j];
+            found := 0;
+            for ip in [1..#tv_mats] do
+                if mem0(im * tv_invs[ip]) then found := ip; break; end if;
+            end for;
+            if found eq 0 then
+                Append(~tv_mats, im); Append(~tv_invs, im^(-1));
+                Append(~tv_paths, Append(tv_paths[bfs], j));
+                for k in [1..2*ng] do Append(~ct_tbl[k], 0); end for;
+                found := #tv_mats;
+                if found mod 25 eq 0 then
+                    vprintf Clifford, 2:
+                        "matrix_ct_bfs: discovered=%o current_bfs=%o\n",
+                        found, bfs;
+                end if;
+            end if;
+            while #ct_tbl[j] lt bfs do Append(~ct_tbl[j], 0); end while;
+            ct_tbl[j][bfs] := found;
+            j_inv := (j le ng) select j + ng else j - ng;
+            while #ct_tbl[j_inv] lt found do Append(~ct_tbl[j_inv], 0); end while;
+            if ct_tbl[j_inv][found] eq 0 then ct_tbl[j_inv][found] := bfs; end if;
+        end for;
+        bfs +:= 1;
+    end while;
+    vprintf Clifford, 2:
+        "matrix_ct_bfs: done cosets=%o\n", #tv_mats;
+    nc := #tv_mats;
+    ct := [SymmetricGroup(nc) ! ct_tbl[j] : j in [1..2*ng]];
+    tv := [];
+    for i in [1..nc] do
+        path := tv_paths[i];
+        if #path eq 0 then Append(~tv, <G.0, [Z|]>);
+        else
+            fp_elt := &*[(j le ng select G.j else G.(j-ng)^(-1)) : j in path];
+            Append(~tv, <fp_elt, path>);
+        end if;
+    end for;
+    return ct, tv;
+end intrinsic;
+
+//////////////////////////
+intrinsic right_transversal_identity_first(SL2O::GrpPSL2Cliff,
+    mem::UserProgram, T_in::SeqEnum) -> SeqEnum
+{Return a copy of the stored right transversal with the identity matrix in the
+first position and representing the subgroup coset.}
+//////////////////////////
+    require #T_in gt 0 : "right transversal must be non-empty";
+
+    T   := [t : t in T_in];
+    id  := T[1]^0;
+    pos := 0;
+    for i in [1..#T] do
+        if mem(T[i]) then
+            pos := i;
+            break;
+        end if;
+    end for;
+    require pos ne 0 :
+        "stored right transversal has no representative of the identity coset";
+
+    T[pos] := id;
+    if pos ne 1 then
+        tmp := T[1];
+        T[1] := T[pos];
+        T[pos] := tmp;
+    end if;
+    return T;
+end intrinsic;
+
+//////////////////////////
+intrinsic right_transversal_identity_first(SL2O::GrpPSL2Cliff,
+    alpha::AlgMatElt, T_in::SeqEnum) -> SeqEnum
+{Return a copy of the stored Gamma0(alpha) right transversal with the identity
+matrix in the first position.}
+//////////////////////////
+    return right_transversal_identity_first(SL2O, Gamma0_mat_test(SL2O, alpha), T_in);
+end intrinsic;
+
+//////////////////////////
+intrinsic Gamma0_diag_1_p_mat_test(SL2O::GrpPSL2Cliff, p::RngIntElt)
+    -> UserProgram
+{Return the fast matrix membership test for Gamma0(diag(1,p)).}
+//////////////////////////
+    O := clifford_order(SL2O);
+    return func<m | (m[2][1] / p) in O>;
+end intrinsic;
+
+//////////////////////////
+intrinsic coset_table_from_stored_transversal(SL2O::GrpPSL2Cliff,
+    mem::UserProgram, T::SeqEnum) -> SeqEnum
+{Build the right coset action table from a stored matrix transversal by scanning
+precomputed inverses.  The result has one permutation for each ambient matrix
+generator and can be passed to presentation(), which supplies inverse rows.}
+//////////////////////////
+    require #T gt 0 : "right transversal must be non-empty";
+
+    mat_gens := matrix_generators(SL2O);
+    n        := #T;
+    Sn       := SymmetricGroup(n);
+    T_inv    := [t^(-1) : t in T];
+    rows     := [];
+
+    for jj in [1..#mat_gens] do
+        g   := mat_gens[jj];
+        row := [Z|];
+        for i in [1..n] do
+            M := T[i] * g;
+            found := 0;
+            for k in [1..n] do
+                if mem(M * T_inv[k]) then
+                    found := k;
+                    break;
+                end if;
+            end for;
+            require found ne 0 :
+                "stored right transversal does not close under an ambient generator";
+            Append(~row, found);
+        end for;
+        Append(~rows, Sn ! row);
+        vprintf Clifford, 2:
+            "coset_table_from_stored_transversal: gen %o/%o done\n",
+            jj, #mat_gens;
+    end for;
+
+    return rows;
+end intrinsic;
+
+//////////////////////////
+intrinsic coset_table_from_stored_transversal(SL2O::GrpPSL2Cliff,
+    alpha::AlgMatElt, T::SeqEnum) -> SeqEnum
+{Build the right coset action table from a stored Gamma0(alpha) matrix
+transversal.}
+//////////////////////////
+    return coset_table_from_stored_transversal(SL2O, Gamma0_mat_test(SL2O, alpha), T);
+end intrinsic;
+
+//////////////////////////
+intrinsic psl_transversal_paths_from_coset_table(SL2O::GrpPSL2Cliff,
+    ct::SeqEnum, n::RngIntElt) -> SeqEnum
+{Build Schreier transversal path pairs from a PSL2(O) right coset table.}
+//////////////////////////
+    G     := fp_group(SL2O);
+    ng    := Ngens(G);
+    tv    := [<G.0, [Z|]> : i in [1..n]];
+    seen  := {1};
+    queue := [1];
+
+    while #queue gt 0 do
+        i := queue[1];
+        Remove(~queue, 1);
+        for j in [1..ng] do
+            ni := i ^ ct[j];
+            if ni notin seen then
+                Include(~seen, ni);
+                tv[ni] := <tv[i][1] * G.j, Append(tv[i][2], j)>;
+                Append(~queue, ni);
+            end if;
+        end for;
+    end while;
+
+    require #seen eq n :
+        "coset table does not connect all declared transversal positions";
+    return tv;
+end intrinsic;
+
+//////////////////////////
+intrinsic gamma0_presentation_from_stored_transversal(SL2O::GrpPSL2Cliff,
+    D::AlgMatElt, T::SeqEnum) -> GrpFP, UserProgram, SeqEnum, SeqEnum
+{Build a standalone presentation for Gamma0(D) from its stored matrix right
+transversal, returning the presentation, rewrite function, coset table, and
+Schreier transversal data.}
+//////////////////////////
+    T_id    := right_transversal_identity_first(SL2O, D, T);
+    ct      := coset_table_from_stored_transversal(SL2O, D, T_id);
+    tv      := psl_transversal_paths_from_coset_table(SL2O, ct, #T_id);
+    test_fp := PGamma0_fp_test(SL2O, D);
+    pres, _, rewrite := presentation(fp_group(SL2O), ct, tv, test_fp);
+    return pres, rewrite, ct, tv;
+end intrinsic;
+
+//////////////////////////
+intrinsic ensure_gamma0_exact_entry(SL2O::GrpPSL2Cliff, delta::AlgMatElt)
+    -> AlgMatElt
+{Ensure gamma0fp_dict contains the exact Gamma0(delta) key, using the stored
+Gamma0 loader and Gamma0_fp Case A conjugation path when needed.}
+//////////////////////////
+    _, _, _ := load_Gamma0_fp(SL2O, delta);
+    if not IsDefined(SL2O`gamma0fp_dict, delta) then
+        _, _, _ := Gamma0_fp(SL2O, delta);
+    end if;
+    require IsDefined(SL2O`gamma0fp_dict, delta) :
+        "could not construct exact gamma0fp_dict entry for the requested level";
+    return delta;
+end intrinsic;
+
+//////////////////////////
+intrinsic relative_transversal_from_stored_delta(SL2O::GrpPSL2Cliff,
+    Sigma_gens::SeqEnum, delta::AlgMatElt, p::RngIntElt)
+    -> SeqEnum, SeqEnum, RngIntElt
+{Compute a right transversal for Sigma cap Gamma0(diag(1,p)) inside Sigma by
+letting Sigma act on the stored right transversal for Gamma0(diag(1,p)).}
+//////////////////////////
+    require #Sigma_gens gt 0 : "Sigma_gens must be non-empty";
+
+    delta_key := ensure_gamma0_exact_entry(SL2O, delta);
+    d_delta   := SL2O`gamma0fp_dict[delta_key];
+    require IsDefined(d_delta, "right_transversal_matrix") :
+        "stored delta Gamma0 entry has no right_transversal_matrix";
+    require #d_delta["right_transversal_matrix"] gt 0 :
+        "stored delta Gamma0 entry has an empty right_transversal_matrix";
+
+    M2        := Parent(Sigma_gens[1]);
+    mem_delta := Gamma0_diag_1_p_mat_test(SL2O, p);
+    T_delta   := [M2 ! Eltseq(M) : M in d_delta["right_transversal_matrix"]];
+    T_delta   := right_transversal_identity_first(SL2O, mem_delta, T_delta);
+    require mem_delta(T_delta[1]) :
+        "identity-normalized delta transversal does not start in Gamma0(diag(1,p))";
+
+    ct_delta := coset_table_from_stored_transversal(SL2O, mem_delta, T_delta);
+    G        := fp_group(SL2O);
+    id_mat   := Sigma_gens[1]^0;
+
+    all_gens  := Sigma_gens cat [g^(-1) : g in Sigma_gens];
+    all_words := [Eltseq(G ! matrix_to_fp_element(SL2O, g)) : g in all_gens];
+
+    function apply_delta_word(i, word)
+        idx := i;
+        for letter in word do
+            if letter gt 0 then
+                idx := idx ^ ct_delta[letter];
+            else
+                idx := idx ^ (ct_delta[-letter]^(-1));
+            end if;
+        end for;
+        return idx;
+    end function;
+
+    delta_actions := [
+        [Z | apply_delta_word(i, all_words[j]) : i in [1..#T_delta]]
+        : j in [1..#all_gens]
+    ];
+
+    idx_to_pos := AssociativeArray();
+    idx_to_pos[1] := 1;
+    T_rel := [id_mat];
+    T_rel_delta_idx := [Z | 1];
+    ct_rel := [[Z|] : i in [1..#all_gens]];
+    queue := [1];
+
+    while #queue gt 0 do
+        pos := queue[1];
+        Remove(~queue, 1);
+        for j in [1..#all_gens] do
+            im  := T_rel[pos] * all_gens[j];
+            idx := delta_actions[j][T_rel_delta_idx[pos]];
+            if not IsDefined(idx_to_pos, idx) then
+                Append(~T_rel, im);
+                Append(~T_rel_delta_idx, idx);
+                idx_to_pos[idx] := #T_rel;
+                Append(~queue, #T_rel);
+                for k in [1..#all_gens] do
+                    Append(~ct_rel[k], 0);
+                end for;
+            end if;
+            while #ct_rel[j] lt pos do
+                Append(~ct_rel[j], 0);
+            end while;
+            ct_rel[j][pos] := idx_to_pos[idx];
+        end for;
+    end while;
+
+    return T_rel, ct_rel, #T_delta;
+end intrinsic;
+
+
 // Let us apply the Reidemeister-Schreier algorithm to make a presentation
 // from the coset table.  In principle Magma can do this, but I think
 // there are bugs, because it takes forever or ran out of memory on examples
 // that are trivial in GAP.
 
 //////////////////////////
-intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserProgram) -> GrpFP,HomGrp
-{Give a presentation of a subgroup of finite index defined by the membership-testing function test and specified by the given coset table and transversal (see coset_table, coset_table_matrices.}
+intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserProgram) -> GrpFP,HomGrp,UserProgram,HomGrp
+{Give a presentation of a subgroup of finite index defined by the membership-testing function test and specified by the given coset table and transversal (see coset_table, coset_table_matrices.  Also return a function for writing elements of G that are in the subgroup in terms of standard generators and the inverse function from the group to the Schreier presentation.}
 //////////////////////////
 /*
     --G, finitely presented group.
@@ -233,52 +616,81 @@ intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserPr
     // and its inverse, even if the generator is of order 2
 */
   ng := Ngens(G);
+  vprintf Clifford, 4: "presentation: |tv|=%o, ng=%o, |ct|=%o, |Relations(G)|=%o\n",
+      #tv, ng, #ct, #Relations(G);
   if #ct eq ng then ct cat:= [i^-1: i in ct]; end if;
   assert #ct eq 2*ng;
   sw := func<x|x gt ng select x-ng else ng+x>;
+  vprintf Clifford, 4: "presentation: computing %o Schreier generators...\n", #tv * #ct;
   schreier_gens := [tv[i,1]*G.(j gt ng select ng-j else j)*tv[i^ct[j],1]^-1: i in [1..#tv], j in [1..#ct]];
+  vprintf Clifford, 4: "presentation: Schreier generators done; checking membership...\n";
   // error checking
   assert forall{x: x in schreier_gens|test(x)};
+  vprintf Clifford, 4: "presentation: membership check passed; computing triv_gens...\n";
   // do we need inverses too?
   triv_gens := {@i+(j-1)*#tv: i in [1..#tv], j in [1..2*ng]|Append(tv[i,2],j) in [tv[i^ct[j],2],tv[i^ct[j],2] cat [sw(j),j]]@};
+  vprintf Clifford, 4: "presentation: |triv_gens|=%o; computing triv_inv_gens...\n", #triv_gens;
   // apparently not, but maybe it makes things faster
   triv_inv_gens := {@i+(j-1)*#tv: i in [1..#tv], j in [1..2*ng]|Append(tv[i^ct[j],2],sw(j)) in [tv[i,2],tv[i,2] cat [j,sw(j)]]@};
+  vprintf Clifford, 4: "presentation: |triv_inv_gens|=%o; computing triv_inds...\n", #triv_inv_gens;
 
   // triv_gens := {@i+(j-1)*#tv: i in [1..#tv], j in [1..2*ng]|Append(tv[i,2],j) eq tv[i^ct[j],2]@};
   // triv_inv_gens := {@i+(j-1)*#tv: i in [1..#tv], j in [1..2*ng]|Append(tv[i^ ct[j],2],j-ng) eq tv[i,2]@};
 
   triv_inds := {@x: x in [1..#tv*#ct]|Eltseq(schreier_gens[x]) eq []@};
+  vprintf Clifford, 4: "presentation: |triv_inds|=%o; asserting triv sets agree...\n", #triv_inds;
   assert triv_gens join triv_inv_gens eq triv_inds;
 
   // given an element in the subgroup, write it on the Schreier generators
-  function rewrite(x,ct)
+  // times a coset representative
+  function rewrite(x)
     word := []; coset := 1;
-    for i in Eltseq(x) do
+    for i in Eltseq(G!x) do
       ind := (i gt 0 select i else ng-i);
       Append(~word,(ind-1)*#tv+coset);
       coset := coset^ct[ind];
     end for;
-    assert coset eq 1;
-    return word;
+    assert (coset eq 1 or not test(x));
+    return word, tv[coset];
   end function;
 
-  // a bit strange that this didn't cause a problem in previous tests, but
-  // it's possible
-  triv_rels := [[x,Index(schreier_gens,schreier_gens[x]^-1)]: x in [1..#schreier_gens]];
-  assert 0 notin &cat triv_rels;
-  rels := [rewrite(G!t[1]*LHS(r)*G!t[1]^-1,ct): t in tv, r in Relations(G)];
+  vprintf Clifford, 4: "presentation: computing triv_rels over %o Schreier gens...\n", #schreier_gens;
+  // Magma list comprehensions iterate the first variable fastest, so
+  // schreier_gens[i + (j-1)*#tv] = tv[i]*G_j*tv[i^ct[j]]^{-1}.
+  // Its inverse is tv[i^ct[j]]*G_{sw(j)}*tv[i]^{-1}
+  //             = schreier_gens[i^ct[j] + (sw(j)-1)*#tv],
+  // using (i^ct[j])^ct[sw(j)]=i (ct[j] and ct[sw(j)] are inverse permutations).
+  // O(n) replacement for the O(n^2) Index search.
+  triv_rels := [[i + (j-1)*#tv, i^ct[j] + (sw(j)-1)*#tv] : i in [1..#tv], j in [1..#ct]];
+  vprintf Clifford, 4: "presentation: rewriting %o x %o coset-relation pairs...\n",
+      #tv, #Relations(G);
+  rels := [rewrite(G!t[1]*LHS(r)*G!t[1]^-1): t in tv, r in Relations(G)];
+  vprintf Clifford, 4: "presentation: building quotient group with %o gens, %o+%o+%o rels...\n",
+      #schreier_gens, #rels, #triv_inds, #triv_rels;
   pres := quo<FreeGroup(#schreier_gens)|rels,[[i]: i in triv_inds/*triv_gens join triv_inv_gens*/], triv_rels>;
+  vprintf Clifford, 4: "presentation: done; |pres|=%o gens, %o rels\n",
+      Ngens(pres), #Relations(pres);
   pres_to_h := hom<pres->G|schreier_gens>;
-  return pres,pres_to_h;
+  return pres,pres_to_h,rewrite;
 end intrinsic;
 
-intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SetIndx,test::UserProgram) -> GrpFP,HomGrp
+//////////////////////////
+intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,gp::GrpFP) -> GrpFP,HomGrp,UserProgram,HomGrp
+//////////////////////////
+{}
+  require Identity(gp) in G: "must be a subgroup";
+  pres,pres_to_h,rewrite := presentation(G,ct,tv,func<x|x in gp>);
+  h_to_pres := hom<gp->pres|[pres|rewrite(gp.i): i in [1..Ngens(gp)]]>;
+  return pres,pres_to_h,rewrite,h_to_pres;
+  return a,b,c,d where a,b,c,d is presentation(G,ct,tv,func<x|x in gp>);
+end intrinsic;
+                                                                               /*intrinsic presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SetIndx,test::UserProgram) -> GrpFP,HomGrp
 {Give a presentation of a subgroup of finite index defined by the membership-testing function test and specified by the given coset table and transversal (see coset_table, coset_table_matrices.}
 
     tv_new:=[<t,Eltseq(t)> : t in tv ];
     return presentation(G,ct,tv_new,test);
 
-end intrinsic;
+end intrinsic;*/
 
 
 //////////////////////////
@@ -368,4 +780,105 @@ Index(S6,H);
 
 // now that we have the presentation, we can use Magma built-ins to simplify
 
+// AML: should we be looking for the projective order?  I don't know, so I'll
+// just write another one.
+//////////////////////////
+intrinsic finite_order(m::AlgMatElt) -> RngIntElt
+{Given a matrix m, determine whether m has finite order by checking whether all irreducible factors of its characteristic polynomial are cyclotomic. Returns the order of m if finite, or 0 if not.}
+//////////////////////////
+    cp := CharacteristicPolynomial(m);
+    fcp := [x[1]: x in Factorization(cp)];
+    if forall{c: c in fcp|IsCyclotomicPolynomial(c)} then
+        exp := LCM([x where _,x is IsCyclotomicPolynomial(c): c in fcp]);
+        if m^(2*exp) eq 1 then
+            return rep{i: i in Divisors(2*exp)|m^i eq 1};
+        else
+            return 0;
+        end if;
+    else
+        return 0;
+    end if;
+end intrinsic;
 
+//////////////////////////
+intrinsic finite_projective_order(m::AlgMatElt) -> RngIntElt
+{Given a matrix m, determine whether m has finite projective order by checking whether all irreducible factors of its characteristic polynomial are cyclotomic. Returns the order of m if finite, or 0 if not.}
+//////////////////////////
+    cp := CharacteristicPolynomial(m);
+    fcp := [x[1]: x in Factorization(cp)];
+    if forall{c: c in fcp|IsCyclotomicPolynomial(c)} then
+        exp := LCM([x where _,x is IsCyclotomicPolynomial(c): c in fcp]);
+        if m^(2*exp) eq 1 then
+            return rep{i: i in Divisors(2*exp)|IsScalar(m^i)};
+        else
+            return 0;
+        end if;
+    else
+        return 0;
+    end if;
+end intrinsic;
+
+//////////////////////////
+intrinsic expand_tree(T_old::GrphUnd, G_new::GrphUnd) -> GrphUnd
+{Kruskal extension of spanning tree T_old to cover all vertices of G_new.
+ New vertices (those beyond #Vertices(T_old)) are added one at a time.
+ Components are tracked as sequences of vertices from T_new so that
+ T_new.i indexing (which fails on some Magma versions) is avoided.}
+//////////////////////////
+    T_new := T_old;
+    n_old := #Vertices(T_old);
+    n_new := #Vertices(G_new);
+    AddVertices(~T_new, n_new - n_old);
+    old_verts := [VertexSet(T_new)|i : i in [1..n_old]];
+    new_verts := [VertexSet(T_new)|i : i in [n_old+1..n_new]];
+    if n_old eq 0 then
+        components := [[v] : v in new_verts];
+    else
+        components := [old_verts] cat [[v] : v in new_verts];
+    end if;
+    for edge in Edges(G_new) do
+        ends := [VertexSet(T_new) ! Index(v) : v in EndVertices(edge)];
+        v    := ends[1];
+        w    := ends[2];
+        cv   := rep{c : c in components | v in c};
+        cw   := rep{c : c in components | w in c};
+        if cv ne cw then
+            AddEdge(~T_new, Index(v), Index(w));
+            components := [c : c in components | c ne cv and c ne cw]
+                          cat [cv cat cw];
+        end if;
+        if #components eq 1 then
+            assert IsTree(T_new);
+            return T_new;
+        end if;
+    end for;
+    return T_new;
+end intrinsic;
+
+//////////////////////////
+intrinsic new_cycles(G_new::GrphUnd, T_new::GrphUnd, G_old::GrphUnd) -> SeqEnum
+{Incremental cycle basis: returns the non-tree edges of G_new that are absent
+ from G_old and not in T_new, as cycles.
+ Each cycle is a SeqEnum[GrphVert] giving the geodesic in T_new between the
+ two endpoints of the edge (the closing edge is implicit: last vertex back to first).}
+//////////////////////////
+    cycles := [];
+    n_old  := #Vertices(G_old);
+    for e in Edges(G_new) do
+        ends := [v : v in EndVertices(e)];
+        v1   := ends[1];
+        v2   := ends[2];
+        in_tree := (VertexSet(T_new) ! Index(v2))
+                   in Neighbours(VertexSet(T_new) ! Index(v1));
+        in_old  := (Index(v1) le n_old) and (Index(v2) le n_old)
+                   and ((VertexSet(G_old) ! Index(v2))
+                        in Neighbours(VertexSet(G_old) ! Index(v1)));
+        if not in_tree and not in_old then
+            w1    := VertexSet(T_new) ! v1;
+            w2    := VertexSet(T_new) ! v2;
+            cycle := [VertexSet(G_new)!Index(v) : v in Geodesic(w1, w2)];
+            Append(~cycles, cycle);
+        end if;
+    end for;
+    return cycles;
+end intrinsic;

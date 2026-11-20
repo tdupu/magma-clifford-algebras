@@ -1,0 +1,19 @@
+// corrupt-91-for-test.mag — reintroduce the hecke#335 set-hash corruption on
+// 3.1_1...9.1 by permuting fp_generators + matrix_generators by one sigma.
+// (For he-t33b solver timing; original backed up in scratchpad.)
+// Run from magma/make/one-offs/
+SetColumns(0); Q:=Rationals();
+AttachSpec("../../hecke.spec"); SetVerbose("Clifford",0); SetLMFDBRootFolder("../../");
+order_lbl := "3.1_1.m64.1.2.1.4.2.1.1";
+item_lbl  := "3.1_1.m64.1.2.1.4.2.1.1.9.1";
+SL2O := clifford_bianchi_group(order_lbl);
+O := clifford_order(SL2O); cl_mag := get_algebra(get_clifford_algebra(O));
+g0 := read_lmfdb_gamma0(get_lmfdb_gamma0_path(O)*item_lbl : single:=true)[1];
+ng := #g0`fp_generators;
+sigma := [ (i mod ng) + 1 : i in [3..ng+2] ];
+mats := dejsonify_matrix_list(cl_mag, g0`matrix_generators);
+g0`fp_generators     := [ g0`fp_generators[sigma[j]] : j in [1..ng] ];
+g0`matrix_generators := jsonify_matrix_list(cl_mag, [ mats[sigma[j]] : j in [1..ng] ]);
+write_lmfdb_gamma0(g0 : overwrite := true);
+printf "corrupted %o with sigma=%o\n", item_lbl, sigma;
+quit;

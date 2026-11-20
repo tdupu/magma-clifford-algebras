@@ -1,0 +1,255 @@
+// test-350-eigenpacket-block-field.mag
+//
+// Hecke eigenvalues must serialize in the block field E_b -- the field the
+// block's own eigenvalue tuple generates -- not in the compositum that
+// CommonEigenspaces diagonalizes over.
+//
+// The production failure is a Gamma0 packet whose two quartic Galois orbits
+// have linearly disjoint S_4 splitting fields, so the compositum has degree
+// 24 * 24 = 576 and every irrational eigenvalue printed as a multi-megabyte
+// string. This test reproduces the same mechanism at quadratic and cubic
+// scale, where the compositum is degree 4 and degree 18 respectively, and
+// checks that each block reduces to the field of its own orbit.
+//
+// Run from magma/test/: magma test-350-eigenpacket-block-field.mag
+
+AttachSpec("../hecke.spec");
+SetColumns(0);
+Q := Rationals();
+Qx<x> := PolynomialRing(Q);
+
+// Eigenvalue of H on a common eigenspace V, extracted the same way the packet
+// builder does: scale off the first nonzero coordinate of a basis vector.
+function eig_on(H, V)
+    K  := BaseRing(V);
+    HK := ChangeRing(H, K);
+    b  := Basis(V)[1];
+    w  := b * HK;
+    c  := Eltseq(b);
+    pos := 0;
+    for i in [1..#c] do
+        if c[i] ne K ! 0 then pos := i; break; end if;
+    end for;
+    assert pos ne 0;
+    lam := w[pos] / b[pos];
+    assert b * HK eq lam * b;
+    return lam;
+end function;
+
+function json_rat(v)
+    return Q ! v[1] / Q ! v[2];
+end function;
+
+// Rebuild a polynomial from the [* [* num, den *], ... *] JSON encoding.
+function json_poly(L)
+    return Polynomial([Q | json_rat(L[i]) : i in [1..#L]]);
+end function;
+
+// Serialized byte length of one encoded eigenvalue, as it lands in the packet.
+function json_size(e)
+    return #Sprintf("%o", e);
+end function;
+
+//////////////////////////////////////////////////////////////////////
+// Case 1: two disjoint quadratic orbits + a rational block.
+// Compositum Q(sqrt 2, sqrt 3) has degree 4; each irrational block's own
+// eigenvalues generate only a quadratic field.
+//////////////////////////////////////////////////////////////////////
+
+T1 := DiagonalJoin(DiagonalJoin(CompanionMatrix(x^2-2), CompanionMatrix(x^2-3)),
+                   Matrix(Q, 1, 1, [5]));
+T2 := DiagonalJoin(DiagonalJoin(CompanionMatrix(x^2-2), -CompanionMatrix(x^2-3)),
+                   Matrix(Q, 1, 1, [7]));
+assert T1 * T2 eq T2 * T1;
+
+cp1 := CharacteristicPolynomial(T1);
+ces := CommonEigenspaces([T1, T2]);
+assert #ces eq 5;
+
+n_rational := 0;
+n_reduced  := 0;
+
+for V in ces do
+    K    := BaseRing(V);
+    lams := [eig_on(H, V) : H in [T1, T2]];
+
+    // The bug's mechanism must actually be present: CommonEigenspaces really
+    // does hand back the degree-4 compositum, for every block including the
+    // rational one. Without this the rest of the test proves nothing.
+    assert not (K cmpeq Q);
+    assert Degree(K) eq 4;
+
+    red, Eb := hecke_eigenvalue_block_field(lams);
+    assert #red eq #lams;
+
+    if forall{l : l in lams | IsCoercible(Q, l)} then
+        // Rational block: reduces all the way to Q.
+        assert Degree(Eb) eq 1;
+        n_rational +:= 1;
+    else
+        // Irrational block: strictly smaller than the compositum.
+        assert Degree(Eb) eq 2;
+        assert Degree(Eb) lt Degree(K);
+        n_reduced +:= 1;
+    end if;
+
+    for i in [1..#red] do
+        e := gamma0_hecke_packet_json_eigenvalue(red[i]);
+
+        // The unbounded stringification must never be reached.
+        assert not (Type(e[1]) eq MonStgElt and e[1] eq "raw");
+
+        if Type(e[1]) eq MonStgElt then
+            assert e[1] eq "nf";
+            coords := e[2];
+            mp     := json_poly(e[3]);
+
+            // Round trip: the stored coordinates, decoded against the stored
+            // block field, must reproduce an element with the stored minimal
+            // polynomial -- and that element must be a genuine eigenvalue.
+            fld := NumberField(DefiningPolynomial(Eb));
+            dec := &+[fld | json_rat(coords[j]) * fld.1^(j-1) : j in [1..#coords]];
+            assert MinimalPolynomial(dec) eq mp;
+            assert Degree(mp) eq 2;
+            if i eq 1 then
+                assert Evaluate(cp1, dec) eq 0;
+            end if;
+        else
+            // Rational eigenvalues keep the [* num, den *] encoding.
+            assert #e eq 2;
+            assert Type(e[1]) eq RngIntElt and Type(e[2]) eq RngIntElt;
+            assert json_rat(e) eq Q ! red[i];
+        end if;
+
+        // A few hundred bytes is the whole point of the format.
+        assert json_size(e) lt 1024;
+    end for;
+end for;
+
+assert n_rational eq 1;
+assert n_reduced eq 4;
+printf "test-350: quadratic case OK (compositum deg 4 -> block fields deg 1,2)\n";
+
+//////////////////////////////////////////////////////////////////////
+// Case 2: two cubic orbits. Their splitting fields both contain Q(zeta_3), so
+// the compositum is degree 18 rather than 6 * 6 = 36 -- the orbits need not be
+// linearly disjoint for the blow-up to happen. Each block still reduces to its
+// own cubic field. Same mechanism, larger ratio than case 1.
+//////////////////////////////////////////////////////////////////////
+
+U := DiagonalJoin(CompanionMatrix(x^3-2), CompanionMatrix(x^3-3));
+ces3 := CommonEigenspaces([U]);
+assert #ces3 eq 6;
+
+seen_deg := {};
+for V in ces3 do
+    K   := BaseRing(V);
+    lam := eig_on(U, V);
+    assert Degree(K) eq 18;
+
+    red, Eb := hecke_eigenvalue_block_field([lam]);
+    assert Degree(Eb) eq 3;
+    assert Degree(Eb) lt Degree(K);
+    Include(~seen_deg, Degree(Eb));
+
+    e := gamma0_hecke_packet_json_eigenvalue(red[1]);
+    assert Type(e[1]) eq MonStgElt and e[1] eq "nf";
+    mp := json_poly(e[3]);
+    assert Degree(mp) eq 3;
+    assert mp eq x^3-2 or mp eq x^3-3;
+    assert json_size(e) lt 1024;
+end for;
+assert seen_deg eq {3};
+printf "test-350: cubic case OK (compositum deg 18 -> block fields deg 3)\n";
+
+//////////////////////////////////////////////////////////////////////
+// Case 3: an all-rational system is untouched -- the encoding stays exactly
+// [* num, den *], so healthy packets remain byte-stable.
+//////////////////////////////////////////////////////////////////////
+
+R := DiagonalMatrix(Q, [5, 7, -3]);
+for V in CommonEigenspaces([R]) do
+    lams := [eig_on(R, V)];
+    red, Eb := hecke_eigenvalue_block_field(lams);
+    assert Degree(Eb) eq 1;
+    e := gamma0_hecke_packet_json_eigenvalue(red[1]);
+    assert #e eq 2 and Type(e[1]) eq RngIntElt;
+    assert e[2] eq 1;
+end for;
+printf "test-350: rational case OK (byte-stable [num, den] encoding)\n";
+
+//////////////////////////////////////////////////////////////////////
+// Case 4: the tuple must be reduced TOGETHER, not eigenvalue by eigenvalue.
+//
+// Cases 1-3 cannot detect the difference: their orbits sit in separate blocks,
+// so each block's tuple generates a single quadratic or cubic field and joint
+// and per-lambda reduction agree. Here one block carries BOTH sqrt2 and sqrt3.
+//
+// Multiplication by sqrt2 and by sqrt3 on Q(sqrt2, sqrt3), written in the
+// regular representation, gives two commuting rational 4x4 matrices. Every
+// common eigenspace has eigenvalue pair (+-sqrt2, +-sqrt3), so the tuple
+// generates the full degree-4 field while each eigenvalue alone generates only
+// a quadratic one. Reducing per eigenvalue would report degree 2 and would
+// serialize all four blocks identically, losing which square root pairs with
+// which -- and that pairing is the eigensystem.
+//////////////////////////////////////////////////////////////////////
+
+K4<g> := NumberField(x^4 - 10*x^2 + 1);       // Q(sqrt2, sqrt3)
+s2 := Roots(x^2 - 2, K4)[1][1];
+s3 := Roots(x^2 - 3, K4)[1][1];
+assert s2^2 eq K4 ! 2 and s3^2 eq K4 ! 3;
+
+M2 := RepresentationMatrix(s2);
+M3 := RepresentationMatrix(s3);
+assert CoefficientRing(M2) cmpeq Q;
+assert M2 * M3 eq M3 * M2;
+
+blocks := CommonEigenspaces([M2, M3]);
+assert #blocks eq 4;
+
+serialized := {};
+pairs      := {};
+
+for V in blocks do
+    KK   := BaseRing(V);
+    lams := [eig_on(H, V) : H in [M2, M3]];
+
+    red, Eb := hecke_eigenvalue_block_field(lams);
+
+    // What a per-eigenvalue reduction would have produced, computed here so
+    // the comparison is measured rather than asserted from the outside.
+    per_lambda := [Degree(sub< KK | l >) : l in lams];
+    assert per_lambda eq [2, 2];
+
+    // The joint reduction is strictly larger than either eigenvalue's own
+    // field. THIS is the assertion that fails under per-lambda reduction.
+    assert Degree(Eb) eq 4;
+    assert Degree(Eb) gt Max(per_lambda);
+
+    // Both eigenvalues live in one field, so the pairing survives.
+    assert Degree(Eb) eq Degree(KK);
+    assert MinimalPolynomial(red[1]) eq x^2 - 2;
+    assert MinimalPolynomial(red[2]) eq x^2 - 3;
+
+    // The serialized block must distinguish this root pairing from the other
+    // three. Under per-lambda reduction every block serializes to the same
+    // pair of minimal polynomials and this set collapses from 4 to 1.
+    e1 := gamma0_hecke_packet_json_eigenvalue(red[1]);
+    e2 := gamma0_hecke_packet_json_eigenvalue(red[2]);
+    Include(~serialized, Sprintf("%o|%o|%o", DefiningPolynomial(Eb), e1, e2));
+
+    // Round trip: decoding the coordinates against the block field returns the
+    // original pair, so the stored form really does carry the pairing.
+    fld := NumberField(DefiningPolynomial(Eb));
+    dec := [&+[fld | json_rat(e[2][j]) * fld.1^(j-1) : j in [1..#e[2]]]
+            : e in [e1, e2]];
+    assert MinimalPolynomial(dec[1]) eq x^2 - 2;
+    assert MinimalPolynomial(dec[2]) eq x^2 - 3;
+    Include(~pairs, <Eltseq(red[1]), Eltseq(red[2])>);
+end for;
+
+assert #serialized eq 4;
+assert #pairs eq 4;
+printf "test-350: joint-reduction case OK (block field deg 4 vs per-lambda [2, 2]; 4 distinct pairings preserved)\n";
+
+printf "test-350-eigenpacket-block-field.mag: OK\n";

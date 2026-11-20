@@ -1,0 +1,165 @@
+// make-cremona-513.mag — compute Hecke eigenvalues for rational newforms in
+// Cremona Table 5.1.3 (V^-(a) over Q(i), Na <= 500) and write to file.
+//
+// Run from magma/make/:  magma make-cremona-513.mag
+//
+// Requires: DATA/sl2/2.1.m4.1.2.1.1.2.1.1  (run make-sl2.mag first)
+//
+// Output: DATA/cremona-513-computed.txt — one row per eigenform, format:
+//   level | Na | ev[1+i]  ev[2+i]  ev[2-i]  ...  ev[7]
+//
+// Reference: scratch/cremona-table-5-1-3.txt
+//
+// Note: the output includes ALL rational eigenspaces (cuspidal and Eisenstein).
+// Eisenstein eigenvalues satisfy ev[pi] = N(pi)+1 for unramified pi; filter
+// those out by hand when comparing with the Cremona table (which lists only
+// cuspidal V^-(a) forms).
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl   := get_clifford_algebra(O);
+cl_m := get_algebra(cl);
+M2   := MatrixAlgebra(cl_m, 2);
+
+// -------------------------------------------------------
+// Gaussian primes from Table 5.1.3 header, as 2x2 Hecke
+// matrices [[pi, 0], [0, 1]] over cl_m.
+// -------------------------------------------------------
+function gauss(a0, a1)
+    return cl_m ! [a0, a1];
+end function;
+
+primes_lbl := [
+    "1+i", "2+i", "2-i", "3",
+    "3+2i", "3-2i", "1+4i", "1-4i",
+    "5+2i", "5-2i", "1+6i", "1-6i",
+    "5+4i", "5-4i", "7"
+];
+primes_m := [
+    gauss(1,1), gauss(2,1), gauss(2,-1), gauss(3,0),
+    gauss(3,2), gauss(3,-2), gauss(1,4), gauss(1,-4),
+    gauss(5,2), gauss(5,-2), gauss(1,6), gauss(1,-6),
+    gauss(5,4), gauss(5,-4), gauss(7,0)
+];
+hecke_alphas := [M2 ! [p, cl_m!0, cl_m!0, cl_m!1] : p in primes_m];
+
+// -------------------------------------------------------
+// Levels from Table 5.1.3.  Levels appearing twice have
+// two rows here (one per expected rational newform).
+// -------------------------------------------------------
+level_data := [
+    <"(8+2i)",    8,  2>,
+    <"(11+4i)",  11,  4>,
+    <"(12)",     12,  0>,
+    <"(9+8i)",    9,  8>,
+    <"(9+8i)",    9,  8>,
+    <"(12+i)",   12,  1>,
+    <"(12+4i)",  12,  4>,
+    <"(12+6i)",  12,  6>,
+    <"(13+4i)",  13,  4>,
+    <"(15+9i)",  15,  9>,
+    <"(15+10i)", 15, 10>,
+    <"(17+6i)",  17,  6>,
+    <"(18+i)",   18,  1>,
+    <"(18+2i)",  18,  2>,
+    <"(19)",     19,  0>,
+    <"(19)",     19,  0>,
+    <"(19+i)",   19,  1>,
+    <"(15+12i)", 15, 12>,
+    <"(17+9i)",  17,  9>,
+    <"(16+11i)", 16, 11>,
+    <"(15+13i)", 15, 13>,
+    <"(20)",     20,  0>,
+    <"(20)",     20,  0>,
+    <"(19+7i)",  19,  7>,
+    <"(18+10i)", 18, 10>,
+    <"(19+8i)",  19,  8>,
+    <"(19+9i)",  19,  9>,
+    <"(21+3i)",  21,  3>,
+    <"(16+14i)", 16, 14>,
+    <"(17+13i)", 17, 13>,
+    <"(18+12i)", 18, 12>,
+    <"(18+13i)", 18, 13>,
+    <"(20+10i)", 20, 10>
+];
+
+// -------------------------------------------------------
+// Output file
+// -------------------------------------------------------
+out_path := "../DATA/cremona-513-computed.txt";
+System("rm -f " * out_path);
+PrintFile(out_path, "# Cremona Table 5.1.3 — computed Hecke eigenvalues");
+PrintFile(out_path, "# level | Na | " * Join(primes_lbl, "  "));
+PrintFile(out_path, "# (includes Eisenstein eigenspaces; cuspidal V^- rows match the Cremona table)");
+
+// Track which levels we've already computed so we reuse MS across duplicate rows.
+computed := AssociativeArray();
+
+for ld in level_data do
+    lbl := ld[1]; a0 := ld[2]; a1 := ld[3];
+    Na  := a0^2 + a1^2;
+    key := Sprintf("%o_%o", a0, a1);
+
+    printf "=== Level %o (Na=%o) ===\n", lbl, Na;
+    T0 := Cputime();
+
+    if not IsDefined(computed, key) then
+        // Build Gamma_0(a) via [[1,0],[0,a]].
+        beta     := M2 ! [cl_m!1, cl_m!0, cl_m!0, gauss(a0, a1)];
+        _        := Gamma0_fp(SL2O, beta);
+        ok, d    := IsDefined(SL2O`gamma0fp_dict, beta);
+        error if not ok, Sprintf("gamma0fp_dict miss for level %o", lbl);
+
+        PSigma := SL2O`sl2_to_psl2_fp(d["inclusion"](d["group"]));
+        MS     := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+        TF, _  := manin_symbols_tf(MS);
+        r      := Ngens(TF);
+        printf "  rank=%o, t=%os\n", r, Cputime(T0);
+
+        if r eq 0 then
+            PrintFile(out_path, lbl * " | " * Sprint(Na) * " | (rank 0 — no eigenforms)");
+            computed[key] := [];
+            continue;
+        end if;
+
+        // Hecke matrices on the torsion-free quotient, over Q.
+        TmatsQ := [ChangeRing(hecke_matrix_tf(MS, hecke_alphas[j]), Q)
+                   : j in [1..#hecke_alphas]];
+
+        // Simultaneous rational eigenspaces.
+        ces := CommonEigenspaces(TmatsQ);
+
+        eigenforms := [];
+        for E in ces do
+            if Dimension(E) ne 1 then continue; end if;
+            b   := Basis(E)[1];
+            j0  := Min({k : k in [1..r] | b[k] ne 0});
+            evs := [Z ! ((b * TmatsQ[k])[j0] / b[j0]) : k in [1..#TmatsQ]];
+            Append(~eigenforms, evs);
+        end for;
+
+        computed[key] := eigenforms;
+        printf "  found %o rational eigenform(s), t=%os\n", #eigenforms, Cputime(T0);
+    else
+        printf "  (reusing cached result)\n";
+    end if;
+
+    // Write all eigenforms for this level (caching means duplicates get the same output).
+    eigenforms := computed[key];
+    if IsEmpty(eigenforms) then
+        PrintFile(out_path, lbl * " | " * Sprint(Na) * " | (no rational eigenspaces)");
+    end if;
+    for evs in eigenforms do
+        ev_str := Join([Sprintf("%4o", e) : e in evs], "  ");
+        PrintFile(out_path, Sprintf("%o | %o | %o", lbl, Na, ev_str));
+        printf "  eigenform: %o\n", evs;
+    end for;
+end for;
+
+printf "\nAll done. Results at %o\n", out_path;

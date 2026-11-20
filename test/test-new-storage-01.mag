@@ -1,0 +1,65 @@
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ── Gaussian integers ──────────────────────────────────────────────────────────
+// clifford_algebra(Q, [-1]): one generator squaring to -1, label 2.1
+
+cl2 := clifford_algebra(Q, [-1]);
+T0 := Cputime();
+ords2 := get_maximal_orders(cl2);
+T1 := Sprintf("%o", Cputime(T0));
+write_lmfdb_clifford_orders(cl2, ords2 : timing := T1);
+"Saved Gaussian integers order.";
+
+// ── Hurwitz order ──────────────────────────────────────────────────────────────
+// clifford_algebra(3, Q): two generators squaring to -1, label 3.1_1
+
+cl3 := clifford_algebra(3, Q);
+T0 := Cputime();
+ords3 := get_maximal_orders(cl3);
+T1 := Sprintf("%o", Cputime(T0));
+write_lmfdb_clifford_orders(cl3, ords3 : timing := T1);
+"Saved Hurwitz order.";
+
+// ── Load orders back ───────────────────────────────────────────────────────────
+
+ords2_loaded := load_clifford_orders(cl2);
+ords3_loaded := load_clifford_orders(cl3);
+assert #ords2_loaded eq 1;
+assert #ords3_loaded eq 1;
+O2 := ords2_loaded[1];
+O3 := ords3_loaded[1];
+"Loaded Gaussian order label:", get_label(O2);
+"Loaded Hurwitz order label:", get_label(O3);
+
+// ── Compute and save SL2 groups ────────────────────────────────────────────────
+
+T0 := Cputime();
+SL2O2 := clifford_bianchi_group(O2);
+T1 := Sprintf("%o", Cputime(T0));
+write_lmfdb_sl2(SL2O2 : timing := T1);
+"Saved Gaussian SL2.";
+
+T0 := Cputime();
+SL2O3 := clifford_bianchi_group(O3);
+T1 := Sprintf("%o", Cputime(T0));
+write_lmfdb_sl2(SL2O3 : timing := T1);
+"Saved Hurwitz SL2.";
+
+// ── Load SL2 groups back ───────────────────────────────────────────────────────
+
+label2 := get_label(O2);
+label3 := get_label(O3);
+SL2O2_loaded := clifford_bianchi_group(label2);
+SL2O3_loaded := clifford_bianchi_group(label3);
+"Loaded Gaussian SL2 via label:", get_label(clifford_order(SL2O2_loaded));
+"Loaded Hurwitz SL2 via label:", get_label(clifford_order(SL2O3_loaded));
+
+// ── Sanity checks ──────────────────────────────────────────────────────────────
+
+assert get_label(clifford_order(SL2O2_loaded)) eq label2;
+assert get_label(clifford_order(SL2O3_loaded)) eq label3;
+"All round-trip assertions passed.";

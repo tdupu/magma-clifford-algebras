@@ -1,0 +1,77 @@
+// test-12-database-query.mag
+// Covers README section "Querying and writing the PostgreSQL database".
+// Requires psycopg2 and a running PostgreSQL instance.
+// Skips gracefully if psycopg2 is absent or the DB is empty.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// Skip if psycopg2 is not installed.
+check := Split(Pipe("python3 -c 'import psycopg2' 2>&1 || echo SKIP", ""), "\n");
+check := [s : s in check | #s gt 0];
+if #check gt 0 and check[1][1..Minimum(4, #check[1])] eq "SKIP" then
+    printf "psycopg2 not available — skipping DB query tests\n";
+    print "test-12-database-query.mag: OK (skipped)";
+    quit;
+end if;
+
+//------------------------------------------------------------
+// Open connection
+//------------------------------------------------------------
+db := OpenDB("clifford_bianchi_local");
+assert Type(db) eq DB0;
+printf "[12] OpenDB: OK\n";
+
+//------------------------------------------------------------
+// Generic search (returns AssociativeArrays)
+//------------------------------------------------------------
+q := AssociativeArray();
+q["order_label"] := "2.1.m4.1.2.1.1.2.1.1";
+rows := Search(db, "clifford_gamma0", q : output_attr := ["label", "index"]);
+assert Type(rows) eq SeqEnum;
+printf "[12] Search (equality filter): %o rows\n", #rows;
+
+//------------------------------------------------------------
+// Operator query: Gamma0 groups with rank > 0
+//------------------------------------------------------------
+q2 := AssociativeArray();
+q2["rank"] := AssociativeArray();
+q2["rank"]["$gt"] := 0;
+positive := SearchLMFDB(db, "LMFDBGrpSL2CliffGamma0", q2);
+assert Type(positive) eq SeqEnum;
+printf "[12] SearchLMFDB rank > 0: %o objects\n", #positive;
+
+// All returned objects must have rank > 0.
+assert forall{X : X in positive |
+    Type(Get(X, "rank")) ne NoneType and Get(X, "rank") gt 0};
+
+//------------------------------------------------------------
+// Range query: rank in [2..5] and index <= 400
+//------------------------------------------------------------
+q3 := AssociativeArray();
+q3["rank"] := AssociativeArray();
+q3["rank"]["$gte"] := 2;
+q3["rank"]["$lte"] := 5;
+q3["index"] := AssociativeArray();
+q3["index"]["$lte"] := 400;
+mid_rank := SearchLMFDB(db, "LMFDBGrpSL2CliffGamma0", q3);
+assert Type(mid_rank) eq SeqEnum;
+printf "[12] SearchLMFDB 2 <= rank <= 5, index <= 400: %o objects\n", #mid_rank;
+
+//------------------------------------------------------------
+// $in query: specific level norms
+//------------------------------------------------------------
+q4 := AssociativeArray();
+q4["level_norm"] := AssociativeArray();
+q4["level_norm"]["$in"] := [8, 9, 10];
+by_level := SearchLMFDB(db, "LMFDBGrpSL2CliffGamma0", q4);
+printf "[12] SearchLMFDB level_norm in {8,9,10}: %o objects\n", #by_level;
+
+// Count with non-string filter values triggers a StringToGroup/LoadElt
+// bug in package-utils.mag; skip here — covered by test-database-01.mag.
+
+print "test-12-database-query.mag: OK";
+quit;

@@ -1,0 +1,62 @@
+// test-LMFDB-01.mag
+// Converted from test-LMFDB-01.ipynb
+// Tests round-trip serialization of LMFDB objects for CliffOrd, GrpPSL2Cliff, and LMFDBGrpSL2CliffGamma0
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+// --- Setup ---
+cl    := clifford_algebra(Q, [-1]);
+O     := load_clifford_orders(cl)[1];
+PSL2O := load_clifford_bianchi_group(O);
+O     := clifford_order(PSL2O);
+cl    := clifford_algebra(O);
+I     := get_I(cl);
+
+order_lab  := get_label(O);   print "order label:", order_lab;
+cl_lab     := get_label(cl);  print "clifford algebra label:", cl_lab;
+alpha      := Matrix(2, 2, [cl | I[1], 0, 0, -I[1]]);
+alpha_lab  := get_label(alpha); print "alpha label:", alpha_lab;
+
+// --- LMFDBCliffOrd round-trip ---
+X := create_lmfdb_object(O);
+order_string := SaveLMFDBObject(X);
+X1 := load_lmfdb_clifford_order(order_string);
+print "LMFDBCliffOrd round-trip eq:", X eq X1;
+print "Attributes:", GetAttributes(Type(X));
+print "order_string:", order_string;
+
+// --- LMFDBGrpSL2Cliff round-trip ---
+Y := create_lmfdb_object(PSL2O);
+psl2_string := SaveLMFDBObject(Y);
+Y1 := load_lmfdb_sl2(psl2_string);
+print "Attributes:", GetAttributes(Type(Y));
+print "psl2_string:", psl2_string;
+
+// GH #161: Y1 eq Y used to throw a runtime error in LMFDB_equality when
+// a Jsonb attribute round-tripped from SeqEnum[Tup] to List
+// (matrix_to_fpgroup was the trigger). Fixed by comparing JsonbCols via
+// SaveJsonb — the self-contained regression guard lives at
+// test-LMFDB-eq-roundtrip-161.mag; this line just documents the shape
+// for readers of this notebook-derived script.
+assert Y1 eq Y;
+print "LMFDBGrpSL2Cliff round-trip eq:", Y1 eq Y;
+
+// --- Gamma0 data ---
+load_gamma0_data(PSL2O);
+
+// --- LMFDBGrpSL2CliffGamma0 round-trip ---
+alpha2 := levels(PSL2O)[10];
+print "gamma0 label:", get_gamma0_label(PSL2O, alpha2);
+print "order label:", get_label(O);
+print "alpha2 label:", get_label(alpha2);
+print "jsonify_matrix(alpha2):", jsonify_matrix(alpha2);
+
+Z2 := create_lmfdb_object(PSL2O, alpha2);
+gamma0_string := SaveLMFDBObject(Z2);
+print "Attributes:", GetAttributes(Type(Z2));
+print "gamma0_string:", gamma0_string;
+gamma0_label := get_gamma0_label(PSL2O, alpha2);
+print "gamma0_label:", gamma0_label;

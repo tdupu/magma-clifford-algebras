@@ -1,0 +1,122 @@
+// make-cbmf-sub-eigenforms.mag
+//
+// For every stored low-index subgroup with a non-trivial free abelian H_1,
+// check Hecke commutativity, compute simultaneous Hecke eigenspaces (Template A),
+// and write per-entry eigenform files to
+//   DATA/cbmf_sub_eigenforms/<order_label>/<sub_label>-<suffix>.
+//
+// Filter: skip entries where homological_rank = 0 OR is unknown (None / \N).
+//   Unknown-hrank entries are deferred to the ranks pool; the inline cbmf
+//   trigger in make_subgroups_ranks (#214) handles fresh discoveries when a
+//   positive hrank gets computed. This avoids the #218 "Matrix: Illegal null
+//   sequence" crash that fired downstream when subgroup_fp was called on
+//   None-hrank entries.
+// Gate:   skip non-commutative subgroups gracefully (logged + counted as skipped).
+// Restartable: skip sub_label if any eigenform file with that prefix exists.
+//
+// Parameters via environment variables:
+//   MAGMA_ORDER        — (optional) process only this one order label
+//   MAGMA_PRIMES       — comma-separated prime list, e.g. "3,5,7,11" (default: "3,5,7,11")
+//   MAGMA_WORKER_IDX   — 0-based worker index (default 0)
+//   MAGMA_NUM_WORKERS  — total workers for this order (default 1); enables stride parallelism
+//
+// Run from magma/make/:
+//   magma make-cbmf-sub-eigenforms.mag
+//   MAGMA_ORDER=2.1.m4.1.2.1.1.2.1.1 MAGMA_PRIMES=3,5 magma make-cbmf-sub-eigenforms.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../../");
+
+order_filter  := GetEnv("MAGMA_ORDER");
+primes_s      := GetEnv("MAGMA_PRIMES");
+worker_idx_s  := GetEnv("MAGMA_WORKER_IDX");
+num_workers_s := GetEnv("MAGMA_NUM_WORKERS");
+if #primes_s eq 0 then primes_s := "3,5,7,11"; end if;
+primes := [StringToInteger(p) : p in Split(primes_s, ",") | #p gt 0];
+worker_idx  := #worker_idx_s  gt 0 select StringToInteger(worker_idx_s)  else 0;
+num_workers := #num_workers_s gt 0 select StringToInteger(num_workers_s) else 1;
+printf "Using primes: %o  worker %o/%o\n", primes, worker_idx, num_workers;
+
+// Collect order labels from DATA/sl2/.
+data_folder := get_data_folder();
+sl2_dir     := data_folder * "sl2/";
+labels      := [];
+for f in [x : x in Split(Pipe("ls " * sl2_dir * " 2>/dev/null || true", ""), "\n") | #x gt 0] do
+    fpath := sl2_dir * f;
+    ex, _ := OpenTest(fpath, "r");
+    if not ex then continue; end if;
+    for line in [l : l in Split(Read(fpath), "\n") | #l gt 0] do
+        Append(~labels, load_lmfdb_sl2(line)`label);
+    end for;
+end for;
+
+n_written := 0; n_skipped := 0; n_noncomm := 0; n_failed := 0;
+
+for ord_label in labels do
+    if #order_filter gt 0 and ord_label ne order_filter then continue; end if;
+    printf "=== Order: %o ===\n", ord_label;
+
+    SL2O        := clifford_bianchi_group(ord_label);
+    ef_dir      := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+    sub_entries := read_lmfdb_psl2_grp_cliff_subs(SL2O);
+
+    entry_idx := 0;
+    for sub_entry in sub_entries do
+        entry_idx +:= 1;
+        if num_workers gt 1 and (entry_idx - 1) mod num_workers ne worker_idx then continue; end if;
+
+        // Filter: skip guaranteed-empty entries
+        hrank := sub_entry`homological_rank;
+        // #218: skip on None AND on 0. Unknown-rank entries are processed
+        // by the ranks pool, which fires the inline cbmf trigger on positive results.
+        if hrank cmpeq None() or hrank eq 0 then continue; end if;
+
+        sub_label := sub_entry`label;
+        printf "  Entry: %o (hrank=%o idx=%o)\n",
+            sub_label, hrank, sub_entry`index;
+
+        // Skip-if-exists: ls+grep avoids glob so Pipe always returns a string.
+        exists_s := Pipe("ls " * ef_dir * " 2>/dev/null | grep -m1 '^" * sub_label * "-' || true", "");
+        if Type(exists_s) eq MonStgElt and #[l : l in Split(exists_s, "\n") | #l gt 0] gt 0 then
+            printf "    skipped (eigenforms already exist)\n";
+            n_skipped +:= 1;
+            continue;
+        end if;
+
+        // Commutativity gate: reconstruct PSigma and pre-check before constructor
+        grp, inclusion, _, _, _ := subgroup_fp(SL2O, sub_entry);
+        PSigma := inclusion(grp);
+        if not hecke_commutative(SL2O, PSigma) then
+            printf "    skipped (non-commutative Hecke algebra)\n";
+            n_noncomm +:= 1;
+            continue;
+        end if;
+
+        try
+            T0  := Cputime();
+            efs := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label, primes);
+            elapsed := Cputime(T0);
+            if #efs eq 0 then
+                printf "    no eigenforms (%o s)\n", elapsed;
+                n_skipped +:= 1;
+            else
+                for i in [1..#efs] do
+                    efs[i]`timing := Sprintf("%o s", elapsed);
+                    write_lmfdb_cbmf_sub_eigenform(efs[i] : overwrite := false);
+                end for;
+                printf "    wrote %o eigenforms (%o s)\n", #efs, elapsed;
+                n_written +:= #efs;
+            end if;
+        catch e
+            printf "    FAILED: %o\n", e`Object;
+            n_failed +:= 1;
+        end try;
+    end for;
+end for;
+
+printf "SUMMARY order=%o worker=%o/%o written=%o skipped=%o non_commutative=%o failed=%o\n",
+    #order_filter gt 0 select order_filter else "all",
+    worker_idx, num_workers, n_written, n_skipped, n_noncomm, n_failed;
+"All done.";

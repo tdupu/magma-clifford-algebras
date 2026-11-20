@@ -1,0 +1,36 @@
+// test-226-snf-3q.mag — regression test for issue #226
+//
+// snfs_up_to(O, 6) crashed on 3.2_q with
+//   Runtime error in assert: Assertion failed
+// at package-order.mag:2843 (was :2652 in the issue body).
+//
+// Root cause: the assertion Keys(left_reps) eq Keys(right_reps) is too
+// strict. For orders with small Clifford-unit group, the canonical-SNF
+// lex-min orbit cannot absorb the bar involution acting on the bivector
+// coordinate, so SNF(aa*bb) and SNF(bb*aa) can land in different unit
+// orbits even though both correspond to valid pdet-n elements.
+//
+// Fix: union both ordering keys for snfs_by_det[n]; only build a
+// collision certificate when D appears in BOTH orderings (Gamma0_fp
+// falls back to the slow path otherwise).
+//
+// Run from magma/test/:  magma test-226-snf-3q.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+O := clifford_order("3.2_q.m2704.13312.416.1.169.13.1.1");
+
+snfs_by_det, col := snfs_up_to(O, 6);
+
+assert IsDefined(snfs_by_det, 6);
+sbd6 := snfs_by_det[6];
+assert #sbd6 ge 1;
+
+n_col6 := #[D : D in sbd6 | IsDefined(col, D)];
+printf "snfs_by_det[6] has %o classes (%o with collision certificates).\n",
+       #sbd6, n_col6;
+
+printf "test-226-snf-3q.mag: OK\n";

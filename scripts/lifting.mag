@@ -1,0 +1,96 @@
+/*
+This code lifts the psl2 presentation to an sl2 presentation and keeps track of the matrix generators and 2x2 matrices with Clifford algebra entries.
+*/
+
+Q:=RationalField();
+Z:=Integers();
+
+AttachSpec("../hecke.spec");
+SetVerbose("LMFDB",4);
+SetLMFDBRootFolder(".");
+
+load "fundamental-domain.mag";
+
+/*
+zi := StandardLattice(2);
+gp := sub<GL(2,Q)|ScalarMatrix(2,-1)>;
+new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(zi,gp);
+// next line calls present_stab_inf, so you don't have to do it yourself
+new_pres,to_new_pres,gens,inv_trs,gen_maps := pres_psl2(zi,gp,new_fd,pairing_table,fd,lps);
+*/
+
+
+/*
+cl:=clifford_algebra(Q,[-1]);
+O:=get_maximal_orders(cl)[1];
+cl:=clifford_algebra(O);
+lat:=vec(O:small:=true);
+gp:=units_matrix_group(O);
+*/
+
+/*
+cl:=clifford_algebra(Q,[-1,-1,-1]);
+O:=get_maximal_orders(cl)[1];
+cl:=clifford_algebra(O);
+lat:=vec(O:small:=true);
+gp:=units_matrix_group(O);
+*/
+
+
+cl:=clifford_algebra(Q,[-1,-1]);
+O:=get_maximal_orders(cl)[1];
+cl:=clifford_algebra(O);
+lat:=vec(O:small:=true);
+gp:=units_matrix_group(O);
+
+new_fd, new_fd_inds, pairing_table, fd, lps, sorted_cones, sorted_pg, sorted_pgto := fund_domain(lat,gp);
+psl2_fp,to_psl2_fp,stab_gens,inv_trs,gen_maps := pres_psl2(lat,gp,new_fd,pairing_table,fd,lps);
+
+function matn_tuple_to_sl2(O,tup)
+/*
+tup=<b,A> where the transformation has the form
+x->(x+b)*A
+*/
+    b:=tup[1];
+    A:=tup[2];
+    //the action to be a left action
+    u:=O`matn_to_unit[Transpose(A)];
+    v:=O!clifford_vector(cl,b);
+    pi_u:=rotation_matrix(u);
+    tau_v:=translation_matrix(v);
+    return pi_u*tau_v;
+end function;
+
+function lift_relations(mat_gens,rels)
+    id_mat:=mat_gens[1]*mat_gens[1]^(-1);
+    neg_mat:=-id_mat;
+    new_rels:=[];
+    last:=#mat_gens+1;
+    for r in rels do
+        output:=evaluate_relation(mat_gens,r);
+        if output eq id_mat then
+            Append(~new_rels,r);
+        else
+            Append(~new_rels,r cat [last]);
+        end if;
+    end for;
+
+    for i in [1..#mat_gens] do
+        Append(~new_rels, [i,last,-i,last]);
+    end for;
+
+    Append(~new_rels,[last,last]);
+    new_mat_gens:=mat_gens cat [neg_mat];
+    return new_mat_gens,new_rels;
+end function;
+
+inv_mat:=Matrix(2,2,[cl|0,-1,1,0]);
+mat_gens_stab:=[matn_tuple_to_sl2(O,tup) : tup in stab_gens];
+mat_gens_bottom:=[ matn_tuple_to_sl2(O,tup)*inv_mat : tup in inv_trs];
+mat_gens:=mat_gens_stab cat mat_gens_bottom;
+
+//rels:=[Eltseq(r) : r in Relations(new_pres)];
+rels:=[Eltseq(r[1]) cat Reverse([-x : x in Eltseq(r[2])]) : r in Relations(new_pres)];
+mat_gens_sl2,rels_sl2:=lift_relations(mat_gens,rels);
+sl2_quo:=quo<FreeGroup(#mat_gens_sl2)|rels_sl2>;
+sl2_quo;

@@ -1,0 +1,85 @@
+// test-211-sub-eigenform-io-columns.mag — smoke test for LMFDBCBMFSubEigenform
+// column registration in package-IO.mag (#211): verify SaveAttr / LoadAttr
+// correctly (de)serialize all 11 attributes via a round-trip test.
+// Mirror of test-205-eigenform-io-columns.mag for the sub-eigenform variant.
+// Run from magma/test/:  magma test-211-sub-eigenform-io-columns.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- Build synthetic sub-eigenform with native Magma types ---
+X := New(LMFDBCBMFSubEigenform);
+
+// TextCols
+X`label                   := "2.1.m4.1.2.1.1.2.1.1-2.1-a";
+X`order                   := "2.1.m4.1.2.1.1.2.1.1";
+X`timing                  := "0.5";
+X`hecke_field_label        := "";
+X`hecke_galois_group_label := "";
+
+// IntegerCols
+X`hecke_ring_index := 1;
+
+// JsonbCols
+X`hecke_primes            := [2, 3, 5];
+X`hecke_eigs              := [[2], [-2], [6]];
+X`hecke_field_poly        := [0, 1];
+X`lmfdb_associated_objects := [];
+// hecke_eigs_dict: map from alpha-label string to eigenvalue coeff vector
+d := AssociativeArray();
+d["abc123"] := [2, -2, 6];
+X`hecke_eigs_dict := d;
+
+// --- Round-trip via SaveLMFDBObject -> load_lmfdb_cbmf_sub_eigenform ---
+line := SaveLMFDBObject(X);
+Y    := load_lmfdb_cbmf_sub_eigenform(line);
+
+// Verify TextCols attributes survive round-trip
+assert Y`label                   eq "2.1.m4.1.2.1.1.2.1.1-2.1-a";
+assert Y`order                   eq "2.1.m4.1.2.1.1.2.1.1";
+assert Y`timing                  eq "0.5";
+assert Y`hecke_field_label        eq "";
+assert Y`hecke_galois_group_label eq "";
+
+// Verify IntegerCols: LoadAttr returns RngIntElt
+assert Type(Y`hecke_ring_index) eq RngIntElt;
+assert Y`hecke_ring_index eq 1;
+
+// Verify JsonbCols: values survive (LoadJsonb returns List, values match)
+// hecke_primes: [2,3,5]
+assert #Y`hecke_primes eq 3;
+assert Y`hecke_primes[1] eq 2;
+assert Y`hecke_primes[2] eq 3;
+assert Y`hecke_primes[3] eq 5;
+
+// hecke_eigs: [[2],[-2],[6]]
+assert #Y`hecke_eigs eq 3;
+assert Y`hecke_eigs[1][1] eq 2;
+assert Y`hecke_eigs[2][1] eq -2;
+assert Y`hecke_eigs[3][1] eq 6;
+
+// hecke_field_poly: [0,1]
+assert #Y`hecke_field_poly eq 2;
+assert Y`hecke_field_poly[1] eq 0;
+assert Y`hecke_field_poly[2] eq 1;
+
+// lmfdb_associated_objects: empty list
+assert #Y`lmfdb_associated_objects eq 0;
+
+// hecke_eigs_dict: has one key "abc123"
+assert #Keys(Y`hecke_eigs_dict) eq 1;
+assert "abc123" in Keys(Y`hecke_eigs_dict);
+
+// --- Write / read round-trip via disk (tests actual file I/O path) ---
+path := get_lmfdb_cbmf_sub_eigenform_path(X);
+write_lmfdb_cbmf_sub_eigenform(X : overwrite := true);
+Z_read := read_lmfdb_cbmf_sub_eigenform(path);
+assert Z_read`label eq X`label;
+assert Z_read`hecke_ring_index eq X`hecke_ring_index;
+assert #Z_read`hecke_primes eq 3;
+// Clean up test file
+System("rm -f " * path);
+
+printf "test-211-sub-eigenform-io-columns.mag: OK\n";

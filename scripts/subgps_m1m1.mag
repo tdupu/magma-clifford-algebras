@@ -1,0 +1,93 @@
+AttachSpec("../hecke.spec");
+// subgroups of h containing g, i.e., "intermediate groups"
+function int_gps(g,h)
+  gps := [{@h@}];
+  while #gps[#gps] gt 0 do
+    new_gps := {@sub<g|gps[#gps,i],t>: t in Transversal(g,gps[#gps,i]), i in [1..#gps[#gps]]@};
+    new_gps := {@x: x in new_gps|forall{i: i in gps|x notin i}@};
+    Append(~gps,new_gps);
+  end while;
+
+  all_gps := &join gps;
+  return all_gps;
+end function;
+
+// test whether g really is contained in Gamma_0(m)
+function test_g(psl,g,m,O)
+  mat_gens := [fp_element_to_matrix(psl,i): i in Generators(g)];
+  good := forall{x: x in Eltseq(t^-1*m*t), t in mat_gens|x in O};
+  return good;
+end function;
+  
+cl:= clifford_algebra(Q,[-1,-1]);
+O := get_maximal_orders(cl)[1];
+u := units(O);
+psl := psl2(O);
+SetVerbose("Clifford",4);
+
+// four ideals of reduced norm 3
+n3 := [cl|[a,b,c,d]: a,b,c,d in [-3..3]|a^2+b^2+c^2+d^2 eq 3];
+n3 cat:= [cl![a,b,c,d]/2: a,b,c,d in [-5..5 by 2]|a^2+b^2+c^2+d^2 eq 12];
+p3 := {@x: x in n3|forall{i: i in u|Index(n3,x*i) le Index(n3,x)}@};
+assert #p3 eq 4;
+
+ap3 := [Matrix(2,2,[cl|a,0,0,prime(a)]): a in p3];
+g0p3 := [<a,b,c> where a,b,c is Gamma0_fp(psl,a): a in ap3];
+fpp3 := [Image(x[2]): x in g0p3];
+cod := Codomain(g0p3[1,2]);
+tv := Transversal(cod,fpp3[1]);
+// check that it is what we say it is
+assert forall{c: x in Eltseq(v^-1*ap3[1]*v) where v is fp_element_to_matrix(psl,c), c in Generators(cod)|x in O};
+
+assert forall{i: i in fpp3|Index(cod,i) eq 40};
+assert forall{i: i in fpp3|IsConjugate(cod,i,fpp3[1])};
+assert IsMaximal(cod,fpp3[1]);
+
+// the group for [3,0,0,1] is, surprisingly, conjugate to the above
+// I wonder what the other 35 conjugates mean?
+g03 := <a,b,c> where a,b,c is Gamma0_fp(psl,Matrix(2,2,[cl|3,0,0,1]));
+fp3 := Image(g03[2]);
+assert IsConjugate(cod,fpp3[1],fp3);
+assert fp3 notin fpp3;
+
+p33 := {@3*i: i in p3@};
+ap33 := [Matrix(2,2,[cl|a,0,0,prime(a)/3]): a in p33];
+g033 := <a,b,c> where a,b,c is Gamma0_fp(psl,ap33[1]);
+fp33 := Image(g033[2]);
+assert Index(cod,fp33) eq 120;
+int_fp33 := int_gps(cod,fp33);
+assert {*Index(cod,i): i in int_fp33*} eq {*1,40,120*};
+// the group of index 40 that we get is not of the same conjugacy class
+// as we had before
+assert not IsConjugate(cod,fpp3[1],rep{x: x in int_fp33|Index(cod,x) eq 40});
+// check that the conjugates include the other groups
+assert forall{m: m in ap33|exists{t: t in Transversal(cod,fp33)|test_g(psl,fp33^t,m,O)}};
+assert Index(cod,Normalizer(cod,fp33)) eq 40;
+
+n9 := [cl|[a,b,c,d]: a,b,c,d in [-3..3]|a^2+b^2+c^2+d^2 eq 9];
+n9 cat:= [cl![a,b,c,d]/2: a,b,c,d in [-5..5 by 2]|a^2+b^2+c^2+d^2 eq 36];
+// 12 of these, once we leave out the boring element 3
+p9 := {@x: x in n9|forall{i: i in u|Index(n9,x*i) le Index(n9,x)} and x/3 notin O@};
+ap9 := [Matrix(2,2,[cl|a,0,0,prime(a)]): a in p9];
+
+g9 := <a,b,c> where a,b,c is Gamma0_fp(psl,ap9[1]);
+fp9 := Image(g9[2]);
+assert Index(cod,fp9) eq 1080;
+int_fp9 := int_gps(cod,fp9);
+assert {*Index(cod,i): i in int_fp9*} eq {*1,40,1080*};
+// the group of index 40 that we get is of the same conjugacy class as
+// Gamma_0 for an element of p_3
+assert IsConjugate(cod,fpp3[1],rep{x: x in int_fp9|Index(cod,x) eq 40});
+// check that the conjugates include the other groups
+assert forall{m: m in ap9|exists{t: t in Transversal(cod,fp9)|test_g(psl,fp9^t,m,O)}};
+assert Index(cod,Normalizer(cod,fp9)) eq 1080;
+
+g09 := <a,b,c> where a,b,c is Gamma0_fp(psl,Matrix(2,2,[cl|9,0,0,1]));
+fp09 := Image(g09[2]);
+assert Index(cod,fp09) eq 1080;
+int_fp09 := int_gps(cod,fp09);
+assert {*Index(cod,i): i in int_fp09*} eq {*1,40,1080*};
+assert IsConjugate(cod,fpp3[1],rep{x: x in int_fp09|Index(cod,x) eq 40});
+// [9 0 0 1] and [p_3,1 p_3,2 0 0 (p_3,1 p_3,2)'] give conjugate subgroups,
+// unlike [3 0 0 1] and [p_3 0 0 p_3']
+assert IsConjugate(cod,fp9,fp09);

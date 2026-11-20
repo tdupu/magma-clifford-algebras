@@ -1,0 +1,55 @@
+// test-sub-issue-B-meet-cone-primary.mag
+// Oracle: meet(P1,P2) eagerly sets P3`cone = TorCon-meet of C(P1) and C(P2).
+// Cone available immediately; polytope NOT triggered.
+//
+// Run from magma/test/
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "test-sub-issue-B-meet-cone-primary\n";
+
+// Build Q(i) fundamental domain — two HypPol cells
+cl := clifford_algebra(Q, [-1]);
+orders := maximal_orders(cl);
+O := orders[1];
+FD := fundamental_domain(O);
+assert #FD ge 2;
+P1 := FD[1];
+P2 := FD[2];
+
+// Pre-populate cones on P1 and P2 so meet can use them
+C1 := hyppol_cone(P1);
+C2 := hyppol_cone(P2);
+printf "C1 dim=%o, C2 dim=%o\n", Dimension(C1), Dimension(C2);
+
+// Meet
+P3 := P1 meet P2;
+
+// Assertion 1: cone immediately assigned on result (no extra call needed)
+assert assigned P3`cone;
+printf "cone on result: PASS (assigned immediately)\n";
+
+// Assertion 2: Polytope NOT triggered (no vertices forced)
+assert not assigned P3`polytope;
+printf "polytope not triggered: PASS (assert not assigned P3`polytope)\n";
+
+// Assertion 3: P3`cone equals direct TorCon meet
+C3_direct := C1 meet C2;
+assert Rays(P3`cone) eq Rays(C3_direct);
+printf "cone matches direct TorCon meet: PASS\n";
+
+// Assertion 4: is_empty runs without triggering polytope
+_ := is_empty(P3);
+assert not assigned P3`polytope;
+printf "is_empty cone-only (no polytope): PASS\n";
+
+// Assertion 5: halfspace carry-along preserved
+assert P3`flat_halfspaces eq P1`flat_halfspaces join P2`flat_halfspaces;
+assert P3`curved_halfspaces eq P1`curved_halfspaces join P2`curved_halfspaces;
+printf "halfspace carry-along: PASS\n";
+
+printf "test-sub-issue-B-meet-cone-primary: ALL PASS\n";
+quit;

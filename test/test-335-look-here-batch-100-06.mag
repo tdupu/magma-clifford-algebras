@@ -1,0 +1,358 @@
+// test-335-look-here-batch-100-06.mag
+//
+// Repair-harness prototype for hecke#335 using the CLEAN cyclic-sweep
+// algorithm.  Defines three local proto-intrinsics whose innards are
+// designed to replace _recover_gen_permutation inside repair_gamma0_generators
+// (see .claude/plans/335-package-correction-plan.md).
+//
+// Proto-intrinsics (local functions here; promoted to package in the fix):
+//
+//   check_relations(mat_gens, rels, one, minus_one)
+//       -> BoolElt, RngIntElt, SeqEnum[RngIntElt]
+//       Returns (all_pass, first_fail_ri, first_fail_word).
+//
+//   look_here_perm(rels, ng)
+//       -> GrpPermElt, BoolElt
+//       Returns (perm in Sym(ng), found).  found=false means sigma_bad.
+//
+//   find_cyclic_fix(mat_gens, rels, perm, one, minus_one)
+//       -> BoolElt, RngIntElt, GrpPermElt
+//       Returns (found, k, fixing_sigma) where fixing_sigma = perm^k and
+//       [mat_gens[i^fixing_sigma] : i in [1..ng]] satisfies all rels.
+//       k = -1 and found = false if no power of perm works.
+//
+// Three passes over the 100-entry STILL_PERMUTED corpus:
+//   Pass 1 — check_relations (read-only): classify CLEAN or CORRUPT.
+//   Pass 2 — look_here_perm + find_cyclic_fix: classify FIXED-k or ALL-FAIL.
+//   Pass 3 — re-certify FIXED-k entries with the fixing permutation applied.
+//
+// Run from magma/test/:
+//   magma test-335-look-here-batch-100-06.mag
+//
+// Optional env:
+//   CORPUS=<path>  (default: ../make/one-offs/logs/gamma0-repair-sample-100.txt)
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// ============================================================
+// Proto-intrinsic 1: check_relations
+//
+// Check whether mat_gens (indexed 1..ng) satisfies every stored relator.
+// Relators are integer words: positive i means mat_gens[i], negative i
+// means mat_gens[-i]^-1 (same convention as evaluate_relation).
+// Empty relators are skipped (trivially satisfied).
+//
+// Type signature (matches what repair_gamma0_generators will call):
+//   mat_gens   : SeqEnum of 2x2 matrices over the Clifford algebra
+//   rels       : SeqEnum[SeqEnum[RngIntElt]]  (raw from LoadJsonb or from Relations)
+//   one        : identity matrix (same parent as mat_gens elements)
+//   minus_one  : -identity
+//
+// Returns: (all_pass, fail_ri, fail_word)
+//   all_pass : BoolElt — true iff every relator evaluates to ±I
+//   fail_ri  : RngIntElt — index of first failure (0 if all_pass)
+//   fail_word: SeqEnum[RngIntElt] — the failing word ([] if all_pass)
+// ============================================================
+function check_relations(mat_gens, rels, one, minus_one)
+    for ri in [1..#rels] do
+        w := [Z ! x : x in rels[ri]];
+        if #w eq 0 then continue; end if;
+        m := evaluate_relation(mat_gens, w);
+        if not (m eq one or m eq minus_one) then
+            return false, ri, w;
+        end if;
+    end for;
+    return true, 0, [Z | ];
+end function;
+
+
+// ============================================================
+// Proto-intrinsic 2: look_here_perm
+//
+// Given stored relations and generator count ng, reconstruct the
+// abstract group G = quo<F | rels> and extract the permutation sigma
+// defined by Magma's internal generator ordering:
+//
+//   sigma[k] = j  means  Generators(G)[k]  is  G.j  in index order
+//
+// The LOOK HERE fix (from test-02 through test-05) is:
+//   mat_gens_fixed[i] := mat_gens[i ^ (sigma^-1)]
+//
+// This is encoded directly in find_cyclic_fix below, which sweeps all
+// powers of sigma (perm^0, perm^1, ...) and picks the one that works.
+//
+// Type signature:
+//   rels : SeqEnum[SeqEnum[RngIntElt]]
+//   ng   : RngIntElt
+//
+// Returns: (perm, found)
+//   perm  : GrpPermElt in SymmetricGroup(ng)
+//   found : BoolElt — false if any Generators(G) element is not atomic
+//                     (sigma_bad guard), in which case perm = identity
+// ============================================================
+function look_here_perm(rels, ng)
+    Sym := SymmetricGroup(ng);
+    F   := FreeGroup(ng);
+    fp_words := [];
+    for ri in [1..#rels] do
+        w   := [Z ! x : x in rels[ri]];
+        wfp := Id(F);
+        for x in w do
+            j := AbsoluteValue(x);
+            wfp *:= (x gt 0) select F.j else F.j^(-1);
+        end for;
+        Append(~fp_words, wfp);
+    end for;
+    G := quo< F | fp_words >;
+    sigma := [Z | ];
+    for g in Generators(G) do
+        e := Eltseq(g);
+        if #e ne 1 or e[1] le 0 or e[1] gt ng then
+            return Sym ! 1, false;
+        end if;
+        Append(~sigma, Z ! e[1]);
+    end for;
+    if #sigma ne ng or {sigma[k] : k in [1..ng]} ne {1..ng} then
+        return Sym ! 1, false;
+    end if;
+    return Sym ! sigma, true;
+end function;
+
+
+// ============================================================
+// Proto-intrinsic 3: find_cyclic_fix
+//
+// Sweep k = 0, 1, ..., Order(perm)-1, checking whether
+//   [mat_gens[i ^ (perm^k)] : i in [1..ng]]
+// satisfies all stored relators.  Returns the first fixing k.
+//
+// Uses iterative left-multiplication (curr = perm^k maintained by
+// curr *:= perm each step) to avoid recomputing perm^k from scratch.
+//
+//   k = 0          → identity → original mat_gens (known CORRUPT from Pass 1)
+//   k = 1          → perm direction
+//   k = ord-1      → perm^-1 direction (LOOK HERE, works for ~54% of corpus)
+//   k = other      → some other power (works for ~44% of corpus)
+//
+// Type signature:
+//   mat_gens  : SeqEnum of matrices
+//   rels      : SeqEnum[SeqEnum[RngIntElt]]
+//   perm      : GrpPermElt in SymmetricGroup(#mat_gens)
+//   one       : identity matrix
+//   minus_one : -identity
+//
+// Returns: (found, k, fixing_sigma)
+//   found        : BoolElt
+//   k            : RngIntElt — the fixing power (-1 if not found)
+//   fixing_sigma : GrpPermElt — perm^k (identity if not found)
+// ============================================================
+function find_cyclic_fix(mat_gens, rels, perm, one, minus_one)
+    ng    := #mat_gens;
+    Sym   := Parent(perm);
+    ord_p := Order(perm);
+    curr  := Sym ! 1;   // perm^0 = identity
+    for k in [0..ord_p-1] do
+        mat_k := [mat_gens[i^curr] : i in [1..ng]];
+        ok, _, _ := check_relations(mat_k, rels, one, minus_one);
+        if ok then return true, k, curr; end if;
+        curr *:= perm;  // curr = perm^(k+1) for next iteration
+    end for;
+    return false, -1, Sym ! 1;
+end function;
+
+
+// ============================================================
+// Parse corpus
+// ============================================================
+corpus_path := Trim(GetEnv("CORPUS"));
+if corpus_path eq "" then
+    corpus_path := "../make/one-offs/logs/gamma0-repair-sample-100.txt";
+end if;
+
+raw := Pipe("awk 'NF && $0 !~ /^#/ {print $1, $2}' " * corpus_path, "");
+entries := [];
+for line in Split(raw, "\n") do
+    s := Trim(line);
+    if #s eq 0 then continue; end if;
+    parts := Split(s, " ");
+    if #parts lt 2 then continue; end if;
+    Append(~entries, <Trim(parts[1]), Trim(parts[2])>);
+end for;
+
+printf "test-335-look-here-batch-100-06.mag\n";
+printf "Corpus: %o  (%o entries)\n\n", corpus_path, #entries;
+
+// Field indices (same fast-read logic as test-02 through test-05)
+legacy_attrs := Sort(["abelianization", "defining_element", "defining_element_label",
+    "fp_coset_representatives", "fp_generators", "index", "label",
+    "level_norm", "matrix_coset_representatives", "matrix_generators",
+    "order", "rank", "relations", "timing"]);
+new_attrs := get_typename_attrs("LMFDBGrpSL2CliffGamma0");
+
+sl2o_cache := AssociativeArray();
+
+// ============================================================
+// PASS 1 — check_relations (read-only, fast raw-line reader)
+// ============================================================
+printf "=== PASS 1: check_relations (read-only) ===\n";
+
+n_clean := 0; n_corrupt := 0; n_p1_err := 0;
+corrupt_list := [];
+
+for ent in entries do
+    order_lbl := ent[1]; item_lbl := ent[2];
+
+    if not IsDefined(sl2o_cache, order_lbl) then
+        try
+            sl2o_cache[order_lbl] := clifford_bianchi_group(order_lbl);
+        catch err
+            printf "[P1-ERROR] %o order_load: %o\n", item_lbl, err`Object;
+            n_p1_err +:= 1; continue;
+        end try;
+    end if;
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    mat_gens := []; rels := [];
+    try
+        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        raw_line := Split(Read(fpath), "\n")[1];
+        data     := Split(raw_line, "|" : IncludeEmpty := true);
+        attrs    := (#data eq 14) select legacy_attrs else new_attrs;
+        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[Index(attrs, "matrix_generators")]));
+        rels     := LoadJsonb(data[Index(attrs, "relations")]);
+    catch err
+        printf "[P1-ERROR] %o read: %o\n", item_lbl, err`Object;
+        n_p1_err +:= 1; continue;
+    end try;
+
+    if #mat_gens eq 0 then
+        printf "[P1-ERROR] %o no_mat_gens\n", item_lbl;
+        n_p1_err +:= 1; continue;
+    end if;
+
+    one       := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+
+    ok, _, _ := check_relations(mat_gens, rels, one, minus_one);
+    if ok then
+        n_clean +:= 1;
+    else
+        n_corrupt +:= 1;
+        Append(~corrupt_list, <order_lbl, item_lbl>);
+    end if;
+end for;
+
+printf "PASS 1: %o CLEAN / %o CORRUPT", n_clean, n_corrupt;
+if n_p1_err gt 0 then printf " / %o ERRORS", n_p1_err; end if;
+printf "\n\n";
+
+// ============================================================
+// PASS 2 — look_here_perm + find_cyclic_fix
+// ============================================================
+printf "=== PASS 2: look_here_perm + find_cyclic_fix ===\n";
+
+n_fixed := 0; n_all_fail := 0; n_sigma_bad := 0; n_p2_err := 0;
+fixed_list := [];   // <order_lbl, item_lbl, fixing_sigma>
+
+for ent in corrupt_list do
+    order_lbl := ent[1]; item_lbl := ent[2];
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    mat_gens := []; rels := [];
+    try
+        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        raw_line := Split(Read(fpath), "\n")[1];
+        data     := Split(raw_line, "|" : IncludeEmpty := true);
+        attrs    := (#data eq 14) select legacy_attrs else new_attrs;
+        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[Index(attrs, "matrix_generators")]));
+        rels     := LoadJsonb(data[Index(attrs, "relations")]);
+    catch err
+        printf "[P2-ERROR] %o read: %o\n", item_lbl, err`Object;
+        n_p2_err +:= 1; continue;
+    end try;
+
+    ng := #mat_gens;
+    if ng eq 0 then n_p2_err +:= 1; continue; end if;
+
+    one       := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+
+    perm, perm_found := look_here_perm(rels, ng);
+    if not perm_found then
+        printf "[SIGMA-BAD] %o  (Generators(G) not atomic — skip cyclic sweep)\n", item_lbl;
+        n_sigma_bad +:= 1; continue;
+    end if;
+
+    found, k, fixing_sigma := find_cyclic_fix(mat_gens, rels, perm, one, minus_one);
+    if found then
+        printf "[FIXED-k=%o] %o  ord=%o\n", k, item_lbl, Order(perm);
+        n_fixed +:= 1;
+        // Serialize perm to int seq to avoid GrpPermElt universe clash across entries
+        fs := [Z ! (i^fixing_sigma) : i in [1..ng]];
+        Append(~fixed_list, <order_lbl, item_lbl, fs>);
+    else
+        printf "[ALL-FAIL]  %o  ord=%o\n", item_lbl, Order(perm);
+        n_all_fail +:= 1;
+    end if;
+end for;
+
+printf "\nPASS 2: %o FIXED / %o ALL-FAIL / %o SIGMA-BAD / %o ERRORS\n\n",
+    n_fixed, n_all_fail, n_sigma_bad, n_p2_err;
+
+// ============================================================
+// PASS 3 — re-certify FIXED entries using fixing_sigma
+// ============================================================
+printf "=== PASS 3: re-certify with fixing_sigma applied ===\n";
+
+n_verified := 0; n_regression := 0; n_p3_err := 0;
+
+for ent in fixed_list do
+    order_lbl    := ent[1]; item_lbl := ent[2]; fs := ent[3];
+    SL2O   := sl2o_cache[order_lbl];
+    O      := clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+
+    mat_gens := []; rels := [];
+    try
+        fpath    := get_lmfdb_gamma0_path(O) * item_lbl;
+        raw_line := Split(Read(fpath), "\n")[1];
+        data     := Split(raw_line, "|" : IncludeEmpty := true);
+        attrs    := (#data eq 14) select legacy_attrs else new_attrs;
+        mat_gens := dejsonify_matrix_list(cl_mag, LoadJsonb(data[Index(attrs, "matrix_generators")]));
+        rels     := LoadJsonb(data[Index(attrs, "relations")]);
+    catch err
+        printf "[P3-ERROR] %o read: %o\n", item_lbl, err`Object;
+        n_p3_err +:= 1; continue;
+    end try;
+
+    ng := #mat_gens;
+    one       := mat_gens[1] * mat_gens[1]^-1;
+    minus_one := -one;
+
+    // Apply the fixing permutation (stored as int seq): mat_gens_fixed[i] = mat_gens[fs[i]]
+    mat_fixed := [mat_gens[fs[i]] : i in [1..ng]];
+    ok, fail_ri, fail_w := check_relations(mat_fixed, rels, one, minus_one);
+    if ok then
+        n_verified +:= 1;
+    else
+        printf "[REGRESSION] %o  fail_ri=%o  fail_word=%o\n", item_lbl, fail_ri, fail_w;
+        n_regression +:= 1;
+    end if;
+end for;
+
+printf "\nPASS 3: %o VERIFIED / %o REGRESSION", n_verified, n_regression;
+if n_p3_err gt 0 then printf " / %o ERRORS", n_p3_err; end if;
+printf "\n\n";
+
+printf "SUMMARY: %o CLEAN / %o FIXED+VERIFIED / %o REGRESSION / %o ALL-FAIL / %o SIGMA-BAD / %o ERRORS\n",
+    n_clean, n_verified, n_regression, n_all_fail, n_sigma_bad,
+    n_p1_err + n_p2_err + n_p3_err;
+printf "test-335-look-here-batch-100-06.mag: DONE\n";

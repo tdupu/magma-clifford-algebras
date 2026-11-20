@@ -1,0 +1,79 @@
+// make-gamma0-compute-ranks.mag
+//
+// Phase 3b: for each stored Gamma0 v2 file, compute manin_rank, num_cusps,
+// and homological_rank, then overwrite the file with updated data.
+//
+// Runs locally or on the UPF server. Safe to restart: already-computed
+// entries (manin_rank not null) are skipped unless do_over := true.
+//
+// Run from magma/make/:
+//   magma make-gamma0-compute-ranks.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 1);
+
+do_over := false;
+
+configs := [
+    <clifford_algebra(Q, [-1]),    "2.1">,
+    <clifford_algebra(Q, [-1,-1]), "3.1_1">
+];
+
+for cfg in configs do
+    cl      := cfg[1];
+    ord_lab := cfg[2];
+    Sprintf("=== Order: %o ===", ord_lab);
+
+    SL2O := clifford_bianchi_group(ord_lab);
+    O    := clifford_order(SL2O);
+
+    dir   := get_lmfdb_gamma0_path(O);
+    fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null", ""), "\n") | #f gt 0];
+    Sprintf("Found %o gamma0 files.", #fnames);
+
+    n_computed := 0;
+    n_skipped  := 0;
+
+    for fname in fnames do
+        fpath := dir * fname;
+        X := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+
+        // Skip if already computed (unless do_over).
+        if (not do_over) and assigned X`manin_rank then
+            n_skipped +:= 1;
+            continue;
+        end if;
+
+        Sprintf("  Computing: %o", X`label);
+
+        // Recover defining element and Gamma0 subgroup.
+        cl_mag := get_algebra(get_clifford_algebra(O));
+        D      := dejsonify_matrix(cl_mag, X`defining_element);
+        _      := Gamma0_fp(SL2O, D);
+
+        // Cusps.
+        Gamma0_grp    := SL2O`gamma0fp_dict[D][1];
+        incl          := SL2O`gamma0fp_dict[D][2];
+        PSigma        := incl(Gamma0_grp);
+        cusps_seq     := cusps(SL2O, PSigma);
+        X`num_cusps   := #cusps_seq;
+
+        // Modular symbols.
+        ms         := modular_symbols(PSigma, SL2O : method := "farey_cycles");
+        ms_tf      := manin_symbols_tf(ms);
+        X`manin_rank       := TorsionFreeRank(AbelianQuotient(ms_tf));
+        X`homological_rank := X`manin_rank - (X`num_cusps - 1);
+
+        write_lmfdb_gamma0(X : overwrite := true);
+        n_computed +:= 1;
+        Sprintf("    manin_rank=%o  num_cusps=%o  homological_rank=%o",
+            X`manin_rank, X`num_cusps, X`homological_rank);
+    end for;
+
+    Sprintf("Done: %o computed, %o skipped.", n_computed, n_skipped);
+    "";
+end for;
+
+"All done.";

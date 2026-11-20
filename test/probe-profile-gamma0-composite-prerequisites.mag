@@ -1,0 +1,88 @@
+/*
+probe-profile-gamma0-composite-prerequisites.mag
+
+Profile the cold-worker prerequisite path for a composite Gamma0 level.  The
+probe deliberately stops after loading a disk-ready component pair; it does
+not build the composite intersection or presentation.
+
+Defaults to pdet=6 over the Gaussian order.  Override with:
+
+  PROFILE_ORDER=<order-label> PROFILE_PDET=<n> \
+  PROFILE_MATRIX='<Magma matrix literal>' \
+    magma probe-profile-gamma0-composite-prerequisites.mag
+
+Run from magma/test/:
+  magma probe-profile-gamma0-composite-prerequisites.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+ORDER_DEFAULT := "2.1.m4.1.2.1.1.2.1.1";
+PDET_DEFAULT  := 6;
+order_env := GetEnv("PROFILE_ORDER");
+pdet_env  := GetEnv("PROFILE_PDET");
+matrix_env := GetEnv("PROFILE_MATRIX");
+order_lbl := #order_env eq 0 select ORDER_DEFAULT else order_env;
+n         := #pdet_env eq 0 select PDET_DEFAULT else StringToInteger(pdet_env);
+error if IsPrimePower(n), "PROFILE_PDET must be composite";
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+error if not ok, "stored SL2 data is required for the profile";
+O := clifford_order(SL2O);
+
+cache_path := get_lmfdb_order_snfs_path(O);
+ok_cache, fh_cache := OpenTest(cache_path, "r");
+error if not ok_cache, "stored order_snfs data is required for the profile";
+delete fh_cache;
+X_snfs := read_lmfdb_order_snfs(O);
+error if X_snfs`pdet_max lt n, "stored order_snfs data does not reach PROFILE_PDET";
+attach_lmfdb_order_snfs(O, X_snfs);
+
+col := snf_collision_data(O, n);
+if #matrix_env gt 0 then
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2 := MatrixAlgebra(cl_mag, 2);
+    ok_matrix, D := try_parse_dispatch_matrix(M2, matrix_env);
+    error if not ok_matrix, "PROFILE_MATRIX is not a valid dispatch matrix";
+    D, _, _ := smith_normal_form_canonical(D, O);
+    error if Z ! Eltseq(pdet(D))[1] ne n,
+        "PROFILE_MATRIX pseudo-determinant does not equal PROFILE_PDET";
+    error if not IsDefined(col, D),
+        "PROFILE_MATRIX has no collision certificate in the attached order_snfs data";
+    error if not gamma0_prerequisites_met(SL2O, D),
+        "PROFILE_MATRIX has no disk-ready component pair";
+else
+    ready := [D0 : D0 in Keys(col) |
+        Z ! Eltseq(pdet(D0))[1] eq n and gamma0_prerequisites_met(SL2O, D0)];
+    error if #ready eq 0, "no composite SNF class has a disk-ready component pair";
+    D := ready[1];
+end if;
+
+SL2O`gamma0fp_dict := AssociativeArray();
+m0 := GetMemoryUsage();
+t0 := Cputime();
+SetProfile(true);
+prepared := gamma0_prepare_prerequisites(SL2O, D);
+SetProfile(false);
+elapsed := Cputime(t0);
+m1 := GetMemoryUsage();
+
+assert prepared;
+cached := [cert : cert in col[D] |
+    IsDefined(SL2O`gamma0fp_dict, cert[1]) and
+    IsDefined(SL2O`gamma0fp_dict, cert[3])];
+assert #cached gt 0;
+
+cert := cached[1];
+pa := Z ! Eltseq(pdet(cert[1]))[1];
+pb := Z ! Eltseq(pdet(cert[3]))[1];
+ia := SL2O`gamma0fp_dict[cert[1]]["index"];
+ib := SL2O`gamma0fp_dict[cert[3]]["index"];
+printf "PREPARED order=%o pdet=%o split=(%o,%o) indices=(%o,%o) cpu=%.3o s delta_mem=%o MB\n",
+    order_lbl, n, pa, pb, ia, ib, elapsed, (m1-m0) div (1024*1024);
+ProfilePrintByTotalTime(: Max := 20);
+printf "probe-profile-gamma0-composite-prerequisites.mag: OK\n";

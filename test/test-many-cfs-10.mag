@@ -1,0 +1,109 @@
+// test-many-cfs-10.mag
+// Tests modular_symbols (farey_cycles_v2) on low-index subgroups of SL2(Z[i]).
+// Also computes the discrepancy at each cusp for the index-16 example.
+//
+// Run from the repo root:
+//   magma magma/test/test-many-cfs-10.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder(".");
+
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+psl2     := fp_group(SL2O);
+low_subs := LowIndexSubgroups(psl2, 15);
+"Number of subgroups up to index 15:", #low_subs;
+
+// Indices where the previous method (test-many-cfs-08) gave wrong answers.
+old_bad_inds := [16, 25, 26, 27, 37, 38, 46, 52, 57, 58, 80, 93,
+    108,109,110,111,115,116,117,118,125,126,133,142,143,151,153,157,
+    160,161,163,165,166,174,183,203,204,205,206,207,208,209,210,211,
+    212,213,214,220,228,259,261,265,268,276,281,288,289];
+
+// Low-index subgroup loop.
+// The only subgroups with positive cusp-form dimension are
+// [60, 113, 122, 180, 272, 290]; least index is 1, so no oldforms yet.
+// (Subgroup #60 has 7 conjugates, at least one gives rank 2.)
+bad_inds := [];
+for k in [1..#low_subs] do
+    PSigma := low_subs[k];
+    MS     := modular_symbols(PSigma, SL2O);
+    MS_tf  := manin_symbols_tf(MS);
+    manin_rank          := TorsionFreeRank(MS_tf);
+    aq_invs             := AQInvariants(PSigma);
+    abelianization_rank := Multiplicity(aq_invs, 0);
+    num_cusps           := #cusps(SL2O, PSigma);
+    expected            := abelianization_rank + num_cusps - 1;
+    ok                  := manin_rank eq expected;
+    k, manin_rank, expected, abelianization_rank, num_cusps, ok;
+    if not ok then Append(~bad_inds, k); end if;
+end for;
+"Bad indices:", bad_inds;
+"Previously bad, now fixed:", [i : i in old_bad_inds | i notin bad_inds];
+"Newly broken:", [i : i in bad_inds | i notin old_bad_inds];
+
+// Sample Gamma_0 calculations.
+// Expected cusp-form dimensions from Cremona, Table 5.1.1: 1, 0, 1, 2, 1
+for level in [[[1,2],[2,3]], [[1,2],[3,2]], [[1,2],[5,2]], [[1,2],[2,5]], [[11,4]]] do
+    PSigma := PGamma0_fp(SL2O, [Matrix(2, 2, [cl | i, 0, 0, 1]) : i in level]);
+    MS     := modular_symbols(PSigma, SL2O);
+    MS_tf  := manin_symbols_tf(MS);
+    manin_rank          := TorsionFreeRank(MS_tf);
+    aq_invs             := AQInvariants(PSigma);
+    abelianization_rank := Multiplicity(aq_invs, 0);
+    num_cusps           := #cusps(SL2O, PSigma);
+    expected            := abelianization_rank + num_cusps - 1;
+    ok                  := manin_rank eq expected;
+    Norm(&*[QuadraticField(-1) ! i : i in level]), manin_rank, expected,
+        abelianization_rank, num_cusps, ok;
+end for;
+
+// Discrepancy at low_subs[16].
+// Expected (naive): abelianization_rank + #cusps - 1 = 1 + 2 - 1 = 2.
+// Actual manin_rank = 1.  Discrepancy = 1.
+// Verify: sum_c delta_c =?= discrepancy, where
+//   delta_c = dim( ∩_{u in M_c} Ker(id - pi_repn(u)) ),
+//   M_c = multiplicative part of Stab(c) ∩ PSigma.
+
+PSigma    := low_subs[16];
+cusp_reps, _ := cusps(SL2O, PSigma);
+
+delta_total := 0;
+for k -> c in cusp_reps do
+    trans_gens, unit_gens, mat := stab_fp(SL2O, c);
+    cusp_stab, ind := cusp_stabilizer(SL2O, PSigma, c);
+    _, mult_part, _, _ := langlands_decomposition(SL2O, cusp_stab, mat);
+
+    if IsEmpty(mult_part) then
+        n := 1 + #get_I(cl);
+        d := n;
+    else
+        A0 := pi_repn(mult_part[1]);
+        n  := Nrows(A0);
+        id := DiagonalMatrix([1 : i in [1..n]]);
+        K  := Kernel(id - A0);
+        for j in [2..#mult_part] do
+            K := K meet Kernel(id - pi_repn(mult_part[j]));
+        end for;
+        d := Dimension(K);
+    end if;
+
+    Sprintf("cusp %o: ind=%o  |M_c|=%o  delta_c=%o", k, ind, #mult_part, d);
+    delta_total +:= d;
+end for;
+
+MS    := modular_symbols(PSigma, SL2O);
+MS_tf := manin_symbols_tf(MS);
+manin_rank          := TorsionFreeRank(MS_tf);
+abelianization_rank := Multiplicity(AQInvariants(PSigma), 0);
+expected            := abelianization_rank + #cusp_reps - 1;
+
+"Total delta:", delta_total;
+"Rank discrepancy (expected - manin_rank):", expected - manin_rank;
+"Formula holds?", delta_total eq (expected - manin_rank);

@@ -1,0 +1,262 @@
+AttachSpec("../hecke.spec");
+load "../scripts/find_torsion.mag";
+O := get_maximal_orders(clifford_algebra(Q,[-1]))[1];
+PSL2O := clifford_bianchi_group(O);
+psl2 := fp_group(PSL2O);
+gens := PSL2O`matrix_generators;
+// should probably omit the identity
+reps, pairs, gr, O := torsion(O);
+
+A := O`clifford_algebra;
+sl2o:=clifford_bianchi_group(O);
+m1 := Matrix(2,2,[A|[2,3],0,0,1]);
+time g0,g0map := Gamma0_fp(sl2o,m1);
+assert Index(sl2o`sl2_fp_group,g0map(g0)) eq 14;
+
+// the lowest level where we have Bianchi cusp forms of weight 2
+m2 := Matrix(2,2,[A|[4,7],0,0,1]);
+time g0,g0map := Gamma0_fp(sl2o,m2);
+assert Index(sl2o`sl2_fp_group,g0map(g0)) eq 84;
+
+SL2O_quo:=sl2o`sl2_fp_group;
+quot_map:=sl2o`sl2_to_psl2_fp;
+
+Pr1:=quot_map(g0map(g0));
+assert Index(Image(quot_map),Pr1) eq 84;
+time MSp:=modular_symbols(Pr1,sl2o);
+time maninp := manin_symbols(MSp);
+
+// too many, so we must need more relations.
+// let us build the paths.
+
+cusp_set:=cusps(A);
+zero_c := cusp_set!0;
+torsion_reps := reps[2..6];
+// we conjugate so that torsion_reps 2, 3, 5 take 0 to infinity.
+iinf := Matrix(2,2,[A|1,0,A.2,1]); // 0 -> 0, i -> inf
+oneinf := Matrix(2,2,[A|1,0,-1,1]); // 0 -> 0, 1 -> inf
+torsion_reps[2] := iinf*torsion_reps[2]*iinf^-1;
+for i in [3,5] do
+  torsion_reps[i] := oneinf*torsion_reps[i]*oneinf^-1;
+end for;
+
+// the other two torsion elements fail to take any cusp to an adjacent cusp,
+// so we need a path of length 2.
+// torsion_reps[1] takes -1 to 1, and torsion_reps[4] takes 0 to 1+i.
+tr1 := Matrix(2,2,[A|1,1,0,1]);
+torsion_reps[1] := tr1*torsion_reps[1]*tr1^-1;
+// takes 0 to 2
+
+inf_c := cusp_set!Infinity();
+torsion_paths := [[zero_c,inf_c]: i in [1..5]];
+Append(~torsion_paths[1],cusp_set!2);
+Append(~torsion_paths[4],cusp_set!(1+A.1));
+
+torsion_path_mats := [[IdentityMatrix(A,2)]: i in [1..5]];
+// take (0,inf) to (inf,2), or is it the inverse of this?
+Append(~torsion_path_mats[1],Matrix(2,2,[A|2,-1,1,0]));
+// take (0,inf) to (inf,1+i)--again, the inverse?
+Append(~torsion_path_mats[4],Matrix(2,2,[A|1+A.2,-1,1,0]));
+// also, we need to do this properly using continued fractions, but
+// one thing at a time
+// this is what we should feed to the modular_symbols intrinsic and hope
+// that it computes the Manin symbols that we want
+
+// let us try to work out an example: level 4+7i
+// this is analogous to a calculation that does work for SL_2(Z)
+p := 23;
+F := GF(p);
+pts := RationalPoints(ProjectiveSpace(F,1));
+Zn := AbelianGroup([0^^#pts]);
+mton := func<x|Zn.Index(pts,Universe(pts)!Eltseq(x[2]))>;
+crs := Append([Matrix(2,2,[1,0,i,1]): i in [0..p-1]],Matrix(2,2,[0,-1,1,0]));
+t2 := crs[#crs];
+t3 := Matrix(2,2,[0,-1,1,1]);
+rels2 := [&+[mton(r*t2^i): i in [0,1]]: r in crs];
+rels3 := [&+[mton(r*t3^j): j in [0,1,2]]: r in crs];
+ms,toms := quo<Zn|rels2,rels3>;
+assert TorsionFreeRank(ms) eq Dimension(ModularSymbols(Gamma0(p)));
+
+Qi<i> := QuadraticField(-1);
+mo := MaximalOrder(Qi);
+id := (4+7*i)*mo;
+// should rewrite some of this to use rational points on P^1 of this ring
+qr,toqr := quo<mo|id>; 
+cr0 := [Matrix(2,2,[mo|1,0,i,1]): i in [0..64]];
+cr1 := [Matrix(2,2,[0,1,-1,2+i])*cr0[j]: j in [1..13]];
+cr2 := [Matrix(2,2,[0,1,-1,2*i+3])*cr0[j]: j in [1..5]];
+cr3 := [Matrix(2,2,[mo|0,-1,1,0])];
+cri := &cat [cr0,cr1,cr2,cr3];
+assert not exists{x: x,y in cri|x ne y and (x*y^-1)[2,1] in id};
+Zni := AbelianGroup([0^^#cri]);
+mtoni := func<x|Zni.rep{r: r in [1..#cri]|(cri[r]*x^-1)[2,1] in id}>; 
+
+torsion_reps := [Matrix(2,2,a): a in [[i,0,0,-i],[i,1,0,-i],[-i,i,0,i],[-i,-1+i,0,i],[0,1,-1,1]]];
+tr1 := Matrix(2,2,[Qi!1,1,0,1]);
+iinf := Matrix(2,2,[1,0,i,1]);    
+oneinf := Matrix(2,2,[Qi!1,0,-1,1]);
+torsion_reps[1] := tr1*torsion_reps[1]*tr1^-1;
+torsion_reps[2] := iinf*torsion_reps[2]*iinf^-1;
+for i in [3,5] do
+  torsion_reps[i] := oneinf*torsion_reps[i]*oneinf^-1;
+end for;
+
+torsion_path_mats := [[IdentityMatrix(Qi,2)]: i in [1..5]];
+// take (0,inf) to (inf,2)
+Append(~torsion_path_mats[1],Matrix(2,2,[Qi|2,-1,1,0]));
+// take (0,inf) to (inf,1+i)
+Append(~torsion_path_mats[4],Matrix(2,2,[Qi|1+Qi.1,-1,1,0]));
+
+ord := func<x|rep{i: i in [1..1000]|IsScalar(x^i)}>;
+tor_rels := [[&+[mtoni(r*torsion_reps[i]^j*k): j in [0..ord(torsion_reps[i])-1], k in torsion_path_mats[i]]: r in cri]: i in [1..#torsion_reps]];
+q,toq := quo<Zni|&cat tor_rels>;
+// and we get Z^8, which seems promising, but means that we need 3 more
+// relations, since, for Gamma_0(15), we get dimension 5, coming from
+// 3 Eisenstein series and a cusp form.
+
+// let's try it again for 8+i
+nid := (8+i)*mo;
+// should rewrite some of this to use rational points on P^1 of this ring
+qr,toqr := quo<mo|nid>; 
+ncr0 := [Matrix(2,2,[mo|1,0,i,1]): i in [0..64]];
+ncr1 := [Matrix(2,2,[0,1,-1,2-i])*ncr0[j]: j in [1..13]];
+ncr2 := [Matrix(2,2,[0,1,-1,2*i+3])*ncr0[j]: j in [1..5]];
+ncr3 := [Matrix(2,2,[mo|0,-1,1,0])];
+ncri := &cat [ncr0,ncr1,ncr2,ncr3];
+assert not exists{x: x,y in ncri|x ne y and (x*y^-1)[2,1] in nid};
+nmtoni := func<x|Zni.rep{r: r in [1..#ncri]|(ncri[r]*x^-1)[2,1] in nid}>; 
+
+// the torsion stuff shouldn't change
+ntor_rels := [[&+[nmtoni(r*torsion_reps[i]^j*k): j in [0..ord(torsion_reps[i])-1], k in torsion_path_mats[i]]: r in ncri]: i in [1..#torsion_reps]];
+nq,tonq := quo<Zni|&cat ntor_rels>;
+// and we get Z^4, which seems promising ... almost ... but not quite ...
+// since, for Gamma_0(15), we get dimension 5, coming from 3 Eisenstein
+// series and a cusp form.  Why don't we have that here?
+
+// what about primes?
+ps := PrimesUpTo(300,Qi);
+ps := [x: x in ps|IsPrime(Norm(x)) and Norm(x) gt 2];
+for pid in ps do
+  p := Norm(pid);
+  Zni := AbelianGroup([0^^(p+1)]);
+  qr,toqr := quo<mo|nid>;
+  pcr0 := [Matrix(2,2,[mo|1,0,i,1]): i in [0..p-1]];
+  pcr1 := [Matrix(2,2,[mo|0,-1,1,0])];
+  pcri := pcr0 cat pcr1;
+  assert not exists{x: x,y in pcri|x ne y and (x*y^-1)[2,1] in pid};
+  pmtoni := func<x|Zni.rep{r: r in [1..#pcri]|(pcri[r]*x^-1)[2,1] in pid}>; 
+
+  ptor_rels := [[&+[pmtoni(r*torsion_reps[i]^j*k): j in [0..ord(torsion_reps[i])-1], k in torsion_path_mats[i]]: r in pcri]: i in [1..#torsion_reps]];
+  pq,topq := quo<Zni|&cat ptor_rels>;
+  <Norm(p),TorsionFreeRank(pq),Genus(Gamma0(p))>;
+end for;
+
+// In this and other cases (including the above, and a few more with
+// two or three prime factors) the torsion-free rank of the quotient always
+// matches the dimension of M_2(norm).  Presumably this is not just an
+// equality of abelian groups but of Hecke modules somehow, which is
+// interesting because we normally get cusp forms twice when we work with
+// modular symbols.
+
+// But in the meantime I should try to cut things down by multiple
+// continued fractions?
+
+rds := func<x|{@Qi![fc1(Eltseq(x)[1]), fc2(Eltseq(x)[2])]: fc1,fc2 in [Floor,Ceiling]@}>;
+
+// even for (i+1)/3 we already get 33 continued fractions.
+function many_cf(r)
+  cfs := [[[r]]];
+  repeat
+    next_cfs := [Append(c,1/(r-c[#c])): r in rds(c[#c]), c in cfs[#cfs]|not IsIntegral(c[#c]) and Norm(c[#c]-r) lt 1];
+    Append(~cfs,next_cfs);
+  until #next_cfs eq 0;
+  final_cfs := [x: x in &cat cfs|IsIntegral(x[#x])]; // infinity is understood
+  return final_cfs;
+end function;
+
+// given a sequence of convergents c0, c1, ..., cn (, infinity),
+// write down the matrices for the corresponding continued fraction,
+// i.e., those taking 0, infty to the corresponding terms
+function cf_to_mats(cf)
+  mats := [Matrix(2,2,[1,cf[#cf],0,1])*Matrix(2,2,[Universe(cf)|0,1,-1,0])];
+  for i in [#cf..2 by -1] do
+    factor := 1/cf[i]+cf[i-1];
+    assert IsIntegral(factor);
+    // these are det -1 of course
+    next_mat := Matrix(2,2,[factor,-1,1,0]);
+    Append(~mats,next_mat);
+  end for;
+  prods := [&*Reverse(mats)[1..i]: i in [1..#mats]];
+  assert forall{i: i in [1..#prods-1]|(prods[i,2,1] eq 0 and prods[i+1,2,2] eq 0) or (prods[i,1,1]/prods[i,2,1] eq prods[i+1,1,2]/prods[i+1,2,2])};
+  // thus we have found a path from the cusp to infinity or 0
+  // multiply these matrices by infinity, 0
+  assert prods[#prods,1,1]/prods[#prods,2,1] eq cf[1];
+  return prods;
+end function;
+
+// this does actually produce things that look different, so maybe we get
+// useful relations
+
+// given continued fractions for the same element, make Manin symbol rels
+// cfs here is as returned by many_cf
+function cfs_to_rel(cfs,mton)
+  prodss := [cf_to_mats(i): i in cfs];
+  znims := [&+[mton(i): i in p]: p in prodss];
+  rels := [z-znims[1]: z in znims];
+  return rels;
+end function;
+
+// Here is a complete example.  Now it appears to work.
+
+Qi<i> := QuadraticField(-1);
+mo := MaximalOrder(Qi);
+torsion_reps := [Matrix(2,2,a): a in [[i,0,0,-i],[i,1,0,-i],[-i,i,0,i],[-i,-1+i,0,i],[0,1,-1,1]]];
+tr1 := Matrix(2,2,[Qi!1,1,0,1]);
+iinf := Matrix(2,2,[1,0,i,1]);    
+oneinf := Matrix(2,2,[Qi!1,0,-1,1]);
+torsion_reps[1] := tr1*torsion_reps[1]*tr1^-1;
+torsion_reps[2] := iinf*torsion_reps[2]*iinf^-1;
+for i in [3,5] do
+  torsion_reps[i] := oneinf*torsion_reps[i]*oneinf^-1;
+end for;
+
+torsion_path_mats := [[IdentityMatrix(Qi,2)]: i in [1..5]];
+// take (0,inf) to (inf,2)
+Append(~torsion_path_mats[1],Matrix(2,2,[Qi|2,-1,1,0]));
+// take (0,inf) to (inf,1+i)
+Append(~torsion_path_mats[4],Matrix(2,2,[Qi|1+Qi.1,-1,1,0]));
+
+ord := func<x|rep{i: i in [1..1000]|IsScalar(x^i)}>;
+
+// make coset representatives in the squarefree case
+// (that is, the norm is squarefree, not just the ideal)
+function ps_to_cr(ps)
+  id := &*ps;
+  // should rewrite some of this to use rational points on P^1 of this ring
+  qr,toqr := quo<mo|id>; 
+  gens := [x where _,x is IsPrincipal(p): p in ps];
+  cr0 := [Matrix(2,2,[mo|1,0,i,1]): i in [0..Norm(id)-1]];
+  cris := [[Matrix(2,2,[0,1,-1,&*[gens[i]: i in s]])*cr0[j]: j in [1..Norm(&*[PowerIdeal(mo)|ps[i]: i in {1..#ps} diff s])]]: s in Subsets({1..#ps})|#s gt 0];
+  cri := cr0 cat &cat cris;
+  assert not exists{x: x,y in cri|x ne y and (x*y^-1)[2,1] in id};
+  Zni := AbelianGroup([0^^#cri]);
+  mtoni := func<x|Zni.rep{r: r in [1..#cri]|(cri[r]*x^-1)[2,1] in id}>; 
+  return cri, Zni, mtoni;
+end function;
+
+tor_rels := func<cri,mtoni|[[&+[mtoni(r*torsion_reps[i]^j*k): j in [0..ord(torsion_reps[i])-1], k in torsion_path_mats[i]]: r in cri]: i in [1..#torsion_reps]]>;
+
+small_elts := [(1+i)/2,(1+i)/3,(1+2*i)/4,(1+i)/4,(2+i)/4];
+auti := hom<Qi->Qi|-i>;
+many_cfs := [many_cf(x): x in small_elts cat [auti(i): i in small_elts]];
+
+// if we don't use the path_rels, we get the dimension of the space of
+// modular forms for the norm of the product of primes
+function quotients(ps,many_cfs)
+  cri,Zni,mtoni := ps_to_cr(ps);
+  tr := tor_rels(cri,mtoni);
+  path_rels := [cfs_to_rel(i,mtoni): i in many_cfs];
+  q,toq := quo<Zni|&cat tr,&cat path_rels>;
+  return q,toq,cri,mtoni,tr,path_rels;
+end function;
+

@@ -1,0 +1,174 @@
+// repair-snf-cache-labels.mag
+// Canonicalize stored SNF cache rows after Smith-normal-form relabel changes.
+//
+// Repairs DATA/order_snfs/<order_label> LMFDBOrderSnfs records.
+//
+// Use DRY_RUN=1 first. Live writes require I_HAVE_A_BACKUP=1.
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+
+root_override := Trim(GetEnv("ROOT_OVERRIDE"));
+if root_override ne "" then
+    SetLMFDBRootFolder(root_override);
+else
+    SetLMFDBRootFolder("../../");
+end if;
+
+dry_run := GetEnv("DRY_RUN") eq "1";
+backup_ok := GetEnv("I_HAVE_A_BACKUP") eq "1";
+order_filter := Trim(GetEnv("ORDER_FILTER"));
+pdet_max_s := Trim(GetEnv("PDET_MAX"));
+pdet_max_filter := (#pdet_max_s gt 0) select StringToInteger(pdet_max_s) else -1;
+
+if not dry_run and not backup_ok then
+    error "Live run requires I_HAVE_A_BACKUP=1. Use DRY_RUN=1 first.";
+end if;
+
+function lex_compare_int_seq_local(a, b)
+    m := Minimum(#a, #b);
+    for i := 1 to m do
+        if a[i] lt b[i] then return -1; end if;
+        if a[i] gt b[i] then return 1; end if;
+    end for;
+    if #a lt #b then return -1; end if;
+    if #a gt #b then return 1; end if;
+    return 0;
+end function;
+
+function snf_sort_key(O, D)
+    cl := get_clifford_algebra(O);
+    return [Integers() ! x : x in
+        Eltseq(get_order_coordinates(O ! (cl ! D[1][1])))
+        cat Eltseq(get_order_coordinates(O ! (cl ! D[2][2])))];
+end function;
+
+function pdet_int(D)
+    return Z ! Eltseq(pdet(D))[1];
+end function;
+
+function list_dir_or_empty(path)
+    return [f : f in Split(Pipe("if [ -d " * path * " ]; then ls " * path * "; fi", ""), "\n") | #f gt 0];
+end function;
+
+procedure canonicalize_snf_sequence(O, reps, pd, ~out, ~n_stale_matrix, ~n_duplicate, ~n_bad_pdet)
+    out := [];
+    seen := {};
+    for D in reps do
+        D_can, _, _ := smith_normal_form_canonical(D, O);
+        if D ne D_can then n_stale_matrix +:= 1; end if;
+        if pdet_int(D_can) ne pd then
+            n_bad_pdet +:= 1;
+            continue;
+        end if;
+        if D_can in seen then
+            n_duplicate +:= 1;
+            continue;
+        end if;
+        Include(~seen, D_can);
+        Append(~out, D_can);
+    end for;
+    Sort(~out, func<A, B | lex_compare_int_seq_local(snf_sort_key(O, A), snf_sort_key(O, B))>);
+end procedure;
+
+procedure canonicalize_collision_tuple(O, tup, ~out_tup, ~n_stale_matrix)
+    D_alpha, _, _ := smith_normal_form_canonical(tup[1], O);
+    D_beta,  _, _ := smith_normal_form_canonical(tup[3], O);
+    if tup[1] ne D_alpha then n_stale_matrix +:= 1; end if;
+    if tup[3] ne D_beta then n_stale_matrix +:= 1; end if;
+    out_tup := <D_alpha, tup[2], D_beta, tup[4], tup[5], tup[6]>;
+end procedure;
+
+procedure rewrite_order_snfs_file(path, fname, ~n_files, ~n_rows, ~n_stale_matrix,
+                                  ~n_duplicate, ~n_rewrite_file, ~n_bad_pdet,
+                                  ~n_error)
+    order_label := fname;
+    if order_filter ne "" and order_label ne order_filter then return; end if;
+
+    X := read_lmfdb_order_snfs(path);
+    if pdet_max_filter ge 0 and X`pdet_max gt pdet_max_filter then return; end if;
+    if X`label ne order_label then
+        printf "ERROR order_snfs label mismatch file=%o stored=%o\n", fname, X`label;
+        n_error +:= 1;
+        return;
+    end if;
+
+    n_files +:= 1;
+    O := clifford_order(order_label);
+    O`is_norm_euclidean := true;
+    attach_lmfdb_order_snfs(O, X);
+    stale_before := n_stale_matrix;
+    duplicate_before := n_duplicate;
+    bad_pdet_before := n_bad_pdet;
+
+    snfs_new := AssociativeArray();
+    for pd in Sort([k : k in Keys(O`snfs_by_det)]) do
+        reps := [];
+        canonicalize_snf_sequence(O, O`snfs_by_det[pd], pd,
+            ~reps, ~n_stale_matrix, ~n_duplicate, ~n_bad_pdet);
+        snfs_new[pd] := reps;
+        n_rows +:= #O`snfs_by_det[pd];
+    end for;
+
+    collisions_new := AssociativeArray();
+    if assigned O`snf_collisions then
+        for D in Keys(O`snf_collisions) do
+            D_can, _, _ := smith_normal_form_canonical(D, O);
+            if D ne D_can then n_stale_matrix +:= 1; end if;
+            if not IsDefined(collisions_new, D_can) then collisions_new[D_can] := []; end if;
+            for tup in O`snf_collisions[D] do
+                tup_can := <>;
+                canonicalize_collision_tuple(O, tup, ~tup_can, ~n_stale_matrix);
+                Append(~collisions_new[D_can], tup_can);
+            end for;
+        end for;
+    end if;
+
+    X_new := New(LMFDBOrderSnfs);
+    X_new`label := X`label;
+    X_new`pdet_max := X`pdet_max;
+    X_new`snfs_by_det := jsonify_snfs_by_det(snfs_new);
+    X_new`snf_collisions := jsonify_snf_collisions(collisions_new);
+    X_new`timing := X`timing;
+
+    new_raw := SaveLMFDBObject(X_new);
+    old_raw := Read(path);
+    logical_change := n_stale_matrix gt stale_before or n_duplicate gt duplicate_before
+        or n_bad_pdet gt bad_pdet_before;
+    if logical_change and new_raw ne old_raw then
+        n_rewrite_file +:= 1;
+        printf "%oORDER_SNFS_REWRITE file=%o pdet_max=%o rows=%o collisions=%o\n",
+            dry_run select "[DRY_RUN] " else "", fname, X`pdet_max, n_rows, #Keys(collisions_new);
+        if not dry_run and n_error eq 0 then
+            print_file(path, new_raw : overwrite := true);
+            if Trim(Read(path)) ne Trim(new_raw) then
+                printf "ERROR order_snfs verify failed file=%o\n", fname;
+                n_error +:= 1;
+            end if;
+        end if;
+    end if;
+end procedure;
+
+data_folder := get_data_folder();
+order_snfs_base := data_folder * "order_snfs/";
+
+n_order_files := 0; n_order_rows := 0; n_order_stale := 0; n_order_dup := 0;
+n_order_rewrite_file := 0; n_order_bad_pdet := 0; n_error := 0;
+
+order_files := list_dir_or_empty(order_snfs_base);
+Sort(~order_files);
+for fname in order_files do
+    rewrite_order_snfs_file(order_snfs_base * fname, fname,
+        ~n_order_files, ~n_order_rows, ~n_order_stale, ~n_order_dup,
+        ~n_order_rewrite_file, ~n_order_bad_pdet, ~n_error);
+end for;
+
+printf "SUMMARY order_files=%o order_rows=%o order_stale_matrix=%o order_duplicate=%o order_rewrite_file=%o order_bad_pdet=%o error=%o dry_run=%o\n",
+    n_order_files, n_order_rows, n_order_stale, n_order_dup,
+    n_order_rewrite_file, n_order_bad_pdet, n_error, dry_run;
+
+assert n_error eq 0;
+assert n_order_bad_pdet eq 0;
+quit;

@@ -1,0 +1,278 @@
+// compute-sigma18-generators.mag
+// he-c35w: Compute Sigma_18 8-generator presentation via LowIndexSubgroups
+//
+// Adapted from ~/repos/hecke/magma/test/test-issue-74-low-index-hurwitz.mag
+// (issue #74 MRE) and compute-sigma18-manin-hurwitz.mag (he-0rk2.12).
+//
+// Identifies Sigma_18 = the unique subgroup of PSL2(O_Hurwitz) of index <= 20
+// with free-rank-1 abelianization (index 18), extracts its generators as
+// words in the ambient PSL2 generators (plus their SL2 matrix images), computes
+// the Reidemeister-Schreier presentation via Rewrite, and writes
+// DATA/sigma18/generators.json.
+//
+// Algebra: clifford_algebra(3, Q) = Q(-1,-1), Hurwitz quaternion order
+// (he-0rk2.19: clifford_algebra(Q, [-1]) is the GAUSSIAN algebra — wrong one).
+//
+// Run: magma compute-sigma18-generators.mag
+// (~10 s total on this machine, Magma 2.29-2; issue #74 reported ~75 s for
+// LowIndexSubgroups on the original laptop)
+
+Z := Integers();
+Q := Rationals();
+
+t_start := Cputime();
+printf "Attaching hecke.spec...\n";
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+SetColumns(0);  // no line-wrapping — JSON strings must not contain newlines
+
+// Defensive: collapse any print-wrap newline + indent into a single space
+function JStr(x)
+    s := Sprintf("%o", x);
+    p := Position(s, "\n");
+    while p ne 0 do
+        head := p gt 1 select Substring(s, 1, p - 1) else "";
+        q := p + 1;
+        while q le #s and s[q] eq " " do q +:= 1; end while;
+        tail := q le #s select Substring(s, q, #s - q + 1) else "";
+        s := head * " " * tail;
+        p := Position(s, "\n");
+    end while;
+    return s;
+end function;
+
+printf "Creating Hurwitz quaternion algebra clifford_algebra(3, Q)...\n";
+cl := clifford_algebra(3, Q);
+
+// The label-load pipeline (read_lmfdb_clifford_orders) returns 0 orders for
+// this algebra (preflight 2026-07-01, same as he-0rk2.12), so compute the
+// maximal order and the group from scratch.
+O := get_maximal_orders(cl)[1];
+order_label := get_label(O);
+printf "Hurwitz order label: %o\n", order_label;
+
+printf "Computing SL2O group from scratch (~9 s)...\n";
+SL2O := clifford_bianchi_group(O);
+
+G := SL2O`psl2_fp_group;
+n_ambient := Ngens(G);
+AssignNames(~G, [Sprintf("g%o", i) : i in [1..n_ambient]]);
+printf "PSL2(O_Hurwitz) fp group: %o generators g1..g%o\n", n_ambient, n_ambient;
+
+// --- Identify Sigma_18 exactly as in test-issue-74-low-index-hurwitz.mag ---
+printf "LowIndexSubgroups(G, 20) — ~75 s in issue #74, ~0.1 s here...\n";
+t0 := Cputime();
+li := LowIndexSubgroups(G, 20);
+t_lis := Cputime(t0);
+printf "  Found %o subgroups of index <= 20 in %.2o s\n", #li, t_lis;
+if not (#li eq 38) then
+    printf "FAIL: expected 38 subgroups of index <= 20, got %o\n", #li;
+    assert false;
+end if;
+
+rank1_subs := [H : H in li | 0 in AQInvariants(H)];
+if not (#rank1_subs eq 1) then
+    printf "FAIL: expected exactly 1 rank-1 subgroup, got %o\n", #rank1_subs;
+    assert false;
+end if;
+H18 := rank1_subs[1];
+idx18 := Index(G, H18);
+if not (idx18 eq 18) then
+    printf "FAIL: expected index 18, got %o\n", idx18;
+    assert false;
+end if;
+printf "  Unique free-rank-1 subgroup found at index 18. PASS\n";
+
+aq_H18 := AQInvariants(H18);
+printf "  AQInvariants(H18) = %o\n", aq_H18;
+
+// Position bookkeeping among the index-18 classes (he-0rk2.12 saw 12 classes)
+idx18_all := [H : H in li | Index(G, H) eq 18];
+pos18 := Index(idx18_all, H18);
+printf "  Index-18 conjugacy classes: %o; H18 is #%o of them\n", #idx18_all, pos18;
+
+// Identity cross-checks from the issue #74 MRE (all cheap)
+phi := CosetAction(G, H18);
+core_index := #Image(phi);
+if not (core_index eq 1152) then
+    printf "FAIL: expected core index 1152, got %o\n", core_index;
+    assert false;
+end if;
+printf "  Core index = 1152. PASS\n";
+
+li9 := [H : H in li | Index(G, H) eq 9];
+if not (#li9 eq 1 and Index(li9[1], H18) eq 2) then
+    printf "FAIL: H18 <= H9 with [H9:H18] = 2 does not hold\n";
+    assert false;
+end if;
+printf "  H18 <= H9 with [H9:H18] = 2. PASS\n";
+
+// --- Extract generators of H18 as words in the ambient PSL2 generators ---
+n_gens := Ngens(H18);
+gens_G := [G!(H18.j) : j in [1..n_gens]];
+printf "\nGenerators(H18): %o generators (adammlogan's presentation has 8)\n", n_gens;
+for j in [1..n_gens] do
+    printf "  h%o = %o\n", j, gens_G[j];
+end for;
+
+// Regeneration check: the extracted words generate exactly H18
+regen_ok := sub<G | gens_G> eq H18;
+if not regen_ok then
+    printf "FAIL: extracted words do not regenerate H18\n";
+    assert false;
+end if;
+printf "  Regeneration check: sub<G|words> eq H18. PASS\n";
+
+// Matrix images of the generators (2x2 over the Clifford algebra).
+// Same pattern as get_involutions in package-grpcliff.mag. Best-effort:
+// the JSON records words either way.
+mat_strings := [];
+have_mats := false;
+try
+    gen_mats := [fp_element_to_matrix(SL2O, H18.j) : j in [1..n_gens]];
+    for M in gen_mats do
+        entry := [JStr(M[1,1]), JStr(M[1,2]),
+                  JStr(M[2,1]), JStr(M[2,2])];
+        Append(~mat_strings, entry);
+    end for;
+    have_mats := true;
+    printf "  Matrix images computed for all %o generators\n", n_gens;
+catch err
+    printf "  WARNING: fp_element_to_matrix failed (%o); words only\n", err`Object;
+end try;
+
+// --- Reidemeister-Schreier presentation of Sigma_18 ---
+printf "\nRewrite(G, H18) (Reidemeister-Schreier, simplified)...\n";
+t1 := Cputime();
+Rw := Rewrite(G, H18);
+t_rw := Cputime(t1);
+n_pres := Ngens(Rw);
+AssignNames(~Rw, [Sprintf("x%o", i) : i in [1..n_pres]]);
+rels := Relations(Rw);
+printf "  Presentation: %o generators, %o relations (%.2o s)\n", n_pres, #rels, t_rw;
+aq_Rw := AQInvariants(Rw);
+printf "  AQInvariants(Rewrite) = %o\n", aq_Rw;
+if not (Multiplicity(aq_Rw, 0) eq 1) then
+    printf "FAIL: rewritten presentation does not have free rank 1\n";
+    assert false;
+end if;
+
+// --- Provenance ---
+scratch_commit_file := "/private/tmp/claude-501/-Users-tdupuy-gt--gc-worktrees-hecke-polecats-gastown-slit-worktrees-he-c35w/3b78bdfc-3426-4b29-99b0-01e85fc36da3/scratchpad/hecke_commit_he-c35w.txt";
+System("git -C /Users/tdupuy/repos/hecke rev-parse HEAD > " * scratch_commit_file * " 2>/dev/null");
+hecke_commit := "unknown";
+try
+    fh := Open(scratch_commit_file, "r");
+    line := Gets(fh);
+    if Type(line) eq MonStgElt then
+        hecke_commit := line;
+    end if;
+    delete fh;
+catch err
+    hecke_commit := "unknown";
+end try;
+v1, v2, v3 := GetVersion();
+magma_version := Sprintf("%o.%o-%o", v1, v2, v3);
+
+// --- Build JSON ---
+function JsonStringList(strs)
+    out := "[";
+    for i in [1..#strs] do
+        out := out * "\"" * strs[i] * "\"";
+        if i lt #strs then out := out * ", "; end if;
+    end for;
+    return out * "]";
+end function;
+
+function JsonIntList(ints)
+    out := "[";
+    for i in [1..#ints] do
+        out := out * IntegerToString(ints[i]);
+        if i lt #ints then out := out * ", "; end if;
+    end for;
+    return out * "]";
+end function;
+
+json := "{\n";
+json := json * "  \"bead\": \"he-c35w\",\n";
+json := json * "  \"group\": \"Sigma_18 < PSL2(O_Hurwitz)\",\n";
+json := json * "  \"order_label\": \"" * order_label * "\",\n";
+json := json * "  \"index\": " * IntegerToString(idx18) * ",\n";
+json := json * "  \"identification\": {\n";
+json := json * "    \"method\": \"LowIndexSubgroups(G, 20); unique H with 0 in AQInvariants(H)\",\n";
+json := json * "    \"n_subgroups_index_le_20\": " * IntegerToString(#li) * ",\n";
+json := json * "    \"n_rank1_subgroups\": " * IntegerToString(#rank1_subs) * ",\n";
+json := json * "    \"n_index18_classes\": " * IntegerToString(#idx18_all) * ",\n";
+json := json * "    \"position_among_index18_classes\": " * IntegerToString(pos18) * ",\n";
+json := json * "    \"core_index\": " * IntegerToString(core_index) * ",\n";
+json := json * "    \"contained_in_index9_with_index\": 2,\n";
+json := json * "    \"aq_invariants\": " * JsonIntList(aq_H18) * "\n";
+json := json * "  },\n";
+json := json * "  \"num_generators\": " * IntegerToString(n_gens) * ",\n";
+json := json * "  \"is_8_generator\": " * (n_gens eq 8 select "true" else "false") * ",\n";
+json := json * "  \"ambient_generator_names\": " * JsonStringList([Sprintf("g%o", i) : i in [1..n_ambient]]) * ",\n";
+json := json * "  \"generators_in_psl2\": " * JsonStringList([JStr(w) : w in gens_G]) * ",\n";
+if have_mats then
+    // Verify the basis semantics before documenting them: get_basis(cl) must be
+    // (1, e1, e2, e1*e2) with e1^2 = e2^2 = -1, i.e. the quaternion basis
+    // (1, i, j, k) of Q(-1,-1).
+    B := get_basis(cl);
+    basis_verified := #B eq 4
+        and B[2]*B[2] eq -B[1] and B[3]*B[3] eq -B[1]
+        and B[2]*B[3] eq B[4] and B[4]*B[4] eq -B[1];
+    if not basis_verified then
+        printf "FAIL: get_basis(cl) is not the expected quaternion basis (1,i,j,k)\n";
+        assert false;
+    end if;
+    json := json * "  \"matrix_entry_format\": \"coefficient vector (c1 c2 c3 c4) w.r.t. get_basis(clifford_algebra(3, Q)) = (1, e1, e2, e1*e2) = quaternion basis (1, i, j, k), verified in-script via e1^2 = e2^2 = (e1*e2)^2 = -1\",\n";
+    json := json * "  \"clifford_basis\": [\"1\", \"e1\", \"e2\", \"e1*e2\"],\n";
+    json := json * "  \"generator_matrices\": [\n";
+    for j in [1..#mat_strings] do
+        e := mat_strings[j];
+        json := json * "    {\"a\": \"" * e[1] * "\", \"b\": \"" * e[2]
+                     * "\", \"c\": \"" * e[3] * "\", \"d\": \"" * e[4] * "\"}";
+        if j lt #mat_strings then json := json * ","; end if;
+        json := json * "\n";
+    end for;
+    json := json * "  ],\n";
+else
+    json := json * "  \"generator_matrices\": null,\n";
+end if;
+json := json * "  \"regeneration_check\": " * (regen_ok select "true" else "false") * ",\n";
+json := json * "  \"presentation\": {\n";
+json := json * "    \"method\": \"Rewrite(G, H18) — Reidemeister-Schreier, simplified\",\n";
+json := json * "    \"num_generators\": " * IntegerToString(n_pres) * ",\n";
+json := json * "    \"num_relations\": " * IntegerToString(#rels) * ",\n";
+json := json * "    \"generator_names\": " * JsonStringList([Sprintf("x%o", i) : i in [1..n_pres]]) * ",\n";
+json := json * "    \"relations\": " * JsonStringList([JStr(r) : r in rels]) * ",\n";
+json := json * "    \"aq_invariants\": " * JsonIntList(aq_Rw) * "\n";
+json := json * "  },\n";
+json := json * "  \"timings_sec\": {\n";
+json := json * "    \"low_index_subgroups\": " * Sprintf("%.2o", t_lis) * ",\n";
+json := json * "    \"rewrite\": " * Sprintf("%.2o", t_rw) * ",\n";
+json := json * "    \"total\": " * Sprintf("%.2o", Cputime(t_start)) * "\n";
+json := json * "  },\n";
+json := json * "  \"call_signature\": {\n";
+json := json * "    \"algebra\": \"clifford_algebra(3, Q)\",\n";
+json := json * "    \"algebra_description\": \"Hurwitz quaternion algebra Q(-1,-1); maximal order = Hurwitz quaternions\",\n";
+json := json * "    \"fp_group\": \"SL2O`psl2_fp_group of clifford_bianchi_group(O)\",\n";
+json := json * "    \"hecke_commit\": \"" * hecke_commit * "\",\n";
+json := json * "    \"magma_version\": \"" * magma_version * "\"\n";
+json := json * "  },\n";
+json := json * "  \"downstream\": \"unblocks he-0rk2.5 (Hecke operators for Sigma_18, primes 2,3,5,7)\"\n";
+json := json * "}";
+
+// Write to the repo DATA dir (run from magma/scripts/, like AttachSpec above)
+worktree_data := "../DATA/sigma18";
+System("mkdir -p " * worktree_data);
+outfile := worktree_data * "/generators.json";
+System("rm -f " * outfile);
+PrintFile(outfile, json);
+
+printf "\n=== DONE ===\n";
+printf "Results written to DATA/sigma18/generators.json\n";
+printf "Sigma_18: index %o, %o generators, presentation %o gens / %o rels, ab invariants %o\n",
+    idx18, n_gens, n_pres, #rels, aq_H18;
+
+quit;

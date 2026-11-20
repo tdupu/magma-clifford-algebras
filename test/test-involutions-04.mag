@@ -1,0 +1,178 @@
+// test-involutions-04.mag
+// Universal computation study of the involution monoid structure.
+//
+// Covariant   (f(AB)=f(A)f(B)): prime_mat [P], inv2 [sigma], inv8 [theta]
+// Contravariant (f(AB)=f(B)f(A)): inv1 [adj], inv3 [tau], inv5 [*t]
+//
+// Questions answered:
+//  Q1. Are there triples of covariant involutions with f_i o f_j = f_k?
+//  Q2. Do any covariant involutions commute with any contravariant ones?
+//  Q3. Is the composition of two contravariant involutions covariant?
+//      If so, is it in the covariant list {P, sigma, theta}?
+//  Q4. Among covariant involutions: is f_i o f_j o f_i = f_k for some f_k?
+//      Is f_k itself an involution (f_k o f_k = id)?
+//
+// Run from magma/test/:
+//   magma test-involutions-04.mag
+
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+
+// ---------------------------------------------------------------------------
+// Universal setup: one matrix A (16 vars) for composition/equality tests;
+// two matrices A, B (32 vars) for multiplicativity verification.
+// ---------------------------------------------------------------------------
+P32<a0,a1,a2,a12, b0,b1,b2,b12, c0,c1,c2,c12, d0,d1,d2,d12,
+    e0,e1,e2,e12, f0,f1,f2,f12, g0,g1,g2,g12, h0,h1,h2,h12>
+    := PolynomialRing(Q, 32);
+F32 := FieldOfFractions(P32);
+cl32 := CliffordAlgebra(F32, DiagonalMatrix([F32!(-1), F32!(-1)]));
+
+function mk32(x0,x1,x2,x12)
+    return cl32![F32!x0, F32!x1, F32!x2, F32!x12];
+end function;
+
+A := Matrix(2,2,[cl32|
+    mk32(a0,a1,a2,a12), mk32(b0,b1,b2,b12),
+    mk32(c0,c1,c2,c12), mk32(d0,d1,d2,d12)]);
+B := Matrix(2,2,[cl32|
+    mk32(e0,e1,e2,e12), mk32(f0,f1,f2,f12),
+    mk32(g0,g1,g2,g12), mk32(h0,h1,h2,h12)]);
+
+// For equality-of-maps tests we only need one matrix; use A (first 16 vars).
+
+// ---------------------------------------------------------------------------
+// Involution definitions
+// ---------------------------------------------------------------------------
+
+// --- Covariant ---
+function P_mat(M)       // prime_mat: entry-wise prime (covariant extension of prime)
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|prime(a),prime(b),prime(cc),prime(d)]);
+end function;
+
+function sigma_mat(M)   // inv2: transported-parity  [[a',-b'],[-c',d']]
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|prime(a),-prime(b),-prime(cc),prime(d)]);
+end function;
+
+function theta_mat(M)   // inv8: Cartan  [[d',-c'],[-b',a']]
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|prime(d),-prime(cc),-prime(b),prime(a)]);
+end function;
+
+// --- Contravariant ---
+function adj_mat(M)     // inv1: Clifford-adjugate  [[d*,-b*],[-c*,a*]]
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|star(d),-star(b),-star(cc),star(a)]);
+end function;
+
+function tau_mat(M)     // inv3: transported-reversal  [[d-bar,b-bar],[c-bar,a-bar]]
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|bar(d),bar(b),bar(cc),bar(a)]);
+end function;
+
+function rt_mat(M)      // inv5: reversal-transpose  [[a*,c*],[b*,d*]]
+    r:=BaseRing(Parent(M)); a:=M[1,1];b:=M[1,2];cc:=M[2,1];d:=M[2,2];
+    return Matrix(2,2,[r|star(a),star(cc),star(b),star(d)]);
+end function;
+
+// Identity (for completeness in matching)
+function id_mat(M) return M; end function;
+
+cov_fns   := [P_mat,    sigma_mat, theta_mat];
+cov_names := ["P",      "sigma",   "theta"];
+con_fns   := [adj_mat,  tau_mat,   rt_mat];
+con_names := ["adj",    "tau",     "rt"];
+
+// Helper: name of a function by comparing outputs on A
+function fn_name(f, cov_fns, cov_names, con_fns, con_names)
+    fA := f(A);
+    for k in [1..#cov_fns] do
+        if fA eq cov_fns[k](A) then return "COV:" cat cov_names[k]; end if;
+    end for;
+    for k in [1..#con_fns] do
+        if fA eq con_fns[k](A) then return "CON:" cat con_names[k]; end if;
+    end for;
+    if fA eq A then return "identity"; end if;
+    return "NEW (not in list)";
+end function;
+
+// Helper: is f an involution? (f o f = id on A)
+function is_involution(f) return f(f(A)) eq A; end function;
+
+// Helper: is f covariant on A,B? (f(AB)=f(A)f(B))
+function is_cov(f) return f(A*B) eq f(A)*f(B); end function;
+
+// Helper: is f contravariant on A,B? (f(AB)=f(B)f(A))
+function is_con(f) return f(A*B) eq f(B)*f(A); end function;
+
+"Universal matrices built over Q(32 vars) for cl(-1,-1).";
+
+// ---------------------------------------------------------------------------
+// Q1. Compositions of covariant involutions: f_i o f_j = f_k?
+// ---------------------------------------------------------------------------
+"\n=== Q1: Compositions of covariant involutions ===";
+"Checking f_i o f_j for all ordered pairs (i,j) in {P, sigma, theta}:";
+
+for i in [1..3] do
+    for j in [1..3] do
+        fi := cov_fns[i]; fj := cov_fns[j];
+        comp := func<M|fi(fj(M))>;
+        result := fn_name(comp, cov_fns, cov_names, con_fns, con_names);
+        Sprintf("  %o o %o  =  %o", cov_names[i], cov_names[j], result);
+    end for;
+end for;
+
+// ---------------------------------------------------------------------------
+// Q2. Commutativity: cov o con = con o cov?
+// ---------------------------------------------------------------------------
+"\n=== Q2: Commutativity of covariant and contravariant involutions ===";
+"Checking (f_cov o f_con)(A) = (f_con o f_cov)(A):";
+
+for i in [1..3] do
+    for j in [1..3] do
+        fc := cov_fns[i]; fg := con_fns[j];
+        commutes := fc(fg(A)) eq fg(fc(A));
+        Sprintf("  %o o %o = %o o %o?  %o",
+            cov_names[i], con_names[j], con_names[j], cov_names[i], commutes);
+    end for;
+end for;
+
+// ---------------------------------------------------------------------------
+// Q3. Composition of two contravariant involutions
+// ---------------------------------------------------------------------------
+"\n=== Q3: Compositions of contravariant involutions ===";
+"For each pair (f_i, f_j) contravariant, is f_i o f_j covariant? Which one?";
+
+for i in [1..3] do
+    for j in [1..3] do
+        fi := con_fns[i]; fj := con_fns[j];
+        comp := func<M|fi(fj(M))>;
+        cov   := is_cov(comp);
+        name  := fn_name(comp, cov_fns, cov_names, con_fns, con_names);
+        is_inv := is_involution(comp);
+        Sprintf("  %o o %o  covariant: %-5o  = %o  involution: %o",
+            con_names[i], con_names[j], cov, name, is_inv);
+    end for;
+end for;
+
+// ---------------------------------------------------------------------------
+// Q4. Conjugation f_i o f_j o f_i among covariant involutions
+// ---------------------------------------------------------------------------
+"\n=== Q4: Conjugation f_i o f_j o f_i among covariant involutions ===";
+"(f_i is its own inverse since it is an involution)";
+
+for i in [1..3] do
+    for j in [1..3] do
+        fi := cov_fns[i]; fj := cov_fns[j];
+        conj   := func<M|fi(fj(fi(M)))>;
+        name   := fn_name(conj, cov_fns, cov_names, con_fns, con_names);
+        is_inv := is_involution(conj);
+        Sprintf("  %o o %o o %o  =  %o  (involution: %o)",
+            cov_names[i], cov_names[j], cov_names[i], name, is_inv);
+    end for;
+end for;
+
+"\nDone.";

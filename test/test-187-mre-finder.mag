@@ -1,0 +1,106 @@
+// test-187-mre-finder.mag
+//
+// Issue #187/#188 unified investigation — Step 1: find the minimal failing
+// entry.  Iterate every stored 2.1 (Gaussian) Gamma0 entry; for each, load
+// alpha + the stored right_transversal_matrix, build PSigma, call
+// is_right_transversal(psl2_quo, PSigma, T).  The first label where ok=false
+// is the MRE for #187 (and presumably the upstream of #188).
+//
+// Output: ordered list of all entries with pass/fail + index + pdet so we
+// can see the pattern (prime-power vs composite-of-composite, etc.).
+//
+// Run from magma/test/:  magma -b test-187-mre-finder.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+SL2O   := clifford_bianchi_group("2.1.m4.1.2.1.1.2.1.1");
+O      := clifford_order(SL2O);
+cl     := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2     := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+
+// Enumerate every entry on disk.
+entry_files := Split(Pipe("ls " * data_dir, ""), "\n");
+entry_files := [f : f in entry_files | f ne ""];
+
+printf "Found %o entries to check.\n\n", #entry_files;
+
+// Pdet extractor from label suffix "...<pdet>.<idx>"
+function pdet_of_label(label)
+    parts := Split(label, ".");
+    if #parts lt 2 then return 0; end if;
+    p_str := parts[#parts - 1];
+    ok, p := IsCoercible(Integers(), p_str);
+    return ok select p else 0;
+end function;
+
+// Sort entries by pdet then index for readability.
+labelled := [<pdet_of_label(f), f> : f in entry_files];
+Sort(~labelled, func<a, b | a[1] - b[1]>);
+
+first_failing := "";
+all_results := [];
+
+psl2_quo := fp_group(SL2O);
+
+for pair in labelled do
+    label := pair[2];
+    pdet  := pair[1];
+    fpath := data_dir * label;
+    X     := load_lmfdb_gamma0(Split(Read(fpath), "\n")[1]);
+    alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                    : i in [1..2], j in [1..2]];
+    _ := Gamma0_fp(SL2O, alpha);
+    ok_def, d_entry := IsDefined(SL2O`gamma0fp_dict, alpha);
+    error if not ok_def, "Gamma0_fp failed for " cat label;
+
+    T_mat_raw  := d_entry["right_transversal_matrix"];
+    // GrpMatElt → AlgMatElt coercion (gamma0fp_dict_type_issue memory).
+    T_mat := [M2 ! Eltseq(M) : M in T_mat_raw];
+    Gamma0_grp := d_entry["group"];
+    incl       := d_entry["inclusion"];
+    PSigma     := SL2O`sl2_to_psl2_fp(incl(Gamma0_grp));
+
+    // is_right_transversal takes (SL2O, mem::UserProgram, T::SeqEnum[AlgMatElt]).
+    // For Gamma0(alpha), the membership test is Gamma0_mat_test(SL2O, alpha).
+    mem := Gamma0_mat_test(SL2O, alpha);
+
+    t := Cputime();
+    ok_T := is_right_transversal(SL2O, mem, T_mat);
+    t_check := Cputime(t);
+
+    Append(~all_results, <label, pdet, X`index, ok_T, t_check>);
+
+    if not ok_T and first_failing eq "" then
+        first_failing := label;
+        printf "*** FIRST FAILING: %o  pdet=%o  index=%o  is_right_transversal=false  (%o s)\n",
+            label, pdet, X`index, t_check;
+    else
+        printf "  %o  pdet=%o  index=%o  ok=%o  (%o s)\n",
+            label, pdet, X`index, ok_T, t_check;
+    end if;
+end for;
+
+printf "\n=== Summary ===\n";
+n_total := #all_results;
+n_pass  := #[r : r in all_results | r[4]];
+n_fail  := #[r : r in all_results | not r[4]];
+printf "  total:    %o\n", n_total;
+printf "  pass:     %o\n", n_pass;
+printf "  fail:     %o\n", n_fail;
+printf "  first failing: %o\n", first_failing eq "" select "(none)" else first_failing;
+
+if n_fail gt 0 then
+    printf "\nFailing entries (all):\n";
+    for r in all_results do
+        if not r[4] then
+            printf "  %o  pdet=%o  index=%o\n", r[1], r[2], r[3];
+        end if;
+    end for;
+end if;
+
+quit;

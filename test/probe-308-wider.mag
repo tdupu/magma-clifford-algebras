@@ -1,0 +1,183 @@
+/*
+probe-308-wider.mag — run incremental_hecke_decomposition on all ~23 items
+previously crashing in Buckets B/C and on the #309 shelved cbmf-sub set.
+Emits a TSV-like table (one row per item) to stdout for the ship-partial-vs-
+hold decision.
+
+Run from magma/test/:  magma probe-308-wider.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+// Helper: try incremental_hecke_decomposition on a (SL2O, PSigma, level_factor)
+// triple. Returns <outcome_string, detail>. Outcome is one of:
+//   SUCCESS / ASSERT_FAIL / OTHER_ERROR / EMPTY_DECOMP
+procedure probe_one(item, order_label, ~SL2O_cache, kind, label, ~outcomes)
+    SL2O := SL2O_cache;
+    O    := get_clifford_order(SL2O);
+    cl_mag := get_algebra(get_clifford_algebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    order_disc := AbsoluteValue(Z ! discriminant(O));
+
+    pdet_str  := "?";
+    hrank_str := "?";
+    n_str     := "?";
+    conductor := -1;
+    outcome   := "?";
+    detail    := "";
+    t_start   := Cputime();
+
+    try
+        if kind eq "gamma0" then
+            fpath := get_data_folder() * "gamma0/" * order_label * "/" * label;
+            X := read_lmfdb_gamma0(fpath : single := true)[1];
+            pdet_str  := IntegerToString(X`level_norm);
+            hrank_str := (X`homological_rank cmpeq None())
+                            select "None"
+                            else IntegerToString(X`homological_rank);
+
+            D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+            D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+            _     := Gamma0_fp(SL2O, D);
+            ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+            assert ok;
+            PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+            // conductor = pdet(α) only (he-2zv / project_hecke_commute_conjecture);
+            // order_disc is computed above but logged informational only.
+            conductor := X`level_norm;
+        else  // sub
+            fpath := get_data_folder() * "subgroups/" * order_label * "/" * label;
+            X := read_lmfdb_psl2_grp_cliff_sub(fpath);
+            pdet_str  := (X`known_level_pdet cmpeq None())
+                            select "n/a"
+                            else IntegerToString(X`known_level_pdet);
+            hrank_str := (X`homological_rank cmpeq None())
+                            select "None"
+                            else IntegerToString(X`homological_rank);
+            grp, inclusion, _, _, _ := subgroup_fp(SL2O, X);
+            PSigma := inclusion(grp);
+            level_factor := (X`known_level_pdet cmpeq None())
+                              select 1
+                              else X`known_level_pdet;
+            // conductor = pdet(α) only (he-2zv / project_hecke_commute_conjecture);
+            // order_disc is computed above but logged informational only.
+            conductor := level_factor;
+        end if;
+
+        MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+        n  := TorsionFreeRank(manin_symbols_tf(MS));
+        n_str := IntegerToString(n);
+
+        try
+            recs := incremental_hecke_decomposition(
+                MS, conductor : seed_prime := 2, iter_max := 16);
+            n_q := #[r : r in recs | r[2] eq "Q-line"];
+            n_k := #[r : r in recs | r[2] eq "K-conjugate"];
+            if #recs eq 0 then
+                outcome := "EMPTY_DECOMP";
+                detail := Sprintf("n=%o", n);
+            else
+                outcome := "SUCCESS";
+                detail := Sprintf("%o Q-line + %o K-conj", n_q, n_k);
+            end if;
+        catch e
+            err_msg := e`Object;
+            if Position(err_msg, "Assertion failed") gt 0
+                and Position(err_msg, "line 2305") gt 0
+            then
+                outcome := "ASSERT_FAIL";
+                detail := "line 2305 commute-stable";
+            elif Position(err_msg, "Assertion failed") gt 0 then
+                outcome := "ASSERT_FAIL_OTHER";
+                detail := err_msg;
+            elif Position(err_msg, "iter_max") gt 0 then
+                outcome := "ITER_MAX";
+                detail := "hit iter_max=16";
+            else
+                outcome := "OTHER_ERROR";
+                detail := err_msg;
+            end if;
+        end try;
+    catch e_outer
+        outcome := "SETUP_ERROR";
+        detail := e_outer`Object;
+    end try;
+
+    elapsed := Cputime(t_start);
+    row := Sprintf("| %o | %o | %o | %o | %o | %o s | %o | %o |",
+        order_label, item, pdet_str, hrank_str, conductor, elapsed,
+        outcome, detail);
+    printf "%o\n", row;
+    Append(~outcomes, row);
+end procedure;
+
+// ─── Item lists ──────────────────────────────────────────────────────────────
+
+m7_items := [
+    "3.1", "4.1", "11.2", "11.3", "12.2", "12.3", "12.4", "13.1",
+    "16.2", "16.6", "16.7", "16.9", "16.10", "16.11", "20.2", "20.3"
+];
+
+m8_items := [
+    "10.1"
+];
+
+m4_sub_items := [
+    "12.2e6e4-1-2e6.h", "12.2e6e4-1-2e6.q",
+    "12.6e2-2e6e2-6e2-1-2e6.b", "12.6e2-2e6e2-6e2-1-2e6.e",
+    "8.4-2e2-2e3-4-1-2e3.a", "8.4-2e2-2e3-4-1-2e3.c"
+];
+
+// ─── Header ──────────────────────────────────────────────────────────────────
+
+printf "\n";
+printf "# Wider #308 probe results (cusp 2026-06-12)\n";
+printf "\n";
+printf "| order | item | pdet | hrank | conductor | time | outcome | detail |\n";
+printf "|---|---|---|---|---|---|---|---|\n";
+
+outcomes := [];
+
+// ─── Bucket B: m7 gamma0 items ───────────────────────────────────────────────
+
+m7_label := "2.7.m7.28.14.1.7.7.1.1";
+SL2O_m7 := clifford_bianchi_group(m7_label);
+for it in m7_items do
+    full := m7_label * "." * it;
+    probe_one(it, m7_label, ~SL2O_m7, "gamma0", full, ~outcomes);
+end for;
+
+// ─── Bucket C: m8 gamma0 item ────────────────────────────────────────────────
+
+m8_label := "2.2.m8.2.4.1.2.4.1.1";
+SL2O_m8 := clifford_bianchi_group(m8_label);
+for it in m8_items do
+    full := m8_label * "." * it;
+    probe_one(it, m8_label, ~SL2O_m8, "gamma0", full, ~outcomes);
+end for;
+
+// ─── #309 shelved: m4 cbmf-sub items ────────────────────────────────────────
+
+m4_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O_m4 := clifford_bianchi_group(m4_label);
+for it in m4_sub_items do
+    full := m4_label * "." * it;
+    probe_one(it, m4_label, ~SL2O_m4, "sub", full, ~outcomes);
+end for;
+
+// ─── Summary ─────────────────────────────────────────────────────────────────
+
+n_success := #[r : r in outcomes | Position(r, "SUCCESS") gt 0];
+n_assert  := #[r : r in outcomes | Position(r, "ASSERT_FAIL") gt 0];
+n_other   := #outcomes - n_success - n_assert;
+printf "\n## Summary\n";
+printf "- Total items probed: %o\n", #outcomes;
+printf "- SUCCESS: %o\n", n_success;
+printf "- ASSERT_FAIL (line 2305 commute-stable): %o\n", n_assert;
+printf "- Other (setup, iter_max, empty, unknown error): %o\n", n_other;
+
+quit;

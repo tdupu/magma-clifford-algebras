@@ -1,0 +1,52 @@
+// relabel-orders-03.mag
+//
+// For every file in DATA/orders/: load each LMFDBCliffOrd, reconstruct the
+// native order, compute the 10-component LMFDB label and legacy-01 label,
+// set label/label_old, deduplicate entries by LMFDB label, and overwrite.
+//
+// Prerequisite: DATA/orders/ files must already be present (run make-orders.mag
+// or the Python DB export first).
+//
+// Run from magma/make/:
+//   magma relabel-orders-03.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("..");
+SetColumns(0);
+
+System("ls ../DATA/orders/ > /tmp/orders_alg_labels.txt");
+alg_labels := [H : H in Split(Read("/tmp/orders_alg_labels.txt"), "\n") | #H gt 0];
+printf "Found %o algebra label files\n", #alg_labels;
+
+for alg_label in alg_labels do
+    path := "../DATA/orders/" * alg_label;
+    printf "Processing %o\n", path;
+    lines := [H : H in Split(Read(path), "\n") | #H gt 0];
+
+    seen := {};
+    new_lines := [];
+    for line in lines do
+        X := load_lmfdb_clifford_order(line);
+        O := clifford_order(X);
+        lmfdb_label  := get_label(O);
+        legacy_label := get_label(O : method := "legacy-01");
+        if lmfdb_label in seen then
+            printf "  SKIP duplicate: %o\n", lmfdb_label;
+        else
+            Include(~seen, lmfdb_label);
+            X`label     := lmfdb_label;
+            X`label_old := legacy_label;
+            printf "  %o  (label_old=%o)\n", lmfdb_label, legacy_label;
+            Append(~new_lines, SaveLMFDBObject(X));
+        end if;
+    end for;
+
+    System("rm " * path);
+    for l in new_lines do
+        print_file(path, l : overwrite := false);
+    end for;
+    printf "  wrote %o entries to %o\n", #new_lines, path;
+end for;
+
+printf "Done.\n";

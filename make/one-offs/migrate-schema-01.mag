@@ -1,0 +1,19 @@
+// migrate-schema-01.mag
+//
+// Syncs the live lmfdb.* tables with the current package-LMFDB.mag schema.
+// Uses SyncSchema to detect and add missing columns — no SQL needed.
+//
+// Run from magma/make/:  magma migrate-schema-01.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+db := OpenDB("clifford_bianchi_local");
+
+// Sync all tables: compares *_ATTRS against live DB columns and adds any missing.
+SyncSchema(db);
+
+printf "\nDone. If any columns were added, re-promote staging data:\n";
+printf "  cd magma/python && python3 db_migrate.py --action promote_to_lmfdb\n";

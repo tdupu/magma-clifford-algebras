@@ -1,0 +1,143 @@
+// dispatch-repair-gamma0.mag
+//
+// Per-item dispatch script for #335 generator-order repair.
+// REORDER: repair_gamma0_generators reorders fp/matrix_generators in-place (fast).
+// RECOMPUTE_IQ: full Gamma0_fp(:redo:=true) recompute (heavy; REPAIR_MAX caps concurrency).
+//
+// Environment variables:
+//   DISPATCH_STEP     — "repair"
+//   DISPATCH_ORDER    — order label (e.g. "2.1.m4.1.2.1.1.2.1.1")
+//   DISPATCH_ITEM     — gamma0 label (e.g. "2.1.m4.1.2.1.1.2.1.1.5.2")
+//   DISPATCH_ROUTE    — "REORDER" (default) or "RECOMPUTE_IQ"
+//   DISPATCH_DATA_DIR — data root (magma/DATA/) — used for per-item backup
+//   DISPATCH_DO_OVER  — "true"/"false"
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+SetColumns(0);
+
+order_lbl := GetEnv("DISPATCH_ORDER");
+item_lbl  := GetEnv("DISPATCH_ITEM");
+route     := GetEnv("DISPATCH_ROUTE");
+data_dir  := GetEnv("DISPATCH_DATA_DIR");
+dry_run   := GetEnv("DISPATCH_DRY_RUN") eq "1";
+
+if #order_lbl eq 0 or #item_lbl eq 0 then
+    printf "DISPATCH: ERROR reason=missing_env_vars item=unknown\n";
+    quit;
+end if;
+
+if #route eq 0 then route := "REORDER"; end if;
+
+T0 := Cputime();
+dispatch_stage(Sprintf("dispatch-repair started route=%o item=%o", route, item_lbl));
+
+ok, SL2O := try_clifford_bianchi_group(order_lbl);
+if not ok then
+    printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_lbl;
+    quit;
+end if;
+dispatch_stage("sl2_loaded");
+
+O      := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+fpath  := get_lmfdb_gamma0_path(O) * item_lbl;
+
+if not OpenTest(fpath, "r") then
+    printf "DISPATCH: ERROR reason=gamma0_label_not_found item=%o\n", item_lbl;
+    quit;
+end if;
+
+// DRY_RUN: classify only (no DATA writes).  Classify as CLEAN / REORDER / RECOMPUTE_IQ.
+if dry_run then
+    dispatch_stage("dry_run classify");
+    is_clean, _, _ := certify_gamma0_presentation(SL2O, item_lbl
+        : verbose := false, quick_only := true);
+    if is_clean then
+        printf "DISPATCH: SKIP reason=already_clean item=%o\n", item_lbl;
+        quit;
+    end if;
+    is_fixable := repair_gamma0_generators(SL2O, item_lbl
+        : verbose := false, detect_only := true, quick_only := true);
+    if is_fixable then
+        printf "DISPATCH: DONE reason=DRY_REORDER item=%o\n", item_lbl;
+    else
+        printf "DISPATCH: DONE reason=DRY_RECOMPUTE_IQ item=%o\n", item_lbl;
+    end if;
+    quit;
+end if;
+
+if route eq "REORDER" then
+    dispatch_stage("entered repair_gamma0_generators");
+    changed := false;
+    solver_failed := false;
+    try
+        changed := repair_gamma0_generators(SL2O, item_lbl : verbose := false);
+    catch e
+        dispatch_stage("reorder_solver_failed_promoting_to_recompute");
+        solver_failed := true;
+        route := "RECOMPUTE_IQ";
+    end try;
+
+    if not solver_failed then
+        if not changed then
+            printf "DISPATCH: SKIP reason=already_clean item=%o\n", item_lbl;
+            quit;
+        end if;
+        dispatch_stage("repair_gamma0_generators_returned");
+        is_clean, npass, nfail := certify_gamma0_presentation(SL2O, item_lbl : verbose := false);
+        elapsed := Cputime(T0);
+        if is_clean then
+            printf "DISPATCH: DONE reason=reordered item=%o elapsed=%.1o\n", item_lbl, elapsed;
+        else
+            printf "DISPATCH: ERROR reason=certify_failed_after_reorder item=%o\n", item_lbl;
+        end if;
+        quit;
+    end if;
+    // Falls through to RECOMPUTE_IQ route.
+end if;
+
+// RECOMPUTE_IQ route (or promoted from failed REORDER).
+dispatch_stage(Sprintf("entered RECOMPUTE_IQ route item=%o", item_lbl));
+
+// Per-item backup before overwriting.  Mandatory: refuse to proceed without it.
+if #data_dir eq 0 then
+    printf "DISPATCH: ERROR reason=no_data_dir_backup_required item=%o\n", item_lbl;
+    quit;
+end if;
+backup_dir := data_dir * "/gamma0-backup-repair/" * order_lbl;
+System("mkdir -p " * backup_dir * " && cp " * fpath * " " * backup_dir * "/");
+dispatch_stage("backup_written");
+
+// Read stored record, extract defining_element as AlgMatElt.
+g0        := read_lmfdb_gamma0(fpath : single := true)[1];
+D_grp     := dejsonify_matrix(cl_mag, g0`defining_element);
+alpha_raw := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+alpha_can, _, _ := smith_normal_form_canonical(alpha_raw, O);
+
+try
+    dispatch_stage("entered Gamma0_fp_redo");
+    Gamma0_fp(SL2O, alpha_can : redo := true);
+    dispatch_stage("returned from Gamma0_fp_redo");
+    g0_new := create_lmfdb_object(SL2O, alpha_can);
+    write_lmfdb_gamma0(g0_new : overwrite := true);
+    dispatch_stage("write_lmfdb_gamma0_done");
+catch e
+    err_msg := Sprintf("%o", e`Object);
+    printf "DISPATCH: ERROR reason=%o item=%o\n",
+        err_msg[1..Min(80, #err_msg)], item_lbl;
+    quit;
+end try;
+
+is_clean, _, _ := certify_gamma0_presentation(SL2O, item_lbl : verbose := false);
+elapsed := Cputime(T0);
+if is_clean then
+    printf "DISPATCH: DONE reason=recomputed item=%o elapsed=%.1o\n", item_lbl, elapsed;
+else
+    printf "DISPATCH: ERROR reason=certify_failed_after_recompute item=%o\n", item_lbl;
+end if;
+
+quit;

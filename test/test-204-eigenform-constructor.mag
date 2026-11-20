@@ -1,0 +1,82 @@
+// test-204-eigenform-constructor.mag — smoke test for create_lmfdb_cbmf_gamma0_eigenform
+// Run from magma/test/: magma test-204-eigenform-constructor.mag
+// Requires DATA/sl2/2.1 and DATA/gamma0/2.1.m4.1.2.1.1.2.1.1 (skips gracefully if absent).
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label  := "2.1.m4.1.2.1.1.2.1.1";
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+sl2_path := folder * "DATA/sl2/2.1";
+
+ok_sl2, _ := OpenTest(sl2_path, "r");
+if not ok_sl2 then
+    printf "DATA/sl2/2.1 absent — skipping test-204-eigenform-constructor\n";
+    printf "test-204-eigenform-constructor.mag: SKIP\n";
+    quit;
+end if;
+
+printf "Loading SL2O for %o ...\n", order_label;
+T0 := Cputime();
+SL2O := clifford_bianchi_group(order_label);
+printf "  Loaded in %.2f s\n", Cputime(T0);
+
+// Test 1: entry with stored hrank=0 — constructor returns [] immediately
+gamma0_label_hrank0 := order_label * ".13.1";
+g0_path := folder * "DATA/gamma0/" * order_label * "/" * gamma0_label_hrank0;
+ok_entry, _ := OpenTest(g0_path, "r");
+if ok_entry then
+    printf "Test 1: hrank=0 entry returns []\n";
+    T0 := Cputime();
+    efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label_hrank0, [3, 5]);
+    assert Type(efs) eq SeqEnum;
+    assert #efs eq 0;  // hrank=0 => no eigenforms
+    printf "  OK (%.2f s)\n", Cputime(T0);
+else
+    printf "Test 1: entry %o absent, skipping\n", gamma0_label_hrank0;
+end if;
+
+// Test 2: entry with hrank=\N (null) — constructor proceeds without crashing
+// Gamma0(2) in Z[i]: index=6, rank=0 => no cuspidal eigenforms expected
+gamma0_label_null := order_label * ".2.1";
+g0_path2 := folder * "DATA/gamma0/" * order_label * "/" * gamma0_label_null;
+ok_entry2, _ := OpenTest(g0_path2, "r");
+if ok_entry2 then
+    printf "Test 2: null-hrank entry (idx=6, rank=0) returns SeqEnum\n";
+    T0 := Cputime();
+    efs2 := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label_null, [3, 5]);
+    assert Type(efs2) eq SeqEnum;
+    // rank=0 => no eigenforms
+    assert #efs2 eq 0;
+    printf "  OK (%.2f s)\n", Cputime(T0);
+else
+    printf "Test 2: entry %o absent, skipping\n", gamma0_label_null;
+end if;
+
+// Test 3: rank=2 entry (pdet=25, ordinal=2, idx=30, ~3s Gamma0_fp) — check label structure
+// SLOW relative to Tests 1-2 (full modular symbols + Hecke matrices)
+gamma0_label_rank2 := order_label * ".25.2";
+g0_path3 := folder * "DATA/gamma0/" * order_label * "/" * gamma0_label_rank2;
+ok_entry3, _ := OpenTest(g0_path3, "r");
+if ok_entry3 then
+    printf "Test 3: rank=2 entry (idx=30) — eigenforms labeled correctly\n";
+    T0 := Cputime();
+    efs3 := create_lmfdb_cbmf_gamma0_eigenform(SL2O, gamma0_label_rank2, [3, 7]);
+    assert Type(efs3) eq SeqEnum;
+    for ef in efs3 do
+        assert Type(ef) eq LMFDBCBMFGamma0Eigenform;
+        assert #ef`label gt 0;
+        assert ef`order eq order_label;
+        assert #ef`hecke_primes eq 2;
+        // label must start with the gamma0_label and have a suffix
+        assert ef`label[1..#gamma0_label_rank2] eq gamma0_label_rank2;
+    end for;
+    printf "  OK (%o eigenforms, %.2f s)\n", #efs3, Cputime(T0);
+else
+    printf "Test 3: entry %o absent, skipping\n", gamma0_label_rank2;
+end if;
+
+printf "test-204-eigenform-constructor.mag: OK\n";

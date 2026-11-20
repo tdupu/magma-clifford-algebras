@@ -1,0 +1,83 @@
+// test-sqrtm2.mag
+// Tests manin_symbols_farey on low-index subgroups of SL2(O) for the Hurwitz
+// quaternions (d=3), mirroring the loop in test-manin-02.ipynb.
+//
+// The auxiliary functions are now in test-refactor.mag
+//
+// Run from the repo root:
+//   magma magma/test/test-sqrtm2.mag
+
+// it works, but I wish it didn't segfault constantly
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder(".");
+load "../cusp_stab.mag";
+
+// ---- Q(sqrt -2) ----------------------------------------------
+if not assigned reps_t then
+  cl   := clifford_algebra(Q, [-2]);
+  O    := get_maximal_orders(cl)[1];
+  SL2O := clifford_bianchi_group(O);
+
+  psl2     := fp_group(SL2O);
+  ind_bd := 12;
+  // even this is already a lot of subgroups
+  low_subs := LowIndexSubgroups(psl2, ind_bd);
+  "Number of subgroups up to index", ind_bd, "is", #low_subs;
+  // Adam: moved this out since it's slow
+  reps_t, pairs_t, gr_t := torsion(O);
+  // ord_t          := func<x | rep{j : j in [1..1000] | IsScalar(x^j)}>;
+  ord_t          := func<x|finite_projective_order(x)>;
+  torsion_reps_t := {@ y^-1*x*y : x in reps_t, y in Generators(SL2O) @};
+  tors_path_mats := [];
+  infty_c := infinity(cusps(cl));
+  for tau in torsion_reps_t do
+    path := (tau(infty_c) eq infty_c) select []
+            else get_convergents(SL2O, clifford_vector(tau(infty_c)));
+    Append(~tors_path_mats, path);
+  end for;
+
+  // the idea here is to record a bunch of matrices and corresponding
+  // group elements now so that we don't have to do expensive matrix
+  // factorizations later.
+  for i in {@t^r: r in [0..finite_order(t)-1], t in torsion_reps_t@} join {@x^i: x in &cat tors_path_mats, i in [1,-1]@} do
+    _ := matrix_to_fp_element(SL2O,i);
+  end for;
+  
+  fp_elts_inf := stab_inf(SL2O,O,units(O));
+end if;
+
+load "test-refactor.mag";
+
+// ---- Test loop --------------------------------------------------------------
+// Run manin_symbols_farey on all low-index subgroups and check the rank formula.
+// Output columns: index | manin_rank | expected (ab_rank + #cusps - 1) | ab_rank | #cusps | ok?
+
+"Testing manin_symbols_farey on low-index subgroups of SL2(Z[sqrt -2])...";
+"idx | exp | rk (tor) | rk (cf) | rk (all) | cusps | ab. rk | hom. rk | rk Im G |  ok?";
+"----|-----|----------|---------|----------|-------|--------|---------|---------|-----";
+
+bad_inds := [];
+loop_low_subs(low_subs,~bad_inds);
+
+"Bad indices:", bad_inds;
+/*"----- doing some sample calculations for Gamma_0 ----";
+// expected dimensions (from Cremona, table 5.1.1): 1, 0, 1, 2, 1
+
+for level in [[[1,2],[2,3]],[[1,2],[3,2]],[[1,2],[5,2]],[[1,2],[2,5]],[[11,4]]] do
+  PSigma := PGamma0_fp(SL2O,[Matrix(2,2,[cl|i,0,0,1]): i in level]);
+  
+  MS, im_gamma, homology_rank := manin_symbols_farey(SL2O, PSigma, torsion_reps_t, tors_path_mats);
+
+  tor_rank, cf_rank, full_rank := Explode([TorsionFreeRank(i): i in MS]);
+  aq_invs             := AQInvariants(PSigma);
+  abelianization_rank := Multiplicity(aq_invs, 0);
+  num_cusps           := #cusps(SL2O, PSigma);
+  expected            := homology_rank + num_cusps - 1;
+  
+  ok                  := full_rank eq expected and homology_rank eq TorsionFreeRank(im_gamma);
+
+  Sprintf("%3o%6o%11o%10o%11o%8o%9o%10o%10o%7o",Norm(&*[QuadraticField(-1)!i: i in level]), expected, tor_rank, cf_rank, full_rank, num_cusps, abelianization_rank, homology_rank, TorsionFreeRank(im_gamma), ok);
+end for;
+*/

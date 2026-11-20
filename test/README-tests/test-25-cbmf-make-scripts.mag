@@ -1,0 +1,82 @@
+// test-25-cbmf-make-scripts.mag — README coverage for: Bulk Eigenform Generation
+// Run from magma/test/README-tests/:  magma test-25-cbmf-make-scripts.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- Script existence ---
+assert IsRegularFile("../../make/make-cbmf-gamma0-eigenforms.mag");
+assert IsRegularFile("../../make/make-cbmf-sub-eigenforms.mag");
+
+// --- Gamma0 make-script smoke test (skips if DATA absent) ---
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_dir  := GetLMFDBRootFolder() * "DATA/gamma0/" * order_label;
+ok_g0, _    := OpenTest(gamma0_dir * "/" * order_label * ".25.2", "r");
+if ok_g0 then
+    cl   := clifford_algebra(2, Q);
+    O    := get_maximal_orders(cl)[1];
+    SL2O := clifford_bianchi_group(O);
+
+    // Simulate what the make script does: iterate, constructor, write
+    gamma0_labels := [label : label in read_lmfdb_cbmf_gamma0_labels(SL2O)
+                      | label eq order_label * ".25.2"];
+    assert #gamma0_labels ge 0;
+    n_written := 0; n_skipped := 0;
+    for glabel in gamma0_labels do
+        outdir  := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+        prefix  := outdir * glabel * "-";
+        ok_skip, _ := OpenTest(prefix * "a", "r");
+        if ok_skip then
+            n_skipped +:= 1;
+            continue;
+        end if;
+        efs := create_lmfdb_cbmf_gamma0_eigenform(SL2O, glabel, [3, 5, 7]);
+        for ef in efs do
+            write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := true);
+        end for;
+        n_written +:= #efs;
+    end for;
+    printf "SUMMARY order=%o written=%o skipped=%o failed=0\n",
+        order_label, n_written, n_skipped;
+else
+    printf "DATA/gamma0/%o absent — skipping gamma0 make-script smoke test\n", order_label;
+end if;
+
+// --- Sub make-script smoke test: commutativity gate + restartable skip ---
+sub_label := order_label * ".2.1-2-1e4.a";
+sub_path  := GetLMFDBRootFolder() * "DATA/subgroups/" * order_label * "/" * sub_label;
+ok_sub, _ := OpenTest(sub_path, "r");
+if ok_sub then
+    cl   := clifford_algebra(2, Q);
+    O    := get_maximal_orders(cl)[1];
+    SL2O := clifford_bianchi_group(O);
+
+    X_sub   := read_lmfdb_psl2_grp_cliff_sub(sub_path);
+    grp, inclusion, _, _, _ := subgroup_fp(SL2O, X_sub);
+    PSigma  := inclusion(grp);
+    is_comm := hecke_commutative(SL2O, PSigma);
+    printf "  is_comm for %o: %o\n", sub_label, is_comm;
+
+    if is_comm then
+        efs := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label, [3, 5, 7]);
+        for ef in efs do
+            write_lmfdb_cbmf_sub_eigenform(ef : overwrite := true);
+        end for;
+        printf "SUMMARY order=%o written=%o skipped=0 non_commutative=0 failed=0\n",
+            order_label, #efs;
+        // Verify restartable: re-run with skip-if-exists logic
+        outdir   := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+        if #efs gt 0 then
+            ok_skip, _ := OpenTest(outdir * efs[1]`label, "r");
+            assert ok_skip;  // file written; restart would skip it
+        end if;
+    else
+        printf "  Non-commutative — skipped (n_noncomm=1)\n";
+    end if;
+else
+    printf "DATA/subgroups/%o absent — skipping sub make-script smoke test\n", sub_label;
+end if;
+
+printf "test-25-cbmf-make-scripts.mag: OK\n";

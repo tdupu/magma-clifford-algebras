@@ -1,0 +1,65 @@
+// test-make-sl2.mag
+// Tests for make_lmfdb_sl2 from package-make.mag.
+// Requires DATA/sl2/2.1 to be pre-computed (skips gracefully if absent).
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+n_pass := 0;
+n_fail := 0;
+
+procedure ok(cond, msg)
+    if cond then
+        printf "  PASS: %o\n", msg;
+        n_pass +:= 1;
+    else
+        printf "  FAIL: %o\n", msg;
+        n_fail +:= 1;
+    end if;
+end procedure;
+
+//------------------------------------------------------------
+// Check whether DATA/sl2/2.1 exists; skip if not.
+//------------------------------------------------------------
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+sl2_path := folder * "DATA/sl2/2.1";
+exists_f, fh := OpenTest(sl2_path, "r");
+if exists_f then
+    delete fh;
+else
+    printf "DATA/sl2/2.1 not found — skipping make_lmfdb_sl2 cache-load test\n";
+    printf "\n=== test-make-sl2: 0 passed, 0 failed (skipped) ===\n";
+    quit;
+end if;
+
+//------------------------------------------------------------
+// Test 1: make_lmfdb_sl2 loads from cache (no recomputation).
+//------------------------------------------------------------
+printf "Test 1: make_lmfdb_sl2 with cached data\n";
+T0 := Cputime();
+make_lmfdb_sl2("2.1");
+elapsed := Cputime(T0);
+ok(elapsed lt 30.0, "make_lmfdb_sl2: cache load completes in < 30s");
+
+//------------------------------------------------------------
+// Test 2: make_lmfdb_sl2 skip-if-written (no file modification).
+//------------------------------------------------------------
+printf "Test 2: make_lmfdb_sl2 skip-if-written\n";
+stat1 := Pipe("stat -c %Y " * sl2_path * " 2>/dev/null", "");
+make_lmfdb_sl2("2.1");
+stat2 := Pipe("stat -c %Y " * sl2_path * " 2>/dev/null", "");
+ok(stat1 eq stat2, "make_lmfdb_sl2: second call does not modify file");
+
+//------------------------------------------------------------
+// Summary
+//------------------------------------------------------------
+printf "\n=== test-make-sl2: %o passed, %o failed ===\n", n_pass, n_fail;
+if n_fail eq 0 then
+    printf "=== All tests passed ===\n";
+else
+    printf "=== FAILURES: %o ===\n", n_fail;
+    error "Tests failed";
+end if;

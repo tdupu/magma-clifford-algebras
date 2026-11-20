@@ -1,0 +1,158 @@
+// test-issue176-regression.mag — fast spot-check regression for issue #176.
+//
+// Verifies the conjugated intersection formula
+//
+//   Gamma0(D) = Ba * Gamma0(D_a) * Ba^(-1)  cap  Bb * Gamma0(D_b) * Bb^(-1)
+//
+// produces a CORRECT intersection transversal T3 via the 6-tuple coherent
+// (a,b)-split certificate. Bug #176 was that the certificate could mix aa1
+// from one split with bb2 from another → wrong (Ba, Bb) → corrupted T3 with
+// duplicates that map into the same Gamma0(D) coset.
+//
+// Fast path: this test SKIPS the expensive presentation / Simplify steps
+// inside Gamma0_fp. We compute T3 directly via intersection_data and
+// randomized spot-check (no FP-group construction). The certificate-or-not-
+// coherent failure mode produces heavily corrupted T3 (many pair-collisions),
+// so a small random sample of size ~46000 detects it with overwhelming
+// probability per the #183 sampling formula.
+//
+// Targets: pdet=15 = 3*5 (single split, basic check) and pdet=30 = 2*3*5
+// (multi-split; the .30.4 class is the original #176 reproducer).
+//
+// Run from magma/test/:  magma test-issue176-regression.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+printf "[issue#176] fast spot-check regression\n";
+
+T_load := Cputime();
+cl   := clifford_algebra(3, Q);
+SL2O := clifford_bianchi_group(read_lmfdb_clifford_orders(cl)[1]`label);
+O    := get_clifford_order(SL2O);
+load_gamma0_data(SL2O : method := "v2");
+printf "  setup + load_gamma0_data: %o s (#dict=%o)\n",
+    Cputime(T_load), #Keys(SL2O`gamma0fp_dict);
+
+// Spot-check distinct-cosets at fixed sample size M, independent of |T|.
+// Per issue #183: M = ceil(4.6 N / K_min) with K_min = N/10000 → M ~ 46000
+// regardless of |T|. Sample (i,j) pairs uniformly and assert no two cosets
+// of T fall in the same right coset of mem.
+function spot_check_distinct_cosets(SL2O, mem, T)
+    n := #T;
+    if n lt 2 then return true, <>; end if;
+    total_pairs := n * (n - 1) div 2;
+    sample := Min(46000, total_pairs);
+    for k := 1 to sample do
+        i := Random(1, n);
+        j := Random(1, n);
+        while j eq i do j := Random(1, n); end while;
+        if mem(T[i] * T[j]^(-1)) then
+            return false, <i, j>;
+        end if;
+    end for;
+    return true, <>;
+end function;
+
+// Argmin selection on the SeqEnum of coherent 6-tuples (issue #182).
+// Mirrors the logic in Gamma0_fp Case B so the test can drive the SAME
+// pick that Gamma0_fp would have made, without paying for the presentation.
+function pick_best_candidate(SL2O, O, cands)
+    best_idx := 1; best_cost := -1;
+    for k := 1 to #cands do
+        Dc_a := cands[k][1]; Dc_b := cands[k][3];
+        if IsDefined(SL2O`gamma0fp_dict, Dc_a) and
+           IsDefined(SL2O`gamma0fp_dict, Dc_b) then
+            cost := SL2O`gamma0fp_dict[Dc_a]["index"] *
+                    SL2O`gamma0fp_dict[Dc_b]["index"];
+        else
+            pa := Z ! Eltseq(pdet(Dc_a))[1];
+            pb := Z ! Eltseq(pdet(Dc_b))[1];
+            cost := #alphas_of_pdet(O, pa) * #alphas_of_pdet(O, pb);
+        end if;
+        if best_cost lt 0 or cost lt best_cost then
+            best_cost := cost; best_idx := k;
+        end if;
+    end for;
+    return best_idx, best_cost;
+end function;
+
+// Recursively compute the right transversal T3 for Gamma0(D) via the
+// conjugated-intersection formula. Skips presentation. For prime-power D
+// uses the cached transversal; for composite D recurses via the certificate.
+//
+// Returns T3, picked_split <a,b>, num_candidates.
+T_for := function(D_snf)
+    n := Z ! Eltseq(pdet(D_snf))[1];
+
+    if IsPrimePower(n) then
+        assert IsDefined(SL2O`gamma0fp_dict, D_snf);
+        return SL2O`gamma0fp_dict[D_snf]["right_transversal_matrix"],
+               <n, 1>, 1;
+    end if;
+
+    cands := snf_collision_data(O, n)[D_snf];
+    best_idx, _ := pick_best_candidate(SL2O, O, cands);
+    t := cands[best_idx];
+    D_a := t[1]; L_a := t[2]; D_b := t[3]; L_b := t[4];
+    L1  := t[5]; L2  := t[6];
+    a_pick := Z ! Eltseq(pdet(D_a))[1];
+    b_pick := Z ! Eltseq(pdet(D_b))[1];
+
+    Ba     := L1 * L_a^(-1); Ba_inv := Ba^(-1);
+    Bb     := L2 * L_b^(-1); Bb_inv := Bb^(-1);
+    M_1    := Ba * D_a;
+    M_2    := Bb * D_b;
+
+    T_a := $$(D_a);
+    T_b := $$(D_b);
+
+    T_a_conj := [Ba * t_a * Ba_inv : t_a in T_a];
+    T_b_conj := [Bb * t_b * Bb_inv : t_b in T_b];
+
+    _, _, T3 := intersection_data(SL2O, M_1, M_2, T_a_conj, T_b_conj);
+    return T3, <a_pick, b_pick>, #cands;
+end function;
+
+// --- Case 1: pdet=15 = 3*5 (single split, basic certificate check) ---
+printf "--- pdet=15 (single split 3*5) ---\n";
+T0 := Cputime();
+col := snf_collision_data(O, 15);
+cands_15 := [D : D in Keys(col) | (Z ! Eltseq(pdet(D))[1]) eq 15];
+assert #cands_15 ge 1;
+D_15 := cands_15[1];
+T_15, split_15, n_cands_15 := T_for(D_15);
+T_int := Cputime(T0);
+printf "  pdet=15: |T|=%o, split=%o, candidates=%o, intersection=%o s\n",
+    #T_15, split_15, n_cands_15, T_int;
+
+T0  := Cputime();
+mem := Gamma0_mat_test(SL2O, D_15);
+ok_15, where_15 := spot_check_distinct_cosets(SL2O, mem, T_15);
+printf "  pdet=15 spot_check: %o (sample=%o, time=%o s, fail_at=%o)\n",
+    ok_15, Min(46000, #T_15*(#T_15-1) div 2), Cputime(T0), where_15;
+assert ok_15;
+
+// --- Case 2: pdet=30, the known #176 reproducer class .30.4 ---
+printf "--- pdet=30 (multi-split; class .30.4) ---\n";
+T0 := Cputime();
+col := snf_collision_data(O, 30);
+target_label := "3.1_1.m64.1.2.1.4.2.1.1.30.4";
+target_candidates := [D : D in Keys(col) | get_label(SL2O, D) eq target_label];
+assert #target_candidates eq 1;
+D_30 := target_candidates[1];
+T_30, split_30, n_cands_30 := T_for(D_30);
+T_int := Cputime(T0);
+printf "  pdet=30 [%o]: |T|=%o, split=%o, candidates=%o, intersection=%o s\n",
+    target_label, #T_30, split_30, n_cands_30, T_int;
+
+T0  := Cputime();
+mem := Gamma0_mat_test(SL2O, D_30);
+ok_30, where_30 := spot_check_distinct_cosets(SL2O, mem, T_30);
+printf "  pdet=30 spot_check: %o (sample=%o, time=%o s, fail_at=%o)\n",
+    ok_30, Min(46000, #T_30*(#T_30-1) div 2), Cputime(T0), where_30;
+assert ok_30;
+
+printf "test-issue176-regression.mag: OK\n";

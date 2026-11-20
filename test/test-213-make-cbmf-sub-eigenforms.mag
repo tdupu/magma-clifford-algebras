@@ -1,0 +1,84 @@
+// test-213-make-cbmf-sub-eigenforms.mag — smoke test for make-cbmf-sub-eigenforms.mag
+// Mirror of test-207-make-cbmf-gamma0-eigenforms.mag for the sub-eigenform variant.
+// Run from magma/test/: magma test-213-make-cbmf-sub-eigenforms.mag
+// Requires DATA/subgroups/2.1.m4.1.2.1.1.2.1.1/ (skips gracefully if absent).
+//
+// Tests: commutativity gate → constructor → write → roundtrip read.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+sub_label   := order_label * ".2.1-2-1e4.a";   // index-2 Gaussian entry
+primes      := [3, 5];
+
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+sub_path := folder * "DATA/subgroups/" * order_label * "/" * sub_label;
+
+ok_sub, _ := OpenTest(sub_path, "r");
+if not ok_sub then
+    printf "DATA/subgroups/%o absent — skipping test-213-make-cbmf-sub-eigenforms\n",
+        order_label;
+    printf "test-213-make-cbmf-sub-eigenforms.mag: SKIP\n";
+    quit;
+end if;
+
+printf "Loading SL2O for %o ...\n", order_label;
+T0   := Cputime();
+cl   := clifford_algebra(2, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(order_label);
+printf "  Loaded in %.2f s\n", Cputime(T0);
+
+// Load the sub entry and check commutativity
+X_sub := read_lmfdb_psl2_grp_cliff_sub(sub_path);
+grp, inclusion, _, _, _ := subgroup_fp(SL2O, X_sub);
+PSigma := inclusion(grp);
+is_comm := hecke_commutative(SL2O, PSigma);
+printf "  hecke_commutative: %o\n", is_comm;
+
+if not is_comm then
+    printf "  (non-commutative — skipping constructor test; gate works)\n";
+    printf "test-213-make-cbmf-sub-eigenforms.mag: OK\n";
+    quit;
+end if;
+
+// Run the constructor (commutative case)
+printf "Running constructor for %o ...\n", sub_label;
+T0  := Cputime();
+efs := create_lmfdb_cbmf_sub_eigenform(SL2O, sub_label, primes);
+elapsed := Cputime(T0);
+printf "  Got %o eigenform(s) in %.2f s\n", #efs, elapsed;
+
+assert Type(efs) eq SeqEnum;
+
+// Write eigenforms to disk (overwrite=true for idempotent test)
+ef_dir := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+for ef in efs do
+    assert #ef`label gt 0;
+    write_lmfdb_cbmf_sub_eigenform(ef : overwrite := true);
+    printf "  Wrote: %o\n", ef`label;
+end for;
+
+// Roundtrip: read back from disk and verify
+if #efs gt 0 then
+    printf "Roundtrip check ...\n";
+    all_stored := read_lmfdb_cbmf_sub_eigenforms(SL2O);
+    stored_labels := {ef`label : ef in all_stored};
+    for ef in efs do
+        assert ef`label in stored_labels;
+        printf "  Roundtrip OK: %o\n", ef`label;
+    end for;
+    for ef_stored in all_stored do
+        if #ef_stored`label ge #sub_label and
+                ef_stored`label[1..#sub_label] eq sub_label then
+            assert ef_stored`order eq order_label;
+            assert #ef_stored`hecke_primes eq #primes;
+        end if;
+    end for;
+end if;
+
+printf "test-213-make-cbmf-sub-eigenforms.mag: OK\n";

@@ -1,0 +1,94 @@
+// test-cusp-compose.mag
+//
+// Hypothesis (3) test: verify whether Magma's f * g for FP-group homs means
+// (f*g)(x) = g(f(x)) or (f*g)(x) = f(g(x)).
+//
+// For entry 10.6, Case B in Gamma0_fp (line 1737):
+//   incl_loc: lg_loc -> sl2_loc
+//   conj    : sl2_loc -> sl2_loc
+//   incl_alpha := incl_loc * conj   (stored as d_alpha["inclusion"])
+//
+// For g in lg_loc, compute:
+//   a_compose := incl_alpha(g)                 (= (incl_loc*conj)(g))
+//   a_ltr     := conj(incl_loc(g))             (left-to-right reading)
+//   a_manual  := L_fp * incl_loc(g) * L_fp^-1  (algebraic conjugation)
+//
+// Then convert to matrices and compare.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+ord_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(ord_label);
+O := clifford_order(SL2O);
+cl := clifford_algebra(O);
+cl_mag := get_algebra(cl);
+M2 := MatrixAlgebra(cl_mag, 2);
+data_dir := get_lmfdb_gamma0_path(O);
+entry_label := "2.1.m4.1.2.1.1.2.1.1.10.6";
+X := load_lmfdb_gamma0(Split(Read(data_dir * entry_label), "\n")[1]);
+alpha := M2 ! [dejsonify_matrix(cl_mag, X`defining_element)[i][j]
+                : i in [1..2], j in [1..2]];
+
+D_snf, L_mat, R_mat := smith_normal_form_canonical(alpha, O);
+_ := Gamma0_fp(SL2O, alpha);
+
+d_alpha := SL2O`gamma0fp_dict[alpha];
+d_snf   := SL2O`gamma0fp_dict[D_snf];
+incl_alpha := d_alpha["inclusion"];
+incl_loc   := d_snf["inclusion"];
+
+sl2 := sl2_fp(SL2O);
+L_fp := matrix_to_sl2_fp_element(SL2O, L_mat);
+
+// Sanity: domain/codomain of each map
+printf "Domain(incl_loc)  := lg_loc, Codomain(incl_loc)  := sl2_loc\n";
+printf "  same as sl2?  Codomain(incl_loc) eq sl2: %o\n",
+    Codomain(incl_loc) cmpeq sl2;
+printf "Domain(incl_alpha) := lg_loc, Codomain(incl_alpha) := sl2_loc\n";
+printf "  same as sl2?  Codomain(incl_alpha) eq sl2: %o\n",
+    Codomain(incl_alpha) cmpeq sl2;
+printf "Domain(incl_loc) eq Domain(incl_alpha): %o\n",
+    Domain(incl_loc) cmpeq Domain(incl_alpha);
+
+lg_loc := Domain(incl_loc);
+g := lg_loc.1;
+
+// Rebuild conj from scratch (matching package-grpcliff.mag:1744)
+conj := hom<sl2 -> sl2 | [h^(L_fp^-1) : h in Generators(sl2)]>;
+
+// Compute the three candidate FP words
+a_compose := incl_alpha(g);                          // stored composition
+a_ltr     := conj(incl_loc(g));                      // left-to-right interpretation
+a_manual  := L_fp * incl_loc(g) * L_fp^-1;           // algebraic conjugation
+a_rtl_naive := incl_loc(g);                          // raw, for comparison
+
+printf "\n=== Composition direction test (generator 1) ===\n";
+printf "a_compose := incl_alpha(g) = (incl_loc * conj)(g)\n";
+printf "  Eltseq: %o\n", Eltseq(a_compose);
+printf "a_ltr     := conj(incl_loc(g))\n";
+printf "  Eltseq: %o\n", Eltseq(a_ltr);
+printf "a_manual  := L_fp * incl_loc(g) * L_fp^-1\n";
+printf "  Eltseq: %o\n", Eltseq(a_manual);
+printf "a_rtl_naive := incl_loc(g)  (no conj applied)\n";
+printf "  Eltseq: %o\n", Eltseq(a_rtl_naive);
+
+printf "\n=== Equality checks (FP-element level) ===\n";
+printf "  a_compose eq a_ltr        : %o\n", a_compose eq a_ltr;
+printf "  a_compose eq a_manual     : %o\n", a_compose eq a_manual;
+printf "  a_compose eq a_rtl_naive  : %o\n", a_compose eq a_rtl_naive;
+printf "  a_ltr     eq a_manual     : %o\n", a_ltr eq a_manual;
+
+printf "\n=== Matrix-level comparison ===\n";
+m_compose := fp_element_to_matrix(SL2O, a_compose);
+m_ltr     := fp_element_to_matrix(SL2O, a_ltr);
+m_manual  := fp_element_to_matrix(SL2O, a_manual);
+m_raw     := fp_element_to_matrix(SL2O, a_rtl_naive);
+printf "  fp_to_mat(a_compose):      %o\n", Eltseq(m_compose);
+printf "  fp_to_mat(a_ltr):          %o\n", Eltseq(m_ltr);
+printf "  fp_to_mat(a_manual):       %o\n", Eltseq(m_manual);
+printf "  fp_to_mat(a_rtl_naive):    %o\n", Eltseq(m_raw);
+printf "  Expected (L*g_snf*L^-1):   %o\n",
+    Eltseq(L_mat * d_snf["matrix_generators"][1] * L_mat^-1);

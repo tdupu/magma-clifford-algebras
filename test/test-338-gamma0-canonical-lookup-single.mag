@@ -1,0 +1,73 @@
+/*
+test-338-gamma0-canonical-lookup-single.mag
+
+Read-only probe for the rank-worker error class where the stored presentation
+lookup follows the current canonical label to a different or missing file.
+
+Starts with one concrete item:
+  3.1_7.m784.112.56.1.49.7.1.1.18.5
+
+It does not regenerate Gamma0 data and does not write DATA/.
+
+Run from magma/test/:
+  magma test-338-gamma0-canonical-lookup-single.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+order_label := "3.1_7.m784.112.56.1.49.7.1.1";
+label       := "3.1_7.m784.112.56.1.49.7.1.1.18.5";
+
+printf "=== test-338 canonical lookup probe ===\n";
+printf "order=%o\nlabel=%o\n", order_label, label;
+
+SL2O   := clifford_bianchi_group(order_label);
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+fpath  := get_lmfdb_gamma0_path(O) * label;
+
+ok_path, _ := OpenTest(fpath, "r");
+require ok_path : "missing exact Gamma0 file: " * fpath;
+
+X := read_lmfdb_gamma0(fpath : single := true)[1];
+D_grp := dejsonify_matrix(cl_mag, X`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+D_can, _, _ := smith_normal_form_canonical(D, O);
+
+canonical_label := get_label(SL2O, D_can);
+canonical_suffix := canonical_label[#order_label + 2..#canonical_label];
+canonical_path := get_lmfdb_gamma0_path(O) * canonical_label;
+ok_can_path, _ := OpenTest(canonical_path, "r");
+
+printf "stored_label=%o\n", X`label;
+printf "stored_defining_element_label=%o\n", X`defining_element_label;
+printf "stored_index=%o\n", X`index;
+printf "defining_element_is_currently_canonical=%o\n", D eq D_can;
+printf "canonical_label_from_stored_D=%o\n", canonical_label;
+printf "canonical_suffix_from_stored_D=%o\n", canonical_suffix;
+printf "canonical_file_exists=%o\n", ok_can_path;
+
+ok_label, reason_label, expected_label := certify_gamma0_label_consistency(
+    SL2O, X, label : verbose := true);
+printf "label_consistency ok=%o reason=%o expected=%o\n",
+    ok_label, reason_label, expected_label;
+
+if ok_can_path then
+    X_can := read_lmfdb_gamma0(canonical_path : single := true)[1];
+    printf "canonical_file_stored_label=%o\n", X_can`label;
+    printf "canonical_file_defining_element_label=%o\n", X_can`defining_element_label;
+    printf "canonical_file_stored_index=%o\n", X_can`index;
+else
+    printf "missing_canonical_file=%o\n", canonical_path;
+end if;
+
+require canonical_label ne label or not ok_can_path or not ok_label:
+    "no canonical-lookup discrepancy certified for this example";
+
+print "test-338-gamma0-canonical-lookup-single.mag: DONE";
+quit;

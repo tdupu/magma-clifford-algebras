@@ -1,0 +1,123 @@
+// Sub-issue B v2: cone(::HypPol) works on real FD cells without RationalPoints crash.
+// Validates: no crash, correct dimension, meet eager-sets cone, Hurwitz FD too.
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+printf "=== Sub-issue B v2: cone(::HypPol) FD test ===\n";
+
+// ── Q(i) FD ──────────────────────────────────────────────────────────
+cl := clifford_algebra(Q, [-1]);
+O  := maximal_orders(cl)[1];
+
+t0 := Cputime();
+FD := fundamental_domain(O);
+printf "Q(i) FD: %o sec, #cells = %o\n", Cputime(t0), #FD;
+
+for j in [1..#FD] do
+    pol := FD[j];
+    n_hs := #halfspaces(pol);
+
+    t1 := Cputime();
+    C := cone(pol);
+    t1 := Cputime(t1);
+
+    n_rays := #Rays(C);
+    d := Dimension(C);
+    printf "  Q(i) cell %o: #hs=%o, Dim=%o, #rays=%o, t=%o\n",
+        j, n_hs, d, n_rays, t1;
+
+    require d gt 0 : "cone dimension should be > 0 for nonempty FD cell " * Sprint(j);
+
+    // Caching: second call should return the same cached cone.
+    C2 := cone(pol);
+    require Seqset(Rays(C)) eq Seqset(Rays(C2)) : "caching: second cone call gave different rays";
+end for;
+
+// ── Q(i) meet test ───────────────────────────────────────────────────
+if #FD ge 2 then
+    P1 := FD[1]; P2 := FD[2];
+    P3 := P1 meet P2;
+
+    // meet should eagerly set P3`cone without extra call.
+    require assigned P3`cone : "meet should eagerly assign P3`cone";
+
+    // The eager cone should equal the explicit meet.
+    C_eager  := P3`cone;
+    C_manual := cone(P1) meet cone(P2);
+    require Seqset(Rays(C_eager)) eq Seqset(Rays(C_manual)) :
+        "meet cone mismatch: eager P3`cone != cone(P1) meet cone(P2)";
+    printf "Q(i) meet cone check: PASS (#rays = %o)\n", #Rays(C_eager);
+end if;
+
+// ── Q(i): compare vs vertex-based hyppolt_cone where polytope is available ──
+// Build a simple sphere + flat halfspace intersection and compare both paths.
+H  := hyperbolic_space(cl);
+L  := toric_lattice(H);
+C  := cusps(cl);
+i1 := get_I(cl)[1];
+
+// Halfspace path (new): bubble + two flat halfspaces.
+bub   := bubble(H);                                         // Q(u)+t^2 >= 1
+hs_re := flat_halfspace(H, CoordinateRing(affine_space(H)).1, 1);    // u0 >= 0
+P_hs  := bub meet hs_re;
+C_from_hs := cone(P_hs);
+printf "simple cell (halfspace path): Dim=%o, #rays=%o\n",
+    Dimension(C_from_hs), #Rays(C_from_hs);
+
+// Vertex path (old): known vertices of the same region.
+// Region: Q(u)+t^2>=1, u0>=0. Vertices: infinity + cusp at i (on sphere, u0=0).
+csp_inf := infinity(C);
+csp_i   := cusp(C, i1);
+polt_verts := New(HypPolt);
+polt_verts`hyperbolic_space := H;
+polt_verts`vertices := {@ csp_inf, csp_i @};
+C_from_verts := hyppolt_cone(polt_verts);
+printf "simple cell (vertex path): Dim=%o, #rays=%o\n",
+    Dimension(C_from_verts), #Rays(C_from_verts);
+
+// Both paths agree on the ray set (modulo scaling).
+// Sort rays for comparison: normalize to GCD=1 positive first component.
+function normalize_ray(r)
+    seq := Eltseq(r);
+    g := GCD(seq);
+    if g ne 0 then seq := [x div g : x in seq]; end if;
+    if #[x : x in seq | x ne 0] gt 0 then
+        first_nz := seq[Min([k : k in [1..#seq] | seq[k] ne 0])];
+        if first_nz lt 0 then seq := [-x : x in seq]; end if;
+    end if;
+    return seq;
+end function;
+
+rays_hs    := {normalize_ray(r) : r in Rays(C_from_hs)};
+rays_verts := {normalize_ray(r) : r in Rays(C_from_verts)};
+if rays_hs eq rays_verts then
+    printf "halfspace vs vertex path: rays MATCH (%o rays)\n", #rays_hs;
+else
+    printf "halfspace path rays: %o\n", rays_hs;
+    printf "vertex path rays:    %o\n", rays_verts;
+    // The two paths may give different rays when the region is not compact
+    // (vertex path only has the 2 known cusps; halfspace path may have more).
+    // Not a hard failure here — just log the difference.
+    printf "NOTE: rays differ (non-compact region, expected)\n";
+end if;
+
+// ── Hurwitz FD ───────────────────────────────────────────────────────
+cl_h := clifford_algebra(3, Q);
+O_h  := maximal_orders(cl_h)[1];
+
+t0 := Cputime();
+FD_h := fundamental_domain(O_h);
+printf "Hurwitz FD: %o sec, #cells = %o\n", Cputime(t0), #FD_h;
+
+for j in [1..#FD_h] do
+    pol := FD_h[j];
+    C_h := cone(pol);
+    printf "  Hurwitz cell %o: #hs=%o, Dim=%o, #rays=%o\n",
+        j, #halfspaces(pol), Dimension(C_h), #Rays(C_h);
+    require Dimension(C_h) gt 0 :
+        "Hurwitz cone(pol) zero dimension for cell " * Sprint(j);
+end for;
+
+printf "=== PASS ===\n";

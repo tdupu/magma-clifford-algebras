@@ -1,0 +1,68 @@
+// Diagnostic: for each low-index subgroup of PSL2(O) over the Gaussian
+// integers O = Z[i] (algebra label 2.1), check the rank formula
+//   manin_rank  =  ab_rank + num_cusps - 1
+// and report the FIRST subgroup where
+//   (a) manin_rank  >  ab_rank + num_cusps - 1
+//   (b) manin_rank  <  ab_rank + num_cusps - 1
+//
+// Run from the hecke/ directory:
+//   magma magma/test-manin-rank-diagnose-qi.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder(".");
+
+d  := 2;
+cl := clifford_algebra(d, Q);   // Gaussian integers, algebra label 2.1
+lmfdb_ords   := read_lmfdb_clifford_orders(cl);
+stored_label := lmfdb_ords[1]`label;
+
+SL2O := clifford_bianchi_group(stored_label);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+
+psl2_quo := fp_group(SL2O);
+
+// Search up to index 20; increase if no failure is found
+max_index := 20;
+low_index_subs := LowIndexSubgroups(psl2_quo, <1, max_index>);
+printf "Gaussian integers: found %o low-index subgroups (index <= %o)\n",
+    #low_index_subs, max_index;
+
+first_too_big   := 0;
+first_too_small := 0;
+
+for PSigma in low_index_subs do
+    MS         := modular_symbols(PSigma, SL2O);
+    MS_tf      := manin_symbols_tf(MS);
+    manin_rank := TorsionFreeRank(MS_tf);
+    ab_rank    := Multiplicity(AQInvariants(PSigma), 0);
+    num_cusps  := #cusps(SL2O, PSigma);
+    expected   := ab_rank + num_cusps - 1;
+    idx        := Index(psl2_quo, PSigma);
+
+    printf "index=%o  manin=%o  ab=%o  cusps=%o  expected=%o  %o\n",
+        idx, manin_rank, ab_rank, num_cusps, expected,
+        manin_rank eq expected select "ok" else "FAIL";
+
+    if first_too_big eq 0 and manin_rank gt expected then
+        first_too_big := idx;
+    end if;
+    if first_too_small eq 0 and manin_rank lt expected then
+        first_too_small := idx;
+    end if;
+end for;
+
+printf "\n--- Summary (Gaussian integers) ---\n";
+if first_too_big gt 0 then
+    printf "First index with manin_rank > expected: %o\n", first_too_big;
+else
+    printf "No subgroup with manin_rank > expected found (up to index %o)\n", max_index;
+end if;
+if first_too_small gt 0 then
+    printf "First index with manin_rank < expected: %o\n", first_too_small;
+else
+    printf "No subgroup with manin_rank < expected found (up to index %o)\n", max_index;
+end if;

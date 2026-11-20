@@ -1,0 +1,129 @@
+// test-clifford-euclidean-survey.mag
+// Survey DATA/orders/ to build:
+//   SQUARES_DATA_DIMd  — tuples whose algebra has a norm-Euclidean *-invariant order
+//   SQS_NOT_STAR_INV_DATA_DIMd — tuples whose algebra has a norm-Euclidean but NOT *-invariant order
+// then compare with the hardcoded SQUARES_DIM2 / SQUARES_DIM3 lists.
+// Run from magma/test/:  magma test-clifford-euclidean-survey.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+SetVerbose("LMFDB", 0);
+
+// --- Reference lists from package-make.mag ---
+SQUARES_DIM1 := [[-1],[-2],[-3],[-7],[-11]];
+SQUARES_DIM2 := [
+    [-1,-1],[-1,-2],[-1,-3],[-2,-3],[-2,-5],
+    [-1,-6],[-2,-6],[-1,-7],[-1,-10],[-2,-10],
+    [-2,-14],[-2,-26]
+];
+SQUARES_DIM3 := [
+    [-1,-1,-2],[-2,-2,-2],[-1,-1,-3],[-2,-2,-3],[-1,-1,-6],
+    [-1,-2,-6],[-2,-2,-6],[-2,-5,-6],[-2,-5,-10],[-1,-6,-22],
+    [-1,-1,-1],[-1,-2,-2],[-1,-3,-3],[-1,-1,-5],[-2,-2,-5],
+    [-2,-3,-6],[-1,-6,-6],[-1,-3,-7],[-1,-2,-10],[-2,-3,-14],
+    [-1,-2,-26]
+];
+
+// --- Collect squares from DATA/orders/ ---
+data_dir := "../DATA/orders/";
+
+// Dim-1 and dim-2: read from base algebra files (one file per algebra, may have many orders)
+dim12_base_files := [
+    "2.1","2.2","2.3","2.7","2.b",
+    "3.1_1","3.1_2","3.1_3","3.1_6","3.1_7","3.1_a",
+    "3.2_3","3.2_5","3.2_6","3.2_a","3.2_e","3.2_q"
+];
+
+// Dim-3: individual per-order files (no base algebra file exists yet); enumerate from disk
+all_files := [f : f in Split(Pipe("ls " * data_dir, ""), "\n") | #f gt 0];
+dim3_files := [f : f in all_files | #f ge 2 and f[1..2] eq "4."];
+
+star_dim   := [[], [], []];   // star_dim[d] = Euclidean + star-invariant squares for arity d
+nostar_dim := [[], [], []];   // nostar_dim[d] = Euclidean + NOT star-invariant squares for arity d
+
+procedure process_orders(fpath, ~star_dim, ~nostar_dim)
+    ords := read_lmfdb_clifford_orders(fpath);
+    for obj in ords do
+        cl   := dejsonify_clifford_algebra(obj`clifford_algebra);
+        sqs  := squares(cl);
+        d    := #sqs;
+        if d gt 3 then continue; end if;
+
+        is_eucl := obj`is_norm_euclidean;
+        is_star := obj`is_star_invariant;
+
+        if is_eucl then
+            if is_star then
+                if not sqs in star_dim[d] then
+                    Append(~star_dim[d], sqs);
+                end if;
+            else
+                if not sqs in nostar_dim[d] then
+                    Append(~nostar_dim[d], sqs);
+                end if;
+            end if;
+        end if;
+    end for;
+end procedure;
+
+for fname in dim12_base_files do
+    process_orders(data_dir * fname, ~star_dim, ~nostar_dim);
+end for;
+for fname in dim3_files do
+    process_orders(data_dir * fname, ~star_dim, ~nostar_dim);
+end for;
+
+SQUARES_DATA_DIM1        := star_dim[1];
+SQUARES_DATA_DIM2        := star_dim[2];
+SQUARES_DATA_DIM3        := star_dim[3];
+SQS_NOT_STAR_INV_DATA_DIM1 := nostar_dim[1];
+SQS_NOT_STAR_INV_DATA_DIM2 := nostar_dim[2];
+SQS_NOT_STAR_INV_DATA_DIM3 := nostar_dim[3];
+
+// --- Display ---
+printf "SQUARES_DATA_DIM1 (%o entries):\n", #SQUARES_DATA_DIM1;
+for s in SQUARES_DATA_DIM1 do printf "  %o\n", s; end for;
+printf "\n";
+
+printf "SQUARES_DATA_DIM2 (%o entries):\n", #SQUARES_DATA_DIM2;
+for s in SQUARES_DATA_DIM2 do printf "  %o\n", s; end for;
+printf "\n";
+
+printf "SQUARES_DATA_DIM3 (%o entries):\n", #SQUARES_DATA_DIM3;
+for s in SQUARES_DATA_DIM3 do printf "  %o\n", s; end for;
+printf "\n";
+
+printf "SQS_NOT_STAR_INV_DATA_DIM1 (%o entries):\n", #SQS_NOT_STAR_INV_DATA_DIM1;
+for s in SQS_NOT_STAR_INV_DATA_DIM1 do printf "  %o\n", s; end for;
+printf "\n";
+
+printf "SQS_NOT_STAR_INV_DATA_DIM2 (%o entries):\n", #SQS_NOT_STAR_INV_DATA_DIM2;
+for s in SQS_NOT_STAR_INV_DATA_DIM2 do printf "  %o\n", s; end for;
+printf "\n";
+
+printf "SQS_NOT_STAR_INV_DATA_DIM3 (%o entries):\n", #SQS_NOT_STAR_INV_DATA_DIM3;
+for s in SQS_NOT_STAR_INV_DATA_DIM3 do printf "  %o\n", s; end for;
+printf "\n";
+
+// --- Comparisons ---
+printf "=== SQUARES_DIM2 vs SQUARES_DATA_DIM2 ===\n";
+miss2 := [s : s in SQUARES_DIM2 | not s in SQUARES_DATA_DIM2];
+new2  := [s : s in SQUARES_DATA_DIM2 | not s in SQUARES_DIM2];
+printf "In SQUARES_DIM2 but NOT in SQUARES_DATA_DIM2 (not yet in database as star-inv):\n";
+if #miss2 eq 0 then printf "  (none)\n"; else for s in miss2 do printf "  %o\n", s; end for; end if;
+printf "In SQUARES_DATA_DIM2 but NOT in SQUARES_DIM2 (unexpected new entries):\n";
+if #new2 eq 0 then printf "  (none)\n"; else for s in new2 do printf "  %o\n", s; end for; end if;
+printf "\n";
+
+printf "=== SQUARES_DIM3 vs SQUARES_DATA_DIM3 ===\n";
+miss3 := [s : s in SQUARES_DIM3 | not s in SQUARES_DATA_DIM3];
+new3  := [s : s in SQUARES_DATA_DIM3 | not s in SQUARES_DIM3];
+printf "In SQUARES_DIM3 but NOT in SQUARES_DATA_DIM3 (not yet in database as star-inv):\n";
+if #miss3 eq 0 then printf "  (none)\n"; else for s in miss3 do printf "  %o\n", s; end for; end if;
+printf "In SQUARES_DATA_DIM3 but NOT in SQUARES_DIM3 (unexpected new entries):\n";
+if #new3 eq 0 then printf "  (none)\n"; else for s in new3 do printf "  %o\n", s; end for; end if;
+printf "\n";
+
+printf "test-clifford-euclidean-survey.mag: done\n";

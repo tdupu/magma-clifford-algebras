@@ -1,0 +1,59 @@
+// snf_gamma0_test.mag
+// Apply smith_normal_form to integral alpha matrices from the Hurwitz gamma0 data.
+// Run with: magma magma/test/snf_gamma0_test.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("magma/hecke.spec");
+SetLMFDBRootFolder("magma/");
+
+cl3 := clifford_algebra(3, Q);
+O3  := get_maximal_orders(cl3)[1];
+cl_mag := get_magma_algebra(cl3);
+
+printf "Loading Hurwitz (d=3) gamma0 data...\n";
+gamma0_set := read_lmfdb_gamma0("magma/DATA/gamma0/3.1_1.m64.42cfVP");
+printf "  Loaded %o gamma0 subgroups.\n\n", #gamma0_set;
+
+n_integral := 0;
+n_tested   := 0;
+n_failed   := 0;
+
+for G in gamma0_set do
+    json := Get(G, "defining_element");
+    A_mag := dejsonify_matrix(cl_mag, json);
+    // Coerce to CliffAlgElt matrix (our SNF works with CliffAlgElt entries).
+    A := Matrix(2, 2, [cl3 | cl3!(A_mag[1][1]), cl3!(A_mag[1][2]),
+                              cl3!(A_mag[2][1]), cl3!(A_mag[2][2])]);
+    if not is_integral(O3, A) then
+        continue;
+    end if;
+    n_integral +:= 1;
+    // Check pdet is rational before passing to SNF.
+    pd := A[1][1]*star(A[2][2]) - A[1][2]*star(A[2][1]);
+    pd_seq := Eltseq(pd);
+    is_rational := forall{ c : c in pd_seq[2..#pd_seq] | c eq 0 };
+    if not is_rational then
+        continue;
+    end if;
+    lbl := Get(G, "label");
+    n_tested +:= 1;
+    try
+        D, L, R := smith_normal_form(A, O3);
+        ok := (L * A * R eq D);
+        if not ok then
+            n_failed +:= 1;
+            printf "FAIL: label=%o  L*A*R ne D\n", lbl;
+        else
+            d1 := Eltseq(D[1][1]);
+            d2 := Eltseq(D[2][2]);
+            printf "OK   label=%-30o  diag(%o, %o)\n", lbl, d1, d2;
+        end if;
+    catch e
+        n_failed +:= 1;
+        printf "ERR  label=%-30o  %o\n", lbl, e`Object;
+    end try;
+end for;
+
+printf "\nSummary: %o integral (with rational pdet) out of %o total.\n",
+    n_tested, #gamma0_set;
+printf "         %o / %o passed.\n", n_tested - n_failed, n_tested;

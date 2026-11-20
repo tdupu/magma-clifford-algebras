@@ -1,0 +1,117 @@
+// test-01-attaching-and-clifford.mag
+// Covers README sections:
+//   - "Attaching The Package"
+//   - "Basic Computations With Clifford Algebras"
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+// ------- Attaching The Package -------
+print "[01] AttachSpec + SetLMFDBRootFolder + SetVerbose: OK";
+
+// ------- Basic Computations With Clifford Algebras -------
+// README example uses d := 4.  d=4 is fast for the basic algebra ops
+// shown here; we skip the README's `PSL2O := clifford_bianchi_group(O)`
+// step because it is slow for d=4 and not exercised by this section.
+d  := 4;
+cl := clifford_algebra(d, Q);
+O  := get_maximal_orders(cl)[1];
+assert Type(O) eq CliffOrd;
+
+L := vec(O);
+assert Type(L) eq Lat;
+assert Rank(L) eq 4;
+assert Determinant(L) eq 1/4;
+
+I := get_I(cl);
+assert #I eq 3;
+
+// Named-generator constructor: cl2<[J]> gives the same algebra with J[1..3] as generators.
+// I[1] = cl.2 (first imaginary unit = 2nd basis element); cl2.2 is the same element.
+cl2<[J]> := clifford_algebra(d, Q);
+assert I[1] eq cl2.2;   // same first imaginary generator regardless of name
+
+a := 2 + 2*I[2]/2;          // a = 2 + I[2]
+b := closest_vector(O, a);
+assert Type(b) eq CliffOrdElt;
+assert Type(a) eq CliffAlgElt;
+assert Eltseq(a)[1] eq 2;
+
+// star / prime / bar / nm for a = 2 + i_2
+assert Eltseq(star(a)) eq [2, 0, 1, 0, 0, 0, 0, 0];
+assert Eltseq(prime(a)) eq [2, 0, -1, 0, 0, 0, 0, 0];
+assert Eltseq(bar(a))   eq [2, 0, -1, 0, 0, 0, 0, 0];
+assert Eltseq(nm(a))    eq [5, 0, 0, 0, 0, 0, 0, 0];  // 2^2 + 1^2 = 5
+
+// 2x2 matrices with Clifford-algebra entries
+mat := Matrix(2, 2, [cl | 1, 2*I[1], 0, 1]);
+sig := Matrix(2, 2, [cl | 0, -1, 1, 0]);
+assert Eltseq(pdet(mat)) eq [1, 0, 0, 0, 0, 0, 0, 0];     // pdet of upper-triangular [1 *; 0 1] is 1
+assert mat * mat^(-1) eq Parent(mat) ! 1;
+
+// Cusps and actions
+cusp_set := cusps(cl);
+my_cusp  := cusp_set ! a;
+infty    := infinity(cusp_set);
+zero_    := zero(cusp_set);
+assert mat * my_cusp eq cusp_set ! (a + 2*I[1]);          // [1, 2i; 0, 1] sends a to a + 2*I[1]
+assert mat(infty) eq infty;                               // upper-triangular fixes infinity
+assert sig * infty eq zero_;                              // [0 -1; 1 0] swaps 0 and infinity
+
+print "[01] basic Clifford operations (d=4): OK";
+
+// ------- Extension of Clifford algebras -------
+cl2<[J]> := clifford_algebra(Q, [-1, -3]);
+cl_big   := extend(cl2);
+assert is_extension(cl_big, cl2);
+
+a2 := cl2.2;
+b2 := cl_big.1;
+assert cl_big ! Eltseq(cl_big, a2) eq cl_big ! a2;
+
+// Just exercise the arithmetic — exact eltseq depends on basis ordering.
+_ := a2 + b2;
+_ := a2 * b2;
+_ := a2 - b2;
+
+print "[01] extend / is_extension: OK";
+
+// ------- Cross-base-ring extension coercion (issue #107) -------
+// cl_q is over Q; clF is over F = Frac(Q[a1,a2,a3,a4]) with one extra generator.
+// Coercing a cl_q element into clF must work (different base rings).
+cl_q<[Iq]> := clifford_algebra(Q, [-1, -3]);
+n_vars := arity(cl_q) + 2;
+R<[a]>  := PolynomialRing(Q, n_vars);
+F       := FieldOfFractions(R);
+sqs_q   := squares(cl_q);
+clF<[If]> := clifford_algebra(F, sqs_q cat [-1]);
+
+assert is_extension(clF, cl_q);
+
+// Direct coercion of a CliffAlgElt into the larger algebra over F.
+elt := cl_q.1;
+elt_in_clF := clF ! elt;
+assert Parent(elt_in_clF) eq clF;
+
+// AlgClffElt → cl → clF chain (the exact issue #107 path: mat[1][1] is AlgClffElt).
+cl_mag_q := get_algebra(cl_q);
+alg_elt  := cl_mag_q ! Eltseq(elt);    // AlgClffElt
+cl_elt   := cl_q ! alg_elt;            // AlgClffElt → CliffAlgElt
+clF_elt  := clF ! cl_elt;              // CliffAlgElt → cross-base-ring CliffAlgElt
+assert Parent(clF_elt) eq clF;
+
+// A generic element of clF over the polynomial variables.
+x_gen := a[1] + &+[a[i+1]*If[i] : i in [1..arity(clF)]];
+
+// Cross-algebra arithmetic (cl_q × clF).
+_ := elt + x_gen;
+_ := elt * x_gen;
+_ := x_gen + elt;
+_ := x_gen * elt;
+
+print "[01] cross-base-ring extension coercion (issue #107): OK";
+print "test-01-attaching-and-clifford.mag: OK";
+quit;

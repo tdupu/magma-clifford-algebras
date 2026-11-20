@@ -1,0 +1,266 @@
+
+function get_binary(m:places:=-1)
+/*
+    EXAMPLE:
+        m:=10;
+        bin:=get_binary(m);
+        m eq &+[bin[n]*2^(n-1) : n in [1..#bin] ];
+*/
+    if places eq -1 then
+        cap:=Floor(Log(2,m));
+    else
+        cap:=places;
+    end if;
+
+    binary:=[];
+    n := m;
+    while n ne 0 do
+        v:=Valuation(n,2);
+        t:=2^v;
+        Append(~binary,t);
+        n:=n-t;
+    end while;
+    //print binary;
+
+    str:=[ 0 : i in [0..cap-1]];
+    //print str;
+    for b in binary do
+        v:=Valuation(b,2);
+        str[v+1]:=1;
+    end for;
+    return str;
+end function;
+
+
+function latex_i(j,d);
+    bin:=get_binary(j:places:=d);
+    return &*[Sprintf("a_%o",i)^bin[i] : i in [1..d]];
+end function;
+
+function latex_f(c)
+    sign:=Sign(c);
+    num:=Numerator(c);
+    den:=Denominator(c);
+    if den eq 1 then
+        return Sprintf("%o",c);
+    end if;
+    if sign eq 1 then
+        return Sprintf("\\frac{%o}{%o}",num,den);
+    else
+        return Sprintf("-\\frac{%o}{%o}",num,den);
+    end if;
+end function;
+
+function latex_cl(xx)
+/*
+    EXAMPLE:
+        c:=1+(1/2)*I[1]*I[2]+I[2]-3*I[1]*I[3]-I[1]*I[2]*I[3];
+        latex_cl(c);
+        1+a_2+\frac{1}{2}a_1a_2-3a_1a_3
+
+*/
+    myseq:=Eltseq(xx);
+    d:=Parent(xx)`arity;
+    parts_l:=[];
+    
+    c:=0;
+    i:=0;
+    while c eq 0 do
+        i:=i+1;
+        c:=myseq[i];
+    end while;
+    
+    if i eq 1 then
+        basis0_l:="";
+    else
+        basis0_l:=latex_i(i-1,d);
+    end if;
+    
+    Append(~parts_l,latex_f(c) cat basis0_l);
+    
+    
+    for i in [2..2^d-1] do
+        c:=myseq[i];
+        
+        if c ne 0 then
+            sign:= Sign(c);
+            if sign eq +1 then
+                sign_l:="+";
+            else
+                sign_l:="-";
+            end if;
+            c_abs:=sign*c;
+            if c_abs eq 1 then
+                value_l:="";
+            else
+                value_l:=latex_f(sign*c);
+            end if;
+            basis_l:=latex_i(i-1,d);
+            Append(~parts_l,sign_l cat value_l cat basis_l);
+        end if;
+    end for;
+    
+    return &cat parts_l;
+            
+end function;
+
+
+function latex_mat(mat,cl)
+    a_l:=latex_cl(cl!Eltseq(mat[1,1]));
+    b_l:=latex_cl(cl!Eltseq(mat[1,2]));
+    c_l:=latex_cl(cl!Eltseq(mat[2,1]));
+    d_l:=latex_cl(cl!Eltseq(mat[2,2]));
+    return Sprintf("\\begin{pmatrix} %o & %o \\\\ %o & %o \\end{pmatrix}", a_l,b_l,c_l,d_l);
+end function;
+
+/*
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+load "latex.mag";
+
+cl:=clifford_algebra(Q,[-1,-1,-1]);
+
+I:=get_I(cl);
+for bin in binaries do
+    &*[I[i]^bin[i] : i in [1..d]];
+end for;
+
+//This example has the cases you need to consider
+c:=1+(1/2)*I[1]*I[2]+I[2]-3*I[1]*I[3]-I[1]*I[2]*I[3];
+latex_cl(c);
+
+a:=&*[random_clifford_vector(cl:bound:=3) : i in [1..2]];
+b:=&*[random_clifford_vector(cl:bound:=3) : i in [1..2]];
+c:=&*[random_clifford_vector(cl:bound:=3) : i in [1..2]];
+d:=&*[random_clifford_vector(cl:bound:=3) : i in [1..2]];
+mat:=Matrix(2,2,[cl|a,b,c,d]);
+latex_mat(mat,cl);
+
+*/
+
+//
+// These are older functions for another file. 
+//
+//
+
+//####################
+function summand_string(t,e)
+//####################
+    if t eq 0 and e gt 1 then
+        return Sprintf("\\ZZ^{\\oplus %o}",e);
+    elif t eq 0 and e eq 1 then
+        return Sprintf("\\ZZ");
+    elif t gt 0 and e eq 1 then 
+        return Sprintf("\\ZZ/%o\\ZZ",t);
+    else 
+        return Sprintf("(\\ZZ/%o\\ZZ)^{\\oplus %o}", t,e);
+    end if;
+end function;
+
+//####################
+function invariants_string(aq_invariants) 
+//####################
+    if #aq_invariants eq 0 then
+        return Sprintf("0");
+    elif #aq_invariants eq 1 then
+        t:=aq_invariants[1];
+        if t eq 0 then
+            return Sprintf("\\ZZ");
+        else 
+            return Sprintf("\\ZZ/%o\\ZZ",t);
+        end if;
+    end if;
+
+    invariants:={@ t: t in aq_invariants @};
+    exponents:=AssociativeArray();
+    for t in invariants do 
+        exponents[t]:=Multiplicity(aq_invariants,t);
+    end for;
+    summands:=[summand_string(t,exponents[t]) : t in invariants];
+    if #summands eq 1 then
+        return summands[1];
+    else 
+        return summands[1] cat &cat[ " \\oplus " cat s : s in summands[2..#summands]];
+    end if;
+end function;
+
+//####################
+function get_string(pp)
+//####################
+    function print_summand(i,pp)
+    //assumes integral pp
+        if i eq 1 then
+            c:=Eltseq(pp)[1];
+            if c eq 0 then
+                return "";
+            elif c eq 1 then
+                return "1";
+            else 
+                return Sprintf("%o",c);
+            end if;
+        elif i eq 2 then
+            c:=Eltseq(pp)[2];
+            if c eq 0 then
+                return "";
+            elif c eq 1 then
+                return "+a_1";
+            else 
+                sgn:=Sign(c);
+                if sgn eq 1 then
+                    if c eq 1 then 
+                        return Sprintf("+a_1",c);
+                    else 
+                        return Sprintf("+%o a_1",c);
+                    end if;
+                elif sgn eq -1 then
+                    return Sprintf("%o a_1",c);
+                end if;
+            end if;
+
+        elif i eq 3 then
+            c:=Eltseq(pp)[4];
+            if c eq 0 then
+                return "";
+            elif c eq 1 then
+                return "+a_2";
+            else 
+                sgn:=Sign(c);
+                if sgn eq 1 then
+                    return Sprintf("+%o a_2",c);
+                elif sgn eq -1 then
+                    return Sprintf("%o a_2",c);
+                end if;
+            end if;
+
+        elif i eq 4 then
+            c:=Eltseq(pp)[3];
+            if c eq 0 then
+                return "";
+            elif c eq 1 then
+                return "+a_1 a_2";
+            else 
+                sgn:=Sign(c);
+                if sgn eq 1 then
+                    return Sprintf("+%o a_1 a_2",c);
+                elif sgn eq -1 then
+                    return Sprintf("%o a_1 a_2",c);
+                end if;
+            end if;
+        end if;
+    end function;
+    
+    den:=LCM([Denominator(x): x in Eltseq(pp)]);
+    num:=den*pp;
+  
+    return Sprintf("(" cat &cat[print_summand(i,num) : i in [1..4]] cat ")/%o",den);
+end function;
+
+
+/*
+//EXAMPLE
+aq_invariants:=[ 2, 2, 6 ];
+invariants_string(aq_invariants);
+aq_invariants:=[ 2, 2];
+invariants_string(aq_invariants);
+*/

@@ -1,0 +1,42 @@
+// test-38-load-gamma0-fp.mag
+//
+// Regression test for #299: load_Gamma0_fp was using single-arg get_label(alpha)
+// (legacy base62 hash) instead of get_label(O, alpha_can) (<pdet>.<index> format).
+// Symptom: "There is no element for the given label in storage." after ~36 min.
+//
+// Run from magma/test/:  magma test-38-load-gamma0-fp.mag
+// SLOW: ~30-40 min (Gamma0_fp rebuilds all stored Hurwitz entries; see issue #297)
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// DATA guard: skip cleanly if Hurwitz gamma0 data not present locally
+probe := "../DATA/gamma0/3.1_1.m64.1.2.1.4.2.1.1/3.1_1.m64.1.2.1.4.2.1.1.11.1";
+if not OpenTest(probe, "r") then
+    printf "test-299: SKIP — Hurwitz gamma0 data not found (run UPF dispatch first)\n";
+    quit;
+end if;
+
+cl := clifford_algebra(3, Q);
+O  := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2 := MatrixAlgebra(cl_mag, 2);
+D  := M2 ! [cl_mag | 11, 0, 0, 1];
+
+// Before the fix this errored: "There is no element for the given label in storage."
+// because get_label(alpha) returned a base62 hash that didn't match the stored <pdet>.<index> key.
+printf "test-299: loading Hurwitz Gamma0_fp([11,0;0,1])... (slow ~30-40 min)\n";
+t0 := Cputime();
+G, _, _ := load_Gamma0_fp(SL2O, D);
+printf "  loaded in %o s\n", Cputime() - t0;
+
+assert Type(G) eq GrpFP;
+assert NumberOfGenerators(G) ge 1;
+
+printf "test-38-load-gamma0-fp.mag: OK (ngens=%o)\n", NumberOfGenerators(G);
+quit;

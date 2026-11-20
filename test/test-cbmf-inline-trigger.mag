@@ -1,0 +1,117 @@
+// test-cbmf-inline-trigger.mag
+// Exercises the inline CBMF trigger path in make_gamma0_ranks and
+// make_subgroups_ranks. Guards with OpenTest; skips gracefully if DATA absent.
+//
+// Run from magma/test/:  magma test-cbmf-inline-trigger.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+folder := GetLMFDBRootFolder();
+if folder[#folder] ne "/" then folder *:= "/"; end if;
+
+//------------------------------------------------------------
+// Prereq check
+//------------------------------------------------------------
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_label := order_label * ".25.2";
+g0_path := folder * "DATA/gamma0/" * order_label * "/" * gamma0_label;
+ok_g0, _ := OpenTest(g0_path, "r");
+if not ok_g0 then
+    printf "DATA/gamma0 absent — skipping inline-trigger gamma0 test\n";
+else
+
+//------------------------------------------------------------
+// Gamma0 inline trigger: skip-if-exists branch
+// Load the gamma0 entry, manually set homological_rank > 0, and verify
+// that running make_gamma0_ranks with do_over skips the cbmf call when
+// an eigenform file already exists.
+//------------------------------------------------------------
+SL2O := clifford_bianchi_group(order_label);
+
+// Write a sentinel eigenform file so skip-if-exists fires.
+cbmf_dir := get_lmfdb_cbmf_gamma0_eigenform_dir(SL2O);
+sentinel  := cbmf_dir * "/" * gamma0_label * "-sentinel";
+System("mkdir -p " * cbmf_dir * " && touch " * sentinel);
+
+// Run make_gamma0_ranks with do_over:=true; inline trigger should NOT
+// fire (skip-if-exists) and must not error.
+ok_err := true;
+try
+    make_gamma0_ranks(SL2O : do_over := true);
+catch e
+    ok_err := false;
+    printf "  FAIL make_gamma0_ranks with sentinel: %o\n", e`Object;
+end try;
+assert ok_err;
+printf "  PASS: make_gamma0_ranks with existing cbmf file — no double-write\n";
+
+// Clean up sentinel.
+System("rm -f " * sentinel);
+
+//------------------------------------------------------------
+// Gamma0 inline trigger: fire branch
+// Remove any cbmf files, rewrite the gamma0 entry with manin_rank = \N
+// so make_gamma0_ranks recomputes, and verify eigenform files appear.
+//------------------------------------------------------------
+X := load_lmfdb_gamma0(Split(Read(g0_path), "\n")[1]);
+if X`homological_rank ne None() and X`homological_rank gt 0 then
+    // Erase eigenform files so the trigger fires.
+    System("rm -f " * cbmf_dir * "/" * gamma0_label * "-*");
+    // Save a copy of ranks so we can restore after.
+    saved_mr  := X`manin_rank;
+    saved_hr  := X`homological_rank;
+    saved_nc  := X`num_cusps;
+    X`manin_rank := None(); X`homological_rank := None();
+    write_lmfdb_gamma0(X : overwrite := true);
+
+    T0 := Cputime();
+    make_gamma0_ranks(SL2O);
+    printf "  inline fire elapsed: %.2f s\n", Cputime(T0);
+
+    // Check eigenform files were written.
+    efs_s := [f : f in Split(Pipe("ls " * cbmf_dir * "/" * gamma0_label * "-* 2>/dev/null", ""), "\n") | #f gt 0];
+    assert #efs_s gt 0;
+    printf "  PASS: inline trigger wrote %o eigenform file(s) for %o\n", #efs_s, gamma0_label;
+
+    // Restore.
+    X2 := load_lmfdb_gamma0(Split(Read(g0_path), "\n")[1]);
+    X2`manin_rank := saved_mr; X2`homological_rank := saved_hr; X2`num_cusps := saved_nc;
+    write_lmfdb_gamma0(X2 : overwrite := true);
+else
+    printf "  SKIP inline-fire test: hrank=0 for %o (no eigenforms expected)\n", gamma0_label;
+end if;
+
+end if; // ok_g0
+
+//------------------------------------------------------------
+// Subgroup inline trigger: skip-if-exists branch only
+// (full fire test requires a hrank>0 sub entry, which is DATA-dependent)
+//------------------------------------------------------------
+sub_label := order_label * ".2.1-2-1e4.a";
+sub_path  := folder * "DATA/subgroups/" * order_label * "/" * sub_label;
+ok_sub, _ := OpenTest(sub_path, "r");
+if not ok_sub then
+    printf "DATA/subgroups absent — skipping inline-trigger sub test\n";
+else
+    SL2O2    := clifford_bianchi_group(order_label);
+    cbmf_dir2 := get_lmfdb_cbmf_sub_eigenform_dir(SL2O2);
+    sentinel2 := cbmf_dir2 * "/" * sub_label * "-sentinel";
+    System("mkdir -p " * cbmf_dir2 * " && touch " * sentinel2);
+
+    ok_err2 := true;
+    try
+        make_subgroups_ranks(SL2O2 : do_over := true);
+    catch e
+        ok_err2 := false;
+        printf "  FAIL make_subgroups_ranks with sentinel: %o\n", e`Object;
+    end try;
+    assert ok_err2;
+    printf "  PASS: make_subgroups_ranks with existing cbmf file — no double-write\n";
+
+    System("rm -f " * sentinel2);
+end if;
+
+printf "\ntest-cbmf-inline-trigger.mag: OK\n";

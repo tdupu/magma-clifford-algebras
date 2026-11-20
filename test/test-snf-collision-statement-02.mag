@@ -1,0 +1,98 @@
+// test-snf-collision-statement-01
+//
+// Verify STATEMENT: for every composite non-prime-power n, there exist coprime a,b
+// with n=a*b such that every SNF class [D] with Delta(D)=n appears as both alpha*beta
+// (Delta(alpha)=a, Delta(beta)=b) AND beta'*alpha' (Delta(beta')=b, Delta(alpha')=a).
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+
+function is_prime_power(n)
+    if n le 1 then return false; end if;
+    return #Factorization(n) eq 1;
+end function;
+
+// Return smallest coprime split (a,b) with a*b=n, gcd(a,b)=1.
+// Returns <0,0> if n is a prime power.
+function coprime_split(n)
+    if is_prime_power(n) then return <0, 0>; end if;
+    fac := Factorization(n);
+    a := fac[1][1]^fac[1][2];
+    return <a, n div a>;
+end function;
+
+bound_det := 15;
+all_global_pass := true;
+
+// Test on both Gaussian integers and Hurwitz quaternions.
+for coeffs in [[-1], [-1,-1]] do
+    cl := clifford_algebra(Q, coeffs);
+    ords := get_maximal_orders(cl);
+    for Ord in ords do
+        if not is_norm_euclidean(Ord) or not is_star_invariant(Ord) then continue; end if;
+        Sprintf("=== Order %o ===", get_label(Ord));
+
+        max_p := Maximum(PrimesUpTo(bound_det));
+        num_factors := 0; tmp := 1;
+        while tmp lt bound_det do tmp *:= 2; num_factors +:= 1; end while;
+        all_alphas := generate_alphas(Ord, max_p, num_factors, bound_det);
+        Sprintf("  Generated %o matrices.", #all_alphas);
+
+        // Bucket by pdet.
+        by_pdet := AssociativeArray();
+        for alpha in all_alphas do
+            n := Z ! Eltseq(pdet(alpha))[1];
+            if n ge 2 and n le bound_det then
+                if IsDefined(by_pdet, n) then Append(~by_pdet[n], alpha);
+                else by_pdet[n] := [alpha]; end if;
+            end if;
+        end for;
+
+        order_pass := true;
+        for n in [6..bound_det] do
+            if is_prime_power(n) then continue; end if;
+            sp := coprime_split(n);
+            a := sp[1]; b := sp[2];
+            if not IsDefined(by_pdet, a) or not IsDefined(by_pdet, b) then
+                Sprintf("  n=%o: SKIP (no elts at pdet %o or %o)", n, a, b);
+                continue;
+            end if;
+            alphas_a := by_pdet[a];
+            betas_b  := by_pdet[b];
+
+            // Reference SNF classes at pdet=n.
+            reference := snf_reps(Ord, n);
+            ref_keys  := { Sprint(D) : D in reference };
+
+            // SNF classes hit by alpha*beta and beta*alpha.
+            ab_keys := {}; ba_keys := {};
+            for alpha in alphas_a do
+                for beta in betas_b do
+                    D_ab, _, _ := smith_normal_form_canonical(alpha * beta, Ord);
+                    Include(~ab_keys, Sprint(D_ab));
+                    D_ba, _, _ := smith_normal_form_canonical(beta * alpha, Ord);
+                    Include(~ba_keys, Sprint(D_ba));
+                end for;
+            end for;
+
+            ab_covers := ref_keys subset ab_keys;
+            ba_covers := ref_keys subset ba_keys;
+            pass := ab_covers and ba_covers;
+            if not pass then order_pass := false; all_global_pass := false; end if;
+            Sprintf("  n=%o (a=%o,b=%o): |ref|=%o |AB|=%o |BA|=%o => %o",
+                n, a, b, #ref_keys, #ab_keys, #ba_keys,
+                pass select "PASS" else "FAIL");
+        end for;
+
+        if order_pass then
+            "  STATEMENT: PASS for all composite non-prime-power n tested.";
+        else
+            "  STATEMENT: FAIL.";
+        end if;
+    end for;
+end for;
+
+if all_global_pass then "All orders: STATEMENT PASS.";
+else "At least one order: STATEMENT FAIL."; end if;
+// Timing (2026-05-08, Hurwitz + Gaussian, bound_det=15): ~356s, ~3 GB RAM.

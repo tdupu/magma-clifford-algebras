@@ -1,0 +1,78 @@
+// example
+AttachSpec("../hecke.spec");
+
+function finite_order(m: paranoid := false)
+  cp := CharacteristicPolynomial(m);
+  fcp := [x[1]: x in Factorization(cp)];
+  if forall{c: c in fcp|IsCyclotomicPolynomial(c)} then
+    exp := LCM([x where _,x is IsCyclotomicPolynomial(c): c in fcp]);
+    return (m^(2*exp) eq 1);
+  else
+    // error checking
+    if paranoid then
+      mi := m;
+      for i in [1..100] do
+        assert mi ne 1 and mi ne -1;
+        mi *:= m;
+      end for;
+    end if;
+    return false;
+  end if;
+end function;
+
+// lazy use of sentinel value
+ord := func<x|rep{i: i in [1..100]|x^i eq 1 or x^i eq -1 or i eq 100}>;
+
+function torsion(O)
+  psl2 := clifford_bianchi_group(O);
+  ofd := O`fundamental_domain;
+  gens := {@x^i: x in Generators(psl2), i in [0,1,-1]@};
+  verts := {@x: x in vertices(i), i in ofd@};
+  inf := infinity(Universe(verts));
+  verts := {@x: x in verts|x ne inf@};
+  /* wds := [{@gens[1]@}]; // identity
+     repeat
+    new_wds := {@x*y: x in wds[#wds], y in gens|x*y notin &join wds and exists{v: v in verts|x*y*v in verts}@};
+    vprintf Clifford, 3: "%o ", #new_wds;
+    Append(~wds,new_wds);
+  until #new_wds eq 0; */
+  // let's make this faster by avoiding the overhead of constantly
+  // recomputing the maps.
+  wds := [{@{gens[1],-gens[1]}@}]; // identity
+  mas := [map_of_affine_space(Universe(verts),i): i in gens];
+  acf := Parent(Eltseq(verts[1])[1]);
+  An := Domain(mas[1]);
+  pts := [An(acf)|Eltseq(i): i in verts];
+  maps := [{@mas[1]@}];
+  repeat
+    new_wds := {@<a,b>: a in [1..#wds[#wds]], b in [1..#gens]|{x*gens[b]: x in wds[#wds,a]} notin &join wds and exists{v: v in pts|maps[#maps,a](mas[b](v)) in pts}@};
+    new_mats := [{r*gens[i[2]]: r in wds[#wds,i[1]]}: i in new_wds];
+    new_maps := [Expand(mas[i[2]]*maps[#maps,i[1]]): i in new_wds];
+    // paranoia
+    // assert [[x,y]: x,y in [1..#new_mats]|new_mats[x] eq new_mats[y]] eq [[x,y]: x,y in [1..#new_maps]|new_maps[x] eq new_maps[y]];
+    Append(~wds,{@x: x in new_mats@});
+    Append(~maps,{@x: x in new_maps@});
+    vprintf Clifford, 3: "%o ", #wds[#wds];
+  until #new_wds eq 0;
+
+  pairs := {@x: x in &join wds|finite_order(Rep(x))@};
+  invs := [x^-1: x in gens];
+  // edges := {s: s in Subsets({1..#pairs},2)|exists{t: t in [1..#gens]|{invs[t]*i*gens[t]: i in pairs[Min(s)]} eq pairs[Max(s)]}};
+  edges := {};
+  for i in [1..#pairs], j in [1..#gens] do
+    ij := invs[j]*Rep(pairs[i])*gens[j];
+    ind := Index(pairs,{ij,-ij});
+    if ind ne 0 and ind ne i then Include(~edges,{i,ind}); end if;
+  end for;
+  
+  gr := Graph<{1..#pairs}|edges>;
+  cc := ConnectedComponents(gr);
+  reps := [rep{Rep(pairs[x]): x in [1..#pairs]|VertexSet(gr)!x in c}: c in cc];
+
+  // return O so as not to lose cached information
+  return reps, pairs, gr, O;
+end function;
+
+// example:
+// O := get_maximal_orders(clifford_algebra(Q,[-1]))[1];
+// reps, pairs, gr, O := torsion(O);

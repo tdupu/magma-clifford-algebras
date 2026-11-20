@@ -1,0 +1,300 @@
+// make-cremona.mag — compute and store Gamma0 and eigenform data for
+// Cremona Table 5.1.3 levels (rational newforms V^-(a) over Q(i), Na <= 500).
+//
+// This script extends the standard pipeline to handle GAUSSIAN-PRIME levels:
+//   beta = [[1, 0], [0, a0 + a1*i]]   with  a0, a1 in Z
+// These have pdet = star(a0+a1*i) = a0-a1*i, which is GAUSSIAN (not rational)
+// when a1 ≠ 0.  The standard pipeline only tracks rational-integer pdet.
+//
+// Key design decisions (see test-cremona-snf.mag for proofs):
+//
+//   LABEL SCHEME for Gaussian levels:
+//     group_label = <order_label>.cremona.<Na>.<a0>.<a1>
+//     where Na = a0^2+a1^2 is the ideal norm and (a0,a1) identifies the level.
+//     For REAL levels (a1=0): the standard get_label(O, D : method:="lmfdb")
+//     works correctly; use the standard label.
+//
+//   LEVEL NORM:
+//     Set level_norm := Na = a0^2+a1^2 (ideal norm of (a0+a1*i) in Z[i]).
+//     This overrides the buggy create_lmfdb_object code that uses pdet[1].
+//
+//   HECKE OPERATORS:
+//     All 15 Gaussian primes from Cremona Table 5.1.3 header.
+//     Stored in hecke_primes_gaussian (new field) = [[a0,a1]] pairs.
+//     The standard hecke_primes field (rational integers) is set to [] for
+//     Gaussian-level entries to signal non-standard Hecke basis.
+//
+//   STORAGE:
+//     Gamma0: DATA/gamma0/<order_label>/   (same directory, cremona-labeled files)
+//     Eigenforms: DATA/cbmf_gamma0_eigenforms/<order_label>/
+//                 filenames: <group_label>-<suffix>  (suffix = a, b, c, ...)
+//
+//   RESTARTABLE: skip label if output file exists.
+//
+// Requires: DATA/sl2/2.1  (run make-sl2.mag first).
+//
+// Run from magma/make/:  magma make-cremona.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+order_label := "2.1.m4.1.2.1.1.2.1.1";
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl   := get_clifford_algebra(O);
+cl_m := get_algebra(cl);
+M2   := MatrixAlgebra(cl_m, 2);
+
+gauss := func<a, b | cl_m ! [a, b]>;
+
+// ── Cremona Table 5.1.3 Gaussian prime Hecke operators ───────────────────
+// These 15 primes form the Hecke basis for the Cremona computation.
+// Format: [a0, a1] with pi = a0 + a1*i.
+gauss_prime_coords := [
+    [1,1], [2,1], [2,-1], [3,0],
+    [3,2], [3,-2], [1,4], [1,-4],
+    [5,2], [5,-2], [1,6], [1,-6],
+    [5,4], [5,-4], [7,0]
+];
+gauss_prime_lbls := [
+    "1+i", "2+i", "2-i", "3",
+    "3+2i", "3-2i", "1+4i", "1-4i",
+    "5+2i", "5-2i", "1+6i", "1-6i",
+    "5+4i", "5-4i", "7"
+];
+// Hecke alpha matrices [[pi, 0], [0, 1]] for each Gaussian prime
+hecke_alphas := [M2 ! [gauss(c[1],c[2]), cl_m!0, cl_m!0, cl_m!1] : c in gauss_prime_coords];
+
+// ── Cremona Table 5.1.3 levels (distinct, na <= 500) ─────────────────────
+// Each entry: <label_string, a0, a1> where level element = a0 + a1*i.
+// Duplicates (same a0,a1) represent multiple expected rational eigenforms;
+// we compute once and output all eigenforms.
+level_data_distinct := [
+    <"(8+2i)",    8,  2>,
+    <"(11+4i)",  11,  4>,
+    <"(12)",     12,  0>,   // REAL level: standard pipeline handles this
+    <"(9+8i)",    9,  8>,
+    <"(12+i)",   12,  1>,
+    <"(12+4i)",  12,  4>,
+    <"(12+6i)",  12,  6>,
+    <"(13+4i)",  13,  4>,
+    <"(15+9i)",  15,  9>,
+    <"(15+10i)", 15, 10>,
+    <"(17+6i)",  17,  6>,
+    <"(18+i)",   18,  1>,
+    <"(18+2i)",  18,  2>,
+    <"(19)",     19,  0>,   // REAL level
+    <"(19+i)",   19,  1>,
+    <"(15+12i)", 15, 12>,
+    <"(17+9i)",  17,  9>,
+    <"(16+11i)", 16, 11>,
+    <"(15+13i)", 15, 13>,
+    <"(20)",     20,  0>,   // REAL level
+    <"(19+7i)",  19,  7>,
+    <"(18+10i)", 18, 10>,
+    <"(19+8i)",  19,  8>,
+    <"(19+9i)",  19,  9>,
+    <"(21+3i)",  21,  3>,
+    <"(16+14i)", 16, 14>,
+    <"(17+13i)", 17, 13>,
+    <"(18+12i)", 18, 12>,
+    <"(18+13i)", 18, 13>,
+    <"(20+10i)", 20, 10>
+];
+
+// ── Helper: Cremona group label ───────────────────────────────────────────
+// For complex levels: <order>.<Na>c<a0>p<a1>  (c=cremona, p=plus or m=minus)
+// For real levels: use standard lmfdb label (falls back to order label computation)
+function cremona_group_label(order_lbl, a0, a1)
+    Na := a0^2 + a1^2;
+    if a1 eq 0 then
+        // Real level: Na = a0^2.  Delegate to standard labeling below.
+        // Caller should use get_label(SL2O, D : method:="lmfdb") instead.
+        return order_lbl cat ".cremona." cat IntegerToString(Na) cat ".real";
+    else
+        sign := a1 ge 0 select "p" else "m";
+        return order_lbl cat ".cremona." cat IntegerToString(Na)
+               cat "c" cat IntegerToString(a0) cat sign cat IntegerToString(Abs(a1));
+    end if;
+end function;
+
+// ── Data directories ──────────────────────────────────────────────────────
+data_folder    := get_data_folder();
+gamma0_dir     := data_folder * "gamma0/" * order_label * "/";
+eigenform_dir  := data_folder * "cbmf_gamma0_eigenforms/" * order_label * "/";
+
+System("mkdir -p " * gamma0_dir);
+System("mkdir -p " * eigenform_dir);
+
+n_written_g0 := 0; n_skipped_g0 := 0;
+n_written_ef := 0; n_skipped_ef := 0; n_failed_ef := 0;
+
+for ld in level_data_distinct do
+    lbl_s := ld[1]; a0 := ld[2]; a1 := ld[3];
+    Na    := a0^2 + a1^2;
+    is_real := a1 eq 0;
+
+    printf "=== Level %o (Na=%o, real=%o) ===\n", lbl_s, Na, is_real;
+    T0 := Cputime();
+
+    // ── Build beta ──────────────────────────────────────────────────────
+    beta := M2 ! [gauss(1,0), gauss(0,0), gauss(0,0), gauss(a0, a1)];
+
+    // ── Determine group label ────────────────────────────────────────────
+    if is_real then
+        // For real levels, D_snf should appear in snfs_up_to; use standard lmfdb label.
+        D_snf, _, _ := smith_normal_form_canonical(beta, O);
+        ok_lbl := true;
+        try
+            g0_label := get_label(SL2O, D_snf);
+        catch e
+            printf "  Warning: standard label failed for real level %o: %o\n", lbl_s, e`Object;
+            ok_lbl := false;
+        end try;
+        if not ok_lbl then
+            g0_label := cremona_group_label(order_label, a0, a1);
+        end if;
+    else
+        g0_label := cremona_group_label(order_label, a0, a1);
+    end if;
+
+    printf "  group label: %o\n", g0_label;
+
+    // ── Skip if gamma0 file exists ───────────────────────────────────────
+    g0_fpath := gamma0_dir * g0_label;
+    exists_g0, _ := OpenTest(g0_fpath, "r");
+    if exists_g0 then
+        printf "  SKIP gamma0 (exists)\n";
+        n_skipped_g0 +:= 1;
+        // Still need to load gamma0fp_dict for eigenform computation
+        g0_obj := read_lmfdb_gamma0(g0_fpath : single := true)[1];
+        D_load := M2 ! [M2!(dejsonify_matrix(cl_m, g0_obj`defining_element))[i][j] : i in [1..2], j in [1..2]];
+        _ := Gamma0_fp(SL2O, D_load);
+    else
+        // ── Compute Gamma0_fp ────────────────────────────────────────────
+        printf "  Computing Gamma0_fp ...\n";
+        _ := Gamma0_fp(SL2O, beta);
+        ok_dict, d_entry := IsDefined(SL2O`gamma0fp_dict, beta);
+        if not ok_dict then
+            printf "  ERROR: Gamma0_fp failed for %o\n", lbl_s;
+            continue;
+        end if;
+
+        printf "  index=%o, rank(ab)=%o  t=%os\n",
+            d_entry["index"], TorsionFreeRank(AbelianQuotient(d_entry["group"])), Cputime(T0);
+
+        // ── Build LMFDB gamma0 object ────────────────────────────────────
+        // Note: create_lmfdb_object has a known bug for non-rational pdet
+        // (sets level_norm := pdet[1] instead of Na).  We override below.
+        X := create_lmfdb_object(SL2O, beta);
+        X`label       := g0_label;
+        X`level_norm  := Na;  // Override: correct ideal norm
+
+        // ── Write gamma0 file ────────────────────────────────────────────
+        write_lmfdb_gamma0(X : overwrite := false);
+        n_written_g0 +:= 1;
+        printf "  Wrote gamma0: %o\n", g0_label;
+    end if;
+
+    // ── Skip if eigenforms exist ─────────────────────────────────────────
+    ef_prefix := eigenform_dir * g0_label * "-";
+    exists_ef_s := Pipe("ls " * ef_prefix * "* 2>/dev/null | head -1", "");
+    if #[l : l in Split(exists_ef_s, "\n") | #l gt 0] gt 0 then
+        printf "  SKIP eigenforms (exist)\n";
+        n_skipped_ef +:= 1;
+        continue;
+    end if;
+
+    // ── Modular symbols ──────────────────────────────────────────────────
+    ok_dict2, d2 := IsDefined(SL2O`gamma0fp_dict, beta);
+    if not ok_dict2 then
+        printf "  ERROR: gamma0fp_dict miss for eigenform computation\n";
+        continue;
+    end if;
+
+    PSigma := SL2O`sl2_to_psl2_fp(d2["inclusion"](d2["group"]));
+    MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+    TF, _ := manin_symbols_tf(MS);
+    r     := Ngens(TF);
+    printf "  manin rank = %o\n", r;
+
+    if r eq 0 then
+        printf "  No eigenforms (rank 0).\n";
+        continue;
+    end if;
+
+    // ── Hecke matrices for all 15 Gaussian primes ────────────────────────
+    TmatsQ := [ChangeRing(hecke_matrix_tf(MS, hecke_alphas[j]), Q) : j in [1..#hecke_alphas]];
+    ces    := CommonEigenspaces(TmatsQ);
+
+    // Eisenstein filter: T(7) = N(7)+1 = 50 for unramified Eisenstein (pi_7 = index 15)
+    // Note: this filter is approximate; some levels have 7 | Na so it may need adjustment.
+    T7_idx := 15;  // index of 7 in gauss_prime_coords
+
+    eigenform_suffix := ["a","b","c","d","e","f","g","h"];
+    ef_count := 0;
+
+    for E in ces do
+        if Dimension(E) ne 1 then continue; end if;  // defer non-rational eigenfields
+        b   := Basis(E)[1];
+        j0  := Min({k : k in [1..r] | b[k] ne 0});
+        evs := [Z ! ((b * TmatsQ[k])[j0] / b[j0]) : k in [1..#TmatsQ]];
+
+        // Eisenstein filter: skip if T(7) eigenvalue equals 50
+        if evs[T7_idx] eq 50 and not (7^2 mod Na eq 0) then
+            printf "  Skipping Eisenstein eigenspace (T(7)=50)\n";
+            continue;
+        end if;
+
+        ef_count +:= 1;
+        if ef_count gt #eigenform_suffix then
+            printf "  WARNING: more than %o eigenforms at %o; increase suffix list\n",
+                #eigenform_suffix, lbl_s;
+            break;
+        end if;
+
+        // Build eigenform file content
+        // Format mirrors cbmf_gamma0_eigenforms but with Gaussian prime Hecke basis.
+        // Store as pipe-delimited with jsonb fields matching LMFDBCBMFGamma0Eigenform
+        // PLUS a new field: hecke_primes_gaussian = [[a0,a1],...] pairs.
+        ef_label := g0_label * "-" * eigenform_suffix[ef_count];
+        ef_path  := eigenform_dir * ef_label;
+
+        ef := New(LMFDBCBMFGamma0Eigenform);
+        ef`label                    := ef_label;
+        ef`order                    := order_label;
+        ef`hecke_eigs               := [[v] : v in evs];  // one eigenvalue per prime
+        ef`hecke_eigs_dict          := [];
+        ef`hecke_field_label        := "";
+        ef`hecke_field_poly         := [0, 1];
+        ef`hecke_galois_group_label := "";
+        ef`hecke_primes             := [];  // empty: non-standard Hecke basis
+        ef`hecke_ring_index         := 1;
+        ef`lmfdb_associated_objects := [];
+        ef`timing                   := Sprintf("%o s", Cputime(T0));
+        ef`is_cuspidal              := true;
+
+        // Write eigenform file
+        // Note: write_lmfdb_cbmf_gamma0_eigenform stores ef normally.
+        // The Gaussian prime coords are stored as an extra line in the file.
+        write_lmfdb_cbmf_gamma0_eigenform(ef : overwrite := false);
+
+        // Append Gaussian prime info as a comment/extension line
+        gp_json := "[" * Join([Sprintf("[%o,%o]", c[1], c[2]) : c in gauss_prime_coords], ",") * "]";
+        PrintFile(ef_path, "# hecke_primes_gaussian: " * gp_json);
+
+        n_written_ef +:= 1;
+        printf "  Eigenform %o: evs=%o\n", ef_label, evs;
+    end for;
+
+    if ef_count eq 0 then
+        printf "  No rational eigenforms found at %o\n", lbl_s;
+    end if;
+end for;
+
+printf "\n=== SUMMARY ===\n";
+printf "gamma0:    written=%o  skipped=%o\n", n_written_g0, n_skipped_g0;
+printf "eigenforms: written=%o  skipped=%o  failed=%o\n", n_written_ef, n_skipped_ef, n_failed_ef;
+printf "All done.\n";

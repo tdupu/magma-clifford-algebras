@@ -1,0 +1,131 @@
+// test-phase1-T-formula.mag
+//
+// Diagnose why the L-conjugation formula for T_D fails in Phase 1 migration.
+// Tests all candidate formulas on one small legacy entry (pdet=3, idx=40).
+//
+// Run from magma/test/:
+//   magma test-phase1-T-formula.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+// -----------------------------------------------------------------------
+// right_transversal_check: returns (c1, c2, c3)
+//   c1 = # pairs i<j with T[i]*T[j]^-1 in H
+//   c2 = # generators g NOT represented (no B in T with g*B^-1 in H)
+//   c3 = # (i, g) pairs with T[i]*g not represented
+function right_transversal_check(T, mem_test, mat_gens)
+    c1 := 0;
+    for i in [1..#T] do
+        for j in [i+1..#T] do
+            if mem_test(T[i] * T[j]^-1) then c1 +:= 1; end if;
+        end for;
+    end for;
+    c2 := 0;
+    for g in mat_gens do
+        if not exists{B : B in T | mem_test(g * B^-1)} then c2 +:= 1; end if;
+    end for;
+    c3 := 0;
+    for g in mat_gens do
+        for i in [1..#T] do
+            if not exists{B : B in T | mem_test(T[i] * g * B^-1)} then
+                c3 +:= 1;
+            end if;
+        end for;
+    end for;
+    return c1, c2, c3;
+end function;
+
+// -----------------------------------------------------------------------
+// Load Hurwitz order and SL2O.
+cl := clifford_algebra(Q, [-1,-1]);
+O := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(get_label(O));
+O := clifford_order(SL2O);
+
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2 := MatrixAlgebra(cl_mag, 2);
+sl2quo := sl2_fp(SL2O);
+mat_gens := matrix_generators(SL2O);
+
+leg_path := "../DATA/data-legacy-01/gamma0/3.1_1.m64.42cfVP/";
+
+// Pick the first few pdet=3 idx=40 legacy entries.
+all_fnames := [f : f in Split(Pipe("ls " * leg_path * " 2>/dev/null", ""), "\n") | #f gt 0];
+
+// Load all entries and find the first two that are:
+//  - O-integral
+//  - have index=40
+test_files := [];
+for fname in all_fnames do
+    X := load_lmfdb_gamma0(Split(Read(leg_path * fname), "\n")[1]);
+    beta_grp := dejsonify_matrix(cl_mag, X`defining_element);
+    beta := M2 ! [beta_grp[i][j] : i in [1..2], j in [1..2]];
+    if not &and[beta[i][j] in O : i in [1..2], j in [1..2]] then
+        continue;
+    end if;
+    if X`index eq 40 then
+        Append(~test_files, <fname, X, beta>);
+    end if;
+    if #test_files ge 3 then break; end if;
+end for;
+
+Sprintf("Found %o pdet-small idx=40 entries to test.", #test_files);
+"";
+
+for tup in test_files do
+    fname := tup[1];
+    X     := tup[2];
+    beta  := tup[3];
+
+    Sprintf("=== Legacy file: %o ===", fname);
+    Sprintf("  beta = %o", beta);
+
+    // SNF.
+    D, L, R := smith_normal_form_canonical(beta, O);
+    Sprintf("  D = %o", D);
+    Sprintf("  L = %o", L);
+    Sprintf("  R = %o", R);
+    Sprintf("  L*beta*R == D: %o", L*beta*R eq D);
+
+    // Membership tests.
+    test_beta := Gamma0_mat_test(SL2O, beta);
+    test_D    := Gamma0_mat_test(SL2O, D);
+
+    // Legacy T (stored for Gamma0(beta)).
+    T_raw := dejsonify_matrix_list(cl_mag, X`matrix_coset_representatives);
+    T     := [M2 ! Eltseq(m) : m in T_raw];
+    Sprintf("  #T_legacy = %o (expected %o)", #T, X`index);
+
+    // Check legacy T against Gamma0(beta).
+    c1b, c2b, c3b := right_transversal_check(T, test_beta, mat_gens);
+    Sprintf("  T_legacy vs Gamma0(beta): c1=%o c2=%o c3=%o", c1b, c2b, c3b);
+
+    // Check legacy T against Gamma0(D) (no conjugation — are they already for D?).
+    c1d, c2d, c3d := right_transversal_check(T, test_D, mat_gens);
+    Sprintf("  T_legacy vs Gamma0(D):    c1=%o c2=%o c3=%o", c1d, c2d, c3d);
+
+    // Candidate formulas.
+    T_LtLinv := [L * t * L^-1 : t in T];
+    c1, c2, c3 := right_transversal_check(T_LtLinv, test_D, mat_gens);
+    Sprintf("  [L*t*L^-1] vs Gamma0(D): c1=%o c2=%o c3=%o", c1, c2, c3);
+
+    T_LinvtL := [L^-1 * t * L : t in T];
+    c1, c2, c3 := right_transversal_check(T_LinvtL, test_D, mat_gens);
+    Sprintf("  [L^-1*t*L] vs Gamma0(D): c1=%o c2=%o c3=%o", c1, c2, c3);
+
+    T_RtRinv := [R * t * R^-1 : t in T];
+    c1, c2, c3 := right_transversal_check(T_RtRinv, test_D, mat_gens);
+    Sprintf("  [R*t*R^-1] vs Gamma0(D): c1=%o c2=%o c3=%o", c1, c2, c3);
+
+    T_RinvtR := [R^-1 * t * R : t in T];
+    c1, c2, c3 := right_transversal_check(T_RinvtR, test_D, mat_gens);
+    Sprintf("  [R^-1*t*R] vs Gamma0(D): c1=%o c2=%o c3=%o", c1, c2, c3);
+
+    "";
+end for;
+
+"Done.";

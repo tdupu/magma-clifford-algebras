@@ -1,0 +1,82 @@
+// test-23-cbmf-sub-eigenform.mag — README coverage for: LMFDBCBMFSubEigenform
+// Run from magma/test/README-tests/:  magma test-23-cbmf-sub-eigenform.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+// --- ATTRS identical to Gamma0Eigenform ---
+attrs := get_typename_attrs("LMFDBCBMFSubEigenform");
+assert attrs eq Sort(attrs);
+assert #attrs eq 11;
+assert attrs eq get_typename_attrs("LMFDBCBMFGamma0Eigenform");
+
+// --- New / Print / eq ---
+X := New(LMFDBCBMFSubEigenform);
+X`label := "3.2_6.m576.192.24.1.36.6.1.1.6.6-1e4-6-1-2e3.a-a";
+X`order := "3.2_6.m576.192.24.1.36.6.1.1";
+X`hecke_primes := [3, 5, 7, 11];
+X`hecke_eigs := [[0], [-48], [64], [-96]];  // confirmed from DATA/cbmf_sub_eigenforms/
+X`hecke_eigs_dict := [];
+X`hecke_field_label := "";
+X`hecke_field_poly := [0, 1];
+X`hecke_galois_group_label := "";
+X`hecke_ring_index := 1;
+X`lmfdb_associated_objects := [];
+X`timing := "0.00 s";
+Print(X);
+
+Y := New(LMFDBCBMFSubEigenform);
+Y`label := "3.2_6.m576.192.24.1.36.6.1.1.6.6-1e4-6-1-2e3.a-b";
+assert not (X eq Y);
+assert X eq X;
+
+// --- Path shape ---
+cl   := clifford_algebra(3, Q);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+dir  := get_lmfdb_cbmf_sub_eigenform_dir(SL2O);
+assert "cbmf_sub_eigenforms" in dir;
+path1 := get_lmfdb_cbmf_sub_eigenform_path(SL2O, X`label);
+path2 := get_lmfdb_cbmf_sub_eigenform_path(X);
+assert path1 eq path2;
+
+// --- Commutativity + constructor + write + roundtrip (skips if DATA absent) ---
+order_label := "3.2_6.m576.192.24.1.36.6.1.1";
+sub_label   := order_label * ".6.6-1e4-6-1-2e3.a";
+SL2O36 := clifford_bianchi_group(order_label);
+sub_path := GetLMFDBRootFolder() * "DATA/subgroups/" * order_label * "/" * sub_label;
+ok, _ := OpenTest(sub_path, "r");
+if ok then
+    printf "Testing constructor for %o ...\n", sub_label;
+    X_sub  := read_lmfdb_psl2_grp_cliff_sub(sub_path);
+    grp, inclusion, _, _, _ := subgroup_fp(SL2O36, X_sub);
+    PSigma := inclusion(grp);
+    is_comm := hecke_commutative(SL2O36, PSigma);
+    printf "  hecke_commutative: %o\n", is_comm;
+    if is_comm then
+        T0  := Cputime();
+        efs := create_lmfdb_cbmf_sub_eigenform(SL2O36, sub_label, [3, 5, 7]);
+        printf "  %o eigenform(s) in %.2f s\n", #efs, Cputime(T0);
+        assert Type(efs) eq SeqEnum;
+        for ef in efs do
+            assert #ef`label gt 0;
+            assert "-" in ef`label;
+            assert ef`order eq order_label;
+            write_lmfdb_cbmf_sub_eigenform(ef : overwrite := true);
+        end for;
+        if #efs gt 0 then
+            loaded := read_lmfdb_cbmf_sub_eigenform(
+                get_lmfdb_cbmf_sub_eigenform_path(SL2O36, efs[1]`label));
+            assert loaded eq efs[1];
+            printf "  Roundtrip OK: %o\n", loaded`label;
+        end if;
+    else
+        printf "  Non-commutative — commutativity gate confirmed\n";
+    end if;
+else
+    printf "DATA/subgroups/%o absent — skipping constructor test\n", order_label;
+end if;
+
+printf "test-23-cbmf-sub-eigenform.mag: OK\n";

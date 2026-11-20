@@ -1,0 +1,67 @@
+// test-order-euclidean-survey.mag
+// Investigates five algebras whose DATA/orders/ entries are suspect:
+//   (-2,-2)       -- eucl+star in data, but absent from SQUARES_DIM2; is it truly maximal?
+//   (-1,-1,-5)    -- in SQUARES_DIM3 but all stored orders have is_star_invariant=f
+//   (-2,-2,-5)    -- same
+//   (-1,-3,-3)    -- data has mixed (some star, some not); verify maximal+eucl+star
+//   (-2,-2,-3)    -- same
+//
+// For each algebra we call maximal_orders(cl) (truly maximal, not p-maximal) and
+// report is_norm_euclidean / is_star_invariant for every order found.
+//
+// Run from magma/test/:  magma test-order-euclidean-survey.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+procedure survey(sqs)
+    t0 := Cputime();
+    cl<[I]> := clifford_algebra(Q, sqs);
+    printf "sqs=%o\n", sqs;
+    ords := maximal_orders(cl);
+    printf "  maximal_orders: %o order(s)  [t=%os]\n", #ords, Cputime(t0);
+    any_eucl_star := false;
+    for i := 1 to #ords do
+        t1 := Cputime();
+        eucl := is_norm_euclidean(ords[i]);
+        star := is_star_invariant(ords[i]);
+        printf "  order %o: is_norm_euclidean=%o  is_star_invariant=%o  [t=%os]\n",
+               i, eucl, star, Cputime(t1);
+        if eucl and star then any_eucl_star := true; end if;
+    end for;
+    printf "  => any eucl+star: %o  [total t=%os]\n\n", any_eucl_star, Cputime(t0);
+end procedure;
+
+// -----------------------------------------------------------------------
+// Dim 2: (-2,-2)
+// Stored in DATA/orders/3.2_2.* as eucl+star, but absent from SQUARES_DIM2.
+// -----------------------------------------------------------------------
+print "=== Dim 2: sqs=[-2,-2] ===";
+survey([-2,-2]);
+
+// -----------------------------------------------------------------------
+// Dim 3: (-1,-1,-5) and (-2,-2,-5)
+// In SQUARES_DIM3 (expected eucl+star), but stored orders all have is_star=f.
+// Suspicion: stored orders are 2-maximal, not truly maximal.
+// -----------------------------------------------------------------------
+print "=== Dim 3: sqs=[-1,-1,-5] ===";
+survey([-1,-1,-5]);
+
+print "=== Dim 3: sqs=[-2,-2,-5] ===";
+survey([-2,-2,-5]);
+
+// -----------------------------------------------------------------------
+// Dim 3: (-1,-3,-3) and (-2,-2,-3)
+// Data has mixed: some orders eucl+star, some eucl+not-star.
+// Verify at least one truly maximal eucl+star order exists.
+// -----------------------------------------------------------------------
+print "=== Dim 3: sqs=[-1,-3,-3] ===";
+survey([-1,-3,-3]);
+
+print "=== Dim 3: sqs=[-2,-2,-3] ===";
+survey([-2,-2,-3]);
+
+print "test-order-euclidean-survey.mag: done.";
+quit;

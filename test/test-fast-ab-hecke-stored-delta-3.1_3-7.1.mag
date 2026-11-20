@@ -1,0 +1,114 @@
+/*
+test-fast-ab-hecke-stored-delta-3.1_3-7.1.mag
+
+Package-route regression test for the stored-transversal fast abelianization
+Hecke operator on
+
+  Gamma0 label: 3.1_3.m144.48.24.1.9.3.1.1.7.1
+
+This is the promoted version of test-fast-ab-hecke-3.1_3-7.1.mag.  The
+one-off helper code has been replaced by the package intrinsic
+hecke_operator_gamma0_fast_stored_delta.
+
+Run from magma/test/:
+  magma test-fast-ab-hecke-stored-delta-3.1_3-7.1.mag
+*/
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+T0 := Cputime();
+ORDER_LABEL  := "3.1_3.m144.48.24.1.9.3.1.1";
+GAMMA0_LABEL := "3.1_3.m144.48.24.1.9.3.1.1.7.1";
+GOOD_PS      := [2, 3, 5];
+
+printf "=== package fast abelianization Hecke test ===\n";
+printf "order  = %o\n", ORDER_LABEL;
+printf "Gamma0 = %o\n\n", GAMMA0_LABEL;
+
+SL2O   := clifford_bianchi_group(ORDER_LABEL);
+O      := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+function gamma0_record_and_key(SL2O, label)
+    O_loc      := clifford_order(SL2O);
+    cl_mag_loc := get_algebra(get_clifford_algebra(O_loc));
+    M2_loc     := MatrixAlgebra(cl_mag_loc, 2);
+    fpath      := get_lmfdb_gamma0_path(O_loc) * label;
+    ok_f, _    := OpenTest(fpath, "r");
+    error if not ok_f, "missing Gamma0 data file: " * fpath;
+
+    X     := read_lmfdb_gamma0(fpath : single := true)[1];
+    D_raw := dejsonify_matrix(cl_mag_loc, X`defining_element);
+    D     := M2_loc ! [D_raw[i][j] : i in [1..2], j in [1..2]];
+    D_can, _, _ := smith_normal_form_canonical(D, O_loc);
+    return X, D_can;
+end function;
+
+function rational_eigenvalues(M)
+    cp  := CharacteristicPolynomial(ChangeRing(M, Q));
+    fac := Factorisation(cp);
+    evs := [];
+    for f in fac do
+        if Degree(f[1]) eq 1 then
+            lam := -Coefficient(f[1], 0) / Coefficient(f[1], 1);
+            for i in [1..f[2]] do
+                Append(~evs, lam);
+            end for;
+        end if;
+    end for;
+    return Sort(evs), cp;
+end function;
+
+X, D := gamma0_record_and_key(SL2O, GAMMA0_LABEL);
+_, _, _ := load_Gamma0_fp_from_label(SL2O, GAMMA0_LABEL);
+assert IsDefined(SL2O`gamma0fp_dict, D);
+
+d := SL2O`gamma0fp_dict[D];
+level_pdet := Z ! Eltseq(pdet(D))[1];
+printf "loaded index=%o pdet=%o stored_ab_rank=%o hom_rank=%o cusps=%o\n",
+    d["index"], level_pdet, X`rank, X`homological_rank, X`num_cusps;
+assert level_pdet eq 7;
+assert #d["right_transversal_matrix"] eq d["index"];
+
+expected := AssociativeArray();
+expected[2] := Matrix(Q, 2, 2, [9, 1, 6, 4]);
+expected[3] := Matrix(Q, 2, 2, [10, 0, 0, 10]);
+expected[5] := Matrix(Q, 2, 2, [24, 2, 12, 14]);
+
+Hs := AssociativeArray();
+for p in GOOD_PS do
+    assert GCD(p, level_pdet) eq 1;
+    printf "\ncomputing T_%o using promoted stored-delta intrinsic ...\n", p;
+    th := Cputime();
+    H, rel_deg, ambient_deg := hecke_operator_gamma0_fast_stored_delta(SL2O, D, p);
+    Hs[p] := H;
+    evs, cp := rational_eigenvalues(H);
+    printf "  relative_degree=%o ambient_delta_index=%o step=%.2os total=%.2os\n",
+        rel_deg, ambient_deg, Cputime(th), Cputime(T0);
+    printf "  T_%o = %o\n", p, H;
+    printf "  charpoly(T_%o) = %o\n", p, cp;
+    printf "  rational eigenvalues(T_%o) = %o\n", p, evs;
+    assert H eq expected[p];
+end for;
+
+printf "\nchecking good-prime commutativity on Gamma0(D)^ab_tf ...\n";
+for i in [1..#GOOD_PS] do
+    for j in [i+1..#GOOD_PS] do
+        p := GOOD_PS[i];
+        q := GOOD_PS[j];
+        C := Hs[p] * Hs[q] - Hs[q] * Hs[p];
+        printf "  [T_%o,T_%o] zero=%o\n", p, q, IsZero(C);
+        assert IsZero(C);
+    end for;
+end for;
+
+printf "\nskipped T_7 because 7 divides the Gamma0 level pdet.\n";
+printf "test-fast-ab-hecke-stored-delta-3.1_3-7.1.mag: OK  CPU=%.2os\n", Cputime(T0);
+quit;

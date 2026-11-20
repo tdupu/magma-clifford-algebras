@@ -1,0 +1,214 @@
+// test-intersection-presentation-03.mag
+//
+// Fiber product coset table for H1 meet H2, using already-computed
+// permutation representations phi1: sl2 -> Sym(n1) and phi2: sl2 -> Sym(n2).
+//
+// ALGORITHM (GPT-o3 fiber product):
+//   Given T1 (coset table for H1) and T2 (coset table for H2), the coset
+//   table for H = H1 meet H2 is the PRODUCT AUTOMATON:
+//
+//     states: pairs (i,k) reachable from (1,1) under generators
+//     transitions: T((i,k), xj) = (T1(i,xj), T2(k,xj))
+//                                = (phi1(xj)(i), phi2(xj)(k))
+//
+//   No Todd-Coxeter enumeration for H — just BFS on the product automaton.
+//
+// COMPLEXITY:
+//   coset_table with membership oracle: O(n1*n2 * n_gens * word_length)
+//     because of the inner "exists(n)" scan over all transversal elements.
+//   Fiber product BFS: O(n1*n2 * n_gens) — O(1) lookup per transition.
+//   presentation (Reidemeister-Schreier): same in both cases.
+//
+// The tv format matches Adam's coset_table output exactly:
+//   tv[i] = <word::GrpFPElt, path::SeqEnum[Z]>
+//   where path is the BFS sequence of generator indices to reach coset i.
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl          := clifford_algebra(3, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+SL2O        := clifford_bianchi_group(stored_ords[1]`label);
+O           := get_clifford_order(SL2O);
+
+"Loading stored Gamma0 data...";
+t0 := Cputime();
+load_gamma0_data(SL2O);
+Sprintf("Loaded %o entries in %o s.", #Keys(SL2O`gamma0fp_dict), Cputime(t0));
+
+sl2 := sl2_fp(SL2O);
+
+// ---- Phase 1: populate canonical SNF keys ----
+"Phase 1: populating canonical SNF keys...";
+t1 := Cputime();
+cl_obj := get_clifford_algebra(O);
+cl_mag := get_algebra(cl_obj);
+M2     := MatrixAlgebra(cl_mag, 2);
+
+for k in Keys(SL2O`gamma0fp_dict) do
+    alpha := M2!k;
+    if not &and[alpha[i][j] in O : i in [1..2], j in [1..2]] then continue; end if;
+    D, L, R := smith_normal_form_canonical(alpha, O);
+    if IsDefined(SL2O`gamma0fp_dict, D) then continue; end if;
+    gens_mats    := SL2O`gamma0fp_dict[k][3];
+    stored_index := SL2O`gamma0fp_dict[k][4];
+    L_inv        := L^(-1);
+    conj_gens    := [L * g * L_inv : g in gens_mats];
+    if #conj_gens eq 0 then
+        sg, sgto := sub<sl2 | [sl2.0]>;
+    else
+        sg, sgto := sub<sl2 | [matrix_to_sl2_fp_element(SL2O, m) : m in conj_gens]>;
+    end if;
+    SL2O`gamma0fp_dict[D] := <sg, sgto, conj_gens, stored_index>;
+end for;
+Sprintf("Phase 1 done in %o s. Dict has %o entries.", Cputime(t1), #Keys(SL2O`gamma0fp_dict));
+"";
+
+// ---- Fiber product BFS: build coset table for H1 cap H2 ----
+// Given: phi1: sl2 -> Sym(n1), phi2: sl2 -> Sym(n2) (from CosetAction).
+// Returns: ct (SeqEnum[GrpPermElt]), tv (SeqEnum of <word,path>) --
+//   same format as coset_table(), compatible with presentation().
+//
+function fiber_product_coset_table(G, phi1, phi2, n2)
+    ng := Ngens(G);
+    // Precompute generator permutations (act on {1..n1} and {1..n2}).
+    gens1 := [phi1(G.j) : j in [1..ng]];
+    gens2 := [phi2(G.j) : j in [1..ng]];
+
+    // Flat encode (i,k) -> (i-1)*n2 + k.
+    encode := func<i,k | (i-1)*n2 + k>;
+
+    // BFS from (1,1).
+    code_to_idx := AssociativeArray();
+    code_to_idx[encode(1,1)] := 1;
+    pairs := [<1,1>];            // pairs[idx] = (i,k) for coset idx
+    tv    := [<G.0, [Z|]>];     // transversal, matching coset_table() format
+    queue := [1];
+
+    while #queue gt 0 do
+        curr := queue[1]; Remove(~queue, 1);
+        i := pairs[curr][1];
+        k := pairs[curr][2];
+        for j in [1..ng] do
+            ni := i^gens1[j];
+            nk := k^gens2[j];
+            c  := encode(ni, nk);
+            if not IsDefined(code_to_idx, c) then
+                new_idx := #pairs + 1;
+                code_to_idx[c] := new_idx;
+                Append(~pairs, <ni,nk>);
+                new_word := tv[curr][1] * G.j;
+                new_path := Append(tv[curr][2], j);
+                Append(~tv, <new_word, new_path>);
+                Append(~queue, new_idx);
+            end if;
+        end for;
+    end while;
+
+    n_cosets := #pairs;
+
+    // Build ct: ct[j] = permutation for generator G.j on {1..n_cosets}.
+    rows := [[Z| 0 : _ in [1..n_cosets]] : j in [1..ng]];
+    for idx in [1..n_cosets] do
+        i := pairs[idx][1];
+        k := pairs[idx][2];
+        for j in [1..ng] do
+            ni := i^gens1[j];
+            nk := k^gens2[j];
+            rows[j][idx] := code_to_idx[encode(ni,nk)];
+        end for;
+    end for;
+    ct := [Sym(n_cosets)!rows[j] : j in [1..ng]];
+
+    return ct, tv;
+end function;
+
+// ---- Phase 2: test fiber product on collision pairs ----
+"Computing snf_collision_data...";
+bound_det := 50;
+col_data  := snf_collision_data(O, bound_det);
+Sprintf("  %o composite SNF classes at pdet <= %o.", #Keys(col_data), bound_det);
+"";
+
+n_tested := 0; n_skipped := 0;
+
+for key in Keys(col_data) do
+    t            := col_data[key];
+    D_n          := t[1];
+    D_alpha      := t[2];   L_alpha      := t[3];
+    D_beta_prime := t[4];   L_beta_prime := t[5];
+    L_ab         := t[6];
+
+    n := Z ! Eltseq(pdet(D_n))[1];
+
+    if not IsDefined(SL2O`gamma0fp_dict, D_alpha) or
+       not IsDefined(SL2O`gamma0fp_dict, D_beta_prime) then
+        n_skipped +:= 1; continue;
+    end if;
+
+    idx_alpha    := SL2O`gamma0fp_dict[D_alpha][4];
+    idx_beta     := SL2O`gamma0fp_dict[D_beta_prime][4];
+    idx_expected := idx_alpha * idx_beta;
+
+    Sprintf("======= pdet=%o  idx_alpha=%o  idx_beta=%o  expected=%o =======",
+        n, idx_alpha, idx_beta, idx_expected);
+    t_case := Cputime();
+
+    // Embedded sl2 subgroups.
+    sg_alpha := SL2O`gamma0fp_dict[D_alpha][2](SL2O`gamma0fp_dict[D_alpha][1]);
+    sg_beta  := SL2O`gamma0fp_dict[D_beta_prime][2](SL2O`gamma0fp_dict[D_beta_prime][1]);
+
+    C1_sl2 := matrix_to_sl2_fp_element(SL2O, L_ab * L_alpha^(-1));
+    C2_sl2 := matrix_to_sl2_fp_element(SL2O, L_ab * L_beta_prime^(-1));
+    H1 := sg_alpha ^ C1_sl2;
+    H2 := sg_beta  ^ C2_sl2;
+
+    // CosetAction: the only two TC calls (each at degree n1 and n2).
+    t_ca1 := Cputime();
+    P1, phi1 := CosetAction(sl2, H1);
+    n1 := Degree(P1);
+    Sprintf("  CosetAction(H1): n1=%o  %o s", n1, Cputime(t_ca1));
+
+    t_ca2 := Cputime();
+    P2, phi2 := CosetAction(sl2, H2);
+    n2 := Degree(P2);
+    Sprintf("  CosetAction(H2): n2=%o  %o s", n2, Cputime(t_ca2));
+
+    // Fiber product BFS (no TC for the intersection).
+    t_fp := Cputime();
+    ct_int, tv_int := fiber_product_coset_table(sl2, phi1, phi2, n2);
+    n_cosets := #tv_int;
+    Sprintf("  Fiber product: %o cosets  (expected %o)  %o s",
+        n_cosets, idx_expected, Cputime(t_fp));
+
+    idx_ok := (n_cosets eq idx_expected);
+    Sprintf("  Coset count: %o", idx_ok select "PASS" else "FAIL");
+
+    // Fast membership oracle (for presentation's error-checking assert).
+    test_int := func<x | phi1(x)(1) eq 1 and phi2(x)(1) eq 1>;
+
+    // Reidemeister-Schreier presentation.
+    t_pres := Cputime();
+    try
+        pres, pres_to, rewrite := presentation(sl2, ct_int, tv_int, test_int);
+        Sprintf("  presentation: %o generators, %o relations  %o s",
+            Ngens(pres), #Relations(pres), Cputime(t_pres));
+
+        t_simp := Cputime();
+        pres_s, simp_to := Simplify(pres);
+        Sprintf("  Simplify: %o generators, %o relations  %o s",
+            Ngens(pres_s), #Relations(pres_s), Cputime(t_simp));
+
+    catch e
+        Sprintf("  presentation failed: %o  %o s", e`Object, Cputime(t_pres));
+    end try;
+
+    Sprintf("  Total: %o s", Cputime(t_case));
+    ""; n_tested +:= 1;
+end for;
+
+"";
+Sprintf("Tested %o, skipped %o.", n_tested, n_skipped);

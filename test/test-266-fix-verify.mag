@@ -1,0 +1,52 @@
+// test-266-fix-verify.mag
+// Verify the #266 n=0 guard in hecke_matrix and hecke_matrix_tf:
+// previously these crashed with "Illegal null sequence" on an MS with
+// Ngens(MS)=0. After the fix, they should return a 0×0 integer matrix.
+
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+// Idx=1 whole-group sub has Ngens(MS)=0 (per earlier scan); perfect repro target.
+order_lbl := "2.1.m4.1.2.1.1.2.1.1";
+sub_lbl   := "2.1.m4.1.2.1.1.2.1.1.1.1e6.a";
+
+SL2O := clifford_bianchi_group(order_lbl);
+cl_mag := get_algebra(get_clifford_algebra(get_clifford_order(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+X := read_lmfdb_psl2_grp_cliff_sub("../DATA/subgroups/" * order_lbl * "/" * sub_lbl);
+grp, inclusion, _, _, _ := subgroup_fp(SL2O, X);
+PSigma := inclusion(grp);
+
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+n := Ngens(MS);
+nc := #cusps(SL2O, PSigma);
+printf "[setup] Ngens(MS)=%o cusps=%o\n", n, nc;
+assert n eq 0;
+
+a := M2 ! [cl_mag | 3, 0, 0, 1];
+
+printf "\n[hecke_matrix(MS, a)] (was: Illegal null sequence at :2016)\n";
+try
+    T := hecke_matrix(MS, a);
+    printf "  OK -- BaseRing=%o, Nrows=%o, Ncols=%o\n",
+        BaseRing(T), Nrows(T), Ncols(T);
+    assert Nrows(T) eq 0 and Ncols(T) eq 0;
+    printf "  PASS\n";
+catch e
+    printf "  ** CRASHED **: %o\n", e`Object;
+    printf "  FAIL\n";
+end try;
+
+printf "\n[hecke_matrix_tf(MS, a)] (was: Illegal null sequence at :2112)\n";
+try
+    T_tf := hecke_matrix_tf(MS, a);
+    printf "  OK -- BaseRing=%o, Nrows=%o, Ncols=%o\n",
+        BaseRing(T_tf), Nrows(T_tf), Ncols(T_tf);
+    assert Nrows(T_tf) eq 0 and Ncols(T_tf) eq 0;
+    printf "  PASS\n";
+catch e
+    printf "  ** CRASHED **: %o\n", e`Object;
+    printf "  FAIL\n";
+end try;

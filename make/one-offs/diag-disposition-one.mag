@@ -1,0 +1,149 @@
+// diag-disposition-one.mag
+//
+// READ-ONLY single-target disposition worker for the hecke#335 cleaning
+// pipeline (he-66vr).  Given one stored Gamma0 record it decides which
+// cleaning route the production sweep would take -- WITHOUT mutating DATA.
+//
+//   route = ALREADY_CLEAN         record already certifies clean; skip.
+//   route = REORDER               solver found a permutation; reorder fixes it.
+//   route = RECOMPUTE_IQ          solver failed AND order is imaginary-quadratic
+//                                 (dim 2); recompute is the (cheap) fix.
+//   route = DEFER_QUATERNIONIC    solver failed AND order is quaternionic
+//                                 (dim >= 3); recompute is up to ~9 days, so
+//                                 DEFER (never inline-recompute, per Taylor).
+//   route = EXCEPTION             worker error (surfaced, not swallowed).
+//
+// The cyclic sweep (repair_gamma0_generators detect_only mode) is fast; no
+// internal time cap is needed.  SOLVER_TIMEB is still read from env for log
+// compatibility but is unused.  The shell wrapper adds an external wall-clock
+// cap; a KILLED target is routed by dimension in the collection step.
+//
+// This worker calls ONLY read-only intrinsics:
+//   certify_gamma0_stored_matrix_presentation  (fast streaming certify)
+//   repair_gamma0_generators(..., detect_only := true) (cyclic-sweep detect, no DATA mutation)
+// It NEVER calls write_lmfdb_gamma0 or Gamma0_fp.
+//
+// Env: TARGETS TARGET_INDEX RESULT_LOG SOLVER_TIMEB [VERBOSE]
+// Run per-target by run-disposition.sh from magma/make/one-offs/.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../../");
+
+System("mkdir -p logs");
+
+env_targets := Trim(GetEnv("TARGETS"));
+error if env_targets eq "", "TARGETS must be set";
+targets_path := env_targets;
+
+env_result_log := Trim(GetEnv("RESULT_LOG"));
+result_log := (env_result_log ne "") select env_result_log
+              else "logs/disposition-results.log";
+
+env_index := Trim(GetEnv("TARGET_INDEX"));
+error if env_index eq "", "TARGET_INDEX must be set";
+target_index := StringToInteger(env_index);
+
+env_timeb := Trim(GetEnv("SOLVER_TIMEB"));
+solver_timeb := (env_timeb ne "") select StringToInteger(env_timeb) else 660;
+
+verbose := GetEnv("VERBOSE") eq "1";
+
+procedure emit(msg)
+    printf "%o\n", msg;
+    p := Open(result_log, "a");
+    Puts(p, msg);
+    delete p;
+end procedure;
+
+// ---- parse the targets file -----------------------------------------------
+// Accept either "<order> <item>" (2 tokens) or
+// "<index> <prior> <order> <item>" (4 tokens, the 27-target format).
+// Comment (#) and blank lines are skipped.
+
+function tokenize(line)
+    toks := [];
+    cur := "";
+    for i in [1..#line] do
+        c := line[i];
+        if c eq " " or c eq "\t" then
+            if #cur gt 0 then Append(~toks, cur); cur := ""; end if;
+        else
+            cur := cur * c;
+        end if;
+    end for;
+    if #cur gt 0 then Append(~toks, cur); end if;
+    return toks;
+end function;
+
+raw_lines := Split(Read(targets_path), "\n");
+targets := [];
+for raw in raw_lines do
+    line := Trim(raw);
+    if #line eq 0 then continue; end if;
+    if line[1] eq "#" then continue; end if;
+    toks := tokenize(line);
+    if #toks eq 2 then
+        Append(~targets, <toks[1], toks[2]>);
+    elif #toks eq 4 then
+        Append(~targets, <toks[3], toks[4]>);
+    end if;
+end for;
+
+error if target_index lt 1 or target_index gt #targets,
+    Sprintf("TARGET_INDEX out of range: %o (targets=%o)", target_index, #targets);
+
+order_label := targets[target_index][1];
+item_label  := targets[target_index][2];
+
+// dimension = leading integer of the order label ("2.7..." -> 2, "3.1_a..." -> 3)
+dot := Index(order_label, ".");
+dim_str := (dot gt 0) select order_label[1..dot-1] else order_label;
+dim := StringToInteger(dim_str);
+
+data_folder := get_data_folder();
+item_path   := data_folder * "gamma0/" * order_label * "/" * item_label;
+
+emit(Sprintf("START index=%o dim=%o order=%o label=%o timeb=%o",
+             target_index, dim, order_label, item_label, solver_timeb));
+
+exists_item := Trim(Pipe("test -f " * item_path * " && echo yes || echo no", ""));
+if exists_item ne "yes" then
+    emit(Sprintf("DISPO|%o|%o|%o|%o|na|na|na|na|na|EXCEPTION_FILE_NOT_FOUND",
+                 target_index, dim, order_label, item_label));
+    exit;
+end if;
+
+try
+    SL2O := clifford_bianchi_group(order_label);
+
+    is_clean, np, nf, first_fail :=
+        certify_gamma0_stored_matrix_presentation(SL2O, item_label
+            : verbose := false, fail_fast := true);
+
+    if is_clean then
+        emit(Sprintf("DISPO|%o|%o|%o|%o|true|na|%o|%o|na|ALREADY_CLEAN",
+                     target_index, dim, order_label, item_label, np, nf));
+    else
+        t0 := Cputime();
+        found := repair_gamma0_generators(SL2O, item_label
+            : verbose := verbose, detect_only := true);
+        solver_s := Cputime(t0);
+
+        if found then
+            route := "REORDER";
+        elif dim eq 2 then
+            route := "RECOMPUTE_IQ";
+        else
+            route := "DEFER_QUATERNIONIC";
+        end if;
+
+        emit(Sprintf("DISPO|%o|%o|%o|%o|false|%o|%o|%o|%o|%o",
+                     target_index, dim, order_label, item_label,
+                     found, np, nf, solver_s, route));
+    end if;
+catch e
+    emit(Sprintf("DISPO|%o|%o|%o|%o|na|na|na|na|na|EXCEPTION [%o]",
+                 target_index, dim, order_label, item_label, e`Object));
+end try;

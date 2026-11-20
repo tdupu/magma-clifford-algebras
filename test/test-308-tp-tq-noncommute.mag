@@ -1,0 +1,65 @@
+/*
+test-308-tp-tq-noncommute.mag — regression test that
+hecke_matrix_tf(MS, T_5) and hecke_matrix_tf(MS, T_11) commute on
+the order 2.7.m7 at gamma0 entry 12.3. Verifies the #308 fix:
+hecke_double_cosets / right_transversal_matrices rewrite (b7afda9) fixed
+the non-commuting Hecke operators that were the #308 root cause.
+
+INVERTED 2026-07-12 (he-73k): bug confirmed fixed; assert flipped to
+assert IsZero(C) so the test PASSES when operators commute (bug fixed)
+and FAILS if the bug regresses.
+
+Order: 2.7.m7.28.14.1.7.7.1.1  (Q(√−7), disc 28)
+Item:  2.7.m7.28.14.1.7.7.1.1.12.3  (pdet=12, manin_tf rank=12)
+Both T_5 and T_11 are coprime to conductor = pdet(α) = 12 (per Taylor 2026-06-18
+conjecture, he-2zv / project_hecke_commute_conjecture), so commutativity is a
+mathematical requirement. (Historically the conductor included |disc(O)|=7
+giving 84; that factor is no longer in the bad-prime set, and 5, 11 are
+coprime to 12 either way — the demonstration of non-commute is unchanged.)
+
+Run from magma/test/:  magma test-308-tp-tq-noncommute.mag
+*/
+
+SetColumns(0);
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label  := "2.7.m7.28.14.1.7.7.1.1";
+gamma0_label := "2.7.m7.28.14.1.7.7.1.1.12.3";
+
+SL2O := clifford_bianchi_group(order_label);
+O    := get_clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+
+fpath := get_data_folder() * "gamma0/" * order_label * "/" * gamma0_label;
+X_stored := read_lmfdb_gamma0(fpath : single := true)[1];
+
+D_grp := dejsonify_matrix(cl_mag, X_stored`defining_element);
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+_     := Gamma0_fp(SL2O, D);
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D);
+assert ok;
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+
+MS := modular_symbols(PSigma, SL2O : method := "farey_cycles_v2");
+
+a5  := M2 ! [cl_mag | 5,  0, 0, 1];
+a11 := M2 ! [cl_mag | 11, 0, 0, 1];
+
+T5  := ChangeRing(hecke_matrix_tf(MS, a5),  Q);
+T11 := ChangeRing(hecke_matrix_tf(MS, a11), Q);
+
+printf "T_5 dim: %o x %o\n", Nrows(T5), Ncols(T5);
+printf "T_11 dim: %o x %o\n", Nrows(T11), Ncols(T11);
+
+C := T5*T11 - T11*T5;
+nz := #[<i,j> : i in [1..Nrows(C)], j in [1..Ncols(C)] | C[i,j] ne 0];
+printf "[T_5, T_11] = T_5·T_11 - T_11·T_5 nonzero entries: %o / %o\n",
+    nz, Nrows(C) * Ncols(C);
+
+assert IsZero(C);
+printf "OK: T_5 and T_11 commute on 2.7.m7.28.14.1.7.7.1.1.12.3 — #308 fix verified (b7afda9).\n";
+quit;

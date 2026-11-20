@@ -1,0 +1,317 @@
+// test-hyppolt-cone-action.mag — README coverage for cone-primary '*'(g::AlgMatElt, P::HypPolt)
+//
+// Narrative 1: Cone-primary group action on HypPolt (with Qbar fallback)
+// ========================================================================
+// Folds and supersedes:
+//   magma/test/test-hyppolt-action-cone.mag         (path A+B, S^2, synthetic)
+//   magma/test/mre-sub-issue-A5-irrational-height.mag  (obsolete — guard removed by he-auo)
+//
+// What it covers:
+//   * S^2 = id in PSL_2: (S*S)*P = P (tested as cone set equality).
+//   * Group homomorphism: (T*S)*P = T*(S*P) for translation T and involution S.
+//   * Q(i) FD cells (rational-height cone rays) — Path A via polytope() with vertices.
+//   * Hurwitz FD cells (rational-height cone rays) — Path A via polytope() with vertices.
+//   * cl(-1,-3) FD cells (non-square Lorentz norms) — Path B (cone-only), Qbar fallback.
+//   * Q(sqrt(-7)) FD cells (mixed heights) — Path B (cone-only), both sub-paths exercised.
+//   * Output is always cone-only: `cone` set, `vertices` not set.
+//   * Ray count is a bijection: #Rays(g*P) = #Rays(P) for any PSL_2 isometry g.
+//
+// No try/catch blocks; no is_rational_height guards anywhere in the test logic.
+// All FD computations are live (fundamental_domain(O)); no DATA/ load needed.
+//
+// Run from magma/test/README-tests/:
+//   magma test-hyppolt-cone-action.mag
+
+spec_path  := "";
+lmfdb_root := "";
+for pair in [
+        <"../../hecke.spec", "../../">,
+        <"magma/hecke.spec", "magma/">,
+        <"hecke.spec",       "./">
+    ] do
+    ok, _ := OpenTest(pair[1], "r");
+    if ok then
+        spec_path  := pair[1];
+        lmfdb_root := pair[2];
+        break;
+    end if;
+end for;
+require spec_path ne "" :
+    "Could not locate hecke.spec from any of: ../../hecke.spec, " *
+    "magma/hecke.spec, hecke.spec.  Run from rig root, magma/, or " *
+    "magma/test/README-tests/.";
+AttachSpec(spec_path);
+SetLMFDBRootFolder(lmfdb_root);
+SetVerbose("Clifford", 0);
+
+Z := Integers();
+Q := Rationals();
+
+printf "test-hyppolt-cone-action\n";
+printf "========================\n\n";
+
+all_ok := true;
+
+// -----------------------------------------------------------------------
+// Helper: build the standard S and T generators for a Clifford algebra.
+//   S = [[0,-1],[1,0]] — elliptic involution, S^2 = -I (id in PSL_2)
+//   T = [[1,1],[0,1]] — translation by 1 (safe for all algebras)
+// -----------------------------------------------------------------------
+function make_ST(cl)
+    cl_mag := get_algebra(cl);
+    M2     := MatrixAlgebra(cl_mag, 2);
+    S := M2 ! [cl_mag!0, cl_mag!(-1), cl_mag!1, cl_mag!0];
+    T := M2 ! [cl_mag!1, cl_mag!1,    cl_mag!0, cl_mag!1];
+    return S, T;
+end function;
+
+// -----------------------------------------------------------------------
+// Section A: S^2 = id + group homomorphism sanity check
+// Uses a synthetic rational-height triangle in H^3 over Q(i).
+// -----------------------------------------------------------------------
+printf "--- A: S^2=id + group homomorphism (Q(i) synthetic) ---\n";
+
+cl_qi  := clifford_algebra(Q, [-1]);
+H_qi   := hyperbolic_space(cl_qi);
+S_qi, T_qi := make_ST(cl_qi);
+
+v1 := elt(H_qi, [Q!0, Q!0, Q!1]);
+v2 := elt(H_qi, [Q!1, Q!0, Q!1]);
+v3 := elt(H_qi, [Q!0, Q!1, Q!1]);
+P0 := convex_hull([v1, v2, v3], H_qi);
+
+// S^2 = -I acts trivially on H
+P0_S  := S_qi * P0;
+P0_S2 := S_qi * P0_S;
+ok_S2 := (P0_S2`cone subset P0`cone) and (P0`cone subset P0_S2`cone);
+printf "[A] S^2*P = P (cone equality): %o\n", ok_S2 select "OK" else "FAIL";
+all_ok and:= ok_S2;
+
+// (T*S)*P = T*(S*P)
+TS_qi   := T_qi * S_qi;
+P0_TS   := TS_qi * P0;
+P0_T_SP := T_qi * P0_S;
+ok_hom  := (P0_TS`cone subset P0_T_SP`cone) and (P0_T_SP`cone subset P0_TS`cone);
+printf "[A] (T*S)*P = T*(S*P) (group hom): %o\n", ok_hom select "OK" else "FAIL";
+all_ok and:= ok_hom;
+
+// Output has no vertices attribute (cone-only contract)
+ok_nov := not assigned P0_S`vertices;
+printf "[A] output cone-only (no vertices): %o\n", ok_nov select "OK" else "FAIL";
+all_ok and:= ok_nov;
+
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Section B: Q(i) FD cells — Path A (polytope with vertices assigned)
+// Path A acts on UHS vertex objects directly via `g * v`, so no height
+// check fires regardless of vertex height.  An informational audit of the
+// cone rays follows the action sweep.
+// -----------------------------------------------------------------------
+printf "--- B: Q(i) FD cells, Path A (polytope with vertices) ---\n";
+
+O_qi  := maximal_orders(cl_qi)[1];
+t0    := Cputime();
+FD_qi := fundamental_domain(O_qi);
+printf "[B] fundamental_domain(Q(i)): %o sec, #FD = %o\n", Cputime(t0), #FD_qi;
+
+ok_B := true;
+for i -> pol in FD_qi do
+    polt   := polytope(pol);          // HypPolt with vertices assigned
+    acted  := T_qi * polt;            // Path A: acts on each vertex UHS point
+
+    // Output invariants
+    ok_cone  := assigned acted`cone;
+    ok_nov   := not assigned acted`vertices;
+    ok_rays  := ok_cone and (#Rays(acted`cone) eq #Rays(polt`cone));
+
+    if not (ok_cone and ok_nov and ok_rays) then
+        printf "[B] FD[%o] FAIL: cone=%o noverts=%o rays=%o/%o\n",
+            i, ok_cone, ok_nov, ok_cone select #Rays(acted`cone) else "?", #Rays(polt`cone);
+        ok_B := false;
+    end if;
+end for;
+printf "[B] Q(i) Path A, all %o cells: %o\n", #FD_qi, ok_B select "OK" else "FAIL";
+all_ok and:= ok_B;
+
+// Height audit (informational): count irrational-height timelike rays in the
+// Q(i) FD cones (halfspace-built via cone(::HypPol)).  Some FD vertices land
+// at height t = 1/sqrt(2) (t^2 rational) which gives Lorentz norm -2t^2 = -1,
+// so the exact count depends on the Dirichlet domain geometry.  Path A (used
+// above) never calls is_rational_height; this block only documents the cone.
+n_irr_qi := 0;
+n_rat_qi := 0;
+for pol in FD_qi do
+    C := cone(pol);
+    for r in Rays(C) do
+        nrm := lorentz_inner_product(r, r, cl_qi);
+        if nrm lt 0 then
+            if is_rational_height(r, cl_qi) then n_rat_qi +:= 1;
+            else                                  n_irr_qi +:= 1;
+            end if;
+        end if;
+    end for;
+end for;
+printf "[B] Q(i) FD cone rays: rational-height=%o, irrational-height=%o\n",
+    n_rat_qi, n_irr_qi;
+
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Section C: Hurwitz FD cells — Path A (polytope with vertices assigned)
+// Hurwitz FD vertices include algebraic-height points (t = 1/sqrt(N(c))),
+// but Path A acts on UHS vertex objects directly, so no height check fires.
+// -----------------------------------------------------------------------
+printf "--- C: Hurwitz FD cells, Path A (polytope with vertices) ---\n";
+
+cl_hw  := clifford_algebra(3, Q);
+H_hw   := hyperbolic_space(cl_hw);
+_, T_hw := make_ST(cl_hw);
+O_hw   := maximal_orders(cl_hw)[1];
+t0     := Cputime();
+FD_hw  := fundamental_domain(O_hw);
+printf "[C] fundamental_domain(Hurwitz): %o sec, #FD = %o\n", Cputime(t0), #FD_hw;
+
+ok_C := true;
+for i -> pol in FD_hw do
+    polt  := polytope(pol);
+    acted := T_hw * polt;
+
+    ok_cone := assigned acted`cone;
+    ok_nov  := not assigned acted`vertices;
+    ok_rays := ok_cone and (#Rays(acted`cone) eq #Rays(polt`cone));
+
+    if not (ok_cone and ok_nov and ok_rays) then
+        printf "[C] FD[%o] FAIL: cone=%o noverts=%o rays=%o/%o\n",
+            i, ok_cone, ok_nov, ok_cone select #Rays(acted`cone) else "?", #Rays(polt`cone);
+        ok_C := false;
+    end if;
+end for;
+printf "[C] Hurwitz Path A, all %o cells: %o\n", #FD_hw, ok_C select "OK" else "FAIL";
+all_ok and:= ok_C;
+
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Section D: cl(-1,-3) FD cells — Path B (cone-only, Qbar fallback)
+// The halfspace-derived Lorentz cone includes timelike rays whose norm
+// -<r,r>_Q is not a perfect square (e.g. -3, -15, -24).  Path B used to
+// abort here; he-auo replaced the guard with a Qbar lift.
+// We assert n_irrational_total > 0 to prove the fallback was exercised.
+// -----------------------------------------------------------------------
+printf "--- D: cl(-1,-3) FD cells, Path B (cone-only, Qbar fallback) ---\n";
+
+cl_m13  := clifford_algebra(Q, [-1, -3]);
+H_m13   := hyperbolic_space(cl_m13);
+_, T_m13 := make_ST(cl_m13);
+O_m13   := maximal_orders(cl_m13)[1];
+t0      := Cputime();
+FD_m13  := fundamental_domain(O_m13);
+printf "[D] fundamental_domain(cl(-1,-3)): %o sec, #FD = %o\n", Cputime(t0), #FD_m13;
+
+n_irr_m13 := 0;
+ok_D := true;
+for i -> pol in FD_m13 do
+    C := cone(pol);         // halfspace-based Lorentz cone
+
+    // Count irrational-height timelike rays for bookkeeping.
+    n_irr_cell := #[r : r in Rays(C) | lorentz_inner_product(r, r, cl_m13) lt 0
+                                     and not is_rational_height(r, cl_m13)];
+    n_irr_m13 +:= n_irr_cell;
+
+    // Build cone-only HypPolt (no vertices) to force Path B in '*'.
+    P := New(HypPolt);
+    P`hyperbolic_space := H_m13;
+    P`cone := C;
+
+    acted := T_m13 * P;    // Path B: iterates Rays(C), Qbar fallback for irrational rays
+
+    ok_cone := assigned acted`cone;
+    ok_nov  := not assigned acted`vertices;
+    ok_rays := ok_cone and (#Rays(acted`cone) eq #Rays(C));
+
+    if not (ok_cone and ok_nov and ok_rays) then
+        printf "[D] FD[%o] FAIL (n_irr_cell=%o): cone=%o noverts=%o rays=%o/%o\n",
+            i, n_irr_cell, ok_cone, ok_nov,
+            ok_cone select #Rays(acted`cone) else "?", #Rays(C);
+        ok_D := false;
+    end if;
+end for;
+
+printf "[D] cl(-1,-3) Path B, all %o cells: %o\n", #FD_m13, ok_D select "OK" else "FAIL";
+printf "[D] total irrational-height rays exercised: %o (Qbar fallback invoked)\n", n_irr_m13;
+
+// The cl(-1,-3) fundamental domain must contain at least one irrational-height ray;
+// if not, Qbar was not exercised and the test is not a valid Qbar regression.
+ok_D_qbar := n_irr_m13 gt 0;
+printf "[D] Qbar fallback exercised (n_irr > 0): %o\n", ok_D_qbar select "OK" else "FAIL";
+all_ok and:= ok_D and ok_D_qbar;
+
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Section E: Q(sqrt(-7)) FD cells — Path B (cone-only, mixed heights)
+// Q(sqrt(-7)) = clifford_algebra(Q, [-7]): a_1 = 7, ambient R^4.
+// The halfspace-derived cone rays can satisfy either is_rational_height
+// (e.g. norm -1, -4, -49) or not (norm -7, -8, -28), so both sub-paths
+// of Path B run within the same FD sweep.
+// -----------------------------------------------------------------------
+printf "--- E: Q(sqrt(-7)) FD cells, Path B (cone-only, mixed heights) ---\n";
+
+cl_7   := clifford_algebra(Q, [-7]);
+H_7    := hyperbolic_space(cl_7);
+_, T_7 := make_ST(cl_7);
+O_7    := maximal_orders(cl_7)[1];
+t0     := Cputime();
+FD_7   := fundamental_domain(O_7);
+printf "[E] fundamental_domain(Q(sqrt-7)): %o sec, #FD = %o\n", Cputime(t0), #FD_7;
+
+n_irr_7  := 0;
+n_rat_7  := 0;
+ok_E := true;
+for i -> pol in FD_7 do
+    C := cone(pol);
+
+    for r in Rays(C) do
+        nrm := lorentz_inner_product(r, r, cl_7);
+        if nrm lt 0 then
+            if is_rational_height(r, cl_7) then
+                n_rat_7 +:= 1;
+            else
+                n_irr_7 +:= 1;
+            end if;
+        end if;
+    end for;
+
+    P := New(HypPolt);
+    P`hyperbolic_space := H_7;
+    P`cone := C;
+
+    acted := T_7 * P;
+
+    ok_cone := assigned acted`cone;
+    ok_nov  := not assigned acted`vertices;
+    ok_rays := ok_cone and (#Rays(acted`cone) eq #Rays(C));
+
+    if not (ok_cone and ok_nov and ok_rays) then
+        printf "[E] FD[%o] FAIL: cone=%o noverts=%o rays=%o/%o\n",
+            i, ok_cone, ok_nov, ok_cone select #Rays(acted`cone) else "?", #Rays(C);
+        ok_E := false;
+    end if;
+end for;
+
+printf "[E] Q(sqrt-7) Path B, all %o cells: %o\n", #FD_7, ok_E select "OK" else "FAIL";
+printf "[E] timelike rays: rational-height=%o, irrational-height=%o\n", n_rat_7, n_irr_7;
+all_ok and:= ok_E;
+
+printf "\n";
+
+// -----------------------------------------------------------------------
+// Summary
+// -----------------------------------------------------------------------
+if all_ok then
+    print "test-hyppolt-cone-action.mag: OK";
+else
+    print "test-hyppolt-cone-action.mag: FAIL";
+end if;
+quit;

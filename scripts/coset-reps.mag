@@ -1,0 +1,42 @@
+// try to find coset representatives for Gamma(0) of an ideal in a
+// Clifford algebra
+
+// the base ring is assumed to be Z for now
+is_same := func<x,y,Zn,tots,toq|exists{r: r in tots|forall{i: i in [1,2]|toq(Zn!Eltseq(r*x[1,i])) eq toq(Zn!Eltseq(y[1,i]))}}>;
+
+// gens is supposed to be a collection of generators of (P)SL_2
+function coset_reps(ord,cl,p,gens)
+  bas := Basis(ord);
+  lcm := LCM([Denominator(i): i in Eltseq(x), x in bas]);
+  Zn := RSpace(Z,#bas);
+  basvecs := [Zn!Eltseq(lcm*i): i in bas];
+  pvecs := [Solution(Matrix(basvecs),Vector(Z,Eltseq(lcm*b))): b in Basis(p)];
+  q,toq := quo<Zn|sub<Zn|pvecs>>;
+
+  to_ord := func<x|ord!(cl!Eltseq(&+[v[i]*bas[i]: i in [1..#bas]])) where v is x@@toq>;
+  gg := {@g^i: g in gens, i in [0,1,-1]@};
+  minint := ((sub<Zn|pvecs> meet sub<Zn|Zn.1>).1)[1];
+  // the norm assumes that p is prime--not ideal
+  // goal := (#q^2-1) div EulerPhi(minint);
+  // we do this instead
+  goal := (#[[x,y]: x,y in q|BasisMatrix(p+lideal<ord|to_ord(x),to_ord(y)>) eq IdentityMatrix(BaseRing(ord),Dimension(cl))]) div EulerPhi(minint);
+  tots := [x: x in [1..minint]|GCD(minint,x) eq 1];
+
+  todo := {@GL(2,cl)![1,0,0,1]@};
+  reps := {@@};
+  done := {@@};
+
+  vprintf Clifford, 2: "looking for %o coset representatives\n", goal;
+  repeat
+    n := todo[#todo]; todo := todo[1..#todo-1];
+    if n notin done and forall{i: i in reps|not is_same(i,n,Zn,tots,toq)} then
+      Include(~reps,n);
+      todo join:= {@n*i: i in gens@};  
+      if #reps mod 10 eq 0 then vprintf Clifford, 4: "%o", (#reps div 10) mod 10; end if;
+    end if;
+    Include(~done,n);
+  until #todo eq 0 or #reps eq goal;
+
+  error if #reps ne goal, "not enough representatives";
+  return reps;
+end function;

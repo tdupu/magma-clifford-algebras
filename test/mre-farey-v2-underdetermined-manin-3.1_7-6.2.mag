@@ -1,0 +1,99 @@
+// MRE: farey_cycles_v2 appears to leave Manin symbols underdetermined
+// for Gamma0 order 3.1_7.m784.112.56.1.49.7.1.1, label .6.2.
+//
+// This is a standalone, read-only reproduction. It does not read or write
+// magma/DATA/gamma0; the defining matrix is embedded below. It mirrors the
+// CBMF failure site up to the Manin-rank identity guard, then stops before
+// any Hecke/eigenform computation.
+//
+// Expected current behavior:
+//   stored/fresh h = 1, cusps = 18, so h + cusps - 1 = 18
+//   modular_symbols(... : homological_rank := 1) returns Manin rank 19
+//
+// Run from magma/test/:
+//   magma mre-farey-v2-underdetermined-manin-3.1_7-6.2.mag
+
+SetColumns(0);
+Z := Integers();
+Q := Rationals();
+
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+order_label  := "3.1_7.m784.112.56.1.49.7.1.1";
+gamma0_label := "3.1_7.m784.112.56.1.49.7.1.1.6.2";
+
+// Stored defining_element for gamma0_label, embedded so this MRE does not
+// depend on local flat-file DATA.
+defining_json := "[[[[-3,-3,0,0],1],[[0,0,0,0],1]],[[[0,0,0,0],1],[[-1,1,0,0],1]]]";
+
+expected_h     := 1;
+expected_cusps := 18;
+expected_manin := expected_h + expected_cusps - 1;
+
+printf "MRE farey_v2 underdetermined Manin symbols\n";
+printf "  order:  %o\n", order_label;
+printf "  gamma0: %o\n", gamma0_label;
+printf "  expected: h=%o cusps=%o h+cusps-1=%o\n\n",
+    expected_h, expected_cusps, expected_manin;
+
+t0 := Cputime();
+SL2O  := clifford_bianchi_group(order_label);
+O     := clifford_order(SL2O);
+cl_mag := get_algebra(get_clifford_algebra(O));
+M2    := MatrixAlgebra(cl_mag, 2);
+printf "[load] SL2O loaded in %.2os\n", Cputime(t0);
+
+D_grp := dejsonify_matrix(cl_mag, LoadJsonb(defining_json));
+D     := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+D_can, _, _ := smith_normal_form_canonical(D, O);
+printf "[snf] defining matrix is canonical: %o\n", D eq D_can;
+
+printf "[gamma0] building Gamma0_fp from embedded defining matrix...\n";
+t1 := Cputime();
+_, _, _ := Gamma0_fp(SL2O, D_can);
+printf "[gamma0] built in %.2os\n", Cputime(t1);
+
+ok, d_entry := IsDefined(SL2O`gamma0fp_dict, D_can);
+error if not ok, "Gamma0_fp dict miss for embedded defining matrix";
+
+PSigma := SL2O`sl2_to_psl2_fp(d_entry["inclusion"](d_entry["group"]));
+T_mat  := d_entry["right_transversal_matrix"];
+printf "[gamma0] PSigma index=%o right_transversal=%o\n",
+    Index(SL2O`psl2_fp_group, PSigma), #T_mat;
+
+cusps_seq, _ := cusps(SL2O, PSigma
+    : gamma0_defining_matrix := D_can,
+      right_transversal := T_mat);
+live_cusps := #cusps_seq;
+printf "[cusps] live=%o expected=%o\n", live_cusps, expected_cusps;
+
+ok2, d2 := IsDefined(SL2O`gamma0fp_dict, D_can);
+if ok2 and IsDefined(d2, "modular_symbols") then
+    Remove(~d2, "modular_symbols");
+    SL2O`gamma0fp_dict[D_can] := d2;
+    printf "[cache] evicted pre-existing modular_symbols cache entry\n";
+end if;
+
+printf "[modsym] computing farey_cycles_v2 with homological_rank := %o...\n",
+    expected_h;
+t2 := Cputime();
+MS := modular_symbols(PSigma, SL2O
+    : method := "farey_cycles_v2",
+      gamma0_defining_matrix := D_can,
+      right_transversal := T_mat,
+      homological_rank := expected_h);
+actual_manin := TorsionFreeRank(manin_symbols_tf(MS));
+printf "[modsym] actual Manin rank=%o in %.2os\n", actual_manin, Cputime(t2);
+
+printf "[identity] actual=%o expected=%o gap=%o\n",
+    actual_manin, expected_manin, actual_manin - expected_manin;
+
+if actual_manin ne expected_manin then
+    printf "MRE REPRODUCED: farey_cycles_v2 produced Manin rank %o, but h+cusps-1=%o.\n",
+        actual_manin, expected_manin;
+    quit;
+end if;
+
+error "MRE did not reproduce; the underdetermined Manin-symbol issue may be fixed";

@@ -1,0 +1,179 @@
+/*
+Spheres in theses algorithms are lists of the form [* radius, vector *] where
+--vector is the center of the spheres
+--r is the radius.
+
+I also generally tried to avoid taking square roots so there is a lot of output in terms of the radius squared.
+
+*/
+
+
+function IsIntersecting(s1, s2)
+/*
+determines if two spheres are intersecting or not
+
+R := RealField();
+v := Vector(R, [1, 2, 3]);
+w := Vector(R, [1,2,2]);
+s1:=[* 2,v *];
+s2:=[* 2,w *];
+IsIntersecting(s1,s2);
+true
+*/
+  r1:=s1[1];
+  v1:=s1[2];
+  r2:=s2[1];
+  v2:=s2[2];
+
+  if Norm(v2 - v1) ge (r1 + r2) then
+    return false;
+  else
+    return true;
+  end if;
+end function;
+
+function IsCovered(s1, s2)
+/*
+A function that determines if the first spheres s1 is covered by the second sphere r2.
+
+R := RealField();
+v := Vector(R, [1, 2, 3]);
+w := Vector(R, [1,2,2]);
+s1:=[* 1,v *];
+s2:=[* 5,w *];
+IsCovered(s1,s2);
+IsCovered(s2,s1);
+true
+false
+
+*/
+  r1:= s1[1];
+  v1:=s1[2];
+  r2:=s2[1];
+  v2:=s2[2];
+
+  if (Norm(v2 - v1) + r1) le r2 then
+    return true;
+  else
+    return false;
+  end if;
+end function;
+
+function GetHeightSq(s, x)
+/*
+
+R := RealField();
+v := Vector(R, [1, 2, 3]);
+w := Vector(R, [1,2,2]);
+s1:=[* 1,v *];
+s2:=[* 5,w *];
+GetHeightSq(s1,v);
+GetHeightSq(s1,w);
+GetHeightSq(s2,v);
+
+*/
+  r:= s[1];
+  v:=s[2];
+  d := Norm(v - x);
+
+  if d gt r then
+    return 0;
+  else
+    return r^2 - d^2;
+  end if;
+end function;
+
+function GetIntercept(s1, s2)
+/*
+TODO: add a conditional in the case that s1=s2.
+
+    INPUT:
+    --two "spheres"
+    OUTPUT:
+    --the point on the line through the center
+    --height^2 of the intersection above that point
+
+            R := RealField();
+            v := Vector(R, [1, 2, 3]);
+            w := Vector(R, [1,2,2]);
+            s1:=[* 1,v *];
+            s2:=[* 1,w *];
+            GetIntercept(s2,s1);
+
+            [*
+            (1.00000000000000000000000000000 2.00000000000000000000000000000 2.50000000000000000000000000000),
+            1.25000000000000000000000000000
+            *]
+            
+            R := RealField();
+            v := Vector(R, [0,0,3]);
+            w := Vector(R, [1,0,0]);
+            s1:=[* 1,v *];
+            s2:=[* 1,w *];
+            GetIntercept(s2,s1);
+            false
+*/
+    if IsIntersecting(s1, s2) then
+      r1:= s1[1];
+      v1:=s1[2];
+      r2:=s2[1];
+      v2:=s2[2];
+      d := Norm(v2 - v1);
+      t := (1/2)*(((r2^2 - r1^2)/d) + d);
+      x := (1/2)*(v1 + v2) + (1/2)*((r2^2 - r1^2)/d^2)*(v1 - v2);
+      heightsq := r2^2 + t^2;
+      return [* x, heightsq *];
+    else
+        return false;
+    end if;
+end function;
+
+
+function GetHeightSq(s, x)
+/*
+    R := RealField();
+    v := Vector(R, [0,0,0]);
+    s := [* 1,v *];
+    x:=Vector(R,[1/2,0,0]);
+    GetHeightSq(s,x);
+    0.937500000000000000000000000000
+*/
+
+
+  r:=s[1];
+  v:=s[2];
+  d := Norm(v - x);
+  if d gt r then
+    return 0;
+  else
+    return r^2 - d^2;
+  end if;
+end function;
+
+function GetMaxSphere(x, spheres)
+/*
+Given a point and a collection of spheres return the [htsq,s] where
+--htsq is the max height above x
+--s is the sphere that achieves that height
+
+        R := RealField();
+        v := Vector(R, [0,0,10]);
+        w := Vector(R, [10,0,0]);
+        s1:=[* 1,v *];
+        s2:=[* 2,w *];
+        spheres:=[* s1, s2 *];
+        GetMaxSphere(v,spheres);
+        GetMaxSphere(w,spheres);
+
+*/
+  max_sphere := [* 0, x *];
+  max_htsq:=0;
+  for sphere in spheres do
+    htsq:=GetHeightSq(sphere, x);
+    if max_htsq lt htsq then
+      max_sphere := sphere;
+      max_htsq := htsq;
+    end if;
+  end for;
+  return [* max_htsq,max_sphere *];
+end function;

@@ -1,0 +1,135 @@
+// diag-k22.mag
+// Diagnostic: compare the .mag manin_symbols_farey approach with
+// the notebook relative_h1 approach for low_subs[22].
+// Run from repo root: magma magma/test/diag-k22.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+load "../scripts/cusp_stab.mag";
+
+cl   := clifford_algebra(Q, [-1]);
+O    := get_maximal_orders(cl)[1];
+SL2O := clifford_bianchi_group(O);
+O    := clifford_order(SL2O);
+cl   := clifford_algebra(O);
+psl2 := fp_group(SL2O);
+I_arg := get_I(cl);
+uns  := units(O);
+
+"Computing low-index subgroups (index <= 15)...";
+low_subs := LowIndexSubgroups(psl2, 15);
+
+// unit_act from test-many-cfs-09.mag
+function unit_act(cl,u,vs)
+  Qn := VectorSpace(Q,#vs);
+  Qcl := VectorSpace(Q,Dimension(cl));
+  mat := Matrix([Solution(Matrix([Qcl!Eltseq(i): i in vs]),Vector(Eltseq(u*v*cl`star(u)))): v in vs]);
+  return mat;
+end function;
+
+PSigma := low_subs[16];
+cusp_reps := cusps(SL2O, PSigma);
+"PSigma = low_subs[16]";
+"#cusp_reps =", #cusp_reps;
+"abelianization_rank =", Multiplicity(AQInvariants(PSigma), 0);
+
+"";
+"===== OLD method (cusp_stab.mag / unit_act) =====";
+ker_list_old := [];
+ind_sum_old := 0;
+for k -> c in cusp_reps do
+    Sprintf("-- cusp %o --", k);
+    ker_elts := [PSigma|];
+
+    stab, mat := stab_cusp(SL2O, O, uns, c);
+    cusp_stab, ind := intersect_cusp_stabilizer(SL2O, PSigma, stab);
+    ind_sum_old +:= ind;
+    Sprintf("  ind = %o", ind);
+
+    trans_lat, mult_part, _, _ := add_mult_part(SL2O, O, PSigma, cusp_stab, mat);
+    Sprintf("  #mult_part = %o", #mult_part);
+    Sprintf("  trans_lat rank = %o", Rank(trans_lat));
+    Sprintf("  trans_lat basis = %o", Basis(trans_lat));
+
+    unit_mats := [unit_act(cl, u, [cl!1] cat I_arg) : u in mult_part];
+    Sprintf("  unit_mats = %o", unit_mats);
+    e1 := Basis(&meet [Eigenspace(i, 1) : i in unit_mats]);
+    Sprintf("  #e1 = %o", #e1);
+    Sprintf("  e1 = %o", e1);
+
+    for b in e1 do
+        candidates := {i*b : i in [1..1000] | i*b in trans_lat};
+        Sprintf("  b = %o, #candidates = %o", b, #candidates);
+        if #candidates gt 0 then
+            nb := Rep(candidates);
+            Sprintf("  nb = %o", nb);
+            tr_mat := mat^-1 * Matrix(2, 2, [cl | 1, nb, 0, 1]) * mat;
+            tr_fp := psl2!matrix_to_fp_element(SL2O, tr_mat);
+            Append(~ker_elts, PSigma!tr_fp);
+        end if;
+    end for;
+    Append(~ker_list_old, ker_elts);
+end for;
+H1X_old := (#&cat ker_list_old eq 0 select PSigma else PSigma/sub<PSigma|&cat ker_list_old>);
+homology_rank_old := Multiplicity(AQInvariants(H1X_old), 0);
+Sprintf("OLD homology_rank = %o", homology_rank_old);
+
+"";
+"===== NEW method (package intrinsics / pi_repn) =====";
+ker_list_new := [];
+ind_sum_new := 0;
+for k -> c in cusp_reps do
+    Sprintf("-- cusp %o --", k);
+    ker_elts := [PSigma|];
+
+    _, _, mat := stab_fp(SL2O, c);
+    cusp_stab, ind := cusp_stabilizer(SL2O, PSigma, c);
+    ind_sum_new +:= ind;
+    Sprintf("  ind = %o", ind);
+
+    trans_lat, mult_part, _, _ := langlands_decomposition(SL2O, cusp_stab, mat);
+    Sprintf("  #mult_part = %o", #mult_part);
+    Sprintf("  trans_lat rank = %o", Rank(trans_lat));
+    Sprintf("  trans_lat basis = %o", Basis(trans_lat));
+
+    unit_mats := [pi_repn(u) : u in mult_part];
+    Sprintf("  unit_mats = %o", unit_mats);
+    e1 := Basis(&meet [Eigenspace(A, 1) : A in unit_mats]);
+    Sprintf("  #e1 = %o", #e1);
+    Sprintf("  e1 = %o", e1);
+
+    for b in e1 do
+        candidates := {i*b : i in [1..1000] | i*b in trans_lat};
+        Sprintf("  b = %o, #candidates = %o", b, #candidates);
+        if #candidates gt 0 then
+            nb := Rep(candidates);
+            Sprintf("  nb = %o", nb);
+            tr_mat := mat^-1 * Matrix(2, 2, [cl | 1, nb, 0, 1]) * mat;
+            tr_fp := psl2!matrix_to_fp_element(SL2O, tr_mat);
+            Append(~ker_elts, PSigma!tr_fp);
+        end if;
+    end for;
+    Append(~ker_list_new, ker_elts);
+end for;
+H1X_new := (#&cat ker_list_new eq 0 select PSigma else PSigma/sub<PSigma|&cat ker_list_new>);
+homology_rank_new := Multiplicity(AQInvariants(H1X_new), 0);
+Sprintf("NEW homology_rank = %o", homology_rank_new);
+
+"";
+"===== Summary =====";
+MS    := modular_symbols(PSigma, SL2O);
+MS_tf := manin_symbols_tf(MS);
+manin_rank          := TorsionFreeRank(MS_tf);
+num_cusps           := #cusp_reps;
+abelianization_rank := Multiplicity(AQInvariants(PSigma), 0);
+Sprintf("manin_rank = %o", manin_rank);
+Sprintf("num_cusps  = %o", num_cusps);
+Sprintf("ab_rank    = %o", abelianization_rank);
+Sprintf("OLD: homology_rank=%o, expected=%o, ok=%o",
+    homology_rank_old, homology_rank_old + num_cusps - 1,
+    manin_rank eq homology_rank_old + num_cusps - 1);
+Sprintf("NEW: homology_rank=%o, expected=%o, ok=%o",
+    homology_rank_new, homology_rank_new + num_cusps - 1,
+    manin_rank eq homology_rank_new + num_cusps - 1);

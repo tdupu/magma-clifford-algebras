@@ -1,0 +1,52 @@
+// test-transversal-check-01.mag
+//
+// Example usage of is_right_transversal: verify that the stored right
+// transversal for a Gamma0 subgroup is correct.
+//
+// Loads the Gaussian (2.1) order, populates gamma0fp_dict from disk, then for
+// each key with a non-empty stored transversal checks that T satisfies the
+// three conditions in is_right_transversal (distinct cosets, generators
+// represented, right-multiplication permutes cosets).
+//
+// Run from magma/test/:
+//   magma test-transversal-check-01.mag
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+// ---- Setup: Gaussian order ----
+cl          := clifford_algebra(2, Q);
+stored_ords := read_lmfdb_clifford_orders(cl);
+ord_label   := stored_ords[1]`label;
+SL2O        := clifford_bianchi_group(ord_label);
+
+// ---- Load stored Gamma0 data ----
+"Loading gamma0 data from disk...";
+load_gamma0_data(SL2O);
+Sprintf("  Loaded %o entries.", #Keys(SL2O`gamma0fp_dict));
+
+// ---- Check each key with a stored transversal ----
+pass := 0; fail := 0; skip := 0;
+for alpha in Keys(SL2O`gamma0fp_dict) do
+    _, _, _, idx, T := Explode(SL2O`gamma0fp_dict[alpha]);
+    if #T eq 0 then
+        skip +:= 1;
+        continue;
+    end if;
+    mem := Gamma0_mat_test(SL2O, alpha);
+    ok  := is_right_transversal(SL2O, mem, T);
+    if ok then
+        pass +:= 1;
+        Sprintf("  PASS  alpha=%o  index=%o  |T|=%o", alpha, idx, #T);
+    else
+        fail +:= 1;
+        Sprintf("  FAIL  alpha=%o  index=%o  |T|=%o", alpha, idx, #T);
+    end if;
+end for;
+
+Sprintf("Results: %o pass, %o fail, %o skipped (no stored transversal).", pass, fail, skip);
+assert fail eq 0;
+"All stored transversals passed.";

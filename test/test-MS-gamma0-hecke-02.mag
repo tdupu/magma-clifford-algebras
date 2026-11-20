@@ -1,0 +1,63 @@
+// test-MS-gamma0-hecke-02.mag
+// Tests Hecke operators on modular symbols for Gamma_0 subgroups of SL2(Z[i]).
+// Translated from test-MS-gamma0-hecke-02.ipynb.
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 1);
+SetLMFDBRootFolder("../");
+
+cl    := clifford_algebra(Q, [-1]);
+O     := load_clifford_orders(cl)[1];
+PSL2O := load_clifford_bianchi_group(O);
+O     := clifford_order(PSL2O);
+cl    := clifford_algebra(O);
+
+psl2O_fp := fp_group(PSL2O);
+sl2O_fp  := sl2_fp(PSL2O);
+quot_map := PSL2O`sl2_to_psl2_fp;
+
+// Load gamma0 level data (slow -- reads from DATA/gamma0/)
+load_gamma0_data(PSL2O);
+
+lvls_by_det     := levels_by_det(PSL2O);
+levels          := [k : k in Keys(lvls_by_det)];
+Sort(~levels);
+levels_positive := [n : n in levels | n ge 1];
+low_alpha       := &cat[ lvls_by_det[k] : k in levels_positive ];
+"Number of Gamma0 levels:", #low_alpha;
+
+// ---- Gamma_0 sample calculations -------------------------------------------
+// Expected cusp-form dimensions (Cremona Table 5.1.1): 1, 0, 1, 2, 1
+"----- Gamma_0 samples -----";
+"norm | expected | manin_rk | hom_rk | cusps | ok?";
+
+level  := [[1,2],[2,5]];
+PSigma := PGamma0_fp(PSL2O, [Matrix(2, 2, [cl | i, 0, 0, 1]) : i in level]);
+H1X, homology_rank := relative_h1(PSL2O, PSigma);
+
+MS         := modular_symbols(PSigma, PSL2O);
+MS_tf      := manin_symbols_tf(MS);
+manin_rank := TorsionFreeRank(MS_tf);
+num_cusps  := #cusps(PSL2O, PSigma);
+expected   := homology_rank + num_cusps - 1;
+ok         := manin_rank eq expected;
+
+Sprintf("%4o%9o%10o%8o%7o%7o",
+    Norm(&*[QuadraticField(-1)!i : i in level]),
+    expected, manin_rank, homology_rank, num_cusps, ok);
+
+// ---- Hecke operators --------------------------------------------------------
+bound     := 7;
+primes    := PrimesUpTo(bound);
+alpha_list := [Matrix(2,2,[cl|p,0,0,1]) : p in primes];
+
+"Computing Hecke matrices for primes up to", bound;
+for alpha in alpha_list do
+    Talpha := hecke_matrix_tf(MS, alpha);
+    Talpha;
+end for;
+
+// Alternative Hecke operator via hecke_operator intrinsic
+alpha := alpha_list[1];
+Talpha_mat := hecke_operator(PSL2O, PSigma, alpha);
+Talpha_mat;

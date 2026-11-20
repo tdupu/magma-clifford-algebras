@@ -1,0 +1,179 @@
+Z:=Integers();
+Q:=Rationals();
+AttachSpec("../hecke.spec");
+//SetVerbose("Clifford",2);
+SetLMFDBRootFolder("../");
+
+//////////
+function make_words(words,avoid0,n)
+//////////
+    assert #words gt 0;
+    if n eq 1 then
+        first:={@ w : w in words @};
+        output:={@ x : x in first | not x in avoid0 @};
+        return output;
+    elif n gt 1 then
+        next := make_words(words,avoid0,n-1);
+        piece1:={@ x*w : w in next, x in words @};
+        piece2:={@ w*x : w in next, x in words @};
+        pre_output:=next join piece1 join piece2;
+        output:={@ x : x in pre_output | not x in avoid0 @};
+        return output;
+    end if;
+end function;
+
+//////////
+function make_integral(x)
+//////////
+    if x lt 1 then
+        return 1/x;
+    else
+        return x;
+    end if;
+end function;
+
+//////////
+function comp_dets(x,y)
+//////////
+    x0:=make_integral(x);
+    y0:=make_integral(y);
+    return x0-y0;
+end function;
+
+//////////
+function generate_alphas(O,bound_p,num_factors,bound_det)
+//////////
+    cl:=clifford_algebra(O);
+    id_mat:=Matrix(2,2,[cl|1,0,0,1]);
+    neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
+    avoid:={id_mat,neg_mat};
+
+    alpha_diag:=[Matrix(2,2,[cl|pi,0,0,prime(pi)]) : pi in primes_up_to(O,bound_p)];
+    alpha_rational1:=[Matrix(2,2,[cl|p,0,0,1]) : p in PrimesUpTo(bound_p)];
+    alpha_rational2:=[Matrix(2,2,[cl|1,0,0,p]) : p in PrimesUpTo(bound_p)];
+    gens1:={@ a : a in alpha_diag cat alpha_rational1 @};
+    gens2:={@ a : a in alpha_diag cat alpha_rational2 @};
+    alphas:=make_words(gens1,avoid,num_factors) join make_words(gens2,avoid,num_factors);
+    betas:=[];
+    for alpha in alphas do
+        d:=pdet(alpha)[1];
+        if d le bound_det then
+            Append(~betas,alpha);
+        end if;
+    end for;
+    return betas;
+end function;
+
+
+//////////
+function sort_alphas_by_det(alphas)
+//////////
+    alphas_by_det:=AssociativeArray();
+    for alpha in alphas do
+        d:=pdet(alpha)[1];
+        if d in Keys(alphas_by_det) then
+            Append(~alphas_by_det[d],alpha);
+        else
+            alphas_by_det[d]:=[alpha];
+        end if;
+    end for;
+    return alphas_by_det;
+end function;
+
+
+
+//functions for determining if Gamma0(alpha) is a subset of Gamma0(beta)
+function is_subset(SL2O,alpha,beta)
+    Gamma0_a,fa:=Gamma0_fp(SL2O,alpha);
+    gamma0_a:=fa(Gamma0_a);
+    membership_testb:=Gamma0_fp_test(SL2O,beta);
+    is_sub:=forall{ g : g in Generators(gamma0_a) | membership_testb(g)};
+    return is_sub;
+end function;
+
+//function for determining if Gamma0(alpha) cap Gamma0(beta) is a subset of Gamma0(gamma)
+function is_subgroup(SL2O,alpha2,alpha3,alpha6)
+    Gamma0_2,f2:=Gamma0_fp(SL2O,alpha2);
+    Gamma0_3,f3:=Gamma0_fp(SL2O,alpha3);
+    intersection:=f2(Gamma0_2) meet f3(Gamma0_3);
+    membership_test6:=Gamma0_fp_test(SL2O,alpha6);
+    membership_test2:=Gamma0_fp_test(SL2O,alpha2);
+    membership_test3:=Gamma0_fp_test(SL2O,alpha3);
+    Gamma0_6,f6:=Gamma0_fp(SL2O,alpha6);
+    is_sub:=forall{ g : g in Generators(intersection) | membership_test6(g)};
+    is_sup:=forall{ g : g in Generators(f6(Gamma0_6)) | membership_test2(g) and membership_test3(g)};
+    return is_sub,is_sup;
+end function;
+
+//
+function equality(SL2O,alpha2,alpha3,alpha6)
+    is_sub,is_sup:=is_subgroup(SL2O,alpha2,alpha3,alpha6);
+    return (is_sub and is_sup);
+end function;
+
+cl:=clifford_algebra(Q,[-1,-1]);
+ords:=load_clifford_orders(cl);
+O:=ords[1];
+SL2O:=clifford_bianchi_group(get_label(O));
+O:=clifford_order(SL2O);
+cl:=clifford_algebra(O);
+//time load_gamma0_data(SL2O);
+
+sqs:=[-1,-1];
+bound_p:=13;
+num_factors:=3;
+do_over:=false;
+bound_size:=15;
+
+neg_mat:=Matrix(2,2,[cl|-1,0,0,-1]);
+avoid0:={neg_mat};
+alphas:=generate_alphas(O,bound_p,num_factors,bound_size);
+
+alphas:=[alpha : alpha in alphas | Eltseq(pdet(alpha))[1] ge 1];
+
+alphas_by_det:=sort_alphas_by_det(alphas);
+dets:=Sort([ d : d in Keys(alphas_by_det)],comp_dets);
+
+// --- diagnostic: check integrality and find first SNF failure ---
+I:=get_I(cl);
+
+"Checking integrality of", #alphas, "alphas...";
+non_integral := [alpha : alpha in alphas | not is_integral(O, alpha)];
+"Non-integral count:", #non_integral;
+
+"Finding first SNF failure...";
+for alpha in alphas do
+    try
+        D, _, _ := smith_normal_form(alpha, O);
+    catch e
+        "FAILED on:";
+        for r in [1..2] do for c in [1..2] do
+            cs := Eltseq(cl!alpha[r][c]);
+            printf "  [%o][%o] = %o + %o*I[1] + %o*I[2] + %o*I[1]*I[2]\n",
+                r, c, cs[1], cs[2], cs[3], cs[4];
+        end for; end for;
+        "Magma error:", e`Object;
+        break;
+    end try;
+end for;
+
+snfs:=smith_normal_form_partitions(alphas,O);
+
+alphas_by_snf:=AssociativeArray();
+snfs_by_det:=AssociativeArray();
+for x in snfs do
+    D:=smith_normal_form_canonical(x[1],O);
+    alphas_by_snf[D]:=x[2];
+    n:=Eltseq(pdet(D))[1];
+    if n in Keys(snfs_by_det) then
+        Append(~snfs_by_det[n],D);
+    else
+        snfs_by_det[n]:=[D];
+    end if;
+end for;
+
+Keys(snfs_by_det);
+
+for n in integer_levels do
+    n, #snfs_by_det[n], #lvls_by_det[n];
+end for;

@@ -1,0 +1,96 @@
+// probe-snf-oscillation.mag  v5
+//
+// Characterize the smith_normal_form_canonical 2-cycle for pdet=5 Gaussian.
+//
+// v4 crashed (SIGSEGV) inside smith_normal_form_canonical — probably a Magma
+// hash bug when indexing AssociativeArray by AlgMatElt.  v5 avoids the cache
+// entirely: manually chains smith_normal_form + canonical_snf_of_diagonal to
+// reproduce the cycle without touching O`snfs.
+//
+// Goal: identify the period and the two cycle members; compare both against
+// canonical_snf_of_diagonal(D, O) (the true lex-min canonical form).
+
+Z := Integers();
+Q := Rationals();
+AttachSpec("../hecke.spec");
+SetVerbose("Clifford", 0);
+SetLMFDBRootFolder("../");
+
+cl   := clifford_algebra(2, Q);
+ords := load_clifford_orders(cl);
+O    := ords[1];
+
+// CRITICAL: load_clifford_orders creates O with its own internal AlgClff
+// instance — NOT the same object as get_algebra(cl).  rotation_matrix uses
+// the order's algebra, so D must be built from the SAME instance.
+cl_O  := clifford_algebra(O);           // CliffAlg living in O
+raw_O := get_algebra(cl_O);            // the AlgClff instance in O
+
+d11  := raw_O ! [-2, -1];     // -2 - i
+d22  := raw_O ! [-2,  1];     // -2 + i
+D    := Matrix(2, 2, [raw_O | d11, raw_O!0, raw_O!0, d22]);
+printf "D (input) = %o\n", D;
+
+// ---- Step 1: true canonical form via canonical_snf_of_diagonal ----
+// This calls snf_unit_orbit_lex_min once; no smith_normal_form call; no cache.
+// Should be instant and well-defined.
+printf "\n-- canonical_snf_of_diagonal(D, O) --\n";
+D_can := canonical_snf_of_diagonal(D, O);
+printf "   D_can = %o\n", D_can;
+printf "   D_can eq D: %o\n", D_can eq D;
+
+// ---- Step 2: first pass of smith_normal_form_canonical ----
+// smc(D) = canonical_snf_of_diagonal(smith_normal_form(D))
+printf "\n-- smith_normal_form(D, O) --\n";
+D0, _, _ := smith_normal_form(D, O);
+printf "   D0 = %o\n", D0;
+A1 := canonical_snf_of_diagonal(D0, O);
+printf "   A1 = canonical_snf_of_diagonal(D0) = %o\n", A1;
+printf "   A1 eq D:     %o\n", A1 eq D;
+printf "   A1 eq D_can: %o\n", A1 eq D_can;
+
+// ---- Step 3: second pass — what smith_normal_form_canonical(A1, O) would return ----
+printf "\n-- smith_normal_form(A1, O) --\n";
+D0_2, _, _ := smith_normal_form(A1, O);
+printf "   D0_2 = %o\n", D0_2;
+A2 := canonical_snf_of_diagonal(D0_2, O);
+printf "   A2 = canonical_snf_of_diagonal(D0_2) = %o\n", A2;
+printf "   A2 eq A1:    %o\n", A2 eq A1;
+printf "   A2 eq D:     %o\n", A2 eq D;
+printf "   A2 eq D_can: %o\n", A2 eq D_can;
+
+// ---- Step 4: continue to check for longer cycle ----
+printf "\n-- A3 and beyond (detect period) --\n";
+D0_3, _, _ := smith_normal_form(A2, O);
+A3 := canonical_snf_of_diagonal(D0_3, O);
+printf "   A3 = %o\n", A3;
+printf "   A3 eq A1:    %o\n", A3 eq A1;
+printf "   A3 eq A2:    %o\n", A3 eq A2;
+
+// ---- Summary ----
+printf "\n== Summary ==\n";
+printf "D (input)  = %o\n", D;
+printf "D_can      = %o  (true canonical via canonical_snf_of_diagonal)\n", D_can;
+printf "A1         = %o  (first  pass output of smc)\n", A1;
+printf "A2         = %o  (second pass output of smc)\n", A2;
+printf "A3         = %o  (third  pass output of smc)\n", A3;
+if A2 eq A1 then
+    printf "\nRESULT: A1 is a fixed point (smc is idempotent for this input).\n";
+elif A2 eq D then
+    printf "\nRESULT: 2-CYCLE between D and A1.\n";
+    printf "        Cycle member 1: %o\n", D;
+    printf "        Cycle member 2: %o\n", A1;
+    printf "        D_can matches member 1: %o\n", D_can eq D;
+    printf "        D_can matches member 2: %o\n", D_can eq A1;
+elif A3 eq A1 then
+    printf "\nRESULT: 2-CYCLE between A1 and A2.\n";
+    printf "        Cycle member 1: %o\n", A1;
+    printf "        Cycle member 2: %o\n", A2;
+    printf "        D_can matches member 1: %o\n", D_can eq A1;
+    printf "        D_can matches member 2: %o\n", D_can eq A2;
+else
+    printf "\nRESULT: No simple cycle found in first 3 passes.\n";
+end if;
+
+printf "\n== probe complete ==\n";
+quit;
