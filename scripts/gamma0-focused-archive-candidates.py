@@ -72,7 +72,7 @@ def read_missing_targets(path: Path) -> list[MissingTarget]:
 
 
 def discover_archive_roots(repo: Path) -> list[Path]:
-    data = repo / "magma" / "DATA"
+    data = repo / "DATA"
     roots: list[Path] = []
     roots.extend(sorted(data.glob("data-upf-*")))
     roots.extend(sorted((data / "snapshots").glob("data-server-*")))
@@ -80,7 +80,7 @@ def discover_archive_roots(repo: Path) -> list[Path]:
     stale = data / "snapshots" / "stale-backups"
     if stale.exists():
         roots.append(stale)
-    roots.extend(sorted((repo / "magma" / "make" / "one-offs").glob("backup-gamma0*")))
+    roots.extend(sorted((repo / "make" / "one-offs").glob("backup-gamma0*")))
 
     seen: set[Path] = set()
     unique: list[Path] = []

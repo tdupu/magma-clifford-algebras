@@ -4,8 +4,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "magma/scripts/gamma0-focused-archive-candidates.py"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/gamma0-focused-archive-candidates.py"
 spec = importlib.util.spec_from_file_location("gamma0_focused_archive_candidates", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = mod
@@ -28,15 +28,15 @@ def test_candidate_rows_keep_focused_pdet_and_algebra() -> None:
         )
         touch(
             repo
-            / "magma/DATA/snapshots/data-upf-01/gamma0/3.1_7.m784.112.56.1.49.7.1.1/3.1_7.m784.112.56.1.49.7.1.1.25.9"
+            / "DATA/snapshots/data-upf-01/gamma0/3.1_7.m784.112.56.1.49.7.1.1/3.1_7.m784.112.56.1.49.7.1.1.25.9"
         )
         touch(
             repo
-            / "magma/DATA/snapshots/data-upf-01/gamma0/3.1_7.m784.badCompressed/3.1_7.m784.badCompressed.25.3"
+            / "DATA/snapshots/data-upf-01/gamma0/3.1_7.m784.badCompressed/3.1_7.m784.badCompressed.25.3"
         )
         touch(
             repo
-            / "magma/DATA/snapshots/data-upf-01/gamma0/3.2_a.m400.5120.160.1.25.5.1.1/3.2_a.m400.5120.160.1.25.5.1.1.25.3"
+            / "DATA/snapshots/data-upf-01/gamma0/3.2_a.m400.5120.160.1.25.5.1.1/3.2_a.m400.5120.160.1.25.5.1.1.25.3"
         )
         rows = mod.candidate_rows(repo, [target])
         got = {(r.archive_order_guess, r.pdet_guess, r.reason) for r in rows}

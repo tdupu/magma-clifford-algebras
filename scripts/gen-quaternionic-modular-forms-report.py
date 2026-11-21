@@ -19,10 +19,10 @@ from fractions import Fraction
 from pathlib import Path
 
 
-REPO = Path(__file__).resolve().parents[2]
-DATA_GAMMA0 = REPO / "magma/DATA/gamma0"
-DATA_HECKE = REPO / "magma/DATA/hecke_gamma0_abelianization"
-TABLES = REPO / "magma/DATA/tables"
+REPO = Path(__file__).resolve().parents[1]
+DATA_GAMMA0 = REPO / "DATA/gamma0"
+DATA_HECKE = REPO / "DATA/hecke_gamma0_abelianization"
+TABLES = REPO / "DATA/tables"
 REPORT = TABLES / "quaternionic-modular-forms.md"
 OOM_ATTEMPTS = TABLES / "priority-hom_rank/attempted-oom.tsv"
 

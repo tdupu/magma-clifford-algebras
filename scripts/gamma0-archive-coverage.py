@@ -45,7 +45,7 @@ def collect_gamma0_files(root: Path) -> dict[str, set[str]]:
 
 
 def discover_archive_roots(repo: Path) -> list[Path]:
-    data = repo / "magma" / "DATA"
+    data = repo / "DATA"
     roots: list[Path] = []
     roots.extend(sorted(data.glob("data-upf-*")))
     roots.extend(sorted((data / "snapshots").glob("data-server-*")))
@@ -53,7 +53,7 @@ def discover_archive_roots(repo: Path) -> list[Path]:
     stale = data / "snapshots" / "stale-backups"
     if stale.exists():
         roots.append(stale)
-    roots.extend(sorted((repo / "magma" / "make" / "one-offs").glob("backup-gamma0*")))
+    roots.extend(sorted((repo / "make" / "one-offs").glob("backup-gamma0*")))
 
     seen: set[Path] = set()
     unique: list[Path] = []
@@ -165,7 +165,7 @@ def main() -> int:
     args = parser.parse_args()
 
     repo = args.repo.resolve()
-    current = collect_gamma0_files(repo / "magma" / "DATA")
+    current = collect_gamma0_files(repo / "DATA")
     archives: dict[str, dict[str, set[str]]] = {}
     for root in discover_archive_roots(repo):
         data = collect_gamma0_files(root)

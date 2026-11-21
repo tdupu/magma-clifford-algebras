@@ -26,11 +26,11 @@ import re
 from pathlib import Path
 from datetime import datetime
 
-REPO = Path(__file__).resolve().parents[2]  # magma/scripts/gen-tables.py → repo root
-DATA_GAMMA0 = REPO / "magma/DATA/gamma0"
-DATA_CBMF = REPO / "magma/DATA/cbmf_gamma0_eigenforms"
-DATA_HECKE_MODULES = REPO / "magma/DATA/hecke_gamma0_abelianization"
-TABLES = REPO / "magma/DATA/tables"
+REPO = Path(__file__).resolve().parents[1]  # scripts/gen-tables.py → repo root
+DATA_GAMMA0 = REPO / "DATA/gamma0"
+DATA_CBMF = REPO / "DATA/cbmf_gamma0_eigenforms"
+DATA_HECKE_MODULES = REPO / "DATA/hecke_gamma0_abelianization"
+TABLES = REPO / "DATA/tables"
 
 # Orders sorted by d = a*b (smallest first) per Taylor
 ORDERS = [

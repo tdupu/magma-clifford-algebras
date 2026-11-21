@@ -6,8 +6,8 @@ import importlib.util
 import tempfile
 
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "magma/scripts/gamma0-archive-coverage.py"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/gamma0-archive-coverage.py"
 
 spec = importlib.util.spec_from_file_location("gamma0_archive_coverage", SCRIPT)
 gamma0_archive_coverage = importlib.util.module_from_spec(spec)

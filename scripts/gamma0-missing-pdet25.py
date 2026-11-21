@@ -63,14 +63,14 @@ def parse_candidate_rows(order: str, step: str, text: str) -> list[Candidate]:
 
 
 def current_labels(repo: Path, order: str) -> set[str]:
-    root = repo / "magma" / "DATA" / "gamma0" / order
+    root = repo / "DATA" / "gamma0" / order
     if not root.is_dir():
         return set()
     return {p.name for p in root.iterdir() if p.is_file()}
 
 
 def order_snfs_labels(repo: Path) -> list[str]:
-    root = repo / "magma" / "DATA" / "order_snfs"
+    root = repo / "DATA" / "order_snfs"
     if not root.is_dir():
         return []
     return sorted(p.name for p in root.iterdir() if p.is_file())
@@ -98,7 +98,7 @@ def dispatch_enum(repo: Path, order: str, step: str, pdet_max: int) -> list[Cand
     )
     proc = subprocess.run(
         ["magma", "-b", "dispatch-enum.mag"],
-        cwd=repo / "magma" / "make" / "dispatch",
+        cwd=repo / "make" / "dispatch",
         env=env,
         text=True,
         stdout=subprocess.PIPE,

@@ -3,7 +3,7 @@
 
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def read(rel):
@@ -11,20 +11,20 @@ def read(rel):
 
 
 def main():
-    worker = read("magma/make/dispatch/dispatch-hecke-gamma0-ab.mag")
-    dispatch = read("magma/scripts/dispatch.sh")
-    dispatch_add = read("magma/scripts/dispatch-add.sh")
-    start_dispatch = read("magma/scripts/start-dispatch-systemd.sh")
-    restart_dispatch = read("magma/scripts/restart-dispatch-safely.sh")
-    lmfdb = read("magma/package-LMFDB.mag")
-    tables = read("magma/scripts/gen-tables.py")
+    worker = read("make/dispatch/dispatch-hecke-gamma0-ab.mag")
+    dispatch = read("scripts/dispatch.sh")
+    dispatch_add = read("scripts/dispatch-add.sh")
+    start_dispatch = read("scripts/start-dispatch-systemd.sh")
+    restart_dispatch = read("scripts/restart-dispatch-safely.sh")
+    lmfdb = read("package-LMFDB.mag")
+    tables = read("scripts/gen-tables.py")
 
-    assert "create_lmfdb_gamma0_hecke_packet" in worker
-    assert "write_lmfdb_gamma0_hecke_packet" in worker
-    assert "create_lmfdb_cbmf_gamma0_eigenform" not in worker
-    assert "write_lmfdb_cbmf_gamma0_eigenform" not in worker
+    assert "CreateLMFDBGamma0HeckePacket" in worker
+    assert "WriteLMFDBGamma0HeckePacket" in worker
+    assert "CreateLMFDBCBMFGamma0Eigenform" not in worker
+    assert "WriteLMFDBCBMFGamma0Eigenform" not in worker
 
-    assert "hecke_operator_gamma0_fast_stored_delta" in lmfdb
+    assert "HeckeOperatorGamma0FastStoredDelta" in lmfdb
     assert "LMFDBGamma0HeckePacket" in lmfdb
     assert "eigenpackets" in lmfdb
     assert '"dimension"' in lmfdb

@@ -7,8 +7,8 @@ import sys
 import tempfile
 
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "magma/scripts/gamma0-missing-pdet25.py"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/gamma0-missing-pdet25.py"
 
 spec = importlib.util.spec_from_file_location("gamma0_missing_pdet25", SCRIPT)
 gamma0_missing_pdet25 = importlib.util.module_from_spec(spec)
@@ -27,7 +27,7 @@ def fake_enum(repo: Path, order: str, step: str, pdet_max: int):
 
 with tempfile.TemporaryDirectory() as tmp_s:
     tmp = Path(tmp_s)
-    present = tmp / "magma/DATA/gamma0/orderA"
+    present = tmp / "DATA/gamma0/orderA"
     present.mkdir(parents=True)
     (present / "orderA.2.1").write_text("x\n")
 

@@ -6,8 +6,8 @@ import importlib.util
 import tempfile
 
 
-ROOT = Path(__file__).resolve().parents[2]
-GEN = ROOT / "magma/scripts/gen-tables.py"
+ROOT = Path(__file__).resolve().parents[1]
+GEN = ROOT / "scripts/gen-tables.py"
 
 spec = importlib.util.spec_from_file_location("gen_tables", GEN)
 gen_tables = importlib.util.module_from_spec(spec)
@@ -55,12 +55,23 @@ with tempfile.TemporaryDirectory() as tmp:
 
 with tempfile.TemporaryDirectory() as tmp:
     prio = Path(tmp)
-    gen_tables.write_priority_cbmf(prio, 1, rows_by_order)
+    # No stored eigenforms and no Hecke-module records yet.
+    gen_tables.write_priority_cbmf(prio, 1, rows_by_order, {}, {})
     text = (prio / "phase-01.md").read_text()
     assert_true("dispatch-add.sh" not in text, "cbmf priority file must not contain dispatch-add.sh")
     assert_true(
         f"step=cbmf-gamma0 order={order} item={label} do_over=true" in text,
         "cbmf priority file must contain explicit cbmf-gamma0 entry",
+    )
+
+with tempfile.TemporaryDirectory() as tmp:
+    prio = Path(tmp)
+    # An item that already has eigenforms is not queued again.
+    gen_tables.write_priority_cbmf(prio, 1, rows_by_order, {order: {label: ["a"]}}, {})
+    text = (prio / "phase-01.md").read_text()
+    assert_true(
+        f"item={label}" not in text,
+        "cbmf priority file must skip items that already have eigenforms",
     )
 
 print("test-336-gen-tables-priority.py: PASS")

@@ -23,9 +23,9 @@ except ModuleNotFoundError:
     sp = None
 
 
-REPO = Path(__file__).resolve().parents[2]
-DEFAULT_LOG_DIR = REPO / "magma/make/one-offs/logs"
-DEFAULT_DATA_DIR = REPO / "magma/DATA/hecke_gamma0_abelianization"
+REPO = Path(__file__).resolve().parents[1]
+DEFAULT_LOG_DIR = REPO / "make/one-offs/logs"
+DEFAULT_DATA_DIR = REPO / "DATA/hecke_gamma0_abelianization"
 
 TIMING_LOG = "fast-ab-cbmf-positive-hom-rank-01.tsv"
 ERROR_LOG = "fast-ab-cbmf-positive-hom-rank-01-errors.tsv"

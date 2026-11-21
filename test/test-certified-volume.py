@@ -3,8 +3,8 @@ from pathlib import Path
 from fractions import Fraction as F
 import importlib.util,sys,json,hashlib,time
 sys.dont_write_bytecode=True
-root=Path(__file__).resolve().parents[2]
-source=root/'magma/scripts/certified-volume.py'
+root=Path(__file__).resolve().parents[1]
+source=root/'scripts/certified-volume.py'
 spec=importlib.util.spec_from_file_location('volume_under_review',source)
 v=importlib.util.module_from_spec(spec);spec.loader.exec_module(v)
 sha=hashlib.sha256(source.read_bytes()).hexdigest()
