@@ -18,25 +18,26 @@ ok, _ := OpenTest(sl2_path, "r");
 if not ok then
     printf "test-26: skipping hecke_commutative Gamma0 check (no sl2 data)\n";
 else
-    SL2O := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
-    g0_dir := GetDataFolder() * "gamma0/2.1.m4.1.2.1.1.2.1.1";
+    ord    := "2.1.m4.1.2.1.1.2.1.1";
+    SL2O   := CliffordBianchiGroup(ord);
+    g0_dir := GetDataFolder() * "gamma0/" * ord;
     ok2, _ := OpenTest(g0_dir, "r");
     if ok2 then
-        LoadGamma0Data(SL2O);
-        // HeckeCommutative needs PSigma as a subgroup of PSL2(O), not the
-        // abstract presented group stored in the dictionary. Checking every
-        // stored level takes over 20 minutes, so check the first 10.
-        keys := SetToSequence(Keys(SL2O`Gamma0fpDict));
-        names := [Sprint(k) : k in keys];
-        ParallelSort(~names, ~keys);   // fixed order, so the same 10 every run
-        checked := keys[1..Min(10, #keys)];
-        for k in checked do
-            entry  := SL2O`Gamma0fpDict[k];
-            PSigma := SL2O`SL2ToPSL2FP(entry["inclusion"](entry["group"]));
-            assert HeckeCommutative(SL2O, PSigma);
+        // The 10 stored levels of smallest norm. Each label is
+        // <order>.<level norm>.<number>; primes dividing the norm are bad.
+        labels := [l : l in Split(Pipe("ls " * g0_dir, ""), "\n") | #l gt 0];
+        levels := [Split(l[#ord+2..#l], ".") : l in labels];
+        keys   := [[StringToInteger(x) : x in v] : v in levels];
+        ParallelSort(~keys, ~labels);
+        checked := labels[1..Min(10, #labels)];
+        for lab in checked do
+            G, f   := LoadGamma0FPFromLabel(SL2O, lab);
+            PSigma := SL2O`SL2ToPSL2FP(f(G));
+            N      := StringToInteger(Split(lab[#ord+2..#lab], ".")[1]);
+            assert HeckeCommutative(SL2O, PSigma : Level := N);
         end for;
         printf "test-26: %o of %o Gamma0 subgroups checked, all commutative\n",
-               #checked, #keys;
+               #checked, #labels;
     end if;
 end if;
 

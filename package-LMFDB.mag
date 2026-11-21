@@ -1184,6 +1184,25 @@ intrinsic WriteLMFDBCBMFSubEigenform(X::LMFDBCBMFSubEigenform: Overwrite := fals
     PrintFileSafe(file, data: Overwrite := Overwrite);
 end intrinsic;
 
+//####################
+intrinsic CBMFSubLevel(X::LMFDBPSL2GrpCliffSub) -> RngIntElt
+//####################
+{The level used for the Hecke operators of a stored sub: |num * den| for
+ known_level_pdet = [num, den] on a sub recognized as a Gamma0, and 1 when
+ known_level_pdet is None or 0. The primes that divide it are the bad primes.}
+    level := X`known_level_pdet;
+    if level cmpeq None() then
+        return 1;
+    elif Type(level) eq SeqEnum then
+        error if #level ne 2,
+            Sprintf("CBMFSubLevel: known_level_pdet=%o on %o is not [num, den]", level, X`label);
+        level := AbsoluteValue(Integers() ! (level[1] * level[2]));
+    else
+        level := AbsoluteValue(Integers() ! level);
+    end if;
+    return level eq 0 select 1 else level;
+end intrinsic;
+
 //################################
 intrinsic CreateLMFDBCBMFSubEigenform(
 //################################
@@ -1236,10 +1255,14 @@ intrinsic CreateLMFDBCBMFSubEigenform(
     grp, inclusion, _, _, T_mat := SubgroupFP(SL2O, X_stored);
     PSigma := inclusion(grp);
 
+    // Level of the sub (see the #308 comment below). Computed here so that the
+    // commutativity gate skips the primes that divide it (mca-3jy).
+    level_factor := CBMFSubLevel(X_stored);
+
     // Commutativity gate: Hecke algebra must be commutative.
     // #309: emit sentinel before error so the dispatcher counts this as a named
     // failure instead of a silent return 0 / infinite loop in the wrapper.
-    if not HeckeCommutative(SL2O, PSigma) then
+    if not HeckeCommutative(SL2O, PSigma : Level := level_factor) then
         printf "DISPATCH: ERROR reason=hecke_noncommutative item=%o\n", sub_label;
         error Sprintf("create_lmfdb_cbmf_sub_eigenform: non-commutative Hecke algebra for %o", sub_label);
     end if;
@@ -1279,17 +1302,6 @@ intrinsic CreateLMFDBCBMFSubEigenform(
     // known_level_pdet is stored as a rational [numerator, denominator];
     // [0, 1] (or None) means the sub is not a recognized Γ₀, so use level 1.
     // A non-integral pdet p/q (α^{-1} integral) has bad primes dividing p*q.
-    level_factor := X_stored`known_level_pdet;
-    if level_factor cmpeq None() then
-        level_factor := 1;
-    elif Type(level_factor) eq SeqEnum then
-        error if #level_factor ne 2,
-            Sprintf("create_lmfdb_cbmf_sub_eigenform: known_level_pdet=%o on %o is not [num, den]", level_factor, sub_label);
-        level_factor := AbsoluteValue(Integers() ! (level_factor[1] * level_factor[2]));
-    else
-        level_factor := AbsoluteValue(Integers() ! level_factor);
-    end if;
-    if level_factor eq 0 then level_factor := 1; end if;
     order_disc   := AbsoluteValue(Integers() ! Discriminant(O));
     conductor    := level_factor;
     vprintf Clifford, 2:

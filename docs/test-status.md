@@ -4,15 +4,14 @@ Last full run: 2026-11-21, on branch `feat/camelcase-intrinsics`, with a copy of
 
 ## Suite in `test/`
 
-`bash test/run-all.sh` runs everything below. Every test in `test/` passed in that run, except for the items listed here.
+`bash test/run-all.sh` runs everything below. Every test in `test/` passes, with the notes listed here.
 
 | Test | Status | Note |
 |---|---|---|
-| `README-tests/test-26-cbmf-pipeline.mag` | FAIL | Real bug, bead mca-3jy. `HeckeCommutative` is false on Gamma0(N) for the first 10 Gaussian levels. `GetInvolutions` returns the complement of `HeckeDiagonalInvolutions()`. Needs a decision on what "fixed by the involution" means (exact fixing, or the double coset). |
 | `README-tests/test-32-cremona-table.mag` | PASS (long) | Takes about 30 minutes. It is marked `LONG-TEST`, so `run-all.sh` runs it only with `-l` (use `-t 3600`). |
 | `README-tests/test-12-database-query.mag` | PASS (skips) | Skips its checks when no LMFDB Postgres server is reachable. |
 
-Counts: README-tests 52 pass, 1 fail (test-26). Regression `.mag` tests 206 pass. Shell tests 38 pass. Python tests 8 pass.
+Counts: README-tests 53 pass. (test-26 failed in that run because of bug mca-3jy; after the fix of `HeckeCommutative` it passes in about 2 minutes.) Regression `.mag` tests 206 pass. Shell tests 38 pass. Python tests 8 pass.
 
 ## Tests that write to `DATA/`
 

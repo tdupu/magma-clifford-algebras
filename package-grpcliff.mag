@@ -1522,23 +1522,82 @@ intrinsic HeckeDiagonalInvolutions() -> SeqEnum
 end intrinsic;
 
 //####################
-intrinsic HeckeCommutative(SL2O::GrpPSL2Cliff, PSigma::GrpFP) -> BoolElt
+intrinsic InHeckeDoubleCoset(SL2O::GrpPSL2Cliff, PSigma::GrpFP, alpha::AlgMatElt,
+    beta::AlgMatElt) -> BoolElt
 //####################
-{Return true iff the Hecke algebra of PSigma (as a subgroup of PSL2(O)) is
- commutative, i.e. there exists a contravariant involution that simultaneously
- preserves PSigma AND fixes the diagonal Hecke matrix [[p,0],[0,1]] for all
- scalar primes p.
+{Return true iff beta lies in the double coset PSigma * alpha * PSigma. Uses
+ the right cosets PSigma * r of HeckeDoubleCosets(SL2O, PSigma, alpha): beta is
+ in the double coset iff beta * r^-1 is in PSigma for some r. Here
+ r^-1 = AdjugateCliff(r) / Pdet(r), so alpha must have a scalar pseudodeterminant.}
+    O := GetCliffordOrder(SL2O);
+    d := Eltseq(Pdet(alpha));
+    require d[1] ne 0 and forall{c : c in d[2..#d] | c eq 0}:
+        "alpha must have a non-zero scalar pseudodeterminant";
+    dinv := 1 / d[1];
+    for r in HeckeDoubleCosets(SL2O, PSigma, alpha) do
+        x := dinv * beta * AdjugateCliff(r);
+        if IsIntegral(O, x) then
+            // MatrixToFPElement fails if x is not in SL2(O); then try the next coset.
+            found := false;
+            try
+                found := MatrixToFPElement(SL2O, x) in PSigma;
+            catch e
+                found := false;
+            end try;
+            if found then return true; end if;
+        end if;
+    end for;
+    return false;
+end intrinsic;
 
- Method: AND the output of GetInvolutions(SL2O, PSigma) with the constant
- HECKE_DIAGONAL_INVOLUTIONS list (derived from the universal computation in
- test-hecke-commutativity-universal-01.mag).
+//####################
+intrinsic HeckeCommutative(SL2O::GrpPSL2Cliff, PSigma::GrpFP
+    : Level := 1, NumPrimes := 4) -> BoolElt
+//####################
+{Return true if Gelfand's trick shows that the operators T_p, for
+ alpha = [[p,0],[0,1]] and rational primes p not dividing Level, commute on
+ PSigma (a subgroup of PSL2(O)). This holds if some contravariant involution
+ iota preserves PSigma and sends each double coset PSigma * alpha * PSigma to
+ itself.
 
- For Gamma_0 subgroups this is always true (at least bar_transpose or tstar
- preserves them).  For general finite-index subgroups the result depends on
- the specific subgroup.}
+ Method. GetInvolutions(SL2O, PSigma) gives the involutions that preserve
+ PSigma. If one of them fixes [[p,0],[0,1]] for every p
+ (HeckeDiagonalInvolutions()), return true. Otherwise test, for each
+ involution that preserves PSigma, whether iota(alpha) is in
+ PSigma * alpha * PSigma for the first NumPrimes primes p not dividing Level
+ (InHeckeDoubleCoset). Return true if one involution passes for all of them.
+
+ Exact fixing of alpha is not necessary. For example adj sends
+ [[p,0],[0,1]] to [[1,0],[0,p]], which is not alpha but is in the same double
+ coset for Gamma0(N) with p not dividing N.
+
+ Pass the level as Level. A prime that divides the level can fail the test,
+ so with the default Level := 1 the result can be false for a subgroup whose
+ good-prime Hecke algebra is commutative. The test checks the double cosets
+ of the T_p only, for the first NumPrimes good primes; it does not check the
+ double cosets that occur in products T_p T_q. The cost is in
+ HeckeDoubleCosets, which has p^2 + 1 cosets for O = Z[i] (cached on SL2O,
+ so later Hecke operators reuse them).}
     inv_flags := GetInvolutions(SL2O, PSigma);
-    return &or[inv_flags[i] eq 1 and HECKE_DIAGONAL_INVOLUTIONS[i] eq 1
-               : i in [1..8]];
+    if exists{i : i in [1..8] | inv_flags[i] eq 1 and HECKE_DIAGONAL_INVOLUTIONS[i] eq 1} then
+        return true;
+    end if;
+    cl_mag := GetAlgebra(GetCliffordAlgebra(GetCliffordOrder(SL2O)));
+    M2 := MatrixAlgebra(cl_mag, 2);
+    primes := [];
+    p := 1;
+    while #primes lt NumPrimes do
+        p := NextPrime(p);
+        if Gcd(p, Level) eq 1 then Append(~primes, p); end if;
+    end while;
+    for i in [j : j in [1..8] | inv_flags[j] eq 1] do
+        if forall{p : p in primes |
+                InHeckeDoubleCoset(SL2O, PSigma, alpha, ContravariantInvolutions(alpha)[i])
+                where alpha is M2 ! [cl_mag | p, 0, 0, 1]} then
+            return true;
+        end if;
+    end for;
+    return false;
 end intrinsic;
 
 //####################

@@ -68,7 +68,7 @@ magma -b test-02-orders.mag
 
 Most tests read the data in `DATA/`, which is not in git. If `DATA/` is absent, many tests skip their checks. Many tests also write to `DATA/`. Thus run the tests on a copy of the data. On macOS, `cp -cR <source>/DATA DATA` makes a copy-on-write clone that uses no extra disk space.
 
-[docs/test-status.md](docs/test-status.md) gives the result of the last full run and the known failures. At this time `test/README-tests/test-26-cbmf-pipeline.mag` fails because of an open bug in `HeckeCommutative` for Gamma0(N). Scripts that are not tests, or that did not pass (bug reproductions, probes, benchmarks and long experiments), are in `experiments/`. Run them from that directory in the same way.
+[docs/test-status.md](docs/test-status.md) gives the result of the last full run and the known failures. Scripts that are not tests, or that did not pass (bug reproductions, probes, benchmarks and long experiments), are in `experiments/`. Run them from that directory in the same way.
 
 
 # Contents
