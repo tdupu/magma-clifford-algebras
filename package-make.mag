@@ -32,7 +32,7 @@ Z := Integers(); Q := Rationals();
 // [-2,-2] added to SQUARES_DIM2: confirmed eucl+star via MaximalOrders(cl) (1 order, 0.05s).
 //
 // IMPORTANT: any commit that edits SQUARES_DIM1/2/3/4 MUST regenerate
-// magma/scripts/known-algebras.txt in the same commit. That file is the bash-side
+// scripts/known-algebras.txt in the same commit. That file is the bash-side
 // source of truth for dispatch.sh's tier-2 (orders) enumerator. Regen recipe lives
 // in PrintKnownAlgebras() below; test-256-mre.sh's run_tier2 asserts no drift.
 //============================================================
@@ -69,6 +69,30 @@ SQUARES_DIM4 := [[-1,-1,-1,-1]];
 // norm-Euclidean star-invariant maximal order. Computation is in progress.
 // Update this list once make-clifford-euclidean-5.mag has been run.
 SQUARES_DIM5 := [];
+
+//#############################
+intrinsic KnownEuclideanSquares(n::RngIntElt) -> SeqEnum
+//#############################
+{The known squares sequences sq with n generators such that CliffAlgebra(Q, sq)
+has a norm-Euclidean *-invariant maximal order (the list SQUARES_DIM<n>).}
+    require n ge 1: "n must be at least 1";
+    lists := [SQUARES_DIM1, SQUARES_DIM2, SQUARES_DIM3, SQUARES_DIM4, SQUARES_DIM5];
+    return n le #lists select lists[n] else [];
+end intrinsic;
+
+//#############################
+intrinsic KnownNonStarEuclideanSquares(n::RngIntElt) -> SeqEnum
+//#############################
+{The known squares sequences sq with n generators such that CliffAlgebra(Q, sq)
+has norm-Euclidean maximal orders but none of them is *-invariant (the list
+SQUARES_NOT_STAR_DIM<n>).}
+    require n ge 1: "n must be at least 1";
+    case n:
+        when 2: return SQUARES_NOT_STAR_DIM2;
+        when 3: return SQUARES_NOT_STAR_DIM3;
+    end case;
+    return [];
+end intrinsic;
 
 //============================================================
 // Candidate square enumeration
@@ -172,11 +196,11 @@ intrinsic PrintKnownAlgebras()
 signatures (SQUARES_DIM1 cat SQUARES_DIM2 cat SQUARES_DIM3 cat SQUARES_DIM4 cat
 SQUARES_DIM5), sorted by dimension and then lexicographically within each dimension.
 
-Canonical generator for magma/scripts/known-algebras.txt, consumed by dispatch.sh's
+Canonical generator for scripts/known-algebras.txt, consumed by dispatch.sh's
 tier-2 (orders) enumerator. Regenerate the file from the repo root via:
 
-  magma -b -c 'AttachSpec("magma/hecke.spec"); PrintKnownAlgebras(); quit;' \
-    > magma/scripts/known-algebras.txt
+  magma -b -c 'AttachSpec("hecke.spec"); PrintKnownAlgebras(); quit;' \
+    > scripts/known-algebras.txt
 
 Any commit that edits SQUARES_DIM* above MUST regenerate the .txt file in
 the same commit. test-256-mre.sh's run_tier2 asserts no drift between the two.}
@@ -1056,7 +1080,7 @@ end intrinsic;
 
 //============================================================
 // Dispatch single-item intrinsics (#237)
-// Per-item wrappers called by magma/make/dispatch/ scripts.
+// Per-item wrappers called by make/dispatch/ scripts.
 //============================================================
 
 // Alias: dispatch scripts use read_lmfdb_subgroups; the canonical name

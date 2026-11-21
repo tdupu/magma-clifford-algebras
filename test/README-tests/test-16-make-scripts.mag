@@ -19,14 +19,14 @@ scripts := [
 ];
 
 for name in scripts do
-    f := "../../make/" * name * ".mag";
+    f := "../../make/crunch/" * name * ".mag";
     ok, _ := OpenTest(f, "r");
     if not ok then error "Missing script: " * f; end if;
 end for;
 
 // order-search scripts must use GetEnv for N_LOWER/N_UPPER and reference progress checkpoint
 for name in ["make-orders-search-dim2", "make-orders-search-dim3"] do
-    src := Read("../../make/" * name * ".mag");
+    src := Read("../../make/crunch/" * name * ".mag");
     if not ("GetEnv" in src) then error name * ".mag does not use GetEnv"; end if;
     if not ("N_LOWER" in src) then error name * ".mag does not read N_LOWER"; end if;
     if not ("N_UPPER" in src) then error name * ".mag does not read N_UPPER"; end if;
@@ -52,7 +52,7 @@ end for;
 
 // Dim-aware scripts must use GetEnv for MAGMA_DIM and MAGMA_BOUND
 for name in ["make-gamma0-prime-power", "make-gamma0-composite", "make-subs"] do
-    src := Read("../../make/" * name * ".mag");
+    src := Read("../../make/crunch/" * name * ".mag");
     if not ("GetEnv" in src) then
         error name * ".mag does not use GetEnv";
     end if;
@@ -67,7 +67,7 @@ end for;
 spec_txt := Read("../../hecke.spec");
 if not ("package-make.mag" in spec_txt) then error "package-make.mag not in hecke.spec"; end if;
 
-// Launcher scripts in magma/scripts/
+// Launcher scripts in scripts/
 for name in ["crunch.sh", "mini-crunch.sh", "bomb.sh"] do
     ok, _ := OpenTest("../../scripts/" * name, "r");
     if not ok then error "Missing shell script: " * name; end if;
@@ -75,11 +75,12 @@ end for;
 
 // mini-crunch.sh must reference dim-aware job names and bomb.sh
 mc := Read("../../scripts/mini-crunch.sh");
-for job in ["make-gamma0-prime-power-2", "make-gamma0-prime-power-3",
-            "make-gamma0-composite-2",   "make-gamma0-composite-3",
-            "make-subs-2",               "make-subs-3",
+// The prime-power, composite and subgroup tiers moved from mini-crunch.sh to
+// dispatch.sh (#256); mini-crunch.sh keeps the sl2, ranks and cbmf jobs.
+for job in ["make-sl2-2",                "make-sl2-3",
             "make-gamma0-ranks-2",       "make-gamma0-ranks-3",
-            "make-subs-ranks-2",         "make-subs-ranks-3"] do
+            "make-subs-ranks-2",         "make-subs-ranks-3",
+            "make-cbmf-gamma0-eigenforms-2", "make-cbmf-sub-eigenforms-2"] do
     if not (job in mc) then error "mini-crunch.sh missing job: " * job; end if;
 end for;
 if not ("MAGMA_DIM" in mc) then error "mini-crunch.sh does not set MAGMA_DIM"; end if;
@@ -94,7 +95,7 @@ if not ("wait -n" in bomb) then error "bomb.sh does not use wait -n worker pool"
 // Dim-aware scripts must also support MAGMA_ORDER
 for name in ["make-gamma0-prime-power", "make-gamma0-composite", "make-subs",
              "make-gamma0-ranks", "make-subs-ranks"] do
-    src := Read("../../make/" * name * ".mag");
+    src := Read("../../make/crunch/" * name * ".mag");
     if not ("MAGMA_ORDER" in src) then
         error name * ".mag does not read MAGMA_ORDER";
     end if;

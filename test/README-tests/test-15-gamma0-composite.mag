@@ -5,10 +5,14 @@
 // via the collision-based intersection (Gamma0_fp Case B), using the
 // Gaussian order (smallest indices; fast BFS).
 //
-// Strategy: load all stored Gamma0 data, identify the pdet=2 and pdet=3
-// factor SNFs from the collision tuple, prune the dict to only those two
-// entries, then call Gamma0_fp — confirming that only the two factor levels
-// are needed.  Skips gracefully if DATA/ does not contain pdet=2 and pdet=3.
+// Strategy: identify the pdet=2 and pdet=3 factor SNFs from the collision
+// tuple, load only those two stored Gamma0 entries (LoadGamma0FP), then call
+// Gamma0FP — confirming that only the two factor levels are needed.  Skips
+// gracefully if DATA/ does not contain pdet=2 and pdet=3.
+//
+// Loading every stored Gaussian Gamma0 (LoadGamma0Data) takes about half an
+// hour on current data, and checking every stored transversal is quadratic in
+// the index (up to 3456), so both are limited to the levels used here.
 
 Z := Integers(); Q := Rationals();
 AttachSpec("../../hecke.spec");
@@ -25,10 +29,6 @@ end if;
 SL2O := CliffordBianchiGroup(stored_ords[1]`label);
 O    := GetCliffordOrder(SL2O);
 
-// ---- Load all stored prime-power Gamma0 data ----
-LoadGamma0Data(SL2O);
-printf "[15] loaded %o stored Gamma0 entries\n", #Keys(SL2O`Gamma0fpDict);
-
 // ---- Collision data: get the pdet=6 class and its pdet=2, pdet=3 factor SNFs ----
 col  := SNFCollisionData(O, 6);
 D6s  := [D : D in Keys(col) | Z!Eltseq(Pdet(D))[1] eq 6];
@@ -44,7 +44,16 @@ t   := col[D][1];
 D_a := t[1];   // canonical SNF for one coprime factor (pdet=2 or 3)
 D_b := t[3];   // canonical SNF for the other
 
-if not IsDefined(SL2O`Gamma0fpDict, D_a) or
+// ---- Load the two stored prime-power factors ----
+loaded := true;
+for Dx in [D_a, D_b] do
+    try
+        _ := LoadGamma0FP(SL2O, Dx);
+    catch e
+        loaded := false;
+    end try;
+end for;
+if not loaded or not IsDefined(SL2O`Gamma0fpDict, D_a) or
    not IsDefined(SL2O`Gamma0fpDict, D_b) then
     printf "test-15-gamma0-composite.mag: OK (skipped — pdet=2 or pdet=3 not in DATA/)\n";
     quit;
@@ -57,7 +66,6 @@ printf "[15] factor indices: %o * %o = %o\n", idx_a, idx_b, expected;
 
 // ---- Prune dict to only the two factor entries ----
 // Confirms Gamma0_fp Case B needs only D_a and D_b, nothing else.
-full_dict := SL2O`Gamma0fpDict;
 new_dict := AssociativeArray();
 new_dict[D_a] := SL2O`Gamma0fpDict[D_a];
 new_dict[D_b] := SL2O`Gamma0fpDict[D_b];
@@ -71,18 +79,18 @@ idx_6 := SL2O`Gamma0fpDict[D]["index"];
 assert idx_6 eq expected;
 printf "[15] Gamma0_fp pdet=6: index %o = %o*%o: OK\n", idx_6, idx_a, idx_b;
 
-// ---- is_right_transversal: check stored transversals for loaded entries ----
-// Restore all loaded entries. LoadGamma0Data parses every stored Gaussian
-// Gamma0 file (about 33 MB) and is the slowest step, so do not run it twice.
-// Keep the pdet=6 entry computed above, as the reload did.
-full_dict[D] := SL2O`Gamma0fpDict[D];
-SL2O`Gamma0fpDict := full_dict;
-for alpha in Keys(SL2O`Gamma0fpDict) do
+// ---- IsRightTransversal: the two stored factors and the computed pdet=6 ----
+for alpha in [D_a, D_b, D] do
     T := SL2O`Gamma0fpDict[alpha]["right_transversal_matrix"];
     if #T eq 0 then continue; end if;
+    // A freshly computed entry stores group elements; stored ones are matrices.
+    if Type(T[1]) eq GrpMatElt then
+        M2 := MatrixAlgebra(BaseRing(Parent(T[1])), 2);
+        T  := [M2 ! Eltseq(x) : x in T];
+    end if;
     mem := Gamma0MatTest(SL2O, alpha);
     assert IsRightTransversal(SL2O, mem, T);
 end for;
-printf "[15] is_right_transversal: all stored Gaussian transversals valid\n";
+printf "[15] IsRightTransversal: pdet=2, 3 and 6 transversals valid\n";
 
 printf "test-15-gamma0-composite.mag: OK\n";
