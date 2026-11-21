@@ -1,7 +1,8 @@
 // test-roundtrip-01.mag
 //
 // Round-trip storage test for all four LMFDB object types.
-// Each section writes to DATA/, reads back, and asserts key fields survive.
+// Each section writes to a temporary DATA/, reads back, and asserts key
+// fields survive.
 //
 // Uses Gaussian integers Q(i) throughout (fastest case).
 //
@@ -11,7 +12,12 @@
 Z := Integers(); Q := Rationals();
 AttachSpec("../hecke.spec");
 SetVerbose("Clifford", 0);
-SetLMFDBRootFolder("../");
+// Write into a temporary data root: section 4 clears the subgroup directory,
+// and every section overwrites stored records, so never point this at DATA/.
+tmp_root := Sprintf("/tmp/test-roundtrip-01-%o/", Random(10^9));
+System("mkdir -p " * tmp_root * "DATA/orders " * tmp_root * "DATA/sl2 "
+       * tmp_root * "DATA/gamma0 " * tmp_root * "DATA/subgroups");
+SetLMFDBRootFolder(tmp_root);
 
 // ---- Setup ----
 cl  := CliffAlgebra(Q, [-1]);
@@ -102,4 +108,5 @@ printf "[4] Subgroup round-trip OK: %o  (index=%o)\n\n",
     X_sub`label, X_sub`index;
 
 // =========================================================
+System("rm -rf " * tmp_root);
 printf "test-roundtrip-01.mag: all 4 round-trips passed.\n";
