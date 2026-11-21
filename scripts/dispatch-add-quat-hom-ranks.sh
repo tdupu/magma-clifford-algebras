@@ -24,9 +24,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 DISPATCH_ADD="$SCRIPT_DIR/dispatch-add.sh"
-DATA_DIR="$REPO_DIR/magma/DATA/gamma0"
+DATA_DIR="$REPO_DIR/DATA/gamma0"
 
 PHASE_FILTER=""
 DRY_RUN=0

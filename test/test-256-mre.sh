@@ -95,9 +95,9 @@ done
     exit 2
 }
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DISPATCH_SH="$REPO_ROOT/magma/scripts/dispatch.sh"
-MINI_CRUNCH_SH="$REPO_ROOT/magma/scripts/mini-crunch.sh"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DISPATCH_SH="$REPO_ROOT/scripts/dispatch.sh"
+MINI_CRUNCH_SH="$REPO_ROOT/scripts/mini-crunch.sh"
 
 [[ -f "$DISPATCH_SH" ]] || { echo "missing $DISPATCH_SH" >&2; exit 2; }
 
@@ -742,7 +742,7 @@ run_tier2() {
     # ── assertion 1: known-algebras.txt does not drift from Magma intrinsic ──
     # Per Cozy round-3 lock #4: any SQUARES_DIM* edit MUST regenerate the .txt
     # file in the same commit. This check catches missed regens at PR time.
-    local algebras_file="$REPO_ROOT/magma/scripts/known-algebras.txt"
+    local algebras_file="$REPO_ROOT/scripts/known-algebras.txt"
     if [[ ! -f "$algebras_file" ]]; then
         echo "    FAIL[$label]: missing $algebras_file"
         fail=1
@@ -750,7 +750,7 @@ run_tier2() {
         # Regenerate from the source-of-truth Magma intrinsic and diff.
         local regen; regen="$(mktemp -t known-algebras-regen-XXXXXX)"
         if ( cd "$REPO_ROOT" && \
-             echo 'AttachSpec("magma/hecke.spec"); PrintKnownAlgebras(); quit;' \
+             echo 'AttachSpec("hecke.spec"); PrintKnownAlgebras(); quit;' \
                  | magma -b > "$regen" 2>/dev/null ); then
             if ! diff -q "$algebras_file" "$regen" > /dev/null 2>&1; then
                 echo "    FAIL[$label]: $algebras_file drifted from PrintKnownAlgebras"

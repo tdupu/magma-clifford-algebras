@@ -23,8 +23,8 @@
 
 set -uo pipefail
 
-WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DISPATCH_SH="$WORKTREE_ROOT/magma/scripts/dispatch.sh"
+WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DISPATCH_SH="$WORKTREE_ROOT/scripts/dispatch.sh"
 TMP=$(mktemp -d -t sl2-enum-filter-XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 

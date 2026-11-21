@@ -9,10 +9,10 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-PKG="$ROOT/magma/package-make.mag"
-RANKS="$ROOT/magma/make/dispatch/dispatch-ranks.mag"
-DISPATCH="$ROOT/magma/scripts/dispatch.sh"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PKG="$ROOT/package-make.mag"
+RANKS="$ROOT/make/dispatch/dispatch-ranks.mag"
+DISPATCH="$ROOT/scripts/dispatch.sh"
 
 pass=0
 fail=0

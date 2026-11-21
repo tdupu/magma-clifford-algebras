@@ -27,8 +27,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-PKG="$ROOT/magma/package-make.mag"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PKG="$ROOT/package-make.mag"
 
 pass=0
 fail=0
@@ -66,8 +66,8 @@ guards_present() {
 
   # (3) the final write is fenced by a loud invariant, so a future branch that
   #     forgets the check fails instead of quietly writing during a "SKIP" run
-  l_final_guard=$(lineno "$body" 'error if rank_dry_run')
-  l_final_write=$(lineno "$body" 'calling WriteLMFDBGamma0')
+  l_final_guard=$(lineno "$body" 'error if RankDryRun')
+  l_final_write=$(lineno "$body" 'calling write_lmfdb_gamma0')
   [[ -n "$l_final_guard" && -n "$l_final_write" ]] || return 1
   (( l_final_guard < l_final_write )) || return 1
 
@@ -98,8 +98,8 @@ else
              "this branch falls through to WriteLMFDBGamma0"
 fi
 
-g=$(lineno "$body" 'error if rank_dry_run')
-fw=$(lineno "$body" 'calling WriteLMFDBGamma0')
+g=$(lineno "$body" 'error if RankDryRun')
+fw=$(lineno "$body" 'calling write_lmfdb_gamma0')
 if [[ -n "$g" && -n "$fw" ]] && (( g < fw )); then
   check_pass "final write is fenced by a loud error if rank_dry_run invariant"
 else
@@ -110,11 +110,11 @@ fi
 # ---------------------------------------------------------------------------
 # diagnostics must be FORWARDED, never hard-coded true
 # ---------------------------------------------------------------------------
-if printf '%s\n' "$body" | grep -q 'Diagnostics := diagnostics'; then
+if printf '%s\n' "$body" | grep -q 'Diagnostics := Diagnostics'; then
   check_pass "MakeGamma0RanksSingle forwards its diagnostics parameter"
 else
   check_fail "MakeGamma0RanksSingle forwards its diagnostics parameter" \
-             "expected Diagnostics := diagnostics in the RelativeH1 call"
+             "expected Diagnostics := Diagnostics in the RelativeH1 call"
 fi
 
 if printf '%s\n' "$body" | grep -q 'Diagnostics := true'; then
@@ -137,7 +137,7 @@ fi
 mutant="$(printf '%s\n' "$body" \
   | grep -v 'rank_dry_run: stored-ab zero-rank fast path' \
   | grep -v 'rank_dry_run: ab_rank=0' \
-  | grep -v 'error if rank_dry_run')"
+  | grep -v 'error if RankDryRun')"
 
 if guards_present "$mutant"; then
   check_fail "mutation control: guards_present still true with the guards removed" \

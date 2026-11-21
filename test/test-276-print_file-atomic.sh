@@ -20,7 +20,7 @@
 
 set -uo pipefail
 
-WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP=/tmp/test-276-race
 ITERATIONS=20
 
@@ -47,7 +47,7 @@ for i in $(seq 1 $ITERATIONS); do
     echo -n "OLD_CONTENT" > "$target"
 
     # Spawn Magma helper in background
-    (cd "$WORKTREE_ROOT/magma/test" && TARGET="$target" magma -b "$TMP/race-helper.mag" > /dev/null 2>&1) &
+    (cd "$WORKTREE_ROOT/test" && TARGET="$target" magma -b "$TMP/race-helper.mag" > /dev/null 2>&1) &
     pid=$!
 
     # Kill after random delay 5-50 ms

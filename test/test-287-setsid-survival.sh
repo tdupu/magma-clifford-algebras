@@ -136,8 +136,8 @@ kill -KILL "$child_pid" 2>/dev/null
 # ─────────────────────────────────────────────────────────────────────────────
 # (C) dispatch.sh bash syntax clean
 # ─────────────────────────────────────────────────────────────────────────────
-WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-if bash -n "$WORKTREE_ROOT/magma/scripts/dispatch.sh" 2>"$TMP/syntax.err"; then
+WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if bash -n "$WORKTREE_ROOT/scripts/dispatch.sh" 2>"$TMP/syntax.err"; then
     echo "C. dispatch.sh bash syntax OK ✓"
     (( pass++ ))
 else
@@ -149,7 +149,7 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 # (D) restart-dispatch-safely.sh bash syntax clean
 # ─────────────────────────────────────────────────────────────────────────────
-if bash -n "$WORKTREE_ROOT/magma/scripts/restart-dispatch-safely.sh" 2>"$TMP/syntax.err"; then
+if bash -n "$WORKTREE_ROOT/scripts/restart-dispatch-safely.sh" 2>"$TMP/syntax.err"; then
     echo "D. restart-dispatch-safely.sh bash syntax OK ✓"
     (( pass++ ))
 else
@@ -171,7 +171,7 @@ if env \
     HECKE_ROOT="$TMP" \
     TMUX_SESSION="trans-test-noexist-$$" \
     DRY_RUN=1 \
-    bash "$WORKTREE_ROOT/magma/scripts/restart-dispatch-safely.sh" > "$TMP/dryrun.out" 2>&1
+    bash "$WORKTREE_ROOT/scripts/restart-dispatch-safely.sh" > "$TMP/dryrun.out" 2>&1
 then
     if grep -q "DRY_RUN=1" "$TMP/dryrun.out"; then
         echo "E. restart-dispatch-safely.sh DRY_RUN exits cleanly ✓"

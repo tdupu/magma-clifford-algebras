@@ -31,7 +31,7 @@
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SELF_DIR/../.." && pwd)"
+REPO_DIR="$(cd "$SELF_DIR/.." && pwd)"
 DISPATCH_DIR="$REPO_DIR/dispatch"
 PRIORITY="$DISPATCH_DIR/priority.conf"
 
@@ -82,7 +82,7 @@ done
 # ─────────────────────────────────────────────────────────────────────────────
 # Validation helpers
 # ─────────────────────────────────────────────────────────────────────────────
-DATA_DIR="$REPO_DIR/magma/DATA"
+DATA_DIR="$REPO_DIR/DATA"
 
 validate_order_label() {
     local label="$1"

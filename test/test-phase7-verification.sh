@@ -15,7 +15,7 @@
 # Expected to FAIL until Phase 3 cbmf re-enable + Phase 7 verification runs.
 # Expected to PASS once all 4 items have eigenforms.
 
-DATA_ROOT="${DATA_ROOT:-$HOME/repos/hecke/magma}"
+DATA_ROOT="${DATA_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 GAMMA0_DIR="$DATA_ROOT/DATA/cbmf_gamma0_eigenforms"
 SUB_DIR="$DATA_ROOT/DATA/cbmf_sub_eigenforms"
 

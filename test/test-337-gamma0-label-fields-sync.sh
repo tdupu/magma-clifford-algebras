@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPTS=(
-  "$ROOT/magma/make/one-offs/repair-gamma0-labels.mag"
-  "$ROOT/magma/make/one-offs/make-relabel-gamma0.mag"
+  "$ROOT/make/one-offs/repair-gamma0-labels.mag"
+  "$ROOT/make/one-offs/make-relabel-gamma0.mag"
 )
 
 fail=0
@@ -42,7 +42,16 @@ for SCRIPT in "${SCRIPTS[@]}"; do
     fail=$((fail+1))
   fi
 
-  for needle in 'WriteLMFDBGamma0(g0 : Overwrite := true)' 'VERIFY FAIL (serialized label)' 'VERIFY FAIL (serialized defining_element_label)'; do
+  # The record is rewritten either directly or through a verified temp file.
+  if grep -F 'WriteLMFDBGamma0(g0 : Overwrite := true)' "$SCRIPT" >/dev/null \
+     || grep -F 'PrintFileSafe(tmp_path, SaveLMFDBObject(g0) : Overwrite := true)' "$SCRIPT" >/dev/null; then
+    echo "PASS: $base overwrites the Gamma0 record"
+  else
+    echo "FAIL: $base missing an overwrite of the Gamma0 record"
+    fail=$((fail+1))
+  fi
+
+  for needle in 'VERIFY FAIL (serialized label)' 'VERIFY FAIL (serialized defining_element_label)'; do
     if grep -F "$needle" "$SCRIPT" >/dev/null; then
       echo "PASS: $base found $needle"
     else

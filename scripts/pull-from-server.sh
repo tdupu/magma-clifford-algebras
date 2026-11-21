@@ -80,8 +80,8 @@ fi
 # shellcheck source=/dev/null
 source "$CONFIG"
 
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DATA_DIR="$REPO_ROOT/magma/DATA"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+DATA_DIR="$REPO_ROOT/DATA"
 SNAP_DIR="$DATA_DIR/snapshots"
 
 # Build SSH/rsync options from config (same pattern as crunch.sh)

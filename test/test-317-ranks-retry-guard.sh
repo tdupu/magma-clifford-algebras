@@ -32,7 +32,7 @@ fi
 # T2: record_error_and_check_max is called on the no-DISPATCH path
 # (unconditionally — covers ALL steps including ranks-gamma0 and ranks-subs)
 reap_body=$(awk '/^reap_workers\(\)/,/^}/' "$DISPATCH_SH")
-if echo "$reap_body" | grep -q 'record_error_and_check_max "\$step" "\$order" "\$item" "no_dispatch_line"'; then
+if echo "$reap_body" | grep -q 'record_error_and_check_max "\$step" "\$order" "\$item" "\$fp_class"'; then
     check_pass "T2: no-DISPATCH path calls record_error_and_check_max unconditionally"
 else
     check_fail "T2: no-DISPATCH path calls record_error_and_check_max unconditionally" \
@@ -67,6 +67,9 @@ DATA_DIR="$ROOT/DATA"
 DISPATCH_DIR="$ROOT/dispatch"
 INFLIGHT="$ROOT/dispatch/inflight.txt"
 LOCKS_DIR="$ROOT/dispatch/locks"
+# dispatch.sh derives these from the real DISPATCH_DIR when sourced.
+HISTORY="$ROOT/dispatch/history.log"
+FINGERPRINT_DIR_BASE="$ROOT/dispatch/fingerprints"
 MAX_ITEM_ERRORS=3  # override conf-sourced value (conf sets it to 0 in test env)
 
 log_error() { echo "[ERROR] $*" >> "$HISTORY"; }

@@ -8,8 +8,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-PKG="$ROOT/magma/package-LMFDB.mag"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PKG="$ROOT/package-LMFDB.mag"
 
 pass=0
 fail=0

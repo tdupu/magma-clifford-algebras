@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-CLASSIFIER="$ROOT/magma/make/one-offs/classify-gamma0-archive-recovery.mag"
-STAGER="$ROOT/magma/make/one-offs/stage-gamma0-archive-recovery.mag"
-IMPORTER="$ROOT/magma/make/one-offs/import-gamma0-archive-recovery.mag"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLASSIFIER="$ROOT/make/one-offs/classify-gamma0-archive-recovery.mag"
+STAGER="$ROOT/make/one-offs/stage-gamma0-archive-recovery.mag"
+IMPORTER="$ROOT/make/one-offs/import-gamma0-archive-recovery.mag"
 
 grep -q 'classification := "snf_drift_recompute"' "$CLASSIFIER"
 grep -q 'classification := "clean_stage"' "$CLASSIFIER"

@@ -35,10 +35,10 @@ set -uo pipefail
 # Paths
 # ─────────────────────────────────────────────────────────────────────────────
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SELF_DIR/../.." && pwd)"
-MAKE_DIR="$REPO_DIR/magma/make"
+REPO_DIR="$(cd "$SELF_DIR/.." && pwd)"
+MAKE_DIR="$REPO_DIR/make"
 DISPATCH_MAG_DIR="$MAKE_DIR/dispatch"
-DATA_DIR="$REPO_DIR/magma/DATA"
+DATA_DIR="$REPO_DIR/DATA"
 DISPATCH_DIR="$REPO_DIR/dispatch"
 SETTINGS="$HOME/.dispatch-settings"
 
@@ -1422,7 +1422,7 @@ is_pending_orders_algebra() {
 # Item granularity = algebra label (e.g. "2.1", "3.1_1") — dispatch-orders.mag
 # computes ALL maximal orders for one algebra in a single worker.
 enum_pending_orders() {
-    local algebras_file="$REPO_DIR/magma/scripts/known-algebras.txt"
+    local algebras_file="$REPO_DIR/scripts/known-algebras.txt"
     [[ -f "$algebras_file" ]] || return
     while IFS= read -r alg_lbl; do
         # Skip blanks and comment lines

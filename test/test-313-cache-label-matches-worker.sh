@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # test-313-cache-label-matches-worker.sh
 #
-# Regression suite for #313: dispatch-enum.mag's emit_from_snfs_by_det now
-# re-canonicalizes each D via SmithNormalFormCanonical before computing
-# the expected_label column. This matches what dispatch-gamma0.mag does to
-# its input matrix at line 49 (`alpha, _, _ := SmithNormalFormCanonical(alpha, O);`)
-# before line 53's `g0_label := GetGamma0Label(SL2O, alpha);`.
+# Regression suite for #313 and its successor contract (hecke 2cbcfd1d,
+# "Require cached SNF labels for Gamma0 dispatch").
 #
-# Without the matching re-canonicalization, the cache's expected_label can
-# disagree with the worker's actual label when the cached snfs_by_det has
-# stale (pre-#191) canonical representatives. The gamma0_comp_done check
-# then misses already-done items, producing a 270 s SKIP=exists respawn loop
-# (one per item per poll cycle).
+# #313 originally made dispatch-enum.mag re-canonicalize every cached D before
+# labeling, so that the enumerator's expected_label matched the worker's label.
+# 2cbcfd1d replaced that: DATA/order_snfs is now the authoritative SNF label
+# universe. The enumerator emits the cached representatives as stored, and
+# stale rows are found by the cache checker/repair workflow instead of being
+# silently moved to sibling labels during enumeration. Duplicate cached rows
+# are a loud error. The worker (dispatch-gamma0.mag) still canonicalizes its
+# input and then requires the order_snfs cache to cover it.
 #
 # Structural tests only — does not invoke Magma.
-# Run from magma/test/:  bash test-313-cache-label-matches-worker.sh
+# Run from test/:  bash test-313-cache-label-matches-worker.sh
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DISPATCH_ENUM="$SCRIPT_DIR/../make/dispatch/dispatch-enum.mag"
@@ -26,37 +26,43 @@ fail=0
 check_pass() { echo "  PASS: $1"; (( pass++ )) || true; }
 check_fail() { echo "  FAIL: $1${2:+ — $2}"; (( fail++ )) || true; }
 
-# ── T1: dispatch-enum.mag has the re-canonicalization line for D ──
-if grep -q 'D_can, _, _ := SmithNormalFormCanonical(D, O);' "$DISPATCH_ENUM"; then
-    check_pass "T1: dispatch-enum.mag re-canonicalizes D before labeling"
-else
-    check_fail "T1: dispatch-enum.mag re-canonicalizes D before labeling" \
-               "SmithNormalFormCanonical(D, O) line not found"
-fi
-
-# ── T2: PP factor matrices in collision tuples are also re-canonicalized ──
-if grep -q 'D_a_can, _, _ := SmithNormalFormCanonical(tup\[1\], O);' "$DISPATCH_ENUM" \
-   && grep -q 'D_b_can, _, _ := SmithNormalFormCanonical(tup\[3\], O);' "$DISPATCH_ENUM"; then
-    check_pass "T2: PP factor matrices (tup[1], tup[3]) re-canonicalized before labeling"
-else
-    check_fail "T2: PP factor matrices (tup[1], tup[3]) re-canonicalized before labeling" \
-               "expected D_a_can / D_b_can re-canonicalization in collision branch"
-fi
-
-# ── T3: emit_from_snfs_by_det uses D_can (canonical) for item + label ──
 emit_body=$(awk '/^procedure emit_from_snfs_by_det/,/^end procedure;/' "$DISPATCH_ENUM")
-if echo "$emit_body" | grep -q 'mat_to_dispatch_item(D_can)' \
-   && echo "$emit_body" | grep -q 'GetGamma0Label(SL2O, D_can)'; then
-    check_pass "T3: emit body uses D_can (post-SMC) for item-string AND expected_label"
+
+# ── T0: the emit procedure exists ──
+if [[ -n "$emit_body" ]]; then
+    check_pass "T0: emit_from_snfs_by_det located in dispatch-enum.mag"
 else
-    check_fail "T3: emit body uses D_can (post-SMC) for item-string AND expected_label" \
-               "expected mat_to_dispatch_item(D_can) and GetGamma0Label(SL2O, D_can)"
+    check_fail "T0: emit_from_snfs_by_det located in dispatch-enum.mag" \
+               "awk extraction returned nothing"
 fi
 
-# ── T4: collision lookup keeps the ORIGINAL D as cache key ──
-# The collisions assoc-array is keyed by whatever D shape was stored; looking
-# it up with D_can would miss the entry. The fix uses D (pre-SMC) for the
-# lookup and only canonicalizes the resulting tuple matrices.
+# ── T1: the enumerator does NOT re-canonicalize cached rows ──
+if [[ -n "$emit_body" ]] && ! echo "$emit_body" | grep -q 'SmithNormalFormCanonical('; then
+    check_pass "T1: emit body emits cached SNF rows without re-canonicalizing"
+else
+    check_fail "T1: emit body emits cached SNF rows without re-canonicalizing" \
+               "SmithNormalFormCanonical call found (cache is authoritative since 2cbcfd1d)"
+fi
+
+# ── T2: PP factor labels come from the cached collision tuple ──
+if echo "$emit_body" | grep -q 'pp_a := GetGamma0Label(SL2O, tup\[1\]);' \
+   && echo "$emit_body" | grep -q 'pp_b := GetGamma0Label(SL2O, tup\[3\]);'; then
+    check_pass "T2: PP factor labels use the cached tup[1], tup[3]"
+else
+    check_fail "T2: PP factor labels use the cached tup[1], tup[3]" \
+               "expected GetGamma0Label(SL2O, tup[1]) and GetGamma0Label(SL2O, tup[3])"
+fi
+
+# ── T3: item string and expected_label both come from the cached D ──
+if echo "$emit_body" | grep -q 'mat_to_dispatch_item(D)' \
+   && echo "$emit_body" | grep -q 'GetGamma0Label(SL2O, D)'; then
+    check_pass "T3: emit body uses the cached D for item-string AND expected_label"
+else
+    check_fail "T3: emit body uses the cached D for item-string AND expected_label" \
+               "expected mat_to_dispatch_item(D) and GetGamma0Label(SL2O, D)"
+fi
+
+# ── T4: collisions lookup uses the cached D as key ──
 if echo "$emit_body" | grep -q 'IsDefined(O`snf_collisions, D)' \
    && echo "$emit_body" | grep -q 'O`snf_collisions\[D\]'; then
     check_pass "T4: collisions lookup uses ORIGINAL D as cache key (not D_can)"
@@ -65,17 +71,16 @@ else
                "expected IsDefined(O\`snf_collisions, D) and O\`snf_collisions[D]"
 fi
 
-# ── T5: de-dup against seen_canonical to handle stale-cache collapses ──
-if echo "$emit_body" | grep -q 'seen_canonical' \
-   && echo "$emit_body" | grep -q 'D_can in seen_canonical'; then
-    check_pass "T5: de-duplicates D_can to handle stale cache collapses"
+# ── T5: duplicate cached rows are a loud error, not silently skipped ──
+if echo "$emit_body" | grep -q 'error if D in seen_cached' \
+   && echo "$emit_body" | grep -q 'Include(~seen_cached, D);'; then
+    check_pass "T5: duplicate cached SNF representatives raise an error"
 else
-    check_fail "T5: de-duplicates D_can to handle stale cache collapses" \
-               "expected seen_canonical set + membership check"
+    check_fail "T5: duplicate cached SNF representatives raise an error" \
+               "expected 'error if D in seen_cached' + Include(~seen_cached, D)"
 fi
 
-# ── T6: dispatch-gamma0.mag still has the worker-side SmithNormalFormCanonical ──
-# (Sanity check that the worker behavior we're matching is still in place.)
+# ── T6: the worker still canonicalizes its input ──
 if grep -q 'alpha, _, _ := SmithNormalFormCanonical(alpha, O);' "$DISPATCH_GAMMA0"; then
     check_pass "T6: dispatch-gamma0.mag worker still re-canonicalizes input (mirrors enumerator)"
 else

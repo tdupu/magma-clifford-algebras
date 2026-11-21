@@ -42,49 +42,49 @@ fi
 drain_body=$(awk '/^drain_priority_queue\(\)/,/^}/' "$DISPATCH_SH")
 
 # T1 — subs case calls subs_index_done
-if echo "$drain_body" | grep -q 'subs_index_done "$order" "$idx" && continue'; then
+if echo "$drain_body" | grep -q 'subs_index_done "$order" "$idx" && _done=1'; then
     check_pass "T1: subs case calls subs_index_done"
 else
     check_fail "T1: subs case calls subs_index_done"
 fi
 
 # T2 — sl2 case checks DATA_DIR/sl2/<order>
-if echo "$drain_body" | grep -q '\[\[ -f "$DATA_DIR/sl2/$order" \]\] && continue'; then
+if echo "$drain_body" | grep -q '\[\[ -f "$DATA_DIR/sl2/$order" \]\] && _done=1'; then
     check_pass "T2: sl2 case checks DATA_DIR/sl2/<order>"
 else
     check_fail "T2: sl2 case checks DATA_DIR/sl2/<order>"
 fi
 
 # T3 — orders case calls is_pending_orders_algebra (NEGATED)
-if echo "$drain_body" | grep -q 'is_pending_orders_algebra "$order" || continue'; then
+if echo "$drain_body" | grep -q 'is_pending_orders_algebra "$order" || _done=1'; then
     check_pass "T3: orders case calls is_pending_orders_algebra (negated for skip-if-done)"
 else
     check_fail "T3: orders case calls is_pending_orders_algebra (negated for skip-if-done)"
 fi
 
 # T4 — ranks-gamma0 case calls gamma0_has_ranks
-if echo "$drain_body" | grep -q 'gamma0_has_ranks "$order" "$item" && continue'; then
+if echo "$drain_body" | grep -q 'gamma0_has_ranks "$order" "$_lbl" && _done=1'; then
     check_pass "T4: ranks-gamma0 case calls gamma0_has_ranks"
 else
     check_fail "T4: ranks-gamma0 case calls gamma0_has_ranks"
 fi
 
 # T5 — ranks-subs case calls sub_has_ranks
-if echo "$drain_body" | grep -q 'sub_has_ranks "$order" "$item" && continue'; then
+if echo "$drain_body" | grep -q 'sub_has_ranks "$order" "$item" && _done=1'; then
     check_pass "T5: ranks-subs case calls sub_has_ranks"
 else
     check_fail "T5: ranks-subs case calls sub_has_ranks"
 fi
 
 # T6 — cbmf-gamma0 case calls cbmf_gamma0_done
-if echo "$drain_body" | grep -q 'cbmf_gamma0_done "$order" "$item" && continue'; then
+if echo "$drain_body" | grep -q 'cbmf_gamma0_done "$order" "$item" && _done=1'; then
     check_pass "T6: cbmf-gamma0 case calls cbmf_gamma0_done"
 else
     check_fail "T6: cbmf-gamma0 case calls cbmf_gamma0_done"
 fi
 
 # T7 — cbmf-sub case calls cbmf_sub_done
-if echo "$drain_body" | grep -q 'cbmf_sub_done "$order" "$item" && continue'; then
+if echo "$drain_body" | grep -q 'cbmf_sub_done "$order" "$item" && _done=1'; then
     check_pass "T7: cbmf-sub case calls cbmf_sub_done"
 else
     check_fail "T7: cbmf-sub case calls cbmf_sub_done"

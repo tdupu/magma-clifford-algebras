@@ -24,8 +24,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
-CRUNCH_DIR="$REPO_DIR/magma/make/crunch"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+CRUNCH_DIR="$REPO_DIR/make/crunch"
 LOG_DIR="$REPO_DIR/logs"
 MAGMA_SCRIPT="make-gamma0-hom-ranks-quat.mag"
 

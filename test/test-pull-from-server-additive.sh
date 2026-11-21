@@ -2,8 +2,8 @@
 # Static guard for pull-from-server.sh's default merge semantics.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-SCRIPT="$ROOT/magma/scripts/pull-from-server.sh"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="$ROOT/scripts/pull-from-server.sh"
 
 fail() {
     echo "FAIL: $*" >&2

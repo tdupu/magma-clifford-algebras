@@ -11,9 +11,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SCRATCH="$REPO_ROOT/scratch/gamma0-quaternion-positive-rank-small-index.md"
-DATA_DIR="$REPO_ROOT/magma/DATA"
+DATA_DIR="$REPO_ROOT/DATA"
 
 if [ ! -f "$SCRATCH" ]; then
     echo "ERROR: $SCRATCH not found" >&2

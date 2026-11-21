@@ -7,11 +7,11 @@
 set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SELF_DIR/../.." && pwd)"
+REPO_DIR="$(cd "$SELF_DIR/.." && pwd)"
 
 # Defaults
 SERVER="aia-s27"
-LOG_DIR="$REPO_DIR/magma/make/one-offs/logs"
+LOG_DIR="$REPO_DIR/make/one-offs/logs"
 
 # Arg parsing
 while [[ $# -gt 0 ]]; do

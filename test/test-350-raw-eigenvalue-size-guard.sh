@@ -38,8 +38,8 @@
 
 set -uo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PKG="$REPO_ROOT/magma/package-LMFDB.mag"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PKG="$REPO_ROOT/package-LMFDB.mag"
 TMP=$(mktemp -d -t raw-eig-guard-XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 

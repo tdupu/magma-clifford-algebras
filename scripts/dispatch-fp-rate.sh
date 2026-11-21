@@ -35,7 +35,7 @@
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SELF_DIR/../.." && pwd)"
+REPO_DIR="$(cd "$SELF_DIR/.." && pwd)"
 DISPATCH_DIR="${DISPATCH_DIR:-$REPO_DIR/dispatch}"
 FINGERPRINT_DIR="${FINGERPRINT_DIR:-$DISPATCH_DIR/fingerprints}"
 LOGS_DIR="${LOGS_DIR:-$DISPATCH_DIR/logs}"

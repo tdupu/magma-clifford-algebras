@@ -10,11 +10,11 @@
 
 set -uo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DISPATCH_DIR="$REPO_DIR/dispatch"
 HEARTBEAT="$DISPATCH_DIR/heartbeat"
 WATCHDOG_LOG="$DISPATCH_DIR/watchdog.log"
-DISPATCH_SCRIPT="$REPO_DIR/magma/scripts/dispatch.sh"
+DISPATCH_SCRIPT="$REPO_DIR/scripts/dispatch.sh"
 STALE_SEC=300   # 5 minutes
 
 now_epoch="$(date +%s)"

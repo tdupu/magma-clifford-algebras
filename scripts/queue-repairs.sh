@@ -6,10 +6,10 @@
 set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_DIR="$(cd "$SELF_DIR/../.." && pwd)"
+REPO_DIR="$(cd "$SELF_DIR/.." && pwd)"
 PRIORITY="$REPO_DIR/dispatch/priority.conf"
-DATA_DIR="$REPO_DIR/magma/DATA"
-LOG_DIR="$REPO_DIR/magma/make/one-offs/logs"
+DATA_DIR="$REPO_DIR/DATA"
+LOG_DIR="$REPO_DIR/make/one-offs/logs"
 
 dry_run=0
 reorder_only=0

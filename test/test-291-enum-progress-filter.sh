@@ -85,8 +85,8 @@ else
 fi
 
 # dispatch.sh bash syntax check (the actual file, not just the parser snippet)
-WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-if bash -n "$WORKTREE_ROOT/magma/scripts/dispatch.sh" 2>"$TMP/syntax.err"; then
+WORKTREE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if bash -n "$WORKTREE_ROOT/scripts/dispatch.sh" 2>"$TMP/syntax.err"; then
     echo "D. dispatch.sh bash syntax OK ✓"
     (( pass++ ))
 else

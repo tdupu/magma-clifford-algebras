@@ -23,7 +23,7 @@
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HECKE_ROOT="$(cd "$SELF_DIR/../.." && pwd)"
+HECKE_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 DISPATCH_DIR="$HECKE_ROOT/dispatch"
 SETTINGS="$HOME/.dispatch-settings"
 UNIT="${UNIT:-hecke-dispatch}"
