@@ -36,6 +36,9 @@ end if;
 
 // --- Sub constructor + commutativity gate (skips gracefully if DATA absent) ---
 order_label_qi := "2.1.m4.1.2.1.1.2.1.1";
+// Stored homological_rank 0. The constructor must refuse it (#274). No
+// Gaussian sub in DATA has positive rank and a commutative Hecke algebra,
+// so the success-path checks below run only if such data appears.
 sub_label      := order_label_qi * ".2.1-2-1e4.a";
 sub_path       := GetLMFDBRootFolder() * "DATA/subgroups/" * order_label_qi * "/" * sub_label;
 ok_sub, _ := OpenTest(sub_path, "r");
@@ -54,7 +57,21 @@ if ok_sub then
 
     // Constructor returns SeqEnum
     T0  := Cputime();
-    efs := CreateLMFDBCBMFSubEigenform(SL2O, sub_label, [3, 5, 7]);
+    X_rank := X_sub`homological_rank;
+    try
+        efs := CreateLMFDBCBMFSubEigenform(SL2O, sub_label, [3, 5, 7]);
+        refused := false;
+    catch e
+        refused := true;
+    end try;
+    if X_rank cmpeq 0 or not is_comm then
+        assert refused;
+        printf "  Sub constructor refused %o (rank %o, commutative %o) as required\n",
+            sub_label, X_rank, is_comm;
+        efs := [];
+    else
+        assert not refused;
+    end if;
     printf "  Sub constructor: %o eigenform(s) in %o s\n", #efs, Cputime(T0);
     assert Type(efs) eq SeqEnum;
     for ef in efs do
