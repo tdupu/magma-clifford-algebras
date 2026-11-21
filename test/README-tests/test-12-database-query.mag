@@ -1,7 +1,7 @@
 // test-12-database-query.mag
 // Covers README section "Querying and writing the PostgreSQL database".
 // Requires psycopg2 and a running PostgreSQL instance.
-// Skips gracefully if psycopg2 is absent or the DB is empty.
+// Skips gracefully if psycopg2 is absent or no server accepts a connection.
 
 Z := Integers();
 Q := Rationals();
@@ -14,6 +14,19 @@ check := Split(Pipe("python3 -c 'import psycopg2' 2>&1 || echo SKIP", ""), "\n")
 check := [s : s in check | #s gt 0];
 if #check gt 0 and check[1][1..Minimum(4, #check[1])] eq "SKIP" then
     printf "psycopg2 not available — skipping DB query tests\n";
+    print "test-12-database-query.mag: OK (skipped)";
+    quit;
+end if;
+
+// Skip if no PostgreSQL server accepts a connection to clifford_bianchi_local
+// (same connection parameters as python/db_rw.py: PGHOST, PGPORT, PGUSER, ...).
+probe := "python3 -c \"import sys; sys.path.insert(0, '../../python'); "
+       * "from db_config import get_connection; "
+       * "get_connection(dbname='clifford_bianchi_local').close()\" "
+       * ">/dev/null 2>&1 && echo UP || echo SKIP";
+up := [s : s in Split(Pipe(probe, ""), "\n") | #s gt 0];
+if #up eq 0 or up[1] ne "UP" then
+    printf "SKIP: no PostgreSQL server accepts connections to clifford_bianchi_local\n";
     print "test-12-database-query.mag: OK (skipped)";
     quit;
 end if;

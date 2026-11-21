@@ -1274,8 +1274,20 @@ intrinsic CreateLMFDBCBMFSubEigenform(
     // T_p and T_q commute on the Bianchi modular-symbol space iff
     // gcd(pq, Pdet(α)) = 1. The order discriminant |Disc(O)| does NOT
     // contribute to the bad-prime set; it is logged as informational only.
+    // known_level_pdet is stored as a rational [numerator, denominator];
+    // [0, 1] (or None) means the sub is not a recognized Γ₀, so use level 1.
+    // A non-integral pdet p/q (α^{-1} integral) has bad primes dividing p*q.
     level_factor := X_stored`known_level_pdet;
-    if level_factor cmpeq None() then level_factor := 1; end if;
+    if level_factor cmpeq None() then
+        level_factor := 1;
+    elif Type(level_factor) eq SeqEnum then
+        error if #level_factor ne 2,
+            Sprintf("create_lmfdb_cbmf_sub_eigenform: known_level_pdet=%o on %o is not [num, den]", level_factor, sub_label);
+        level_factor := AbsoluteValue(Integers() ! (level_factor[1] * level_factor[2]));
+    else
+        level_factor := AbsoluteValue(Integers() ! level_factor);
+    end if;
+    if level_factor eq 0 then level_factor := 1; end if;
     order_disc   := AbsoluteValue(Integers() ! Discriminant(O));
     conductor    := level_factor;
     vprintf Clifford, 2:

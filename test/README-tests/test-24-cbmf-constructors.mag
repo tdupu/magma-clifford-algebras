@@ -8,7 +8,9 @@ SetVerbose("Clifford", 0);
 
 // --- Gamma0 constructor (skips gracefully if DATA absent) ---
 order_label_qi := "2.1.m4.1.2.1.1.2.1.1";
-gamma0_label   := order_label_qi * ".25.2";
+// Level 11 has stored homological_rank 1; the constructor refuses entries
+// with stored homological_rank 0 (#274), such as level 25.2.
+gamma0_label   := order_label_qi * ".11.1";
 data_path      := GetLMFDBRootFolder() * "DATA/gamma0/" * order_label_qi * "/" * gamma0_label;
 ok_g0, _ := OpenTest(data_path, "r");
 if ok_g0 then
@@ -17,14 +19,16 @@ if ok_g0 then
     SL2O := CliffordBianchiGroup(O);
     T0   := Cputime();
     efs  := CreateLMFDBCBMFGamma0Eigenform(SL2O, gamma0_label, [3, 5, 7]);
-    printf "  Gamma0 constructor: %o eigenform(s) in %.2f s\n", #efs, Cputime(T0);
+    printf "  Gamma0 constructor: %o eigenform(s) in %o s\n", #efs, Cputime(T0);
     assert Type(efs) eq SeqEnum;
     for ef in efs do
         assert Type(ef) eq LMFDBCBMFGamma0Eigenform;
         assert #ef`label gt 0;
         assert "-" in ef`label;
-        assert ef`hecke_primes eq [3, 5, 7];
-        assert #ef`hecke_eigs eq 3;
+        // The primes argument is unused since #308: the incremental
+        // decomposition chooses its own primes.
+        assert #ef`hecke_primes gt 0;
+        assert #ef`hecke_eigs eq #ef`hecke_primes;
     end for;
 else
     printf "DATA/gamma0/%o absent — skipping Gamma0 constructor test\n", gamma0_label;
@@ -51,14 +55,16 @@ if ok_sub then
     // Constructor returns SeqEnum
     T0  := Cputime();
     efs := CreateLMFDBCBMFSubEigenform(SL2O, sub_label, [3, 5, 7]);
-    printf "  Sub constructor: %o eigenform(s) in %.2f s\n", #efs, Cputime(T0);
+    printf "  Sub constructor: %o eigenform(s) in %o s\n", #efs, Cputime(T0);
     assert Type(efs) eq SeqEnum;
     for ef in efs do
         assert Type(ef) eq LMFDBCBMFSubEigenform;
         assert #ef`label gt 0;
         assert "-" in ef`label;
-        assert ef`hecke_primes eq [3, 5, 7];
-        assert #ef`hecke_eigs eq 3;
+        // The primes argument is unused since #308: the incremental
+        // decomposition chooses its own primes.
+        assert #ef`hecke_primes gt 0;
+        assert #ef`hecke_eigs eq #ef`hecke_primes;
         assert ef`order eq order_label_qi;
     end for;
 else

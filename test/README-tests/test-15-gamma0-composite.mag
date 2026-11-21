@@ -57,6 +57,7 @@ printf "[15] factor indices: %o * %o = %o\n", idx_a, idx_b, expected;
 
 // ---- Prune dict to only the two factor entries ----
 // Confirms Gamma0_fp Case B needs only D_a and D_b, nothing else.
+full_dict := SL2O`Gamma0fpDict;
 new_dict := AssociativeArray();
 new_dict[D_a] := SL2O`Gamma0fpDict[D_a];
 new_dict[D_b] := SL2O`Gamma0fpDict[D_b];
@@ -71,8 +72,11 @@ assert idx_6 eq expected;
 printf "[15] Gamma0_fp pdet=6: index %o = %o*%o: OK\n", idx_6, idx_a, idx_b;
 
 // ---- is_right_transversal: check stored transversals for loaded entries ----
-// Reload so we have all entries back.
-LoadGamma0Data(SL2O);
+// Restore all loaded entries. LoadGamma0Data parses every stored Gaussian
+// Gamma0 file (about 33 MB) and is the slowest step, so do not run it twice.
+// Keep the pdet=6 entry computed above, as the reload did.
+full_dict[D] := SL2O`Gamma0fpDict[D];
+SL2O`Gamma0fpDict := full_dict;
 for alpha in Keys(SL2O`Gamma0fpDict) do
     T := SL2O`Gamma0fpDict[alpha]["right_transversal_matrix"];
     if #T eq 0 then continue; end if;

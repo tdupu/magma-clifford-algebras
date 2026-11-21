@@ -7,26 +7,36 @@ SetLMFDBRootFolder("../../");
 SetVerbose("Clifford", 0);
 
 // --- Script existence ---
-assert IsRegularFile("../../make/make-cbmf-gamma0-eigenforms.mag");
-assert IsRegularFile("../../make/make-cbmf-sub-eigenforms.mag");
+// (The make scripts live in make/crunch/.)
+ok_s1, _ := OpenTest("../../make/crunch/make-cbmf-gamma0-eigenforms.mag", "r");
+ok_s2, _ := OpenTest("../../make/crunch/make-cbmf-sub-eigenforms.mag", "r");
+assert ok_s1 and ok_s2;
 
 // --- Gamma0 make-script smoke test (skips if DATA absent) ---
-order_label := "2.1.m4.1.2.1.1.2.1.1";
-gamma0_dir  := GetLMFDBRootFolder() * "DATA/gamma0/" * order_label;
-ok_g0, _    := OpenTest(gamma0_dir * "/" * order_label * ".25.2", "r");
+// Level 11 has stored homological_rank 1. The constructor refuses entries with
+// stored homological_rank 0 (#274), such as level 25.2, and the make script
+// filters them out.
+order_label  := "2.1.m4.1.2.1.1.2.1.1";
+gamma0_label := order_label * ".11.1";
+gamma0_dir   := GetLMFDBRootFolder() * "DATA/gamma0/" * order_label;
+ok_g0, _     := OpenTest(gamma0_dir * "/" * gamma0_label, "r");
 if ok_g0 then
     cl   := CliffAlgebra(2, Q);
     O    := GetMaximalOrders(cl)[1];
     SL2O := CliffordBianchiGroup(O);
 
-    // Simulate what the make script does: iterate, constructor, write
-    gamma0_labels := [label : label in read_lmfdb_cbmf_gamma0_labels(SL2O)
-                      | label eq order_label * ".25.2"];
-    assert #gamma0_labels ge 0;
+    // Simulate what the make script does: read the stored Gamma0 entry, skip
+    // homological_rank 0 and rank 0, then constructor and write. The script
+    // reads every entry with ReadLMFDBGamma0(SL2O); here only one is read.
+    g0_entries := ReadLMFDBGamma0(gamma0_dir * "/" * gamma0_label : Single := true);
+    gamma0_labels := [g0`label : g0 in g0_entries |
+                      not (g0`homological_rank cmpeq None()) and g0`homological_rank gt 0 and
+                      not (g0`rank cmpeq None()) and g0`rank gt 0];
+    assert gamma0_labels eq [gamma0_label];
     n_written := 0; n_skipped := 0;
     for glabel in gamma0_labels do
         outdir  := GetLMFDBCBMFGamma0EigenformDir(SL2O);
-        prefix  := outdir * glabel * "-";
+        prefix  := outdir * "/" * glabel * "-";
         ok_skip, _ := OpenTest(prefix * "a", "r");
         if ok_skip then
             n_skipped +:= 1;
@@ -69,7 +79,7 @@ if ok_sub then
         // Verify restartable: re-run with skip-if-exists logic
         outdir   := GetLMFDBCBMFSubEigenformDir(SL2O);
         if #efs gt 0 then
-            ok_skip, _ := OpenTest(outdir * efs[1]`label, "r");
+            ok_skip, _ := OpenTest(outdir * "/" * efs[1]`label, "r");
             assert ok_skip;  // file written; restart would skip it
         end if;
     else
