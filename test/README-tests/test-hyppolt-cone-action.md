@@ -85,7 +85,7 @@ hyperbolic polytopes must just work without caller-side guards or error handling
 | Source file | Status |
 |-------------|--------|
 | `magma/test/test-hyppolt-action-cone.mag` (#20 in plan) | Folded — Path A/B logic captured here |
-| `magma/test/mre-sub-issue-A5-irrational-height.mag` (#13 in plan) | Obsolete — guard removed by `he-auo`; delete from any branch it survives on |
+| `experiments/mre-sub-issue-A5-irrational-height.mag` (#13 in plan) | Obsolete — guard removed by `he-auo`; delete from any branch it survives on |
 
 ---
 

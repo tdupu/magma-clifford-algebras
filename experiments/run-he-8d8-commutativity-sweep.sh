@@ -27,8 +27,8 @@ LOGDIR="logs"
 mkdir -p "$LOGDIR"
 
 SCRIPTS=(
-    "test-tp-commutativity-qi-level11.mag"
-    "test-tp-commutativity-q3-level10.mag"
+    "../test/test-tp-commutativity-qi-level11.mag"
+    "../test/test-tp-commutativity-q3-level10.mag"
     "test-tp-commutativity-q7-level13.mag"
     "test-tp-commutativity-q11-level10.mag"
     "test-tp-commutativity-hurwitz-level11.mag"

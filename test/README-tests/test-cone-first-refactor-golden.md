@@ -1,6 +1,6 @@
 # test-cone-first-refactor-golden.mag
 
-**Purpose:** Pin the structural outputs of the cone-first refactor (Sub-issue A.1 + the Reading D un-normalized lift) as hard asserts, across Q(i), Q(sqrt(-7)), and Hurwitz. Distilled from the demo walkthrough `test/demo-cone-first-refactor-01.mag` and the four pre-cone-refactor diff goldens in `test/golden-pre-cone-refactor/`.
+**Purpose:** Pin the structural outputs of the cone-first refactor (Sub-issue A.1 + the Reading D un-normalized lift) as hard asserts, across Q(i), Q(sqrt(-7)), and Hurwitz. Distilled from the demo walkthrough `experiments/demo-cone-first-refactor-01.mag` and the four pre-cone-refactor diff goldens in `test/golden-pre-cone-refactor/`.
 
 **Runtime:** ~20s on first run (cold maximal-order build for Hurwitz dominates; ~3s for each Q(i) / Q(sqrt(-7)) SL2O build, ~10s for Hurwitz).
 
@@ -14,7 +14,7 @@ The cone-first refactor moved the geometric source of truth for `HypPolt` from t
 
 Each FD-cell pin in this test exercises all three: building the Polytope (eager cone), reading Vertices (null-ray inclusion), and reading rays (un-normalized lift on the finite vertices). If any of those regresses, the **facets ↔ cone codim-1 ↔ extremal_rays** oracle fails at one of the three algebras.
 
-## Anchor: `test/demo-cone-first-refactor-01.mag`
+## Anchor: `experiments/demo-cone-first-refactor-01.mag`
 
 The demo is the human-readable narrative; this test is its golden form. Mapping:
 
@@ -73,7 +73,7 @@ For each of Q(i), Q(sqrt(-7)), Hurwitz, the test asserts:
 
 ## Cross-refs
 
-- `test/demo-cone-first-refactor-01.mag` — the demo this test pins
+- `experiments/demo-cone-first-refactor-01.mag` — the demo this test pins
 - `test/golden-pre-cone-refactor/test-golden-{Qi,Qsqrt7,Hurwitz,groupact-sanity}.mag` — the four diff-snapshot probes
 - `test/golden-pre-cone-refactor/golden-{Qi,Qsqrt7,Hurwitz,groupact-sanity}.txt` — captured outputs (seeds were June 2026; numerical values reproduced here)
 - `magma/test/README-tests/test-cones-poc-06-hyppolt-to-cone.md` — pre-A.1 `hyppolt_to_cone` POC (superseded by the eager `HyppoltCone` exercised here)

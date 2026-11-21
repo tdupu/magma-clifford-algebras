@@ -29,7 +29,7 @@ The nontermination claim in hecke#151 holds. The hang lives **upstream** of
 (`D = diag(8, 1)`) never returns. This is consistent with the closure-plan
 in he-531c (`conjugate_intersection -> RightTransversal` index blow-up
 candidate) and with the family of related Hurwitz-Manin reports
-(`magma/test/test-300-modular-symbols-crash-hurwitz.mag`).
+(`experiments/test-300-modular-symbols-crash-hurwitz.mag`).
 
 The diagonal Hecke commutativity check ([T_3, T_5] on PGamma0_8) cannot be
 exercised by this MRE until the upstream subgroup construction completes.
@@ -38,7 +38,7 @@ exercised by this MRE until the upstream subgroup construction completes.
 
 - Localize within `Gamma0FP` — instrument or use a smaller level-2/level-4
   Hurwitz control to bracket the threshold.
-- Cross-check against the `magma/test/test-300-modular-symbols-crash-hurwitz.mag`
+- Cross-check against the `experiments/test-300-modular-symbols-crash-hurwitz.mag`
   family — same order, smaller D's may already reproduce.
 - See related bead he-dga (Hurwitz Gamma_0(12) — distinct artifact, level 12
   Cremona-minus lifts) and he-i9gt (Hurwitz CBMF compute cohort).

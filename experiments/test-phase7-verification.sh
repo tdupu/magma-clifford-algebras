@@ -9,8 +9,8 @@
 #   .12.2e6e4-1-2e6.h               — non-congruence sub (cbmf_sub_eigenforms)
 #
 # Usage (run from anywhere):
-#   bash magma/test/test-phase7-verification.sh
-#   DATA_ROOT=/path/to/magma bash magma/test/test-phase7-verification.sh
+#   bash experiments/test-phase7-verification.sh
+#   DATA_ROOT=/path/to/magma bash experiments/test-phase7-verification.sh
 #
 # Expected to FAIL until Phase 3 cbmf re-enable + Phase 7 verification runs.
 # Expected to PASS once all 4 items have eigenforms.

@@ -90,24 +90,24 @@ echo "==> Cleaning up stale paths in pre-existing magma/test/ files"
 
 # (a) .mag files: SetLMFDBRootFolder(".") -> SetLMFDBRootFolder("../")
 STALE_DOT_MAGS=(
-  magma/test/test-hecke-quat-3prime.mag
-  magma/test/test-hecke-quat-lowind.mag
-  magma/test/test-hecke-quat3.mag
-  magma/test/test-many_cfs-03.mag
-  magma/test/test-many-cfs-06.mag
-  magma/test/test-many-cfs-07.mag
-  magma/test/test-wrong-aq-1-3.mag
+  experiments/test-hecke-quat-3prime.mag
+  experiments/test-hecke-quat-lowind.mag
+  experiments/test-hecke-quat3.mag
+  experiments/test-many_cfs-03.mag
+  experiments/test-many-cfs-06.mag
+  experiments/test-many-cfs-07.mag
+  experiments/test-wrong-aq-1-3.mag
   magma/test/test-many-cfs-05.mag
   magma/test/test-many-cfs-11-gamma0-qi.mag
-  magma/test/test-many-cfs-12-gamma0-hurwitz.mag
+  experiments/test-many-cfs-12-gamma0-hurwitz.mag
   magma/test/test-many-cfs-09.mag
-  magma/test/test-hecke-quat3-n5.mag
-  magma/test/test-many-cfs-08.mag
-  magma/test/test-gamma0-storage.mag
-  magma/test/test-hecke-quat13-lowind.mag
+  experiments/test-hecke-quat3-n5.mag
+  experiments/test-many-cfs-08.mag
+  experiments/test-gamma0-storage.mag
+  experiments/test-hecke-quat13-lowind.mag
   magma/test/test-hecke-qi-aux.mag
-  magma/test/test-quat-1-3-abelianizations.mag
-  magma/test/test-hecke-qi-reload.mag
+  experiments/test-quat-1-3-abelianizations.mag
+  experiments/test-hecke-qi-reload.mag
 )
 for f in "${STALE_DOT_MAGS[@]}"; do
   if [[ -f "$f" ]]; then
@@ -116,11 +116,11 @@ for f in "${STALE_DOT_MAGS[@]}"; do
 done
 
 # (b) special cases — wrong absolute-ish paths
-if [[ -f magma/test/test-smith-normal-form.mag ]]; then
-  sed -i '' 's|AttachSpec("magma/hecke\.spec")|AttachSpec("../hecke.spec")|g' magma/test/test-smith-normal-form.mag
+if [[ -f experiments/test-smith-normal-form.mag ]]; then
+  sed -i '' 's|AttachSpec("magma/hecke\.spec")|AttachSpec("../hecke.spec")|g' experiments/test-smith-normal-form.mag
 fi
-if [[ -f magma/test/snf_gamma0_test.mag ]]; then
-  sed -i '' 's|SetLMFDBRootFolder("magma/")|SetLMFDBRootFolder("../")|g' magma/test/snf_gamma0_test.mag
+if [[ -f experiments/snf_gamma0_test.mag ]]; then
+  sed -i '' 's|SetLMFDBRootFolder("magma/")|SetLMFDBRootFolder("../")|g' experiments/snf_gamma0_test.mag
 fi
 if [[ -f magma/test/test-hecke01.ipynb ]]; then
   # Untracked, but worth fixing in place. JSON-escaped quotes.
@@ -136,7 +136,7 @@ echo "==> Staging changes"
 git add magma/test/test-new-manin.mag magma/test/test-pres.mag magma/test/test-foo-type.mag
 
 # Add the bonus-fix .mag files (only those that exist + were modified by sed)
-for f in "${STALE_DOT_MAGS[@]}" magma/test/test-smith-normal-form.mag magma/test/snf_gamma0_test.mag; do
+for f in "${STALE_DOT_MAGS[@]}" experiments/test-smith-normal-form.mag experiments/snf_gamma0_test.mag; do
   if [[ -f "$f" ]] && ! git diff --quiet -- "$f"; then
     git add "$f"
   fi

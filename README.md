@@ -43,8 +43,37 @@ Optional parameters and attributes follow the same convention, for example `Modu
 
 The constructor is `CliffAlgebra`, not `CliffordAlgebra`, because Magma already has a builtin `CliffordAlgebra` that returns its own `AlgClff` type. `CliffAlgebra(A)` converts a Magma `AlgClff` into this package's `CliffAlg`.
 
+### Testing
+
+The tests are in `test/`:
+
+- `test/README-tests/` has one Magma test for each section of this README. They run the examples of that section.
+- `test/test-*.mag` are regression tests for the package.
+- `test/test-*.sh` and `test/test-*.py` test the shell and Python scripts in `scripts/` and `make/`. They do not need Magma.
+
+To run all of them, use:
+
+```
+bash test/run-all.sh
+```
+
+The options are `-j JOBS` (Magma tests run in parallel, default 4), `-t SECONDS` (time limit for each test, default 900) and `-o OUTDIR` (where to write the outputs and `status.tsv`). Tests marked `LONG-TEST` are skipped unless you give `-l`. At this time the only long test is the Cremona table test, which takes about 30 minutes, so use `-t 3600` with `-l`. The script prints a summary and exits with a non-zero status if a test fails or times out.
+
+To run one Magma test, go to its directory, because the tests use relative paths such as `../hecke.spec`:
+
+```
+cd test/README-tests
+magma -b test-02-orders.mag
+```
+
+Most tests read the data in `DATA/`, which is not in git. If `DATA/` is absent, many tests skip their checks. Many tests also write to `DATA/`. Thus run the tests on a copy of the data. On macOS, `cp -cR <source>/DATA DATA` makes a copy-on-write clone that uses no extra disk space.
+
+[docs/test-status.md](docs/test-status.md) gives the result of the last full run and the known failures. At this time `test/README-tests/test-26-cbmf-pipeline.mag` fails because of an open bug in `HeckeCommutative` for Gamma0(N). Scripts that are not tests, or that did not pass (bug reproductions, probes, benchmarks and long experiments), are in `experiments/`. Run them from that directory in the same way.
+
 
 # Contents
+
+The section [Testing](#testing) above tells how to run the tests.
 
 There is a section on the [Intrinsics](#intrinsics) of the package.
 1. [Attaching The Package](#attaching-the-package)
