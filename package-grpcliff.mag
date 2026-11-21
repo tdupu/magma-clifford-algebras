@@ -1129,7 +1129,13 @@ intrinsic FPElementToMatrix(PSL2O::GrpPSL2Cliff, x::GrpFPElt) -> AlgMatElt
 //######################
 {Creates a AlgMatElt from an element of the finitely presented versions of psl2 or sl2.}
     if x in PSL2O`PSL2FPGroup then
-        x_quo:=x;
+        // Coerce into the ambient FP group before caching. x may belong to a
+        // subgroup (e.g. the ReduceGenerators output used for subgroup_mats in
+        // ModularSymbols); caching such an element in MatToPsl2quo poisons later
+        // lookups, since MatrixToFPElement would then hand back an element
+        // whose parent is that subgroup, and the right-transversal map of a
+        // different subgroup fails on it ("Application of map failed").
+        x_quo:=PSL2O`PSL2FPGroup ! x;
         if not (x_quo in Keys(PSL2O`Psl2quoToMat)) then
             x_mat:=PSL2O`Psl2quoToMatFunc(x_quo);
             // AML: without this if statement to guard it, the next line
@@ -1141,7 +1147,7 @@ intrinsic FPElementToMatrix(PSL2O::GrpPSL2Cliff, x::GrpFPElt) -> AlgMatElt
         end if;
         return PSL2O`Psl2quoToMat[x_quo];
     elif x in PSL2O`SL2FPGroup then
-        x_quo:=x;
+        x_quo:=PSL2O`SL2FPGroup ! x;
         if not (x_quo in Keys(PSL2O`Sl2quoToMat)) then
             x_mat:=PSL2O`Sl2quoToMatFunc(x_quo);
             // see above; use quot_map so we store a psl2_fp_group element, not sl2

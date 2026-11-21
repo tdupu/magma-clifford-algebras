@@ -617,7 +617,7 @@ end intrinsic;
 
 //#############################
 intrinsic ModularSymbols(Gammaquo::GrpFP,PSL2O::GrpPSL2Cliff : Method:="farey_cycles_v2", CycleSampleSize:=1000,
-        ActionPercentage:=0.3, NumRels:=10000, Len:=20, CosetMethod:="fp_group", Scramble:=false, TorsionReps := [], TorsionPaths := [], TorsionPathMats := [], FareyDepth:=4,
+        ActionPercentage:=0.3, NumRels:=10000, Len:=20, CosetMethod:="fp_group", Scramble:=false, TorsionReps := [], TorsionPaths := [], TorsionPathMats := [], FareyDepth:=8,
         Gamma0DefiningMatrix := false, CosetReps := [], GetRep := false, HomologicalRank := -1,
         UseFareyCache := true) -> ModSymCliff
 //#############################
@@ -724,7 +724,11 @@ RELATION METHODS -- STATUS
   Local helpers mat_to_free, update_farey_edge, get_farey_matrix, cycle_to_rel
   are defined inside the intrinsic and capture the enclosing scope.
   Optional torsion relations are prepended when torsion_reps is non-empty.
-  The iteration depth is controlled by the farey_depth parameter (default 4).
+  The iteration depth is controlled by the farey_depth parameter (default 8).
+  The expansion is adaptive: it stops as soon as the corank reaches the target
+  Manin rank, so farey_depth is only a cap.  The old default 4 was too shallow
+  for e.g. Gamma0(23) over Z[i] (index 530), which needs depth 5 and silently
+  returned rank 4 instead of 3 at depth 4.
   The Farey graph itself depends only on PSL2O and the depth, never on
   Gammaquo, so it is cached on PSL2O`FareyGraphCache keyed by depth (#323)
   and reused (or resumed and grown) by later calls for other subgroups.  The
@@ -1852,7 +1856,16 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         // claims it is: it changes the cost, not the answer.
         cached_depths := [k : k in Keys(PSL2O`FareyGraphCache) | k le FareyDepth];
 
-        if UseFareyCache and #cached_depths gt 0 then
+        // Restore only when the explicit relations have NOT already reached the
+        // target. Re-expressing a restored cycle basis in this MSfree costs one
+        // mat_to_free per edge, which on a deep cached graph dominates the
+        // whole call (test-32: Gamma0(12) after Gamma0(11+4i) left a depth-5
+        // graph took ~38 min instead of ~30 s). Skipping it when no expansion
+        // would run also keeps warm == cold: the from-scratch path adds no
+        // cycle relations in that case either.
+        if UseFareyCache and #cached_depths gt 0 and
+           corank_fv2 gt manin_rank_fv2
+        then
             restored_depth := Maximum(cached_depths);
             iter_fv2       := restored_depth;
             cusp_set_f, matrix_dict_f, G_f, T_f, cusp_dict_f, mesh :=
@@ -1937,6 +1950,11 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             vprintf Clifford, 2: "fv2: iter=%o corank=%o target=%o\n",
                 iter_fv2, corank_fv2, manin_rank_fv2;
         end while;
+        if corank_fv2 gt manin_rank_fv2 then
+            vprintf Clifford, 1:
+                "fv2: WARNING farey_depth=%o exhausted with corank=%o > target=%o; Manin rank is an over-count\n",
+                FareyDepth, corank_fv2, manin_rank_fv2;
+        end if;
 
         // Publish the state we reached so the next subgroup of this PSL2O can
         // start from it.  iter_fv2 is always >= restored_depth.  When we grew
@@ -3301,7 +3319,12 @@ intrinsic IncrementalHeckeDecomposition(
         "incremental_hecke_decomposition: exhausted-block fired — investigate (oldform leak, Eisenstein contamination, or upstream bug). See #270.";
 
     // --- emit per-K-conjugate records (#270 decision 1) ----------------------
-    result := [];
+    // Explicit universe: the subspaces have different dimensions, and with an
+    // implicit universe a SeqEnum of tuples takes PowerRSpace(Q, n, d) of the
+    // FIRST record's subspace, so appending a block of another dimension fails
+    // with "Cannot coerce element into the universe".
+    result := [CartesianProduct(<PowerStructure(ModTupFld), Strings(),
+                                 Parent([Z | ]), Parent([* *])>) | ];
     for entry in finalized_q_lines do
         Append(~result,
                <entry[1], "Q-line", entry[3], [* e : e in entry[2] *]>);
