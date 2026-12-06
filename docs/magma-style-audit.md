@@ -1,0 +1,115 @@
+# Magma-style audit of the public API
+
+Date: 2026-12-06. Branch `feat/magma-style-modsym`, cut from
+`feat/camelcase-intrinsics` (`0e73eb1`). Written by an AI agent
+(Claude Opus 5.5, Claude Code) for Taylor. This is a proposal. No names
+have been changed.
+
+Goal (Taylor, 2026-12-06): the package is for inclusion in Magma, so
+every name and call should follow Magma's existing style, and the calls
+should match those for classical and Bianchi modular forms.
+
+## 1. Scope: what ships to Magma
+
+The branch holds all of hecke's `magma/` code: 19 packages, 1060
+intrinsic declarations, 713 distinct names. The Phase 1 boundary table
+(`hecke:origin/feat/243-phase1-harness`, `docs/243/boundary-closure.csv`)
+sorts these names:
+
+| Destination | Names |
+|---|---:|
+| MOVE (ships) | 326 |
+| SPLIT (Clifford overloads ship, hecke overloads stay) | 13 |
+| DUP (small utility copied to both sides) | 4 |
+| STAY (hecke only) | 337 |
+
+Packages that stay in hecke: `IO`, `LMFDB`, `database`, `textfiles`,
+`make`, `certify`, `legacy-stubs`. These hold the LMFDB types, the
+`Load*`/`Save*`/`Write*`/`Read*` intrinsics and the dispatch tools. None
+of them belongs in Magma, so they are outside this audit.
+
+**Decision 1: modular symbols.** In the Phase 1 table only 15 names from
+`package-modular-symbols.mag` ship. Magma's classical (`ModSym`) and
+Bianchi (`ModFrmBianchi`) classes are exactly the modular-symbols layer,
+so for inclusion in Magma, `ModSymCliff`, its Hecke operators and the
+spaces below should probably ship too. That package currently calls
+`System` once and reads LMFDB data in 3 places, so it needs those parts
+split out.
+
+Other shipping code that Magma would not accept as is:
+`package-polyhedra.mag` calls Python (`python/optimize.py`, the
+deprecated SOCP path) through `System`.
+
+## 2. Type names
+
+Magma names a type by category first, then qualifier: `AlgClff`,
+`AlgQuatOrd`, `GrpPSL2`, `SpcHyp`, `SetCsp`, `ModSym`, `ModFrmBianchi`,
+`TorPol`, `ModCpx`. Elements add `Elt`.
+
+| Current | Status | Proposal |
+|---|---|---|
+| `GrpPSL2Cliff[GrpPSL2CliffElt]` | fits (`GrpPSL2`) | keep |
+| `SpcHypCliff[SpcHypCliffElt]` | fits (`SpcHyp`) | keep |
+| `SetCspCliff[SetCspCliffElt]` | fits (`SetCsp`) | keep |
+| `ModSymCliff[ModSymCliffElt]` | fits (`ModSym`, as `ModFrmBianchi`) | keep |
+| `CliffOrd[CliffOrdElt]` | qualifier first | `AlgClffOrd[AlgClffOrdElt]` (as `AlgQuatOrd`) |
+| `CliffAlg[CliffAlgElt]` | qualifier first; wraps Magma's `AlgClff` | **Decision 2**: use `AlgClff` itself, or name the wrapper with the `Alg` prefix |
+| `Cliff2x2` | not a Magma pattern | **Decision 3**: e.g. `AlgMatClffElt` |
+| `HypPol`, `HypPolt`, `PolComp`, `HypFundDom` | not Magma patterns | **Decision 4**: names in the `SpcHyp`/`TorPol` family |
+| `RatChainComplex`, `RatCohQuot`, `RatCohMap` | Magma has `ModCpx` | **Decision 5**: build on `ModCpx`, or rename into its family |
+
+Stays in hecke, no change needed for Magma: `LMFDB*` types (including
+`LMFDBPSL2GrpCliffSub` → `LMFDBGrpPSL2CliffSub` if renamed anyway),
+`DB0`, `NoneType`.
+
+## 3. Intrinsic names in the shipping set
+
+Counts are over the 339 shipping names on this branch.
+
+| Issue | Count | Magma style | Examples |
+|---|---:|---|---|
+| `Get` prefix | 42 | accessors are plain nouns (`Level(M)`, `BaseRing(R)`) | `GetCusps` → `Cusps`, `GetMaximalOrders` → `MaximalOrders` |
+| Alias pairs or triples with the same meaning | 12 families | one name per operation | `CliffAlgebra` / `GetCliffAlgebra` / `GetCliffordAlgebra` |
+| Old, test or variant versions | 6 | not in the shipped package | `GetMaximalOrdersOld`, `FundamentalDomainInftyOld`, `GetOrderCoordinatesFast`, `Gamma0FPTest` |
+| Abbreviations | 25 | full words (`Matrix`, `Vector`) | `ThetaMat`, `AdjMat`, `VecBasis`, `MatToPsl2quo` |
+| Trailing digits | 4 | descriptive names | `GetLabel0`, `IsBad0`, `ConesAction2` |
+
+The involution family (`PrimeMat`, `SigmaThetaAdjMat` and 14 more) needs
+one naming scheme chosen together, not 16 separate renames.
+
+## 4. Modular symbols: match `ModSym` and `ModFrmBianchi`
+
+| Operation | Classical `ModSym` | Bianchi `ModFrmBianchi` | Ours now | Proposal |
+|---|---|---|---|---|
+| Space | `ModularSymbols(N, k, sign)` | `BianchiCuspForms(F, N)` | `ModularSymbols(PSigma, SL2O)` | keep; check argument order |
+| Total rank | `Dimension(M)` | `Dimension(M)` | `Rank(MS)` | `Dimension(MS)` |
+| Cuspidal part, b₁(X) | `CuspidalSubspace(M)` | the space is cuspidal | `RelativeH1(SL2O, PSigma)`, 2nd value | `CuspidalSubspace(MS)` (kernel of the boundary map) |
+| Eisenstein part | `EisensteinSubspace(M)` | — | — | `EisensteinSubspace(MS)` |
+| Cusps | `Cusps(M)` | `NumberOfCusps(M)` | `Cusps(MS)` | add `NumberOfCusps(MS)` |
+| Hecke | `HeckeOperator(M, n)` | `HeckeOperator(M, p)` | `HeckeMatrix(MS, alpha)` | `HeckeOperator(MS, alpha)` |
+| Eigen-decomposition | `NewformDecomposition(M)` | `Eigenforms(M)` | `HeckeEigenspaces(MS)` | **Decision 6** |
+| New part | `NewSubspace(M)` | `NewSubspace(M)` | — | later |
+
+`RelativeH1(SL2O, PSigma)` has no Magma counterpart, because it works
+from the group without a symbols space. It keeps its name.
+
+Then the rank formula reads like the classical one:
+`Dimension(MS) = Dimension(CuspidalSubspace(MS)) + NumberOfCusps(MS) - 1`.
+
+## 5. Already in Magma style
+
+- Intrinsics, optional parameters and attributes are CamelCase
+  (`feat/camelcase-intrinsics`).
+- Names that clash with Magma builtins were already changed
+  (`CliffAlgebra`, `ReducedNorm`, `ModularSymbol`, and others).
+
+## 6. Order of work
+
+1. Taylor decides 1–6 above.
+2. Remove old, test and variant intrinsics. Collapse aliases.
+3. Rename types and `Get*` accessors, expand abbreviations. Each step is
+   a separate commit and runs the mapping script on every caller.
+4. Add the `ModSymCliff` API in section 4, with tests that compare it
+   with the existing values (`Rank`, `RelativeH1`, cusp counts).
+5. Separate what ships from what stays, following the boundary table.
+6. Rewrite the README tests against the final names.
