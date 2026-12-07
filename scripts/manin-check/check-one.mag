@@ -1,0 +1,57 @@
+// check-one.mag -- Manin rank of one stored Gamma0 record with the bounded
+// complete relation set (Method "relators"), against RelativeH1 and Cusps.
+//
+// Usage, from the repository root (DATA/ must be present):
+//   magma -b ord:=<order label> s:=<suffix> [v2:=1] scripts/manin-check/check-one.mag
+// Prints one line starting with ROW, fields separated by " | ":
+//   label | index | stored hrank | stored manin | stored cusps |
+//   relators rank | relators invariants | cusps | RelativeH1 rank |
+//   identity (rank = RelativeH1 + cusps - 1) | farey_cycles_v2 rank | v2 = relators | seconds
+Z := Integers();
+AttachSpec("hecke.spec");
+SetLMFDBRootFolder("./");
+SetVerbose("Clifford", 0);
+if not assigned v2 then v2 := "0"; end if;
+
+t0 := Realtime();
+SL2O   := CliffordBianchiGroup(ord);
+O      := GetCliffordOrder(SL2O);
+cl_mag := GetAlgebra(GetCliffordAlgebra(O));
+M2     := MatrixAlgebra(cl_mag, 2);
+lab    := ord * "." * s;
+X      := ReadLMFDBGamma0(GetDataFolder() * "gamma0/" * ord * "/" * lab : Single := true)[1];
+D_grp  := DejsonifyMatrix(cl_mag, X`defining_element);
+D      := M2 ! [D_grp[i][j] : i in [1..2], j in [1..2]];
+alpha, _, _ := SmithNormalFormCanonical(D, O);
+_      := LoadGamma0FP(SL2O, alpha);
+de     := SL2O`Gamma0fpDict[alpha];
+PSigma := SL2O`SL2ToPSL2FP(de["inclusion"](de["group"]));
+T_mat  := de["right_transversal_matrix"];
+
+MS := ModularSymbols(PSigma, SL2O
+    : Gamma0DefiningMatrix := alpha, CosetReps := T_mat, UseFareyCache := false);
+Mq := MS`Manin;
+rk := TorsionFreeRank(Mq);
+inv := [d : d in Invariants(Mq) | d ne 0];
+nc := #Cusps(SL2O, PSigma : Gamma0DefiningMatrix := alpha, CosetReps := T_mat);
+_, b1 := RelativeH1(SL2O, PSigma : Gamma0DefiningMatrix := alpha, CosetReps := T_mat);
+ident := rk eq b1 + nc - 1;
+
+rk2 := "-"; same2 := "-";
+if v2 eq "1" then
+    // farey_cycles_v2 now stops on the relator-row certificate. Clear the
+    // cached module so the second call recomputes.
+    d := SL2O`Gamma0fpDict[alpha];
+    if "modular_symbols" in Keys(d) then Remove(~d, "modular_symbols"); end if;
+    SL2O`Gamma0fpDict[alpha] := d;
+    MS2 := ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2",
+        Gamma0DefiningMatrix := alpha, CosetReps := T_mat, UseFareyCache := false);
+    rk2 := TorsionFreeRank(MS2`Manin);
+    same2 := Invariants(MS2`Manin) eq Invariants(Mq);
+end if;
+
+pr := func<x | x cmpeq None() select "None" else x>;
+printf "ROW %o | %o | %o | %o | %o | %o | %o | %o | %o | %o | %o | %o | %.1o\n",
+    lab, #T_mat, pr(X`homological_rank), pr(X`manin_rank), pr(X`num_cusps),
+    rk, inv, nc, b1, ident, rk2, same2, Realtime(t0);
+quit;

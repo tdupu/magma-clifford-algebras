@@ -616,12 +616,12 @@ intrinsic ModularSymbols(SL2O::GrpPSL2Cliff,PSigma::GrpFP)->ModSymCliff
 end intrinsic;
 
 //#############################
-intrinsic ModularSymbols(Gammaquo::GrpFP,PSL2O::GrpPSL2Cliff : Method:="farey_cycles_v2", CycleSampleSize:=1000,
+intrinsic ModularSymbols(Gammaquo::GrpFP,PSL2O::GrpPSL2Cliff : Method:="relators", CycleSampleSize:=1000,
         ActionPercentage:=0.3, NumRels:=10000, Len:=20, CosetMethod:="fp_group", Scramble:=false, TorsionReps := [], TorsionPaths := [], TorsionPathMats := [], FareyDepth:=8,
         Gamma0DefiningMatrix := false, CosetReps := [], GetRep := false, HomologicalRank := -1,
         UseFareyCache := true) -> ModSymCliff
 //#############################
-{FAST PATH: after LoadGamma0FP(SL2O, alpha), call ModularSymbols(PSigma, SL2O : gamma0_defining_matrix := alpha_can, right_transversal := SL2O`Gamma0fpDict[alpha_can]["right_transversal_matrix"]); skips Todd-Coxeter, caches result at gamma0fp_dict[alpha_can]["modular_symbols"]. SLOW PATH: just ModularSymbols(PSigma, SL2O) for arbitrary subgroups. Computes Manin symbols for a finite-index Gammaquo of PSL2(O). Default method "farey_cycles_v2" (only fast+correct). Correctness: rank Manin(PSigma) = homological_rank(PSigma) + #Cusps(SL2O, PSigma) - 1. Parameters: method -- relation method. cycle_sample_size, action_percentage -- "random_sample" only (deprecated). num_rels, len -- dead. coset_method -- only "fp_group" implemented. scramble -- dangerous. torsion_reps, torsion_paths, torsion_path_mats -- for unimplemented method "torsion". gamma0_defining_matrix -- AlgMatElt alpha enabling #170 acceleration; pairs with right_transversal. right_transversal -- SeqEnum[AlgMatElt] populated by load_Gamma0_fp; skips RightTransversal (no certification; use is_right_transversal externally). get_rep -- UserProgram coset-rep override, requires right_transversal. homological_rank -- optional corrected H1 rank; when >= 0, farey_cycles_v2 uses it instead of recomputing relative_h1. use_farey_cache -- reuse the Farey graph cached on PSL2O`FareyGraphCache (#323); set false to force a from-scratch build, e.g. when investigating a rank defect.}
+{FAST PATH: after LoadGamma0FP(SL2O, alpha), call ModularSymbols(PSigma, SL2O : gamma0_defining_matrix := alpha_can, right_transversal := SL2O`Gamma0fpDict[alpha_can]["right_transversal_matrix"]); skips Todd-Coxeter, caches result at gamma0fp_dict[alpha_can]["modular_symbols"]. SLOW PATH: just ModularSymbols(PSigma, SL2O) for arbitrary subgroups. Computes Manin symbols for a finite-index Gammaquo of PSL2(O). Default method "relators": the bounded complete relation set, one row per (coset, relator of FPGroup(PSL2O)) and per (coset, generator of Stab(infinity)); it presents the Manin module integrally with no search depth and no rank target (needs exactly one generator of FPGroup(PSL2O) moving infinity, sending it to 0). Method "farey_cycles_v2" searches the Farey graph and stops when those rows are implied (stop certificate), adding them itself if FareyDepth is reached first. Consequence (not an input): rank Manin(PSigma) = b_1(X) + #Cusps(SL2O, PSigma) - 1 with b_1(X) the rank from RelativeH1. Parameters: method -- relation method. cycle_sample_size, action_percentage -- "random_sample" only (deprecated). num_rels, len -- dead. coset_method -- only "fp_group" implemented. scramble -- dangerous. torsion_reps, torsion_paths, torsion_path_mats -- for unimplemented method "torsion". gamma0_defining_matrix -- AlgMatElt alpha enabling #170 acceleration; pairs with right_transversal. right_transversal -- SeqEnum[AlgMatElt] populated by load_Gamma0_fp; skips RightTransversal (no certification; use is_right_transversal externally). get_rep -- UserProgram coset-rep override, requires right_transversal. homological_rank -- accepted for compatibility and ignored (no method uses a rank target). use_farey_cache -- reuse the Farey graph cached on PSL2O`FareyGraphCache (#323); set false to force a from-scratch build, e.g. when investigating a rank defect.}
 
 /*
 ================================================================================
@@ -718,15 +718,29 @@ RELATION METHODS -- STATUS
   the multigraph collapse bug in get_farey_graph (GitHub #multigraph, unfixed
   as of 2026-04-23) may be responsible.  Being superseded by "farey_cycles_v2".
 
-"farey_cycles_v2"  (CURRENT DEFAULT)
+"relators"  (CURRENT DEFAULT, 2026-12-06)
+  The bounded complete relation set.  For every coset Gamma' R_i and every
+  relator w of FPGroup(PSL2O) (and every generator word of Stab(infinity)),
+  one row: the closed path of w started at that coset, read off on the
+  letters S^{+-1} of the unique generator S moving infinity.  At most
+  index * (#relators + #stab words) rows; no depth, no rank target.
+  Completeness: Lean, kolchin:~/lean/manin-bound-2026-12-06 (the rows
+  r.p over coset reps r and polygons p plus the Gamma'-action relations
+  give all relations) together with the Fox-calculus statement that the
+  relator paths generate the cycles of the Farey graph over Z[Gamma]
+  (hecke:ai/2026-12-06-manin-relations-sufficiency, Theorem A).
+
+"farey_cycles_v2"  (default until 2026-12-06)
   Uses Adam Logan's "expands at infinity" mesh (farey_next_mesh) together
   with an incremental spanning-tree cycle basis (expand_tree, new_cycles).
   Local helpers mat_to_free, update_farey_edge, get_farey_matrix, cycle_to_rel
   are defined inside the intrinsic and capture the enclosing scope.
   Optional torsion relations are prepended when torsion_reps is non-empty.
   The iteration depth is controlled by the farey_depth parameter (default 8).
-  The expansion is adaptive: it stops as soon as the corank reaches the target
-  Manin rank, so farey_depth is only a cap.  The old default 4 was too shallow
+  The expansion stops as soon as every row of the "relators" set is zero in
+  the current quotient (stop certificate; before 2026-12-06 it stopped at an
+  externally supplied corank target, which reproduced wrong stored targets).
+  If farey_depth is reached first, the relator rows are added.  The old default 4 was too shallow
   for e.g. Gamma0(23) over Z[i] (index 530), which needs depth 5 and silently
   returned rank 4 instead of 3 at depth 4.
   The Farey graph itself depends only on PSL2O and the depth, never on
@@ -1459,8 +1473,115 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
     
     */
     
+    //----------------------------------------------------
+    //------- bounded complete relation set (relators) ----
+    //----------------------------------------------------
+    // Proof: kolchin:~/lean/manin-bound-2026-12-06 (Lean, no sorry) proves
+    // that if the cycles of the Farey graph are the Gamma-span of finitely
+    // many polygons P, then the rows {r . p : r a coset rep, p in P} together
+    // with the Gamma'-action relations give ALL relations; with n cosets that
+    // is at most n*#P rows, so no search depth and no rank target is needed.
+    // The polygons P are the closed paths traced by the relators of
+    // FPGroup(PSL2O) and by generators of Stab(infty) (Fox calculus,
+    // hecke:ai/2026-12-06-manin-relations-sufficiency Theorem A).
+    //
+    // Concretely: let S be the unique generator moving infty, with
+    // S(infty) = 0.  Every other generator fixes infty.  For the coset
+    // xi = Gamma' h and a word w = y_1 ... y_m, walk the cosets
+    // xi_0 = xi, xi_k = xi_{k-1} y_k.  Each letter S^{+1} at step k
+    // contributes the edge {h_{k-1} infty, h_{k-1} 0} = -e_{xi_{k-1}};
+    // each letter S^{-1} contributes +e_{xi_k}.  Letters fixing infty
+    // contribute nothing (their edges are killed by the Stab(infty) rows).
+    // The row of (w, xi) is the sum of these contributions.  The rows over
+    // all relators and Stab(infty) words and all cosets present the Manin
+    // module integrally, torsion included.
+    //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    function relator_rows()
+    //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+        n_rr  := #R;
+        ng_rr := Ngens(PSL2Oquo);
+        gen_mats_rr := [FPElementToMatrix(PSL2O, PSL2Oquo.j) : j in [1..ng_rr]];
+        moving_rr := [j : j in [1..ng_rr] | gen_mats_rr[j] * infty_c ne infty_c];
+        error if not (#moving_rr eq 1),
+            "Method \"relators\" needs exactly one generator of FPGroup(PSL2O) not fixing infinity; found",
+            #moving_rr, "- use Method := \"farey_cycles_v2\"";
+        s_rr := moving_rr[1];
+        error if not (gen_mats_rr[s_rr] * infty_c eq zero_c),
+            "Method \"relators\": the generator moving infinity must send infinity to 0";
+
+        // Right action of the generators on the cosets Gamma' R_i.
+        index_rr := AssociativeArray();
+        for i in [1..n_rr] do index_rr[R[i]] := i; end for;
+        perm_rr := [[0 : i in [1..n_rr]] : j in [1..ng_rr]];
+        for j in [1..ng_rr] do
+            for i in [1..n_rr] do
+                rep_ij := GetRep(R[i] * PSL2Oquo.j);
+                if IsDefined(index_rr, rep_ij) then
+                    perm_rr[j][i] := index_rr[rep_ij];
+                else
+                    perm_rr[j][i] := Index(R, rep_ij);
+                end if;
+                error if not (perm_rr[j][i] gt 0),
+                    "Method \"relators\": coset representative not found in transversal";
+            end for;
+        end for;
+        pinv_rr := [[0 : i in [1..n_rr]] : j in [1..ng_rr]];
+        for j in [1..ng_rr] do
+            for i in [1..n_rr] do pinv_rr[j][perm_rr[j][i]] := i; end for;
+        end for;
+
+        // Words: relators of PSL2Oquo, generators of Stab(infty), and the
+        // generators fixing infty themselves (all lie in Stab(infty)).
+        words_rr := [Eltseq(LHS(r) * RHS(r)^-1) : r in Relations(PSL2Oquo)];
+        stab_words_rr := [[j] : j in [1..ng_rr] | j ne s_rr];
+        tg_rr, ug_rr := StabFP(PSL2O, infty_c);
+        stab_words_rr cat:= [Eltseq(PSL2Oquo ! g) : g in tg_rr cat ug_rr];
+
+        rows_rr := [MSfree | ];
+        for w_idx in [1..#words_rr + #stab_words_rr] do
+            is_relator := w_idx le #words_rr;
+            w := is_relator select words_rr[w_idx]
+                             else stab_words_rr[w_idx - #words_rr];
+            if #w eq 0 or s_rr notin [Abs(y) : y in w] then continue; end if;
+            for xi in [1..n_rr] do
+                coeffs := [0 : i in [1..n_rr]];
+                cur := xi;
+                for y in w do
+                    if y gt 0 then
+                        if y eq s_rr then coeffs[cur] -:= 1; end if;
+                        cur := perm_rr[y][cur];
+                    else
+                        cur := pinv_rr[-y][cur];
+                        if -y eq s_rr then coeffs[cur] +:= 1; end if;
+                    end if;
+                end for;
+                error if not ((not is_relator) or cur eq xi),
+                    "Method \"relators\": a relator does not close up on the cosets";
+                if exists{c : c in coeffs | c ne 0} then
+                    Append(~rows_rr, MSfree ! coeffs);
+                end if;
+            end for;
+        end for;
+        vprintf Clifford, 2:
+            "relators: index=%o relators=%o stab_words=%o rows=%o\n",
+            n_rr, #words_rr, #stab_words_rr, #rows_rr;
+        return rows_rr;
+    end function;
+
     relations:=[];
     
+    //----------------------------------------------------
+    //--------- relators (default; provably complete) ----
+    //----------------------------------------------------
+    if Method eq "relators" then
+        relations := relator_rows();
+        if HomologicalRank ge 0 then
+            vprintf Clifford, 1:
+                "relators: HomologicalRank=%o was supplied; it is not used (the relation set is complete)\n",
+                HomologicalRank;
+        end if;
+    end if;
+
     //----------------------------------------------------
     //---------------random sample ----------------------
     //----------------------------------------------------
@@ -1636,50 +1757,24 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
 
         aa := AssociativeArray();   // matrix -> generator index cache
 
-        // -- Compute corrected Manin rank target ------------------------------
-        // Issue #185: forward gamma0_defining_matrix / right_transversal so
-        // these internal Cusps() and relative_h1 calls hit the gamma0fp_dict
-        // cache populated by the prior fast-path call in make_gamma0_ranks,
-        // bypassing the slow Transversal that crashes Magma on large fresh
-        // composite-pdet entries (e.g. 2.1.m4...12.4).
-        cusp_reps_fv2        := Cusps(PSL2O, Gammaquo
-            : Gamma0DefiningMatrix := Gamma0DefiningMatrix,
-              CosetReps := CosetReps); //could be cached.
-        num_cusps_fv2        := #cusp_reps_fv2;
-
+        // -- Stopping certificate (no external rank target) --------------------
+        // The search stops as soon as every row of the bounded complete
+        // relation set (relator_rows) is zero in the current quotient: by
+        // ManinBound.stop_certificate (kolchin:~/lean/manin-bound-2026-12-06)
+        // the relations found so far then generate all relations, provided
+        // they are all valid (true for the default families; NOT for the
+        // opt-in TorsionReps orbit block, which can be invalid).
+        // HomologicalRank is no longer used as a stopping target.
+        cert_rows_fv2 := relator_rows();
+        function fv2_certified(rels)
+            Q_c, q_c := quo<MSfree | Set(rels)>;
+            return forall{v : v in cert_rows_fv2 | q_c(v) eq Q_c ! 0};
+        end function;
         if HomologicalRank ge 0 then
-            homology_rank_fv2 := HomologicalRank;
-            vprintf Clifford, 2:
-                "fv2: using caller-supplied homological_rank=%o\n",
-                homology_rank_fv2;
-        else
-            used_cached_hrank := false;
-            if not (Gamma0DefiningMatrix cmpeq false) and
-               assigned PSL2O`Gamma0fpDict
-            then
-                alpha_rank_can, _, _ := SmithNormalFormCanonical(Gamma0DefiningMatrix, O);
-                if Gamma0DefiningMatrix in Keys(PSL2O`Gamma0fpDict) or
-                   alpha_rank_can in Keys(PSL2O`Gamma0fpDict)
-                then
-                    alpha_rank_key := Gamma0FPDictKey(PSL2O, Gamma0DefiningMatrix);
-                    d_rank_read := PSL2O`Gamma0fpDict[alpha_rank_key];
-                    if "homological_rank" in Keys(d_rank_read) then
-                        homology_rank_fv2 := d_rank_read["homological_rank"];
-                        used_cached_hrank := true;
-                        vprintf Clifford, 2:
-                            "fv2: using cached homological_rank=%o\n",
-                            homology_rank_fv2;
-                    end if;
-                end if;
-            end if;
-
-            if not used_cached_hrank then
-                _, homology_rank_fv2 := RelativeH1(PSL2O, Gammaquo
-                    : Gamma0DefiningMatrix := Gamma0DefiningMatrix,
-                      CosetReps := CosetReps);
-            end if;
+            vprintf Clifford, 1:
+                "fv2: HomologicalRank=%o was supplied; it is not used as a stopping target\n",
+                HomologicalRank;
         end if;
-        manin_rank_fv2       := homology_rank_fv2 + num_cusps_fv2 - 1;
 
         // -- Torsion relations (opt-in via torsion_reps parameter) -------------
         // Pass torsion_reps / torsion_path_mats explicitly to add torsion-orbit
@@ -1809,8 +1904,9 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         end for;
 
         corank_fv2 := TorsionFreeRank(quo<MSfree | Set(relations)>);
-        vprintf Clifford, 2: "fv2: corank_after_explicit=%o target=%o\n",
-            corank_fv2, manin_rank_fv2;
+        certified_fv2 := fv2_certified(relations);
+        vprintf Clifford, 2: "fv2: corank_after_explicit=%o certified=%o\n",
+            corank_fv2, certified_fv2;
 
         // -- Farey graph initialisation (cached on PSL2O, issue #323) ---------
         //
@@ -1864,7 +1960,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         // would run also keeps warm == cold: the from-scratch path adds no
         // cycle relations in that case either.
         if UseFareyCache and #cached_depths gt 0 and
-           corank_fv2 gt manin_rank_fv2
+           not certified_fv2
         then
             restored_depth := Maximum(cached_depths);
             iter_fv2       := restored_depth;
@@ -1883,9 +1979,10 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             end for;
             G_old_f    := G_f;
             corank_fv2 := TorsionFreeRank(quo<MSfree | Set(relations)>);
+            certified_fv2 := fv2_certified(relations);
             vprintf Clifford, 2:
-                "fv2: corank_after_cached_cycles=%o target=%o\n",
-                corank_fv2, manin_rank_fv2;
+                "fv2: corank_after_cached_cycles=%o certified=%o\n",
+                corank_fv2, certified_fv2;
         else
             restored_depth := -1;
             cusp_set_f    := {@ infty_c @};
@@ -1908,10 +2005,10 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         // >= farey_depth we must run ZERO further expansions, which a trailing
         // break cannot express.  For a from-scratch run (iter_fv2 = 0) this is
         // exactly equivalent to the old trailing break.
-        while corank_fv2 gt manin_rank_fv2 and iter_fv2 lt FareyDepth do //stops once we achieve the expected manin rank based of homological rank computation
+        while not certified_fv2 and iter_fv2 lt FareyDepth do // stops once the relator rows are implied (stop certificate)
             vprintf Clifford, 2:
-                "fv2: iter=%o starting mesh expansion vertices=%o relations=%o corank=%o target=%o\n",
-                iter_fv2 + 1, #Vertices(G_f), #relations, corank_fv2, manin_rank_fv2;
+                "fv2: iter=%o starting mesh expansion vertices=%o relations=%o corank=%o\n",
+                iter_fv2 + 1, #Vertices(G_f), #relations, corank_fv2;
             mesh     := FareyNextMesh(PSL2O, mesh);
             new_elts := {@ x[1] : x in mesh[#mesh] @};
             vprintf Clifford, 2:
@@ -1946,14 +2043,19 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             G_old_f    := G_f;
             T_f        := T_new_f;
             corank_fv2 := TorsionFreeRank(quo<MSfree | Set(relations)>);
+            certified_fv2 := fv2_certified(relations);
             iter_fv2  +:= 1;
-            vprintf Clifford, 2: "fv2: iter=%o corank=%o target=%o\n",
-                iter_fv2, corank_fv2, manin_rank_fv2;
+            vprintf Clifford, 2: "fv2: iter=%o corank=%o certified=%o\n",
+                iter_fv2, corank_fv2, certified_fv2;
         end while;
-        if corank_fv2 gt manin_rank_fv2 then
+        if not certified_fv2 then
+            // The Farey search did not reach the certified depth within
+            // FareyDepth.  Add the complete relation set so the returned
+            // module is still correct, and say so.
             vprintf Clifford, 1:
-                "fv2: WARNING farey_depth=%o exhausted with corank=%o > target=%o; Manin rank is an over-count\n",
-                FareyDepth, corank_fv2, manin_rank_fv2;
+                "fv2: farey_depth=%o reached before the stop certificate (corank=%o); adding the relator rows\n",
+                FareyDepth, corank_fv2;
+            relations cat:= cert_rows_fv2;
         end if;
 
         // Publish the state we reached so the next subgroup of this PSL2O can
