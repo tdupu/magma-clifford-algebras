@@ -1,0 +1,95 @@
+// test-modsym-space-interface.mag
+//
+// The Magma-style space interface of ModSymCliff (Dimension, NumberOfCusps,
+// BoundaryMap, CuspidalSubspace, IsCuspidal, HeckeOperator), checked against
+// values that the package computes in other ways: Rank(MS), Cusps(SL2O,
+// PSigma) and the second value of RelativeH1(SL2O, PSigma).
+//
+// Run from test/:  magma test-modsym-space-interface.mag
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../hecke.spec");
+SetLMFDBRootFolder("../");
+SetVerbose("Clifford", 0);
+
+procedure check_space(SL2O, PSigma, MS, name)
+    A := MS;
+    assert IsAmbientSpace(A);
+    assert AmbientSpace(A) cmpeq A;
+    assert Dimension(A) eq Rank(A);
+
+    csps := Cusps(SL2O, PSigma);
+    assert NumberOfCusps(A) eq #csps;
+
+    _, b1 := RelativeH1(SL2O, PSigma);
+    C := CuspidalSubspace(A);
+    assert not IsAmbientSpace(C);
+    assert AmbientSpace(C) cmpeq A;
+    assert Dimension(C) eq b1;
+    assert IsCuspidal(C);
+    assert IsCuspidal(A) eq (NumberOfCusps(A) eq 1);
+    assert VectorSpace(CuspidalSubspace(C)) eq VectorSpace(C);
+
+    // Boundary: the image is the degree-zero part, so the rank formula holds.
+    B := BoundaryMap(A);
+    assert Ncols(B) eq NumberOfCusps(A);
+    assert Rank(B) eq NumberOfCusps(A) - 1;
+    assert IsZero(BoundaryMap(C));
+    assert Dimension(A) eq Dimension(C) + NumberOfCusps(A) - 1;
+
+    printf "%o: dim=%o cusps=%o b1=%o OK\n", name, Dimension(A),
+        NumberOfCusps(A), Dimension(C);
+end procedure;
+
+// --- 1. Gaussian order, Gamma0(diag(3,1)), fast transversal path ---
+SL2O   := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+cl_mag := MagmaAlgebra(CliffAlgebra(CliffordOrder(SL2O)));
+M2     := MatrixAlgebra(cl_mag, 2);
+alpha3 := M2 ! [cl_mag | 3, 0, 0, 1];
+_, _, _ := Gamma0FP(SL2O, alpha3);
+de     := SL2O`Gamma0fpDict[alpha3];
+PSigma := SL2O`SL2ToPSL2FP(de["inclusion"](de["group"]));
+MS     := ModularSymbols(PSigma, SL2O
+    : Gamma0DefiningMatrix := alpha3,
+      CosetReps := de["right_transversal_matrix"]);
+check_space(SL2O, PSigma, MS, "2.1 Gamma0(3)");
+
+// Hecke operators on the ambient space agree with HeckeMatrixTf.
+alpha5 := M2 ! [cl_mag | 5, 0, 0, 1];
+assert HeckeOperator(MS, alpha5) eq
+       ChangeRing(HeckeMatrixTf(MS, alpha5), Q);
+
+// --- 2. Hurwitz order, the index-18 subgroup (not a Gamma0), slow path ---
+cl   := CliffAlgebra(3, Q);
+O    := GetMaximalOrders(cl)[1];
+SL2H := CliffordBianchiGroup(O);
+li   := LowIndexSubgroups(SL2H`PSL2FPGroup, 20);
+H18  := [H : H in li | 0 in AQInvariants(H)][1];
+MS18 := ModularSymbols(H18, SL2H);
+check_space(SL2H, H18, MS18, "3.1_1 index 18");
+
+// --- 3. Positive b1: 2.7 order, Gamma0 label ...12.2 (b1 = 1) ---
+SL2O7 := CliffordBianchiGroup("2.7.m7.28.14.1.7.7.1.1");
+G, f  := LoadGamma0FPFromLabel(SL2O7, "2.7.m7.28.14.1.7.7.1.1.12.2");
+PS7   := SL2O7`SL2ToPSL2FP(f(G));
+MS7   := ModularSymbols(PS7, SL2O7);
+check_space(SL2O7, PS7, MS7, "2.7 Gamma0 12.2");
+
+// The cuspidal subspace is invariant under Hecke operators of prime
+// pseudodeterminant 5, and its characteristic polynomial divides that of
+// the ambient space.
+O7 := CliffordOrder(SL2O7);
+C7 := CuspidalSubspace(MS7);
+alphas := SNFsUpTo(O7, 5)[5];
+for alpha in alphas do
+    Ta := HeckeOperator(MS7, alpha);
+    Tc := HeckeOperator(C7, alpha);
+    assert Nrows(Tc) eq Dimension(C7);
+    assert IsDivisibleBy(CharacteristicPolynomial(Ta),
+                         CharacteristicPolynomial(Tc));
+end for;
+printf "2.7 Gamma0 12.2: %o Hecke operators preserve the cuspidal subspace\n",
+    #alphas;
+
+print "test-modsym-space-interface.mag: OK";
+quit;

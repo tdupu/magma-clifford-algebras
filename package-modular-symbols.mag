@@ -2397,8 +2397,11 @@ end intrinsic;
 intrinsic Print(MS::ModSymCliff)
 //#############################
 {}
-
-    printf "Modular symbols for the group %o inside %o \n",MS`FiniteIndexSubgroupFP,MS`Psl2o;
+    if not IsAmbientSpace(MS) then
+        printf "Subspace of dimension %o of ", Dimension(MS);
+    end if;
+    A := AmbientSpace(MS);
+    printf "Modular symbols for the group %o inside %o \n",A`FiniteIndexSubgroupFP,A`Psl2o;
 
 end intrinsic;
 
@@ -4330,4 +4333,185 @@ intrinsic GaussianSymbolRowsCertificate(B::GrpAb, full_rows::SeqEnum,
 {Check both integral row-lattice inclusions against a certified complete row
 set on the ordered free abelian group B. Return missing and extra indices.}
     return GaussianRowsCertificate(B, full_rows, returned_rows);
+end intrinsic;
+
+//==========================================================================
+// Space interface in the style of Magma's ModSym and ModFrmBianchi:
+// IsAmbientSpace, AmbientSpace, VectorSpace, Dimension, NumberOfCusps,
+// BoundaryMap, CuspidalSubspace, IsCuspidal, HeckeOperator.
+//
+// A subspace is a ModSymCliff with AmbientModSym assigned. Its vectors are
+// rows over Q in the coordinates of ManinSymbolsTf(AmbientSpace(MS)).
+//==========================================================================
+
+declare attributes ModSymCliff: AmbientModSym, SubspaceVS, CuspClassOfCoset,
+    NumCuspClasses, BoundaryMatrix, CuspidalSubspaceCache;
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function modsym_subspace(A, V)
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+    S := New(ModSymCliff);
+    S`AmbientModSym := A;
+    S`SubspaceVS := V;
+    return S;
+end function;
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function coset_index(MS, g)
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+// The index i such that g lies in the right coset of R[i].
+    v := Eltseq(MS`QuoToFree[MS`RightTransversalMap(g)]);
+    i := Index(v, 1);
+    assert i gt 0 and &+[Abs(x) : x in v] eq 1;
+    return i;
+end function;
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function cusp_classes(MS)
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+// The cusp classes of the subgroup are the double cosets
+// PSigma \ PSL2(O) / Stab(infty), so they are the orbits of Stab(infty)
+// acting on the right cosets by right multiplication. Returns the number
+// of classes and, for each coset rep R[i], the class of R[i](infty).
+    if not assigned MS`CuspClassOfCoset then
+        R := MS`RightTransversal;
+        n := #R;
+        sl2_infty, stab_to_psl2 := StabilizerInfty(MS`Psl2o);
+        hs := [stab_to_psl2(sl2_infty.k) : k in [1..Ngens(sl2_infty)]];
+        Sn := Sym(n);
+        perms := [Sn ! [coset_index(MS, R[i] * h) : i in [1..n]] : h in hs];
+        orbs := Orbits(sub<Sn | perms>);
+        orbs := Sort([Sort(SetToSequence(o)) : o in orbs]);
+        cls := [0 : i in [1..n]];
+        for k in [1..#orbs] do
+            for i in orbs[k] do
+                cls[i] := k;
+            end for;
+        end for;
+        MS`CuspClassOfCoset := cls;
+        MS`NumCuspClasses := #orbs;
+    end if;
+    return MS`NumCuspClasses, MS`CuspClassOfCoset;
+end function;
+
+//##########################
+intrinsic IsAmbientSpace(MS::ModSymCliff) -> BoolElt
+//##########################
+{True if MS is an ambient space of modular symbols, false if it is a
+subspace.}
+    return not assigned MS`AmbientModSym;
+end intrinsic;
+
+//##########################
+intrinsic AmbientSpace(MS::ModSymCliff) -> ModSymCliff
+//##########################
+{The ambient space of modular symbols that contains MS.}
+    return IsAmbientSpace(MS) select MS else MS`AmbientModSym;
+end intrinsic;
+
+//##########################
+intrinsic VectorSpace(MS::ModSymCliff) -> ModTupFld
+//##########################
+{The rational vector space of MS. It is a subspace of Q^d, where d is the
+rank of the torsion-free quotient of the Manin symbols of the ambient space.}
+    if IsAmbientSpace(MS) then
+        TF := ManinSymbolsTf(MS);
+        return VectorSpace(Rationals(), Ngens(TF));
+    end if;
+    return MS`SubspaceVS;
+end intrinsic;
+
+//##########################
+intrinsic Dimension(MS::ModSymCliff) -> RngIntElt
+//##########################
+{The dimension of MS over the rationals. For an ambient space this is the
+rank of its Manin symbols.}
+    return Dimension(VectorSpace(MS));
+end intrinsic;
+
+//##########################
+intrinsic NumberOfCusps(MS::ModSymCliff) -> RngIntElt
+//##########################
+{The number of cusp classes of the group of MS.}
+    c := cusp_classes(AmbientSpace(MS));
+    return c;
+end intrinsic;
+
+//##########################
+intrinsic BoundaryMap(MS::ModSymCliff) -> ModMatFldElt
+//##########################
+{The boundary map from MS to the rational vector space on the cusp classes
+of its group. Row i is the image of the i-th basis vector of VectorSpace(MS).
+The modular symbol of the coset rep g runs from g(0) to g(infinity), so
+its boundary is [g(infinity)] - [g(0)].}
+    A := AmbientSpace(MS);
+    if not assigned A`BoundaryMatrix then
+        c, cls := cusp_classes(A);
+        R := A`RightTransversal;
+        n := #R;
+        M2 := MatrixAlgebra(A`MagmaAlgebra, 2);
+        S_fp := MatrixToFPElement(A`Psl2o, M2 ! [0, -1, 1, 0]);
+        // Boundary of each generator of the free module on the cosets.
+        Q := Rationals();
+        free_rows := ZeroMatrix(Q, n, c);
+        for i in [1..n] do
+            free_rows[i, cls[i]] +:= 1;
+            j := cls[coset_index(A, R[i] * S_fp)];
+            free_rows[i, j] -:= 1;
+        end for;
+        // The Manin relations must have boundary zero.
+        for r in A`relations do
+            v := Vector(Q, Eltseq(r)) * free_rows;
+            require IsZero(v) : "a Manin relation has nonzero boundary";
+        end for;
+        TF, tf_map := ManinSymbolsTf(A);
+        q_map := A`FreeToManinMap;
+        rows := [Eltseq(Vector(Q, Eltseq((TF.k @@ tf_map) @@ q_map))
+                        * free_rows) : k in [1..Ngens(TF)]];
+        A`BoundaryMatrix := Matrix(Q, Ngens(TF), c, &cat([[Q|]] cat rows));
+    end if;
+    if IsAmbientSpace(MS) then
+        return A`BoundaryMatrix;
+    end if;
+    return BasisMatrix(VectorSpace(MS)) * A`BoundaryMatrix;
+end intrinsic;
+
+//##########################
+intrinsic CuspidalSubspace(MS::ModSymCliff) -> ModSymCliff
+//##########################
+{The cuspidal subspace of MS, the kernel of the boundary map. Its dimension
+is the first Betti number b_1(X) of the compactified quotient.}
+    A := AmbientSpace(MS);
+    if not assigned A`CuspidalSubspaceCache then
+        K := Kernel(BoundaryMap(A));
+        A`CuspidalSubspaceCache := modsym_subspace(A, K);
+    end if;
+    if IsAmbientSpace(MS) then
+        return A`CuspidalSubspaceCache;
+    end if;
+    return modsym_subspace(A,
+        VectorSpace(MS) meet VectorSpace(A`CuspidalSubspaceCache));
+end intrinsic;
+
+//##########################
+intrinsic IsCuspidal(MS::ModSymCliff) -> BoolElt
+//##########################
+{True if MS is contained in its cuspidal subspace.}
+    return VectorSpace(MS) subset VectorSpace(CuspidalSubspace(AmbientSpace(MS)));
+end intrinsic;
+
+//##########################
+intrinsic HeckeOperator(MS::ModSymCliff, alpha::AlgMatElt) -> AlgMatElt
+//##########################
+{The matrix over the rationals of the Hecke operator T(alpha) on MS, acting
+on rows in the basis of VectorSpace(MS).}
+    A := AmbientSpace(MS);
+    T := ChangeRing(HeckeMatrixTf(A, alpha), Rationals());
+    if IsAmbientSpace(MS) then
+        return T;
+    end if;
+    B := BasisMatrix(VectorSpace(MS));
+    ok, X := IsConsistent(B, B * T);
+    require ok : "the subspace is not invariant under T(alpha)";
+    return MatrixAlgebra(Rationals(), Nrows(B)) ! X;
 end intrinsic;
