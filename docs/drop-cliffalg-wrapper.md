@@ -15,6 +15,18 @@ wrapper") after the attribute test. Written by an AI agent (Claude Opus
   extended.
 - Printing does not change: `Print(x::CliffAlgElt)` already printed the
   underlying `AlgClffElt`.
+- A package intrinsic with the same name and signature as a built-in
+  replaces the built-in for every caller (tested with `Norm` and `Name`).
+  So the package must not define intrinsics on `AlgClff`/`AlgClffElt`
+  whose names Magma already uses there, or it changes Magma's own
+  behaviour.
+- Two `CliffordAlgebra(F)` calls on the same form give incomparable
+  algebras: `C1 eq C2` and `C1.2 + C2.2` fail with "Arguments have no
+  covering structure", and `C1 ! C2.2` is refused. The wrapper hides this
+  today by doing mixed arithmetic itself. Without it, the constructor must
+  return one cached instance per (base ring, squares), stored as an
+  attribute of the base ring, and arithmetic between an algebra and an
+  extension of it needs an explicit embedding map.
 
 ## Steps
 
@@ -27,15 +39,16 @@ wrapper") after the attribute test. Written by an AI agent (Claude Opus
    `BaseRing`, `Dimension`, `IsCoercible`, `'in'`), and the
    identity-only accessors (`GetAlgebra`, `GetAlgebraElt`, `CliffElt`,
    `MagmaAlgebra`, `GetMagmaElt` on the algebra).
-4. Name clashes with Magma built-ins (19 names). Where the meanings agree,
-   use Magma's. Where they differ, keep ours under a distinct name. Known
-   or suspected differences: `Norm` (Magma's is the algebra norm, ours is
-   x·x̄ — callers already use `ReducedNorm`), `Star`, `GramMatrix`,
-   `InnerProduct` (form conventions), `Extend`, `Name`/`AssignNames`.
-   Full list: `'eq'`, `'in'`, `AssignNames`, `BaseRing`, `CloseVectors`,
-   `DiagonalMatrix`, `Dimension`, `Eltseq`, `Extend`, `GramMatrix`,
-   `IdentityMatrix`, `InnerProduct`, `IsCoercible`, `Matrix`, `Name`,
-   `Norm`, `NumberOfNames`, `ScalarMatrix`, `Star`.
+4. Name clashes with Magma built-ins on `AlgClff`/`AlgClffElt` (checked
+   2026-12-06; 13 names). Magma already has `'eq'`, `'in'`, `BaseRing`,
+   `Dimension`, `Eltseq`, `DiagonalMatrix`, `ScalarMatrix`,
+   `IdentityMatrix`, `Matrix`, `Name`, `NumberOfNames`, `InnerProduct` and
+   `Norm` there. Where the meanings agree, delete ours and use Magma's.
+   Where they differ, keep ours under a distinct name: `Norm` (Magma's is
+   the algebra norm, 4 for 1 + e1; ours is x·x̄, 2) becomes `ReducedNorm`
+   at its 7 callers; `InnerProduct` (form conventions) is renamed.
+   `Star`, `GramMatrix` and `Extend` have no Magma version on `AlgClff`
+   and keep their names.
 5. Element caches (`IsVec`, `IsScalar`, `InCliffordGroup`,
    `LeftUnimodularPairs`, `RightUnimodularPairs`, …): cheap ones become
    functions; expensive ones go in an associative array on the algebra.
