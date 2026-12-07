@@ -16,7 +16,6 @@ WARNING: The indexing of CliffAlgebra(d) has changed to match the paper.
 declare verbose Clifford, 6;
 
 declare type CliffAlg[CliffAlgElt];
-declare type Cliff2x2[CliffAlgElt];
 declare attributes CliffAlg: Alg, BaseRing, Consts, Vecs, VecInds, IsVec, StarV, Star,StarCl,Gens, Gfix, LeftToVec, RightToVec, GetD, ProdsN, SizeCl, SizeMat, CuspUniv, Prime, Bar,Dim, Nm,Infty,Zn,Qn,Arity,label, IsCliffUnit, CliffLat, VecSpc, MaximalOrders, VariableNames, CuspSet;
 //star and star_cl and star_v are too many
 
@@ -31,7 +30,6 @@ declare attributes CliffAlg: Alg, BaseRing, Consts, Vecs, VecInds, IsVec, StarV,
 
 declare attributes CliffAlgElt: Parent, Elt, Seq, Alg, IsVec,LeftUnimodularPairs, RightUnimodularPairs,InCliffordGroup,IsScalar; //seq should be changed to eltseq
 
-declare attributes Cliff2x2: Alg, Mat;
 
 Z:=Integers();
 Q:=RationalField();
@@ -1706,154 +1704,6 @@ end intrinsic;
 
 
     
-//#######################
-intrinsic CliffMatrix(x:: SeqEnum[CliffAlgElt]) -> Cliff2x2
-//#######################
-{Make a matrix}
-  require #x eq 4: "need 4 entries for 2 x 2 matrix";
-  m := New(Cliff2x2);
-  m`Alg := Parent(x[1]);
-  m`Mat := Matrix(2,2,x);
-  return m;
-end intrinsic;
-
-//#######################
-intrinsic CliffMatrix(x:: SeqEnum[CliffOrdElt]) -> Cliff2x2
-//#######################
-{Make a matrix}
-  require #x eq 4: "need 4 entries for 2 x 2 matrix";
-  m := New(Cliff2x2);
-  m`Alg := CliffAlgebra(Parent(x[1]));
-  m`Mat := Matrix(2,2,x);
-  return m;
-end intrinsic;
-
-//#######################
-intrinsic CliffMatrix(X::CliffAlg,x::AlgMatElt[AlgClff]) -> Cliff2x2
-//#######################
-{Make a matrix}
-  return CliffMatrix([X!i: i in Eltseq(x)]);
-end intrinsic;
-
-//#######################
-intrinsic CliffMatrix(x::AlgMatElt[AlgClff]) -> Cliff2x2
-//#######################
-{Make a matrix}
-  cl := BaseRing(x);
-  return CliffMatrix(cl,[cl!i: i in Eltseq(x)]);
-end intrinsic;
-
-//#######################
-intrinsic Identity2x2(X::CliffAlg,x::AlgMatElt[AlgClff]) -> Cliff2x2
-//#######################
-{Make identity matrix}
-  return CliffMatrix([X|1,0,0,1]);
-end intrinsic;
-
-// unfortunately this doesn't work; is there any way around it?
-/*
-//#######################
-intrinsic '[]'(X::Cliff2x2,n::RngIntElt) -> ModTupRngElt
-//#######################
-{row of a matrix}
-  return X`Mat[n];
-end intrinsic;
-*/
-
-//#######################
-intrinsic Print(x::Cliff2x2)
-//#######################
-{print}
-  printf "%o", x`Mat;
-end intrinsic;
-
-//#######################
-intrinsic Eltseq(x::Cliff2x2) -> SeqEnum
-//#######################
-{}
-  return Eltseq(x`Mat);
-end intrinsic;
-
-//#######################
-intrinsic IsMat(m::Cliff2x2) -> BoolElt
-//#######################
-{Decide whether a matrix is a valid Clifford matrix}
-  cl := m`Alg;
-  return forall{r: r in [cl!m`Mat[1,1]*cl`StarCl(m`Mat[1,2]),cl!m`Mat[2,1]*cl`StarCl(m`Mat[2,2]),cl`StarCl(m`Mat[1,1])*cl!m`Mat[2,1],cl`StarCl(m`Mat[1,2])*cl!m`Mat[2,2]]|cl`IsVec(r)};
-end intrinsic;
-
-//#######################
-intrinsic Determinant(m::Cliff2x2) -> CliffAlgElt
-//#######################
-{Determinant of a matrix}
-  cl := m`Alg;
-  return m`Mat[1,1]*cl`StarCl(m`Mat[2,2])-m`Mat[1,2]*cl`StarCl(m`Mat[2,1]);
-end intrinsic;
-
-//#######################
-intrinsic 'eq'(m::Cliff2x2, n::Cliff2x2) -> BoolElt
-//#######################
-{equality}
-  return forall{i: i,j in [1,2]|m`Mat[i,j] eq n`Mat[i,j]};
-end intrinsic;
-
-//#######################
-intrinsic '+'(m::Cliff2x2, n::Cliff2x2) -> Cliff2x2
-//#######################
-{Sum of matrices}
-  cl := m`Alg;
-  return CliffMatrix(cl,m`Mat+n`Mat);
-end intrinsic;
-
-//#######################
-intrinsic '-'(m::Cliff2x2, n::Cliff2x2) -> Cliff2x2
-//#######################
-{Difference of matrices}
-  cl := m`Alg;
-  return CliffMatrix(cl,m`Mat-n`Mat);
-end intrinsic;
-
-//#######################
-intrinsic '-'(m::Cliff2x2) -> Cliff2x2
-//#######################
-{Negative of a matrix}
-  cl := m`Alg;
-  return CliffMatrix(cl,-m`Mat);
-end intrinsic;
-
-//#######################
-intrinsic '*'(m::Cliff2x2, n::Cliff2x2) -> Cliff2x2
-//#######################
-{Product of matrices}
-  cl := m`Alg;
-  return CliffMatrix(cl,m`Mat*n`Mat);
-end intrinsic;
-
-//#######################
-intrinsic '^'(m::Cliff2x2, n::RngIntElt) -> Cliff2x2
-//#######################
-{Power of matrices}
-  cl := m`Alg;
-  if n lt 0 then
-    return CliffMatrix(cl,(m`Mat^-1)^(-n));
-  elif n eq 0 then
-    return CliffMatrix([m`Alg|1,0,0,1]);
-  else
-    return CliffMatrix(cl,m`Mat^n);
-  end if;
-end intrinsic;
-
-
-/*
-Attach("package-cliff.mag");
-Attach("package-cusp.mag");
-cl := CliffAlgebra(3,Q);
-assert cl eq CliffAlgebra([-1,-1,-1],Q);
-assert ReducedNorm(cl.2) eq 1;
-m1 := CliffMatrix([cl|0,cl.2,cl.2,0]);
-m2 := CliffMatrix([cl|1,cl.3,cl.3,0]);
-assert IsMat(m1) and IsMat(m2);
-*/
 
 //#######################################
 intrinsic RandomRational( :Bound:=1000)->RngElt
