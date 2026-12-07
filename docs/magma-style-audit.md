@@ -129,3 +129,21 @@ Then the rank formula reads like the classical one:
    with the existing values (`Rank`, `RelativeH1`, cusp counts).
 5. Separate what ships from what stays, following the boundary table.
 6. Rewrite the README tests against the final names.
+
+## 7. Decisions recorded 2026-12-06 (Taylor)
+
+| # | Decision |
+|---|---|
+| 1 | Modular symbols ship. |
+| 2 | `CliffAlg`: test whether its attributes (including the per-element ones) can live on Magma's `AlgClff`, so the wrapper can be dropped. Decide after the test. |
+| 3 | Delete `Cliff2x2` ("never used"); use `AlgMatElt`. |
+| 4 | Hyperbolic types join the `SpcHyp` family: `SpcHypPol`, `SpcHypPolt`, `SpcHypCpx`, `SpcHypFundDom`. |
+| 5 | Rebuild the cohomology package on Magma's `ModCpx`; drop `RatChainComplex`, `RatCohQuot`, `RatCohMap`. |
+| 6 | Eigenspace decomposition is `Decomposition(MS, bound)`, returning subspaces; `NewformDecomposition` once `NewSubspace` exists. |
+| 7 | The storage layer ships, styled as a Magma database (`DB`). Design still to be proposed. |
+
+Known defect (Taylor, 2026-12-06): the Manin symbols still do not get
+enough relations, so the Manin rank can be too large. The modular
+symbols obtained from abelianizations (`RelativeH1`) are reliable.
+`CuspidalSubspace`, `Dimension` and `BoundaryMap` are built on the Manin
+module and inherit this defect until it is fixed.
