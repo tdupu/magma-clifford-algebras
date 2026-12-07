@@ -63,8 +63,13 @@ for i in [1..#rep_mats] do
 end for;
 
 // --- Farey graph cache on GrpPSL2Cliff (#323) ---
-// Every call above went through method "farey_cycles_v2", which caches the
-// Farey graph on SL2O keyed by expansion depth.  Fails if nothing was written.
+// The calls above use the default method "relators" (the bounded complete
+// relation set), which builds no Farey graph.  Method "farey_cycles_v2"
+// caches the Farey graph on SL2O keyed by expansion depth, and must give the
+// same module.  Fails if nothing was written.
+MS_v2 := ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2");
+assert Ngens(ManinSymbolsTf(MS_v2)) eq rk;
+assert Invariants(ManinSymbols(MS_v2)) eq Invariants(ManinSymbols(MS));
 assert assigned SL2O`FareyGraphCache;
 farey_depths := [k : k in Keys(SL2O`FareyGraphCache)];
 assert #farey_depths ge 1;
@@ -75,11 +80,11 @@ assert forall{k : k in farey_depths | #SL2O`FareyGraphCache[k] eq 6};
 // with the cached runs above.  This fails if the restored cycle basis is
 // re-expressed in the subgroup's free module incorrectly, or if the depth
 // bookkeeping lets the cached path stop short of the depth it needs.
-MS_nocache := ModularSymbols(PSigma, SL2O : UseFareyCache := false);
+MS_nocache := ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2", UseFareyCache := false);
 assert Ngens(ManinSymbolsTf(MS_nocache)) eq rk;
 
 // ...and the cached path, run again against a now-warm cache, agrees too.
-MS_warm := ModularSymbols(PSigma, SL2O);
+MS_warm := ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2");
 assert Ngens(ManinSymbolsTf(MS_warm)) eq rk;
 
 // farey_depth must remain an UPPER BOUND on the depth actually used, so that
@@ -89,9 +94,9 @@ assert Ngens(ManinSymbolsTf(MS_warm)) eq rk;
 // graph.  Mixed depths, ascending then descending, one session:
 for d in [1, 2, 3, 4, 3, 2, 1] do
     r_warm := Ngens(ManinSymbolsTf(
-        ModularSymbols(PSigma, SL2O : FareyDepth := d)));
+        ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2", FareyDepth := d)));
     r_cold := Ngens(ManinSymbolsTf(
-        ModularSymbols(PSigma, SL2O : FareyDepth := d,
+        ModularSymbols(PSigma, SL2O : Method := "farey_cycles_v2", FareyDepth := d,
                                        UseFareyCache := false)));
     assert r_warm eq r_cold;
 end for;

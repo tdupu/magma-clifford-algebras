@@ -34,15 +34,20 @@ SL2O := CliffordBianchiGroup(order_label);
 O    := CliffordOrder(SL2O);
 cl   := CliffAlgebra(O);
 
-// Level diag(-6,-2).  Converges at depth 2 (rank 1) and not at depth 1
-// (rank 2), so depth genuinely changes the answer here -- which is what makes
-// the mixed-depth session a real test and not a vacuous one.
+// Level diag(-6,-2) (label ...12.2).  Before 2026-12-06 the search stopped at
+// a rank target and the answer depended on the depth (rank 2 at depth 1,
+// rank 1 at depth 2).  farey_cycles_v2 now stops on the relator-row
+// certificate and adds those rows itself when farey_depth runs out, so the
+// answer must be the same at every depth and equal to the default method
+// "relators" (rank 1 = b_1 0 + 2 cusps - 1).  The mixed-depth session below
+// still checks that the cache changes the cost, not the answer.
 D := Matrix(2, 2, [cl ! [-6,0], cl ! [0,0], cl ! [0,0], cl ! [-2,0]]);
 Sig, incl := Gamma0FP(SL2O, D : Redo := true);
 PS := SL2O`SL2ToPSL2FP(incl(Sig));
 
 rank_at := function(d, use_cache)
-    MS := ModularSymbols(PS, SL2O : FareyDepth := d, UseFareyCache := use_cache);
+    MS := ModularSymbols(PS, SL2O : Method := "farey_cycles_v2",
+        FareyDepth := d, UseFareyCache := use_cache);
     return Ngens(ManinSymbolsTf(MS));
 end function;
 
@@ -52,9 +57,9 @@ cold := AssociativeArray();
 for d in [1, 2, 3, 4] do
     cold[d] := rank_at(d, false);
 end for;
-assert cold[1] ne cold[2];   // the case is depth-sensitive; if this ever stops
-                             // holding, pick another level -- the test below
-                             // would otherwise pass vacuously.
+rank_rel := Ngens(ManinSymbolsTf(ModularSymbols(PS, SL2O)));
+assert rank_rel eq 1;
+assert forall{d : d in [1, 2, 3, 4] | cold[d] eq rank_rel};
 
 // Now the mixed-depth session, cache ON throughout.  Ascending first, then
 // DESCENDING -- the descent is the direction that exposed the defect.
