@@ -28,17 +28,33 @@ Packages that stay in hecke: `IO`, `LMFDB`, `database`, `textfiles`,
 `Load*`/`Save*`/`Write*`/`Read*` intrinsics and the dispatch tools. None
 of them belongs in Magma, so they are outside this audit.
 
-**Decision 1: modular symbols.** In the Phase 1 table only 15 names from
+**Decision 1: modular symbols — decided 2026-12-06: they ship.** Taylor:
+"Yes, ship them." This replaces the Phase 1 placement of
+`package-modular-symbols.mag` in STAY. Background: in the Phase 1 table only 15 names from
 `package-modular-symbols.mag` ship. Magma's classical (`ModSym`) and
 Bianchi (`ModFrmBianchi`) classes are exactly the modular-symbols layer,
 so for inclusion in Magma, `ModSymCliff`, its Hecke operators and the
-spaces below should probably ship too. That package currently calls
+spaces below ship too. That package currently calls
 `System` once and reads LMFDB data in 3 places, so it needs those parts
 split out.
 
-Other shipping code that Magma would not accept as is:
-`package-polyhedra.mag` calls Python (`python/optimize.py`, the
-deprecated SOCP path) through `System`.
+**Python removed (2026-12-06).** `SOCPMax` in `package-polyhedra.mag` was
+the only Python call (`System("python magma/python/optimize.py ...")`, the
+deprecated SOCP path). It had no callers. Taylor: "Delete that call to
+python." The intrinsic and `python/optimize.py` are deleted.
+
+**Decision 7: caching — decided 2026-12-06: the storage layer ships,
+restyled as a Magma database.** Taylor: "We definitely want to cache stuff
+like magma does with certain databases. Some of these computations will be
+useless if we don't. So just make it look like that as much as possible."
+This replaces the Phase 1 placement of the LMFDB/IO layer in STAY. Magma's
+pattern (`CremonaDatabase()`, `SmallGroupDatabase()`): a constructor
+returns a database object of type `DB`; it is queried with intrinsics such
+as `EllipticCurve(D, label)`, `EllipticCurves(D, N)`, `#D`,
+`ConductorRange(D)`; the data files live under `GetLibraryRoot()`. The
+design of the Clifford-Bianchi database (constructor, query intrinsics,
+where computed results are written) is still to be proposed. The hecke-only
+parts (dispatch, Postgres, LMFDB website export) stay in hecke.
 
 ## 2. Type names
 
