@@ -135,7 +135,8 @@ Then the rank formula reads like the classical one:
 | # | Decision |
 |---|---|
 | 1 | Modular symbols ship. |
-| 2 | `CliffAlg`: test whether its attributes (including the per-element ones) can live on Magma's `AlgClff`, so the wrapper can be dropped. Decide after the test. |
+| 2 | `CliffAlg`: test whether its attributes (including the per-element ones) can live on Magma's `AlgClff`, so the wrapper can be dropped. Decide after the test. **Test result (2026-12-06):** attributes declared on `AlgClff` work; they persist and are reachable as `Parent(x)`. Attributes on elements are refused ("Can only declare attributes for structures"), so the 9 `CliffAlgElt` caches (`IsVec`, `IsScalar`, `InCliffordGroup`, `LeftUnimodularPairs`, `RightUnimodularPairs`, …) must become functions or an associative array on the algebra. |
+| 3 (done) | `Cliff2x2` and its 16 intrinsics deleted, with `scripts/stabilizer.mag`. |
 | 3 | Delete `Cliff2x2` ("never used"); use `AlgMatElt`. |
 | 4 | Hyperbolic types join the `SpcHyp` family: `SpcHypPol`, `SpcHypPolt`, `SpcHypCpx`, `SpcHypFundDom`. |
 | 5 | Rebuild the cohomology package on Magma's `ModCpx`; drop `RatChainComplex`, `RatCohQuot`, `RatCohMap`. |
