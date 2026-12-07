@@ -58,3 +58,35 @@ wrapper") after the attribute test. Written by an AI agent (Claude Opus
    Clifford algebra into an extension (`IsExtension`).
 8. Gate: the full test suite (`test/run-all.sh`) with the same pass list
    as the baseline run of 2026-12-06 (303 pass; test-23 passes alone).
+
+## Progress
+
+**Phase 1 (done 2026-12-06).** `CliffAlgebra(...)` returns Magma's
+`AlgClff`, one cached instance per (base ring, squares). The cache is an
+attribute `CliffordAlgebras` of the base ring (`FldRat`, `FldNum`,
+`RngInt`). The package's data are attributes of the `AlgClff`. Deleted:
+72 intrinsics in `package-cliff.mag` (forwarders, arithmetic and
+comparison overloads, and the clashing `Name`, `NumberOfNames`,
+`AssignNames`, `Norm`, `InnerProduct`, `BaseRing`, `Dimension`,
+`Matrix`, `DiagonalMatrix`, `ScalarMatrix`, `IdentityMatrix`, `Hash` on
+the wrapper), plus 4 converter overloads elsewhere that would now call
+themselves. `C ! x` still works for order elements and cusps through
+`'!'(C::AlgClff, x::CliffOrdElt)` and `'!'(C::AlgClff, x::SetCspCliffElt)`.
+Behaviour changes:
+
+- In a sequence `[C | ...]`, order elements must be coerced explicitly
+  (`C!u`): Magma's sequence constructor does not call package `'!'`.
+- An element of a smaller algebra enters an extension only explicitly:
+  `cl_big ! Eltseq(cl_big, x)`. Implicit mixed arithmetic is gone.
+- Algebras of different forms are compared with `IsIdentical`; `eq` and
+  `in` raise "no covering structure".
+
+Test suite: 305 pass, 0 fail, 1 long test skipped (baseline 303 pass;
+test-23 passes now, and `test-modsym-space-interface` is new). One test
+compared Hecke matrices exactly; it now allows the sign change of basis
+vectors that the new element ordering produces.
+
+**Phase 2 (to do).** Remove the transitional identity accessors
+(`MagmaAlgebra`, `GetAlgebra`, `GetMagmaAlgebra`, `GetAlgebraElt`,
+`GetMagmaElt` on algebra elements, `CliffElt`) and rewrite their callers;
+rename the remaining `Get*` accessors with the audit.

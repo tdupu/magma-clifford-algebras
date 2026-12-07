@@ -46,7 +46,7 @@ declare attributes SetCspCliff: clifford_algebra, HyperbolicSpace, HyperbolicSpa
 
 declare attributes SetCspCliffElt: CliffordAlgebraElement, MagmaElement, clifford_algebra, MagmaAlgebra, IsInfinite, Parent, LorentzRay, ConeRay;
 
-//CuspType,maps:=cop<CliffAlgElt,Infty>;
+//CuspType,maps:=cop<AlgClffElt,Infty>;
 //cliff_alg_elt_to_cusp:=maps[1];
 //infty_to_cusp:=maps[2];
 
@@ -58,7 +58,7 @@ infty:=Infinity();
 
 
 //#######################
-intrinsic Cusps(cl::CliffAlg) -> SetCspCliff
+intrinsic Cusps(cl::AlgClff) -> SetCspCliff
 //#######################
 {
 
@@ -122,7 +122,7 @@ end intrinsic;
 
 
 //#######################
-intrinsic Cusp(cusp_set::SetCspCliff, x::CliffAlgElt) -> SetCspCliffElt
+intrinsic Cusp(cusp_set::SetCspCliff, x::AlgClffElt) -> SetCspCliffElt
 //#######################
 {
 
@@ -176,16 +176,6 @@ intrinsic Cusp(cusp_set::SetCspCliff, x::Infty) -> SetCspCliffElt
     return my_cusp;
 end intrinsic;
 
-//#######################
-intrinsic Cusp(cusp_set::SetCspCliff, x::AlgClffElt) -> SetCspCliffElt
-//#######################
-{Create a cusp as a SetCspCliffElt object for a non-infinite elements.}
-    cl:=cusp_set`clifford_algebra;
-    cl_mag:=GetAlgebra(cl);
-    y:=cl_mag!x; //this will throw a good error if this is not possible.
-    z:=cl!y;
-    return Cusp(cusp_set,z);
-end intrinsic;
 
 //#######################
 intrinsic Infinity(cusp_set::SetCspCliff) -> SetCspCliffElt
@@ -242,7 +232,7 @@ intrinsic 'eq'(a::SetCspCliffElt,b::SetCspCliffElt) -> BoolElt
 end intrinsic;
 
 //#######################
-intrinsic CliffAlgebra(cusp_set::SetCspCliff) -> CliffAlg
+intrinsic CliffAlgebra(cusp_set::SetCspCliff) -> AlgClff
 //#######################
 {
     Get the clifford algebra of a set of cusps.
@@ -251,7 +241,7 @@ intrinsic CliffAlgebra(cusp_set::SetCspCliff) -> CliffAlg
 end intrinsic;
 
 //#######################
-intrinsic GetCliffordAlgebra(cusp_set::SetCspCliff) -> CliffAlg
+intrinsic GetCliffordAlgebra(cusp_set::SetCspCliff) -> AlgClff
 //#######################
 {
     Alias for clifford_algebra with same signature.
@@ -481,7 +471,7 @@ intrinsic MapOfAffineSpace(H::SpcHypCliff,mat::AlgMatElt)->Map,SeqEnum
     x_general:=a[1]+&+[a[i+1]*I[i] : i in [1..Arity(clF)]];
     
     //view out matrix as in the big clifford group
-    matF:=Matrix(2,2,[clF!a : a in Eltseq(mat)]);
+    matF:=Matrix(2,2,[clF!Eltseq(clF, a) : a in Eltseq(mat)]);
     
     //make an action
     a,b,c,d:=Explode(Eltseq(matF));
@@ -553,7 +543,7 @@ intrinsic Print(x::SetCspCliffElt)
     if IsInfinite(x) then
         printf "infinity";
     else
-        printf "%o", x`CliffordAlgebraElement`Elt;
+        printf "%o", x`CliffordAlgebraElement;
     end if;
 end intrinsic;
 
@@ -598,7 +588,7 @@ end intrinsic;
 
 
 //#######################
-intrinsic HyperbolicSpace(cl::CliffAlg) -> SpcHypCliff
+intrinsic HyperbolicSpace(cl::AlgClff) -> SpcHypCliff
 //#######################
 {
 Create a partial Satake compactified hyperbolic space with cusps from the designated Clifford algebra.
@@ -618,7 +608,7 @@ Create a partial Satake compactified hyperbolic space with cusps from the design
 end intrinsic;
 
 //#######################
-intrinsic HyperbolicSpaceWithCusps(cl::CliffAlg) -> SpcHypCliff
+intrinsic HyperbolicSpaceWithCusps(cl::AlgClff) -> SpcHypCliff
 //#######################
 {
 Create a partial Satake compactified hyperbolic space with cusps from the designated Clifford algebra.
@@ -673,7 +663,7 @@ Return the cusps for the boundary of the hyperbolic space.
 end intrinsic;
 
 //#######################
-intrinsic CliffAlgebra(H::SpcHypCliff) -> CliffAlg
+intrinsic CliffAlgebra(H::SpcHypCliff) -> AlgClff
 //#######################
 {
 Return the clifford algebra of the base of the underlying space.
@@ -861,28 +851,28 @@ intrinsic Elt(H::SpcHypCliff,x::Pt[FldAC]) -> SpcHypCliffElt
 end intrinsic;
 
 //#######################
-intrinsic Elt(H::SpcHypCliff,x::CliffAlgElt) -> BoolElt
+intrinsic Elt(H::SpcHypCliff,x::AlgClffElt) -> BoolElt
 //#######################
 {If x is a Clifford vector coercible into hyperbolic space then  }
     cl_big:=BigCliffordAlgebra(H);
     
-    if x in cl_big then
+    if IsIdentical(Parent(x), cl_big) then
         return H!VectorCoordinates(x); //this will return an error if x is not a clifford vector.
     else
         require IsExtension(cl_big,Parent(x)): "The big Clifford algebra of H must be an extension of the parent of x.";
-        return H!cl_big!x;
+        return H!(cl_big!Eltseq(cl_big, x));
     end if;
 end intrinsic;
 
 //#######################
-intrinsic BigCliffordAlgebra(H::SpcHypCliff) -> CliffAlg
+intrinsic BigCliffordAlgebra(H::SpcHypCliff) -> AlgClff
 //#######################
 {Return the big clifford algebra.}
     return H`BigCliffordAlgebra;
 end intrinsic;
 
 //#######################
-intrinsic CliffordVector(x::SpcHypCliffElt) -> CliffAlgElt
+intrinsic CliffordVector(x::SpcHypCliffElt) -> AlgClffElt
 //#######################
 {Return x and an element of the big clifford algebra.}
     cl_big:=BigCliffordAlgebra(Parent(x));
@@ -912,7 +902,7 @@ intrinsic Elt(H::SpcHypCliff,y::SetCspCliffElt) -> SpcHypCliffElt
         return Infinity(H);
     else
         cl_big:=BigCliffordAlgebra(H);
-        return H!cl_big!CliffordVector(y);
+        return H!(cl_big!Eltseq(cl_big, CliffordVector(y)));
     end if;
 end intrinsic;
 
@@ -1078,7 +1068,7 @@ gamma0fp_dict[alpha]["cusps"], ["cusp_matrices"], ["num_cusps"] for reuse.}
         // stab_fp at package-grpcliff.mag:2589): translations + units != -I.
         uns       := Units(O);
         trans_inf := [TranslationMatrix(b) : b in VecBasis(O)];
-        unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`Star(u)^-1])
+        unit_inf  := [Matrix(2, 2, [cl | cl!u, 0, 0, cl`Star(cl!u)^-1])
                       : u in uns | u ne -(cl ! 1)];
         stab_mats := trans_inf cat unit_inf;
 
@@ -1389,7 +1379,7 @@ end intrinsic;
 //   Height t = lambda/delta * 2 = sqrt(-<r,r>_Q) / delta.
 
 intrinsic LorentzInnerProduct(r1 :: TorLatElt, r2 :: TorLatElt,
-                                 cl :: CliffAlg) -> FldRatElt
+                                 cl :: AlgClff) -> FldRatElt
 {Lorentz inner product of two cone rays in Z^(d+3) for d = #Squares(cl):
   <r1,r2>_Q = -r1[1]*r2[1] + r1[2]*r2[2] + sum a_k*r1[k+2]*r2[k+2] + r1[d+3]*r2[d+3]
 where a_k = -Squares(cl)[k] are the Clifford generator weights.}
@@ -1408,21 +1398,21 @@ where a_k = -Squares(cl)[k] are the Clifford generator weights.}
 end intrinsic;
 
 ////////////////////
-intrinsic IsTimelike(r :: TorLatElt, cl :: CliffAlg) -> BoolElt
+intrinsic IsTimelike(r :: TorLatElt, cl :: AlgClff) -> BoolElt
 ////////////////////
 {True iff r is a future-pointing timelike Lorentz ray: LorentzInnerProduct(r,r,cl) lt 0.}
     return LorentzInnerProduct(r, r, cl) lt 0;
 end intrinsic;
 
 ////////////////////
-intrinsic IsNull(r :: TorLatElt, cl :: CliffAlg) -> BoolElt
+intrinsic IsNull(r :: TorLatElt, cl :: AlgClff) -> BoolElt
 ////////////////////
 {True iff r is an ideal (null) Lorentz ray: LorentzInnerProduct(r,r,cl) eq 0.}
     return LorentzInnerProduct(r, r, cl) eq 0;
 end intrinsic;
 
 ////////////////////
-intrinsic IsRationalHeight(r :: TorLatElt, cl :: CliffAlg) -> BoolElt
+intrinsic IsRationalHeight(r :: TorLatElt, cl :: AlgClff) -> BoolElt
 ////////////////////
 {True iff r is timelike AND -<r,r>_Q is a rational square.
 This is the condition under which Elt(H, r::TorLatElt) succeeds without error:

@@ -37,7 +37,7 @@ assert I[1] eq cl2.2;   // same first imaginary generator regardless of name
 a := 2 + 2*I[2]/2;          // a = 2 + I[2]
 b := ClosestVector(O, a);
 assert Type(b) eq CliffOrdElt;
-assert Type(a) eq CliffAlgElt;
+assert Type(a) eq AlgClffElt;
 assert Eltseq(a)[1] eq 2;
 
 // star / prime / bar / nm for a = 2 + i_2
@@ -68,11 +68,11 @@ cl2<[J]> := CliffAlgebra(Q, [-1, -3]);
 cl_big   := Extend(cl2);
 assert IsExtension(cl_big, cl2);
 
-a2 := cl2.2;
+// Elements of cl2 are mixed with elements of cl_big only after an explicit
+// embedding: Eltseq(cl_big, x) pads the coordinates of x with zeros.
+a2 := cl_big ! Eltseq(cl_big, cl2.2);
 b2 := cl_big.1;
-assert cl_big ! Eltseq(cl_big, a2) eq cl_big ! a2;
-
-// Just exercise the arithmetic — exact eltseq depends on basis ordering.
+assert a2 eq cl_big.2;
 _ := a2 + b2;
 _ := a2 * b2;
 _ := a2 - b2;
@@ -91,17 +91,10 @@ clF<[If]> := CliffAlgebra(F, sqs_q cat [-1]);
 
 assert IsExtension(clF, cl_q);
 
-// Direct coercion of a CliffAlgElt into the larger algebra over F.
-elt := cl_q.1;
-elt_in_clF := clF ! elt;
-assert Parent(elt_in_clF) eq clF;
-
-// AlgClffElt → cl → clF chain (the exact issue #107 path: mat[1][1] is AlgClffElt).
-cl_mag_q := GetAlgebra(cl_q);
-alg_elt  := cl_mag_q ! Eltseq(elt);    // AlgClffElt
-cl_elt   := cl_q ! alg_elt;            // AlgClffElt → CliffAlgElt
-clF_elt  := clF ! cl_elt;              // CliffAlgElt → cross-base-ring CliffAlgElt
-assert Parent(clF_elt) eq clF;
+// Embed an element of cl_q into the larger algebra over F.
+elt := clF ! Eltseq(clF, cl_q.1);
+assert IsIdentical(Parent(elt), clF);
+assert elt eq clF.1;
 
 // A generic element of clF over the polynomial variables.
 x_gen := a[1] + &+[a[i+1]*If[i] : i in [1..Arity(clF)]];

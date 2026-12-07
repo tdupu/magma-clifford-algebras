@@ -183,11 +183,11 @@ intrinsic IsCoercible(T::GrpPSL2Cliff, x::.) -> BoolElt, GrpPSL2CliffElt
 end intrinsic;
 
 //##################
-intrinsic RotationMatrix(u_elt::CliffAlgElt)->AlgMatElt
+intrinsic RotationMatrix(u_elt::AlgClffElt)->AlgMatElt
 //##################
 {
     INPUT:
-        --u a Clifford group element (CliffAlgElt)
+        --u a Clifford group element (AlgClffElt)
         
     OUTPUT:
         --the 2x2 matrix corresponding to x -> uxu^*.
@@ -230,7 +230,7 @@ intrinsic TranslationMatrix(v::CliffOrdElt)->AlgMatElt
 end intrinsic;
 
 //##################
-intrinsic TranslationMatrix(v_elt::CliffAlgElt)->AlgMatElt
+intrinsic TranslationMatrix(v_elt::AlgClffElt)->AlgMatElt
 //##################
 {
     INPUT:\n
@@ -782,18 +782,12 @@ intrinsic GetCusps(Sigma::GrpPSL2Cliff) -> GrpFP
 end intrinsic;
 
 //################################################
-intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff,alpha::CliffAlgElt)->GrpFPElt
-//################################################
-{Signature for vec_to_psl2quo}
-  return VecToPsl2quo(PSL2O,GetCliffordOrder(PSL2O)!alpha);
-end intrinsic;
-
-//################################################
 intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff,alpha::AlgClffElt)->GrpFPElt
 //################################################
 {Signature for vec_to_psl2quo}
   return VecToPsl2quo(PSL2O,GetCliffordOrder(PSL2O)!alpha);
 end intrinsic;
+
 
 //################################################
 intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff,alpha::CliffOrdElt)->GrpFPElt
@@ -841,7 +835,7 @@ Return underling magma defined Clifford Algebra order associated to an arithmeti
 end intrinsic;
 
 //#########################
-intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff, alpha::CliffAlgElt)->GrpFPElt
+intrinsic VecToPsl2quo(PSL2O::GrpPSL2Cliff, alpha::AlgClffElt)->GrpFPElt
 //#########################
 {
 Return underlying magma defined Clifford Algebra order associated to an arithmetic group GrpPSL2Cliff type
@@ -1042,7 +1036,7 @@ Return underlying clifford order (CliffOrd) associated to an arithmetic group Gr
 end intrinsic;
 
 //#########################
-intrinsic CliffAlgebra(PSL2O::GrpPSL2Cliff)->CliffAlg
+intrinsic CliffAlgebra(PSL2O::GrpPSL2Cliff)->AlgClff
 //#########################
 {
 Return underlying clifford algebra (CliffAlg) associated to an arithmetic group GrpPSL2Cliff type
@@ -1051,7 +1045,7 @@ Return underlying clifford algebra (CliffAlg) associated to an arithmetic group 
 end intrinsic;
 
 //#########################
-intrinsic GetCliffordAlgebra(PSL2O::GrpPSL2Cliff)->CliffAlg
+intrinsic GetCliffordAlgebra(PSL2O::GrpPSL2Cliff)->AlgClff
 //#########################
 {
 Alias for intrinsic clifford_algebra.
@@ -1168,7 +1162,7 @@ end intrinsic;
 
 
 //#########################
-intrinsic GetConvergents(PSL2O::GrpPSL2Cliff,y::CliffAlgElt : Verbose:=false)->AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt
+intrinsic GetConvergents(PSL2O::GrpPSL2Cliff,y::AlgClffElt : Verbose:=false)->AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt
 //#########################
 {Given a rational clifford vector y, we output [M1,...Mn],[A1,...,An],[m1,...,mn],[a1,...,an] where [A1,...,An] elements of SL2(O) with Ai(infty) the ith continued fraction convergent. The elements [a1,...,an] are the corresponding elements of the GrpFP. The elements [M1,...,Mn] are the steps that we take at each stage so that the product of M[j]^(-1) for j in [1..i] are the A[i]'s. \n
 
@@ -1249,7 +1243,7 @@ Some corner cases are retained in the comments of the code in older notation.
     while flag do
       ct +:= 1;
         approx := ClosestVector(O,clf!current);
-        matrix := Matrix(2,2,[clf|0,-1,1,-approx]);
+        matrix := Matrix(2,2,[clf|0,-1,1,-(clf!approx)]);
         tau_minus_alpha:=VecToPsl2quo(PSL2O,-approx); //this needs to be an intrinsic on order elements
         quo_element:=s*tau_minus_alpha;
         Append(~M, matrix);
@@ -1271,19 +1265,9 @@ Some corner cases are retained in the comments of the code in older notation.
     return M,A,m,a;
 end intrinsic;
 
-//#########################
-intrinsic GetConvergents(PSL2O::GrpPSL2Cliff,y::AlgClffElt)->AlgMatElt,AlgMatElt,GrpFPElt,GrpFPElt
-//#########################
-{
-The AlgClffElt version of get_convergents.
-This just uses a coercion to the AlgCliffElt version.
-}
-    clf:=GetCliffordAlgebra(PSL2O);
-    return GetConvergents(PSL2O,clf!y);
-end intrinsic;
 
 //#########################
-intrinsic GetFareyGraph(PSL2O::GrpPSL2Cliff, y::CliffAlgElt
+intrinsic GetFareyGraph(PSL2O::GrpPSL2Cliff, y::AlgClffElt
     : Verbose:=false) -> SetIndx, SeqEnum
 //#########################
 {
@@ -1328,7 +1312,7 @@ Multiple paths to the same vertex correspond to relations in the Manin module.
         Remove(~worklist, 1);
 
         for approx in ClosestVectors(O, clf!current) do
-            M_i    := Matrix(2,2,[clf|0,-1,1,-approx]);
+            M_i    := Matrix(2,2,[clf|0,-1,1,-(clf!approx)]);
             m_i_fp := s * VecToPsl2quo(PSL2O, -approx);
 
             new_acc_mat := acc_mat * M_i^(-1);
@@ -1354,7 +1338,7 @@ intrinsic GetFareyGraph(PSL2O::GrpPSL2Cliff, y::AlgClffElt
     : Verbose:=false) -> SetIndx, SeqEnum
 //#########################
 {
-The AlgClffElt overload of get_farey_graph. Coerces to CliffAlgElt.
+The AlgClffElt overload of get_farey_graph. Coerces to AlgClffElt.
 }
     clf := GetCliffordAlgebra(PSL2O);
     return GetFareyGraph(PSL2O, clf!y);
@@ -2884,7 +2868,7 @@ Results are cached in SL2O`StabDict.}
     fpmat := MatrixToFPElement(SL2O, mat);
 
     trans_inf := [TranslationMatrix(b) : b in VecBasis(O)];
-    unit_inf  := [Matrix(2, 2, [cl | u, 0, 0, cl`Star(u)^-1]) : u in uns | u ne -(cl!1)];
+    unit_inf  := [Matrix(2, 2, [cl | cl!u, 0, 0, cl`Star(cl!u)^-1]) : u in uns | u ne -(cl!1)];
 
     trans_gens := [fpmat^-1 * MatrixToFPElement(SL2O, g) * fpmat : g in trans_inf];
     unit_gens  := [fpmat^-1 * MatrixToFPElement(SL2O, g) * fpmat : g in unit_inf];

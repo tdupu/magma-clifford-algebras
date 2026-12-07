@@ -35,10 +35,10 @@
 
 declare type CliffOrd[CliffOrdElt];
 //declare type CliffOrd;
-//declare type CliffOrdElt: CliffAlgElt;
+//declare type CliffOrdElt: AlgClffElt;
 
 /*
-We want the Parent/Child relationship but also want to CliffOrdElt to automatically be a CliffAlgElt.
+We want the Parent/Child relationship but also want to CliffOrdElt to automatically be a AlgClffElt.
 I'm not sure if this is implementable.
 */
 
@@ -72,7 +72,7 @@ Z:=Integers();
 Q:=RationalField();
 
 //###############
-intrinsic CliffordOrder(r::Rng, b::SeqEnum[CliffAlgElt]) -> CliffOrd
+intrinsic CliffordOrder(r::Rng, b::SeqEnum[AlgClffElt]) -> CliffOrd
 //#################
 {
 //Should the ring really be an option here for the main constuctor?
@@ -90,9 +90,9 @@ Clifford order from basis
     example_elt:=b[1];
     //Type(b[1]);
     cl:=GetMagmaAlgebra(example_elt); //magma AlgClff
-    cl_alg:=Parent(example_elt); //our CliffAlg
+    cl_alg:=CliffAlgebra(Parent(example_elt));
     d:=cl_alg`Arity;
-    O:= Order(r,[x`Elt: x in b]);
+    O:= Order(r,[x: x in b]);
 
     dim:=#Eltseq(example_elt);
     cliff_lat := cl_alg`CliffLat; //cliff_lat
@@ -203,7 +203,7 @@ Clifford order from basis
         smelts := {@&+[c[i]*lat.(Setseq(s)[i]): i in [1..#s]]: c in CartesianPower({-1,1},#s), s in &join [Subsets({1..dim},i): i in [1..Bound]]@};
         sv := {@x: x in smelts|(x,x) eq den^2@};
         cv := {@cl!Eltseq(v)/den: v in sv@};
-        cunits := {@x: x in cv|Norm(x) ne 0 and is_cg(x)@};
+        cunits := {@x: x in cv|ReducedNorm(x) ne 0 and is_cg(x)@};
         repn:=func<x|Matrix([Solution(Matrix(Basis(ord)),Vector(x*y)): y in Basis(ord)])>;
         matgp := sub<GL(dim,Z)|[repn(x): x in cunits]>;
         if FindAll then
@@ -272,7 +272,7 @@ end intrinsic;
 
 
 //#################
-intrinsic CliffordOrder(cl::CliffAlg) -> CliffOrd
+intrinsic CliffordOrder(cl::AlgClff) -> CliffOrd
 //#################
 {
 For certain special clifford algebras like the Hurwitz order we are writing special functions.
@@ -301,7 +301,7 @@ of matvs and mati lie in Z.  Reference: R. L. Miller, rlmiller.org/de_codes.
     n := Dimension(code);
 
     CL := CliffAlgebra(d+1, Q);
-    cl := CL`Alg;
+    cl := CL;
 
     vs := [cl.j : j in CL`VecInds];
 
@@ -366,7 +366,7 @@ Get the underlying Q-vector space of the Clifford algebra.
 end intrinsic;
 
 //#################
-intrinsic GetCliffordAlgebra(c::CliffOrd) -> CliffAlg
+intrinsic GetCliffordAlgebra(c::CliffOrd) -> AlgClff
 //#################
 {
 Get underlying clifford algebra [CliffAlg].
@@ -375,7 +375,7 @@ Get underlying clifford algebra [CliffAlg].
 end intrinsic;
 
 //#################
-intrinsic CliffAlgebra(c::CliffOrd) -> CliffAlg
+intrinsic CliffAlgebra(c::CliffOrd) -> AlgClff
 //#################
 {
 Get underlying clifford algebra.
@@ -385,7 +385,7 @@ Get underlying clifford algebra.
 end intrinsic;
 
 //#################
-intrinsic GetCliffordAlgebra(c::CliffOrdElt) -> CliffAlg
+intrinsic GetCliffordAlgebra(c::CliffOrdElt) -> AlgClff
 //#################
 {
 Get underlying clifford algebra [CliffAlg].
@@ -409,7 +409,7 @@ intrinsic GetMagmaAlgebra(O::CliffOrdElt) -> AlgClff
 Get underlying clifford algebra [CliffAlg].
 }
     if not assigned O`MagmaAlgebra then
-        O`MagmaAlgebra:=O`clifford_algebra`MagmaAlgebra;
+        return GetMagmaAlgebra(Parent(O));
     end if;
     return O`MagmaAlgebra;
 end intrinsic;
@@ -581,7 +581,7 @@ intrinsic GetAlgebra(O::CliffOrd) -> AlgCliff
 end intrinsic;
 
 //#################
-intrinsic GetCliffAlgebra(O::CliffOrd) -> CliffAlg
+intrinsic GetCliffAlgebra(O::CliffOrd) -> AlgClff
 //#################
 {get the CliffAlg type for this package }
     return O`clifford_algebra;
@@ -624,7 +624,7 @@ end intrinsic;
 //##########################################
 
 //#################
-intrinsic GetCliffAlgebraElt(a:CliffOrdElt) -> CliffAlgElt
+intrinsic GetCliffAlgebraElt(a:CliffOrdElt) -> AlgClffElt
 //#################
 {
 Given an element of a clifford order, return the clifford algebra element.
@@ -634,7 +634,7 @@ This is necessary for inverting sometimes.
 end intrinsic;
 
 //#################
-intrinsic GetCliffordAlgebraElt(a:CliffOrdElt) -> CliffAlgElt
+intrinsic GetCliffordAlgebraElt(a:CliffOrdElt) -> AlgClffElt
 //#################
 {
 Given an element of a clifford order, return the clifford algebra element.
@@ -754,17 +754,17 @@ intrinsic '-'(a::CliffOrdElt, b::CliffOrdElt) -> CliffOrdElt
 end intrinsic;
 
 //#################
-intrinsic '-'(a::CliffAlgElt, b::CliffOrdElt) -> CliffAlgElt
+intrinsic '-'(a::AlgClffElt, b::CliffOrdElt) -> AlgClffElt
 //#################
-{difference of CliffAlgElt and a CliffOrdElt}
+{difference of AlgClffElt and a CliffOrdElt}
     cl:=Parent(a);
     return cl!a-cl!b;
 end intrinsic;
 
 //#################
-intrinsic '-'(a::CliffOrdElt, b::CliffAlgElt) -> CliffAlgElt
+intrinsic '-'(a::CliffOrdElt, b::AlgClffElt) -> AlgClffElt
 //#################
-{The difference of an order elements and an CliffAlgElt}
+{The difference of an order elements and an AlgClffElt}
     cl:=Parent(b);
     return cl!a-cl!b;
 end intrinsic;
@@ -792,7 +792,7 @@ end intrinsic;
 intrinsic '*'(a::., b::CliffOrdElt) -> .
 //#################
 {
-Product something and CliffOrdElt, this reduces to the CliffAlgElt version.
+Product something and CliffOrdElt, this reduces to the AlgClffElt version.
 }
     O:=Parent(b);
     is_in_order,a_ord:=IsCoercible(O,a);
@@ -810,7 +810,7 @@ end intrinsic;
 intrinsic '*'(b::CliffOrdElt,a::.) -> .
 //#################
 {
-Product something and CliffOrdElt, this reduces to the CliffAlgElt version.
+Product something and CliffOrdElt, this reduces to the AlgClffElt version.
 }
     O:=Parent(b);
     is_in_order,a_ord:=IsCoercible(O,a);
@@ -826,7 +826,7 @@ end intrinsic;
 
 
 //#################
-intrinsic '/'(a::CliffOrdElt, b::CliffOrdElt) -> CliffAlgElt
+intrinsic '/'(a::CliffOrdElt, b::CliffOrdElt) -> AlgClffElt
 //#################
 {quotient of order elements}
     cla:=GetCliffordAlgebra(Parent(a));
@@ -1019,21 +1019,6 @@ The element sequence of a CliffOrdElt is the element sequence of its underlying 
 end intrinsic;
 
 
-//#############################
-intrinsic GetOrderCoordinates(O::CliffOrd,x:: CliffAlgElt) -> SeqEnum[RngElt]
-//#############################
-{
-Given an order in a clifford algebra, the basis for the Clifford algebra and the order may vary. This function will output the coordinates of an element in terms of the basis of the particular order.
-
-    INPUT:
-        --x, an element of a Clifford algebra or order of a Clifford algebra
-    OUTPUT:
-        --seqx, a sequence of elements of the base ring of the clifford algebra
-}
-    require GetMagmaAlgebra(x) eq GetMagmaAlgebra(O): "The CliffAlgElt must be the same as the AlgClff of the order.";
-        
-    return Vector(Eltseq(x))*GetChangeOfBasisMatrix(O);
-end intrinsic;
 
 //#############################
 intrinsic GetOrderCoordinates(O::CliffOrd,x:: AlgClffElt) -> SeqEnum[RngElt]
@@ -1046,7 +1031,7 @@ Given an order in a clifford algebra, the basis for the Clifford algebra and the
     OUTPUT:
         --seqx, a sequence of elements of the base ring of the clifford algebra
 }
-    require Parent(x) eq GetMagmaAlgebra(O): "The AlgClff object of the element must be the same as the AlgClff of the order.";
+    require IsIdentical(Parent(x), GetMagmaAlgebra(O)): "The AlgClff object of the element must be the same as the AlgClff of the order.";
         
     return Vector(Eltseq(x))*GetChangeOfBasisMatrix(O);
 end intrinsic;
@@ -1069,7 +1054,7 @@ end intrinsic;
 //we need an AlgClffElt version of this.
 
 //#############################
-intrinsic GetOrderCoordinatesFast(O::CliffOrd,x:: CliffAlgElt) -> SeqEnum[RngElt]
+intrinsic GetOrderCoordinatesFast(O::CliffOrd,x:: AlgClffElt) -> SeqEnum[RngElt]
 //#############################
 {
 Given an order in a clifford algebra, the basis for the Clifford algebra and the order may vary. This function will output the coordinates of an element in terms of the basis of the particular order.
@@ -1095,7 +1080,7 @@ intrinsic GetMaximalOrdersOld(gens::SeqEnum, p::RngIntElt: Rand := false, Seek :
 //#############################
 {
 
-The input here should be [CliffAlgElt] and the output is [CliffAlgOrd].
+The input here should be [AlgClffElt] and the output is [CliffAlgOrd].
 
 TODO:
     This function is really computing a lot more information about the order that we are not recording
@@ -1240,7 +1225,7 @@ The total parameter caps the number of orders returned.
   Zn := RSpace(Z,#Eltseq(gens[1]));
   for i in cp do
     if #maxs eq Min(Total,#cp) then break i; end if;
-    gen_list := &cat [ChangeUniverse(Basis(max_ps[j,i[j]]),cl): j in [1..#ps]];
+    gen_list := &cat [[cl!Eltseq(b) : b in Basis(max_ps[j,i[j]])]: j in [1..#ps]];
     denom := LCM([Denominator(i): i in Eltseq(j), j in gen_list]);
     szn := sub<Zn|[Eltseq(denom*i): i in gen_list]>;
     new_order := CliffordOrder(Z,[cl!Eltseq(i)/denom: i in Basis(szn)]);
@@ -1269,8 +1254,8 @@ to GetMaximalOrders(gens, ps).  This replaces the old behavior of get_maximal_or
 which was hardcoded to p=2.
 }
   ord := Universe(gens);
-  // If gens come from a CliffOrd (CliffOrdElt), coerce to CliffAlgElt via the parent algebra.
-  // If already CliffAlgElt (Universe is CliffAlg), leave them alone — cl!elt would
+  // If gens come from a CliffOrd (CliffOrdElt), coerce to AlgClffElt via the parent algebra.
+  // If already AlgClffElt (Universe is CliffAlg), leave them alone — cl!elt would
   // silently downcast to the underlying AlgClffElt and break clifford_order below.
   if Type(ord) eq CliffOrd then
     cl := ord`clifford_algebra;
@@ -1326,7 +1311,7 @@ intrinsic IsMaximal(ord::CliffOrd) -> BoolElt
 end intrinsic;
 
 //#################
-intrinsic GetMaximalOrders(cl::CliffAlg) -> SeqEnum
+intrinsic GetMaximalOrders(cl::AlgClff) -> SeqEnum
 //#################
 {
 Alias for `maximal_orders`.
@@ -1336,7 +1321,7 @@ Alias for `maximal_orders`.
 end intrinsic;
 
 //#################
-intrinsic MaximalOrders(cl::CliffAlg) -> SeqEnum
+intrinsic MaximalOrders(cl::AlgClff) -> SeqEnum
 //#################
 {
 The default output for getting maximal orders in a Clifford algebra.
@@ -1344,7 +1329,7 @@ It returns all the clifford orders containing the basis elements.
 }
     if not assigned cl`MaximalOrders then
         gens := GetBasis(cl);
-        cl`MaximalOrders := GetMaximalOrders(gens);  // pass CliffAlgElt directly
+        cl`MaximalOrders := GetMaximalOrders(gens);  // pass AlgClffElt directly
         for i in [1..#cl`MaximalOrders] do
             cl`MaximalOrders[i]`is_maximal := true;
         end for;
@@ -1355,7 +1340,7 @@ It returns all the clifford orders containing the basis elements.
 end intrinsic;
 
 //#################
-intrinsic MaximalOrders(cl::CliffAlg, p::RngIntElt) -> SeqEnum
+intrinsic MaximalOrders(cl::AlgClff, p::RngIntElt) -> SeqEnum
 //#################
 {Returns the p-maximal orders of cl. Equivalent to GetMaximalOrders(Basis(cl), p).}
     return GetMaximalOrders(GetBasis(cl), p);
@@ -1601,7 +1586,7 @@ the right gcd to Star(a) and Star(b), then taking star of the result.
 end intrinsic;
 
 //##################################
-intrinsic GetUnimodularPair(O::CliffOrd,x::CliffAlgElt)->Seq
+intrinsic GetUnimodularPair(O::CliffOrd,x::AlgClffElt)->Seq
 //##################################
 {
 
@@ -1853,7 +1838,7 @@ Get the covering radius of the lattice of clifford vectors.
 end intrinsic;
 
 //#############################
-intrinsic ClosestVectors(O::CliffOrd,x:: CliffAlgElt) -> CliffOrdElt
+intrinsic ClosestVectors(O::CliffOrd,x:: AlgClffElt) -> CliffOrdElt
 //#############################
 {Find the closest clifford vectors in an order to a given clifford vector.}
         cl:=CliffAlgebra(O);
@@ -1863,7 +1848,7 @@ intrinsic ClosestVectors(O::CliffOrd,x:: CliffAlgElt) -> CliffOrdElt
 end intrinsic;
 
 //#############################
-intrinsic CloseVectors(O::CliffOrd,x:: CliffAlgElt,lbd::RngElt,ubd::RngElt) -> CliffOrdElt
+intrinsic CloseVectors(O::CliffOrd,x:: AlgClffElt,lbd::RngElt,ubd::RngElt) -> CliffOrdElt
 //#############################
 {Return integral elements within a given range of distances to a given Clifford element.  Note that the inequality for the upper bound is strict.
 }
@@ -1875,7 +1860,7 @@ end intrinsic;
 
 
 //#############################
-intrinsic CloseVectors(O::CliffOrd,x:: CliffAlgElt,ubd::RngElt) -> CliffOrdElt
+intrinsic CloseVectors(O::CliffOrd,x:: AlgClffElt,ubd::RngElt) -> CliffOrdElt
 //#############################
 {Return integral elements within a given range of distances to a given Clifford element.  Note that the inequality for the upper bound is strict.
 }
@@ -1891,7 +1876,7 @@ end intrinsic;
 
 
 //#############################
-intrinsic ClosestVector(O::CliffOrd,x:: CliffAlgElt) -> CliffOrdElt
+intrinsic ClosestVector(O::CliffOrd,x:: AlgClffElt) -> CliffOrdElt
 //#############################
 {
     INPUT:\n
@@ -1922,7 +1907,7 @@ end intrinsic;
 
 
 //##########
-intrinsic ManyCf(O::CliffOrd,r::CliffAlgElt:Bound:=1)->SeqEnum[SeqEnum[CliffAlgElt]]
+intrinsic ManyCf(O::CliffOrd,r::AlgClffElt:Bound:=1)->SeqEnum[SeqEnum[AlgClffElt]]
 //##########
 {Give and element in a Clifford algebra and an norm-Clifford-Euclidean order which is star-invariant compute a sequence of continued fractions using close integral elements at each stage. The output are the rational clifford vector approximations to the original elements r.}
   cfs := [[[r]]];
@@ -1936,7 +1921,7 @@ end intrinsic;
 
 
 //##########
-intrinsic CfToMats(O::CliffOrd,cf::SeqEnum[CliffAlgElt])->SeqEnum[AlgMatElt]
+intrinsic CfToMats(O::CliffOrd,cf::SeqEnum[AlgClffElt])->SeqEnum[AlgMatElt]
 //##########
 {Given a continued fraction return the sequence of matrices [A1,...,Am] where Am(infty) is the original element and Ai(infty) are the convergents.}
   mats := [Matrix(2,2,[Universe(cf)|1,cf[#cf],0,1])*Matrix(2,2,[Universe(cf)|0,1,-1,0])];
@@ -2188,7 +2173,7 @@ Return a single prime up to a certain size. This does not attempt to return a co
 end intrinsic;
 
 ////////////////////
-intrinsic PiAction(u::CliffOrdElt,v::CliffAlgElt)->CliffAlgElt
+intrinsic PiAction(u::CliffOrdElt,v::AlgClffElt)->AlgClffElt
 ////////////////////
 {Gives the action u*v*Star(u) on Clifford vectors.)}
     cl:=CliffAlgebra(Parent(u));
@@ -2270,7 +2255,7 @@ intrinsic PiRepnRight(u::CliffOrdElt)->AlgMatElt
 end intrinsic;
 
 ////////////////////
-intrinsic InvMatrix(cl::CliffAlg)->MatAlgElt
+intrinsic InvMatrix(cl::AlgClff)->MatAlgElt
 ////////////////////
 {The matrix for multiplication on the right of a vector for the map x->-Bar(x).}
     inv:=func<x|InversionInv(cl,x)>;
@@ -2451,7 +2436,7 @@ end intrinsic;
 // See notes.tex §"Smith Normal Forms" for the algorithm.
 ///////////////////////////////////////////////////////////////
 
-// Private: pseudo-determinant for 2x2 matrices with CliffAlgElt entries.
+// Private: pseudo-determinant for 2x2 matrices with AlgClffElt entries.
 // Bypasses the AlgClffElt type check in the built-in pdet intrinsic.
 function snf_pdet(A)
     return A[1][1]*Star(A[2][2]) - A[1][2]*Star(A[2][1]);
@@ -2482,7 +2467,7 @@ star involution (is_star_invariant). See notes.tex section "Smith Normal Forms".
     swap := Matrix(2, 2, [cl | 0, -1, 1, 0]);
     Id   := Matrix(2, 2, [cl | 1,  0, 0, 1]);
 
-    // Coerce entries to CliffAlgElt for uniform arithmetic throughout.
+    // Coerce entries to AlgClffElt for uniform arithmetic throughout.
     A_curr := Matrix(2, 2, [cl | cl!(A[1][1]), cl!(A[1][2]),
                                  cl!(A[2][1]), cl!(A[2][2])]);
     L_acc := Id;
