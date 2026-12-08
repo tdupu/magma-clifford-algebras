@@ -9,6 +9,7 @@ Structure:
                     5-hecke-eigenvectors,
                     6-hecke-modules}.md                   (60 tables)
     snf-tracker.md                                          (1 table)
+    gamma0-completeness.{md,json}                           (cache-based census)
     hecke-module-tracker.md                                (1 table)
     priority-hom_rank/phase-{01..10}.md                     (10 tables)
     priority-cbmf/phase-{01..10}.md                         (10 tables)
@@ -30,6 +31,8 @@ REPO = Path(__file__).resolve().parents[1]  # scripts/gen-tables.py → repo roo
 DATA_GAMMA0 = REPO / "DATA/gamma0"
 DATA_CBMF = REPO / "DATA/cbmf_gamma0_eigenforms"
 DATA_HECKE_MODULES = REPO / "DATA/hecke_gamma0_abelianization"
+DATA_ORDER_SNFS = REPO / "DATA/order_snfs"
+DATA_ORDERS = REPO / "DATA/orders"
 TABLES = REPO / "DATA/tables"
 
 # Orders sorted by d = a*b (smallest first) per Taylor
@@ -716,9 +719,9 @@ def write_snf_tracker(order_rows: dict):
         "",
         "For each of our 5 filtered orders, this table lists the canonical SNFs α",
         "with pdet(α) ≤ 25 that we have on disk in DATA/gamma0/, and shows whether",
-        "hom_rank has been computed. Enumeration of MISSING SNFs (those that",
-        "theoretically exist but haven't been generated yet) requires a separate",
-        "Magma probe — this table only shows what's present.",
+        "hom_rank has been computed. This table only shows what's present;",
+        "[the completeness census](gamma0-completeness.md) compares these records",
+        "with the authoritative order_snfs cache and lists missing Gamma0 labels.",
         "",
         f"Regenerated {TODAY}.",
         "",
@@ -737,6 +740,105 @@ def write_snf_tracker(order_rows: dict):
             lines.append(f"| `{r['label']}` | {r['pdet']} | {r['index']} | {r['ab_rank']} | {done} |")
         lines.append("")
     path.write_text("\n".join(lines) + "\n")
+
+
+def cached_gamma0_labels(path: Path, bound: int) -> tuple:
+    """Read the existing SNF universe, never regenerate or canonicalize it."""
+    fields = path.read_text().strip().split("|")
+    if len(fields) != 5 or fields[0] != path.name:
+        raise ValueError("invalid order_snfs record header")
+    stored_bound = int(fields[1])
+    buckets = json.loads(fields[3])
+    if stored_bound < 1 or not isinstance(buckets, list):
+        raise ValueError("invalid order_snfs bound or buckets")
+    expected, seen = {}, set()
+    for bucket in buckets:
+        if not isinstance(bucket, list) or len(bucket) != 2:
+            raise ValueError("invalid determinant bucket")
+        pdet, representatives = bucket
+        if (type(pdet) is not int or pdet < 1 or pdet > stored_bound
+                or pdet in seen or not isinstance(representatives, list)):
+            raise ValueError("invalid or duplicate determinant bucket")
+        seen.add(pdet)
+        if len({json.dumps(rep, sort_keys=True) for rep in representatives}) != len(representatives):
+            raise ValueError("duplicate SNF representative")
+        # get_label uses contiguous 1-based ordinals within each determinant.
+        # Determinant 1 is the ambient SL2 group, not a Gamma0 census item.
+        if 2 <= pdet <= bound:
+            expected.update({f"{path.name}.{pdet}.{i}": pdet
+                             for i in range(1, len(representatives) + 1)})
+    return stored_bound, expected
+
+
+def is_prime_power_integer(n: int) -> bool:
+    if n < 2:
+        return False
+    p = 2
+    while p * p <= n and n % p:
+        p += 1
+    if p * p > n:
+        return True
+    while n % p == 0:
+        n //= p
+    return n == 1
+
+
+def gamma0_completeness(order: str, rows: list, bound: int = 25) -> dict:
+    result = {"order": order, "bound": bound, "cache_status": "unknown"}
+    try:
+        stored_bound, expected = cached_gamma0_labels(DATA_ORDER_SNFS / order, bound)
+    except (OSError, ValueError, TypeError) as exc:
+        result["reason"] = str(exc)
+        return result
+    present = {r["label"]: r for r in rows if r["label"] in expected}
+    missing = sorted(expected.keys() - present.keys(),
+                     key=lambda label: tuple(map(int, label.rsplit(".", 2)[1:])))
+    pending_ranks = [r for r in present.values() if is_positive_ab(r) and not is_computed(r)]
+    result.update({
+        "cache_status": "covered" if stored_bound >= bound else "partial",
+        "stored_bound": stored_bound,
+        "expected": len(expected), "recorded": len(present),
+        "missing_prime_power": [x for x in missing if is_prime_power_integer(expected[x])],
+        "missing_composite": [x for x in missing if not is_prime_power_integer(expected[x])],
+        "rank_pending_within_phases": sum(1 <= row_index(r) <= PHASES[-1][2] for r in pending_ranks),
+        "rank_pending_outside_phases": sum(not 1 <= row_index(r) <= PHASES[-1][2] for r in pending_ranks),
+        "gamma0_rows_complete": stored_bound >= bound and not missing,
+    })
+    return result
+
+
+def write_gamma0_completeness(order_rows: dict, bound: int = 25):
+    targets = [o for o, *_ in ORDERS]
+    stored_orders = {p.name for directory in (DATA_ORDERS, DATA_ORDER_SNFS)
+                     for p in directory.glob("*") if p.is_file()}
+    orders = targets + sorted(stored_orders - set(targets))
+    census = [gamma0_completeness(o, order_rows[o] if o in order_rows else all_rows_for_order(o), bound)
+              for o in orders]
+    lines = [
+        f"# Gamma0 Completeness: 2 <= pdet <= {bound}", "",
+        f"Regenerated {TODAY}. All stored orders are listed, with the five table orders first.",
+        "The denominator comes from DATA/order_snfs, not just existing Gamma0 rows.",
+        "Missing or undersized caches mean unknown or partial coverage, never complete.",
+        "Counts are cache-relative record coverage, not a proof of cache canonicality,",
+        "presentation correctness, computed ranks, or certified cuspidal eigenforms.",
+        "This inventory does not change dispatch exclusions or enable unsupported orders.",
+        "Missing labels are available in [the JSON census](gamma0-completeness.json).", "",
+        "| Order | Table target | Cache | Expected | Recorded | Missing PP | Missing composite | Pending rank, index <= 2000 | Pending rank outside phases |",
+        "|---|:---:|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for entry in census:
+        target = "yes" if entry["order"] in targets else "no"
+        if entry["cache_status"] == "unknown":
+            values = "unknown | ? | ? | ? | ? | ? | ?"
+        else:
+            status = f"{entry['cache_status']} through {entry['stored_bound']}"
+            values = (f"{status} | {entry['expected']} | {entry['recorded']} "
+                      f"| {len(entry['missing_prime_power'])} | {len(entry['missing_composite'])} "
+                      f"| {entry['rank_pending_within_phases']} | {entry['rank_pending_outside_phases']}")
+        lines.append(f"| `{entry['order']}` | {target} | {values} |")
+    (TABLES / "gamma0-completeness.md").write_text("\n".join(lines) + "\n")
+    (TABLES / "gamma0-completeness.json").write_text(json.dumps(
+        {"generated": TODAY, "bound": bound, "orders": census}, indent=2) + "\n")
 
 
 def write_hecke_module_tracker(order_rows: dict, modules_by_order: dict):
@@ -859,6 +961,7 @@ def main():
 
     # SNF tracker (cross-phase)
     write_snf_tracker(order_rows)
+    write_gamma0_completeness(order_rows)
     write_hecke_module_tracker(order_rows, modules_by_order)
 
     # Count what we wrote

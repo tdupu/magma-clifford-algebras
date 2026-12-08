@@ -11,8 +11,13 @@
 //                        pdet_max=N                  (enumerate all SNFs up to pdet N — range mode)
 
 Z := Integers(); Q := Rationals();
+SetColumns(0);
+SetQuitOnError(true);
+// Record the files seen by this launch, not just the checkout's git HEAD.
+print "PROVENANCE: gamma0 source-sha256 at launch";
+System("sha256sum ../../package-grpcliff.mag ../../package-magma-fixes.mag ../../package-make.mag dispatch-gamma0.mag");
 AttachSpec("../../hecke.spec");
-SetVerbose("Clifford", 0);
+SetVerbose("Clifford", 1);
 SetLMFDBRootFolder("../../");
 
 step      := GetEnv("DISPATCH_STEP");
@@ -24,11 +29,13 @@ if #step eq 0 or #order_lbl eq 0 or #item_s eq 0 then
     quit;
 end if;
 
+DispatchStage("gamma0.sl2.begin");
 ok, SL2O := TryCliffordBianchiGroup(order_lbl);
 if not ok then
     printf "DISPATCH: WAIT reason=sl2_not_found item=%o\n", item_s;
     quit;
 end if;
+DispatchStage("gamma0.sl2.end");
 
 O   := CliffordOrder(SL2O);
 cl  := GetCliffordAlgebra(O);
@@ -41,11 +48,13 @@ function attach_order_snfs_for_pdet(O, pd)
     if not ok then
         return false, "order_snfs_missing", cache_path;
     end if;
+    DispatchStage("gamma0.snfs.begin");
     X := ReadLMFDBOrderSNFs(O);
     if X`pdet_max lt pd then
         return false, "order_snfs_too_small", cache_path;
     end if;
     AttachLMFDBOrderSNFs(O, X);
+    DispatchStage("gamma0.snfs.end");
     if not IsDefined(O`snfs_by_det, pd) then
         return false, "order_snfs_missing_pdet", cache_path;
     end if;
@@ -83,12 +92,16 @@ if #item_s ge 7 and item_s[1..7] eq "matrix=" then
     // file-existence check alone leaves gamma0fp_dict empty and makes Case B
     // recompute the component presentations from scratch.
     // Reason string per #256 lock #12: dispatch retries on next poll cycle.
+    DispatchStage("gamma0.prerequisites.begin");
     if not Gamma0PreparePrerequisites(SL2O, alpha) then
         printf "DISPATCH: WAIT reason=prime_power_not_found item=%o\n", g0_label;
         quit;
     end if;
+    DispatchStage("gamma0.prerequisites.end");
 
+    DispatchStage("gamma0.compute.begin");
     nw := MakeGamma0Single(SL2O, alpha);
+    DispatchStage("gamma0.compute.end");
     elapsed := Cputime(T0);
     if nw gt 0 then
         printf "DISPATCH: DONE reason=written item=%o elapsed=%.1o\n", g0_label, elapsed;

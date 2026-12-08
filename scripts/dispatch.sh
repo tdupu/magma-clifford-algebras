@@ -666,6 +666,7 @@ mem_reap_newest() {
     [[ -z "$newest_pid" ]] && return
 
     log_reap "pid=$newest_pid tier=$newest_tier step=$newest_step order=$newest_order item=$newest_item start_epoch=$newest_epoch reason=mem-reap"
+    hold_rank_campaign "$newest_step" "$newest_order" "$newest_item" REAP
     # setsid makes the worker a process-group leader; kill -KILL -$pid kills the group.
     kill -KILL -"$newest_pid" 2>/dev/null || kill -KILL "$newest_pid" 2>/dev/null || true
     inflight_remove "$newest_pid"
@@ -733,6 +734,7 @@ reap_workers() {
 
         local elapsed=$(( $(date +%s) - epoch ))
 
+        local status="SILENT_EXIT"
         if [[ -z "$dispatch_line" ]]; then
             # #275 / he-h7q9: classify the silent exit so daily rates per
             # failure mode are recoverable. The fingerprint is written as a
@@ -742,7 +744,7 @@ reap_workers() {
             log_error "worker pid=$pid step=$step order=$order item=$item: no DISPATCH: line (exit without status; fp=$fp_class) elapsed=${elapsed}s"
             record_error_and_check_max "$step" "$order" "$item" "$fp_class"
         else
-            local status reason
+            local reason
             status="$(echo "$dispatch_line" | sed 's/^DISPATCH: //' | cut -d' ' -f1)"
             reason="$(echo "$dispatch_line" | grep -o 'reason=[^ ]*' | cut -d= -f2 || echo unknown)"
             case "$status" in
@@ -758,6 +760,7 @@ reap_workers() {
             esac
         fi
 
+        hold_rank_campaign "$step" "$order" "$item" "$status"
         lock_release "$step" "$order" "$item"
         # #296: clean up stuck-tier sidecar if the worker had one
         rm -f "$STUCK_TIERS_DIR/$pid" 2>/dev/null || true
@@ -1199,12 +1202,39 @@ enum_pending_cbmf_sub() {
 
 # Enumerate pending ranks-gamma0 items.
 # Items whose pdet exceeds RANKS_PDET_MAX_D<dim> are skipped (0 = unlimited).
+# Optional campaign manifests are exact labels, one per line. Missing manifests
+# fail closed. A failed rank holds only this lane until an operator reviews it.
+rank_campaign_allows() {
+    local label="$1"
+    if [[ "${RANKS_GAMMA0_HOLD_ON_FAILURE:-false}" == true \
+          && -f "$DISPATCH_DIR/ranks-gamma0.hold" ]]; then
+        return 1
+    fi
+    [[ -z "${RANKS_GAMMA0_TARGETS_FILE:-}" ]] && return 0
+    [[ -r "$RANKS_GAMMA0_TARGETS_FILE" ]] || return 1
+    grep -Fxq -- "$label" "$RANKS_GAMMA0_TARGETS_FILE"
+}
+
+hold_rank_campaign() {
+    local step="$1" order="$2" item="$3" status="$4"
+    [[ "$step" == ranks-gamma0 \
+       && "${RANKS_GAMMA0_HOLD_ON_FAILURE:-false}" == true ]] || return 0
+    if [[ "$status" == DONE || "$status" == SKIP ]] \
+       && gamma0_has_ranks "$order" "$item"; then
+        return 0
+    fi
+    printf 'step=%s order=%s item=%s status=%s\n' \
+        "$step" "$order" "$item" "$status" > "$DISPATCH_DIR/ranks-gamma0.hold"
+    log_warn "rank campaign held: order=$order item=$item status=$status; operator review required"
+}
+
 enum_pending_ranks_gamma0() {
     local dim="$1"
     local bound_var="RANKS_PDET_MAX_D${dim}"
     local pdet_cap="${!bound_var:-20}"
     while IFS= read -r order; do
         while IFS= read -r label; do
+            rank_campaign_allows "$label" || continue
             item_inflight "ranks-gamma0" "$order" "$label" && continue
             gamma0_has_ranks "$order" "$label" && continue
             local pdet; pdet="$(label_pdet "$label")"
@@ -1292,6 +1322,9 @@ enum_pending_gamma0_pp() {
             # for visibility — skip them here so they don't get parsed as items.
             [[ "$item" == \#* ]] && continue
             [[ -z "$item" || -z "$expected_label" ]] && continue
+            # Recheck warm caches after a bound decrease; malformed labels fail closed.
+            local pdet; pdet="$(label_pdet "$expected_label")"
+            (( pdet > 0 && pdet <= pdet_max )) || continue
             item_inflight "gamma0-pp" "$order" "$item" && continue
             gamma0_pp_done "$order" "$expected_label" && continue
             printf '%s\t%s\n' "$order" "$item"
@@ -1389,6 +1422,8 @@ enum_pending_gamma0_comp() {
             # #291: skip dispatch-enum.mag's "# PROGRESS ..." trail lines.
             [[ "$item" == \#* ]] && continue
             [[ -z "$item" || -z "$expected_label" ]] && continue
+            local pdet; pdet="$(label_pdet "$expected_label")"
+            (( pdet > 0 && pdet <= pdet_max )) || continue
             item_inflight "gamma0-comp" "$order" "$item" && continue
             gamma0_comp_done "$order" "$expected_label" && continue
             # #311: skip if any non-empty PP prereq is not yet on disk. Empty
@@ -1441,6 +1476,10 @@ enum_pending_orders() {
 spawn_worker() {
     local tier="$1" step="$2" order="$3" item="$4" do_over="${5:-false}" route="${6:-}"
     local script=""
+
+    if [[ "$step" == ranks-gamma0 ]]; then
+        rank_campaign_allows "$item" || return 1
+    fi
 
     case "$step" in
         cbmf-gamma0)    script="$DISPATCH_MAG_DIR/dispatch-cbmf.mag" ;;

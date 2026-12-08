@@ -1834,6 +1834,7 @@ entry unless redo := true.
                     n_det, #T_a, #T_b;
 
                 T_step := Cputime();
+                vprintf Clifford, 1: "STAGE: gamma0.case_b.intersection.begin cpu=%o\n", Cputime();
                 ct3_loc, tv3_loc, T3_loc :=
                     IntersectionData(PSL2O, M_1, M_2, T_a_conj, T_b_conj);
                 vprintf Clifford, 1: "  intersection_data: %o s, |T3|=%o\n",
@@ -1847,15 +1848,18 @@ entry unless redo := true.
                 sl2_loc := SL2FP(PSL2O);
 
                 T_step := Cputime();
+                vprintf Clifford, 1: "STAGE: gamma0.case_b.presentation.begin cosets=%o cpu=%o\n", #tv3_loc, Cputime();
                 H_loc, H_to_sl2_loc, _ :=
                     Presentation(sl2_loc, ct3_loc, tv3_loc, mem_fp_loc);
                 vprintf Clifford, 1: "  presentation: %o s\n", Cputime(T_step);
 
                 T_step := Cputime();
+                vprintf Clifford, 1: "STAGE: gamma0.case_b.simplify.begin generators=%o relations=%o cpu=%o\n", Ngens(H_loc), #Relations(H_loc), Cputime();
                 sg_loc, sgto_loc := Simplify(H_loc);
                 vprintf Clifford, 1: "  Simplify: %o s\n", Cputime(T_step);
 
                 T_step := Cputime();
+                vprintf Clifford, 1: "STAGE: gamma0.case_b.simplify_length.begin generators=%o relations=%o cpu=%o\n", Ngens(sg_loc), #Relations(sg_loc), Cputime();
                 lg_loc, lgto_loc := SimplifyLength(sg_loc);
                 vprintf Clifford, 1: "  SimplifyLength: %o s\n", Cputime(T_step);
 
@@ -1927,10 +1931,13 @@ entry unless redo := true.
             psl2 := FPGroup(PSL2O);
 
             if Method eq "rs_mat" then
+                vprintf Clifford, 1: "STAGE: gamma0.rs_mat.begin cpu=%o\n", Cputime();
                 pres2,pres2_to,tvm2 := gamma0_mat(G,alpha,psl,cl,ord);
                 incl2 := hom<pres2 -> psl2 | [quot(pres2_to(pres2.i)) : i in [1..Ngens(pres2)]]>;
                 PSL2O`PSL2SubToLabel[Image(incl2)] := GetSubgroupLabel(PSL2O, pres2, incl2);
+                vprintf Clifford, 1: "STAGE: gamma0.rs_mat.simplify.begin generators=%o relations=%o cpu=%o\n", Ngens(pres2), #Relations(pres2), Cputime();
                 sg,sgto := Simplify(pres2);
+                vprintf Clifford, 1: "STAGE: gamma0.rs_mat.simplify_length.begin generators=%o relations=%o cpu=%o\n", Ngens(sg), #Relations(sg), Cputime();
                 lg,lgto := SimplifyLength(sg);
 
                 map:=lgto*sgto*pres2_to;
@@ -1940,11 +1947,14 @@ entry unless redo := true.
                 PSL2O`Gamma0fpDict[alpha] := gd(lg, map, Gamma0_gens_mat, #tvm2, T_mats2);
 
             elif Method eq "rs_fp" then
+                vprintf Clifford, 1: "STAGE: gamma0.rs_fp.begin cpu=%o\n", Cputime();
                 vprint Clifford, 4: "entering Reidemeister-Schreier for finitely presented groups...\n";
                 pres1,pres1_to,tv1 := gamma0_fp(G,alpha,psl,cl,ord);
                 incl1 := hom<pres1 -> psl2 | [quot(pres1_to(pres1.i)) : i in [1..Ngens(pres1)]]>;
                 PSL2O`PSL2SubToLabel[Image(incl1)] := GetSubgroupLabel(PSL2O, pres1, incl1);
+                vprintf Clifford, 1: "STAGE: gamma0.rs_fp.simplify.begin generators=%o relations=%o cpu=%o\n", Ngens(pres1), #Relations(pres1), Cputime();
                 sg,sgto := Simplify(pres1);
+                vprintf Clifford, 1: "STAGE: gamma0.rs_fp.simplify_length.begin generators=%o relations=%o cpu=%o\n", Ngens(sg), #Relations(sg), Cputime();
                 lg,lgto := SimplifyLength(sg);
                 map:=lgto*sgto*pres1_to;
                 // Use indexed G.i form — Generators(G) on GrpFP iterates set-hash order, not index order (he-qbrp, hecke#335).

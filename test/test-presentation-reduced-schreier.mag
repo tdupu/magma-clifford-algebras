@@ -1,0 +1,212 @@
+// Run from test, or with the bounded runner in
+// ai/2026-10-10-gamma0-recovery/presentation/run.py.
+// Catches changes to default directed-edge numbering/relations, retained
+// tree/inverse generators in opt-in mode, and broken group/word maps.
+SetQuitOnError(true);
+SetColumns(0);
+SetAssertions(1);
+spec := GetEnv("PRESENTATION_SPEC");
+AttachSpec(#spec eq 0 select "../hecke.spec" else spec);
+SetVerbose("Clifford", 0);
+Z := Integers();
+
+// Frozen all-directed-edge construction from the pre-fix implementation.
+// Deliberately independent of the reduced edge numbering.
+function LegacyPresentation(G, ct, tv, test)
+    ng := Ngens(G);
+    if #ct eq ng then ct cat:= [p^-1 : p in ct]; end if;
+    assert #ct eq 2*ng;
+    sw := func<j | j gt ng select j-ng else ng+j>;
+    sg := [G | tv[i,1]*G.(j gt ng select ng-j else j)*tv[i^ct[j],1]^-1
+        : i in [1..#tv], j in [1..#ct]];
+    assert forall{x : x in sg | test(x)};
+    trivial := {@k : k in [1..#sg] | Eltseq(sg[k]) eq []@};
+    function rewrite(x)
+        word := [Z | ]; coset := 1;
+        for a in Eltseq(G!x) do
+            j := a gt 0 select a else ng-a;
+            Append(~word, (j-1)*#tv+coset);
+            coset := coset^ct[j];
+        end for;
+        assert coset eq 1 or not test(x);
+        return word, tv[coset];
+    end function;
+    inverse_rels := [[i+(j-1)*#tv, i^ct[j]+(sw(j)-1)*#tv]
+        : i in [1..#tv], j in [1..#ct]];
+    rels := [rewrite(G!t[1]*LHS(r)*G!t[1]^-1)
+        : t in tv, r in Relations(G)];
+    P := quo<FreeGroup(#sg) | rels, [[k] : k in trivial], inverse_rels>;
+    return P, hom<P -> G | sg>, rewrite;
+end function;
+
+function EqualityTest(G)
+    if Ngens(G) eq 0 then return func<x,y | x eq y>; end if;
+    // GrpFPElt eq is only free-word equality, not equality modulo relators.
+    // Copy the defining presentation, including for native subgroup objects.
+    D := quo<FreeGroup(Ngens(G)) |
+        [Eltseq(LHS(r)*RHS(r)^-1) : r in Relations(G)]>;
+    W := RWSGroup(D : MaxRelations := 10000, MaxStates := 100000);
+    assert IsConfluent(W);
+    nf := hom<G -> W | [W.i : i in [1..Ngens(G)]]>;
+    return func<x,y | nf(x) eq nf(y)>;
+end function;
+
+procedure CheckRelations(A, B, f, equal_B)
+    // hom<> does NOT check relators; IsSatisfied does not support all GrpFP
+    // codomains. Evaluate both sides explicitly in the target group.
+    for r in Relations(A) do
+        lhs := B.0; rhs := B.0;
+        for k in Eltseq(LHS(r)) do lhs *:= f(A.Abs(k))^Sign(k); end for;
+        for k in Eltseq(RHS(r)) do rhs *:= f(A.Abs(k))^Sign(k); end for;
+        assert equal_B(lhs, rhs);
+    end for;
+end procedure;
+
+procedure CheckIsomorphisms(A, B, f, g)
+    equal_A := EqualityTest(A); equal_B := EqualityTest(B);
+    CheckRelations(A, B, f, equal_B);
+    CheckRelations(B, A, g, equal_A);
+    assert forall{i : i in [1..Ngens(A)] | equal_A(g(f(A.i)), A.i)};
+    assert forall{i : i in [1..Ngens(B)] | equal_B(f(g(B.i)), B.i)};
+end procedure;
+
+procedure CheckLegacyLayout(name, D, into, rw, L, old_into, old_rw, G, ct, tv)
+    printf "checking default legacy layout for %o: actual=%o expected=%o\n",
+        name, Ngens(D), Ngens(L);
+    assert Ngens(D) eq Ngens(L);
+    assert [<Eltseq(LHS(r)), Eltseq(RHS(r))> : r in Relations(D)] eq
+        [<Eltseq(LHS(r)), Eltseq(RHS(r))> : r in Relations(L)];
+    assert forall{i : i in [1..Ngens(L)] |
+        Eltseq(into(D.i)) eq Eltseq(old_into(L.i))};
+    // Fast-Hecke callers use the directed edge index without using rewrite.
+    ng := Ngens(G);
+    if #ct eq ng then ct cat:= [p^-1 : p in ct]; end if;
+    for j in [1..2*ng] do
+        for i in [1..#tv] do
+            x := tv[i,1]*G.(j gt ng select ng-j else j);
+            edge := i+(j-1)*#tv;
+            assert into(D.edge) eq x*tv[i^ct[j],1]^-1;
+            word, rep := rw(x);
+            old_word, old_rep := old_rw(x);
+            assert word eq old_word and rep eq old_rep;
+        end for;
+    end for;
+end procedure;
+
+procedure CheckFixture(name, G, H, ct, tv, expected)
+    test := func<x | G!x in H>;
+    t := Cputime();
+    L, old_into, old_rw := LegacyPresentation(G, ct, tv, test);
+    D, default_into, default_rw := Presentation(G, ct, tv, test);
+    CheckLegacyLayout(name, D, default_into, default_rw, L, old_into, old_rw, G, ct, tv);
+    Dfalse, into_false, rw_false := Presentation(G, ct, tv, test : ReduceSchreier := false);
+    CheckLegacyLayout(name, Dfalse, into_false, rw_false, L, old_into, old_rw, G, ct, tv);
+    DH, into_H, rw_H, back_H := Presentation(G, ct, tv, H);
+    CheckLegacyLayout(name, DH, into_H, rw_H, L, old_into, old_rw, G, ct, tv);
+    assert forall{i : i in [1..Ngens(H)] |
+        Eltseq(back_H(H.i)) eq Eltseq(L!old_rw(H.i))};
+    P, into, rw := Presentation(G, ct, tv, test : ReduceSchreier := true);
+    printf "%o: index=%o legacy_gens=%o reduced_gens=%o expected=%o\n",
+        name, #tv, Ngens(L), Ngens(P), expected;
+    assert Ngens(P) eq expected;
+    assert Ngens(P) lt Ngens(L) or Ngens(L) eq 0;
+    f := hom<L -> P | [P | rw(old_into(L.i)) : i in [1..Ngens(L)]]>;
+    g := hom<P -> L | [L | old_rw(into(P.i)) : i in [1..Ngens(P)]]>;
+    printf "checking legacy maps for %o\n", name;
+    CheckIsomorphisms(L, P, f, g);
+    CheckRelations(P, G, into, EqualityTest(G));
+    assert forall{i : i in [1..Ngens(L)] | into(f(L.i)) eq old_into(L.i)};
+
+    // Independent native Reidemeister-Schreier reference, without Simplify.
+    R := Rewrite(G, H : Simplify := false);
+    to_R := hom<P -> R | [R | into(P.i) : i in [1..Ngens(P)]]>;
+    from_R := hom<R -> P | [P | rw(G!R.i) : i in [1..Ngens(R)]]>;
+    printf "checking native maps for %o: native_gens=%o\n", name, Ngens(R);
+    CheckIsomorphisms(P, R, to_R, from_R);
+
+    // Verify all words of length <= 3, including nonmembers and inverses.
+    words := [G | G.0];
+    layer := words;
+    letters := [G.i : i in [1..Ngens(G)]] cat
+        [G.i^-1 : i in [1..Ngens(G)]];
+    for len in [1..3] do
+        layer := [G | w*a : w in layer, a in letters];
+        words cat:= layer;
+    end for;
+    for x in words do
+        word, rep := rw(x);
+        old_word, old_rep := old_rw(x);
+        default_word, default_rep := default_rw(x);
+        assert default_word eq old_word and default_rep eq old_rep;
+        default_word2, default_rep2 := default_rw(Eltseq(x));
+        assert default_word2 eq old_word and default_rep2 eq old_rep;
+        assert Type(word) eq SeqEnum;
+        assert forall{a : a in word | Type(a) eq RngIntElt and
+            a ne 0 and Abs(a) le Ngens(P)};
+        assert rep eq old_rep;
+        assert into(P!word)*rep[1] eq x;
+        assert P!word eq f(L!old_word);
+        // Existing callers also pass signed ambient integer sequences.
+        word2, rep2 := rw(Eltseq(x));
+        assert word2 eq word and rep2 eq rep;
+    end for;
+    for i in [1..Ngens(P)] do
+        assert P!rw(into(P.i)) eq P.i;
+        assert P!rw(into(P.i^-1)) eq P.i^-1;
+    end for;
+
+    // Exercise the gp overload and its fourth, inverse-map return value.
+    P2, into2, rw2, back2 := Presentation(G, ct, tv, H : ReduceSchreier := true);
+    assert Ngens(P2) eq expected;
+    equal_G := EqualityTest(G); equal_P2 := EqualityTest(P2);
+    assert forall{i : i in [1..Ngens(H)] | equal_G(into2(back2(H.i)), G!H.i)};
+    assert forall{i : i in [1..Ngens(P2)] | equal_P2(back2(H!into2(P2.i)), P2.i)};
+    printf "PASS %o: default legacy layout, opt-in legacy/native isomorphisms, relators, %o words, overload; cpu=%o\n",
+        name, #words, Cputime(t);
+end procedure;
+
+F<a,b> := FreeGroup(2);
+H := sub<F | a^3, b, a*b*a^-1, a^2*b*a^-2>;
+ct, tv := CosetTablePerms(F, H);
+// Nielsen-Schreier: an index-three subgroup of F_2 is free of rank four.
+CheckFixture("free-index-three", F, H, ct, tv, 4);
+
+// Same action, but the third representative is a^-1. Transversal path
+// letters use row indices (ng+1 for a^-1), not signed generator indices.
+S := SymmetricGroup(3);
+ct := [S | (1,2,3), Id(S), (1,3,2), Id(S)];
+tv := [<F.0,[Z|]>, <a,[Z|1]>, <a^-1,[Z|3]>];
+CheckFixture("free-inverse-transversal-full-table", F, H, ct, tv, 4);
+
+H := sub<F | a,b>;
+ct, tv := CosetTablePerms(F, H);
+CheckFixture("free-index-one", F, H, ct, tv, 2);
+
+G<a> := Group<a | a^6>;
+H := sub<G | a^2>;
+ct, tv := CosetTablePerms(G, H);
+CheckFixture("cyclic-six-index-two", G, H, ct, tv, 1);
+
+G<a,b> := Group<a,b | a^2, b^3, (a*b)^2>;
+H := sub<G | a>;
+ct, tv := CosetTablePerms(G, H);
+CheckFixture("symmetric-three-nonnormal", G, H, ct, tv, 4);
+
+G<a,b> := Group<a,b | a^2,b^2>;
+H := sub<G | a*b>;
+ct, tv := CosetTablePerms(G, H);
+CheckFixture("infinite-dihedral", G, H, ct, tv, 3);
+
+G<a,b> := Group<a,b | a*b*a^-1*b^-1>;
+H := sub<G | a^2,b>;
+ct, tv := CosetTablePerms(G, H);
+CheckFixture("free-abelian-two", G, H, ct, tv, 3);
+
+// Magma represents the trivial fp group with a generator and a relator,
+// even for FreeGroup(0); retain its nonempty word, then impose the relator.
+G<a> := Group<a | a>;
+H := sub<G | a>;
+ct, tv := CosetTablePerms(G, H);
+CheckFixture("trivial-ambient", G, H, ct, tv, 1);
+print "PASS default-compatible and opt-in reduced Schreier presentation regression";
+quit;

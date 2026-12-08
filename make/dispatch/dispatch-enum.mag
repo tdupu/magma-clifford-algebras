@@ -86,6 +86,7 @@ if step ne "gamma0-pp" and step ne "gamma0-comp" then
 end if;
 
 pdet_max := StringToInteger(pdet_max_s);
+error if pdet_max lt 1, "DISPATCH_PDET_MAX must be positive";
 
 // Progress prints (#291 follow-up). Lines starting with "#" are filtered out
 // by dispatch.sh's cache-reader so they don't get parsed as item rows.
@@ -108,8 +109,9 @@ printf "# PROGRESS start: order=%o step=%o pdet_max=%o\n", order_lbl, step, pdet
 // existing worker-side WAIT/SKIP classification still kicks in for those.
 //
 // PP emit rows keep the original 2-column format (no prereqs to check).
-procedure emit_from_snfs_by_det(SL2O, O, snfs_by_det, step, ~emitted)
+procedure emit_from_snfs_by_det(SL2O, O, snfs_by_det, step, pdet_max, ~emitted)
     for n in Sort([k : k in Keys(snfs_by_det)]) do
+        if n gt pdet_max then break; end if;
         is_pp := IsPrimePower(n);
         // Step filter (cache contains BOTH pp and comp; filter at emit time).
         if step eq "gamma0-pp" and not is_pp then continue; end if;
@@ -162,9 +164,8 @@ if not (IsNormEuclidean(O) and IsStarInvariant(O)) then
 end if;
 
 // `DATA/order_snfs/<order_label>` is required. The stored pdet_max must be at
-// least as large as the request. If stored > requested, we still iterate the
-// full snfs_by_det and filter by step only; the bash-side dispatcher keys
-// items by label and ignores anything outside a given tier's current bound.
+// least as large as the request. Emit only buckets up to the requested bound;
+// a larger authoritative cache must not expand the active computation scope.
 cache_path := GetLMFDBOrderSNFsPath(O);
 ok_cache, _ := OpenTest(cache_path, "r");
 if not ok_cache then
@@ -185,7 +186,7 @@ AttachLMFDBOrderSNFs(O, X_cached);
 printf "# PROGRESS cache loaded: %o pdet buckets, stored pdet_max=%o (requested %o)\n",
        #Keys(O`snfs_by_det), X_cached`pdet_max, pdet_max;
 emitted := 0;
-emit_from_snfs_by_det(SL2O, O, O`snfs_by_det, step, ~emitted);
+emit_from_snfs_by_det(SL2O, O, O`snfs_by_det, step, pdet_max, ~emitted);
 printf "# PROGRESS done (cache): emitted %o items\n", emitted;
 
 quit;

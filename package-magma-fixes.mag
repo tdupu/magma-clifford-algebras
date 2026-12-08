@@ -598,8 +598,8 @@ end intrinsic;
 // that are trivial in GAP.
 
 //////////////////////////
-intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserProgram) -> GrpFP,HomGrp,UserProgram,HomGrp
-{Give a presentation of a subgroup of finite index defined by the membership-testing function test and specified by the given coset table and transversal (see coset_table, coset_table_matrices.  Also return a function for writing elements of G that are in the subgroup in terms of standard generators and the inverse function from the group to the Schreier presentation.}
+intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserProgram : ReduceSchreier := false) -> GrpFP,HomGrp,UserProgram,HomGrp
+{Give a presentation of a subgroup of finite index defined by the membership-testing function test and specified by the given coset table and transversal (see coset_table, coset_table_matrices.  Also return a function for writing elements of G that are in the subgroup in terms of standard generators and the inverse function from the group to the Schreier presentation. ReduceSchreier is a benchmark-only opt-in that changes generator numbering; callers opting in must use the returned rewrite function.}
 //////////////////////////
 /*
     --G, finitely presented group.
@@ -641,45 +641,79 @@ intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,test::UserPr
   vprintf Clifford, 4: "presentation: |triv_inds|=%o; asserting triv sets agree...\n", #triv_inds;
   assert triv_gens join triv_inv_gens eq triv_inds;
 
+  // Legacy callers also reconstruct directed edge indices without rewrite.
+  // Only opt-in callers may substitute identity edges and inverse pairs.
+  edge_to_gen := [Z|];
+  keep_inds := [Z|];
+  if ReduceSchreier then
+    assert forall{j: j in [1..ng]|ct[j+ng] eq ct[j]^-1};
+    edge_to_gen := [Z|0: i in [1..#schreier_gens]];
+    for j in [1..ng] do
+      for i in [1..#tv] do
+        edge := i + (j-1)*#tv;
+        inverse_edge := i^ct[j] + (j+ng-1)*#tv;
+        assert (edge in triv_inds) eq (inverse_edge in triv_inds);
+        if edge notin triv_inds then
+          Append(~keep_inds, edge);
+          edge_to_gen[edge] := #keep_inds;
+          edge_to_gen[inverse_edge] := -#keep_inds;
+        end if;
+      end for;
+    end for;
+  end if;
+
   // given an element in the subgroup, write it on the Schreier generators
   // times a coset representative
   function rewrite(x)
     word := []; coset := 1;
     for i in Eltseq(G!x) do
       ind := (i gt 0 select i else ng-i);
-      Append(~word,(ind-1)*#tv+coset);
+      if ReduceSchreier then
+        letter := edge_to_gen[(ind-1)*#tv+coset];
+        if letter ne 0 then Append(~word,letter); end if;
+      else
+        Append(~word,(ind-1)*#tv+coset);
+      end if;
       coset := coset^ct[ind];
     end for;
     assert (coset eq 1 or not test(x));
     return word, tv[coset];
   end function;
 
-  vprintf Clifford, 4: "presentation: computing triv_rels over %o Schreier gens...\n", #schreier_gens;
-  // Magma list comprehensions iterate the first variable fastest, so
-  // schreier_gens[i + (j-1)*#tv] = tv[i]*G_j*tv[i^ct[j]]^{-1}.
-  // Its inverse is tv[i^ct[j]]*G_{sw(j)}*tv[i]^{-1}
-  //             = schreier_gens[i^ct[j] + (sw(j)-1)*#tv],
-  // using (i^ct[j])^ct[sw(j)]=i (ct[j] and ct[sw(j)] are inverse permutations).
-  // O(n) replacement for the O(n^2) Index search.
-  triv_rels := [[i + (j-1)*#tv, i^ct[j] + (sw(j)-1)*#tv] : i in [1..#tv], j in [1..#ct]];
+  if ReduceSchreier then
+    vprintf Clifford, 4: "presentation: retained %o of %o directed Schreier gens...\n",
+        #keep_inds, #schreier_gens;
+  else
+    vprintf Clifford, 4: "presentation: computing triv_rels over %o Schreier gens...\n", #schreier_gens;
+    // Magma comprehensions iterate the first variable fastest. The reverse
+    // of edge (i,j) is (i^ct[j],sw(j)), even for generators of order two.
+    triv_rels := [[i + (j-1)*#tv, i^ct[j] + (sw(j)-1)*#tv] : i in [1..#tv], j in [1..#ct]];
+  end if;
   vprintf Clifford, 4: "presentation: rewriting %o x %o coset-relation pairs...\n",
       #tv, #Relations(G);
   rels := [rewrite(G!t[1]*LHS(r)*G!t[1]^-1): t in tv, r in Relations(G)];
-  vprintf Clifford, 4: "presentation: building quotient group with %o gens, %o+%o+%o rels...\n",
-      #schreier_gens, #rels, #triv_inds, #triv_rels;
-  pres := quo<FreeGroup(#schreier_gens)|rels,[[i]: i in triv_inds/*triv_gens join triv_inv_gens*/], triv_rels>;
+  if ReduceSchreier then
+    vprintf Clifford, 4: "presentation: building quotient group with %o gens, %o rels...\n",
+        #keep_inds, #rels;
+    pres := quo<FreeGroup(#keep_inds)|rels>;
+    pres_to_h := hom<pres->G|[G|schreier_gens[i]: i in keep_inds]>;
+  else
+    vprintf Clifford, 4: "presentation: building quotient group with %o gens, %o+%o+%o rels...\n",
+        #schreier_gens, #rels, #triv_inds, #triv_rels;
+    pres := quo<FreeGroup(#schreier_gens)|rels,[[i]: i in triv_inds], triv_rels>;
+    pres_to_h := hom<pres->G|schreier_gens>;
+  end if;
   vprintf Clifford, 4: "presentation: done; |pres|=%o gens, %o rels\n",
       Ngens(pres), #Relations(pres);
-  pres_to_h := hom<pres->G|schreier_gens>;
   return pres,pres_to_h,rewrite;
 end intrinsic;
 
 //////////////////////////
-intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,gp::GrpFP) -> GrpFP,HomGrp,UserProgram,HomGrp
+intrinsic Presentation(G::GrpFP,ct::SeqEnum[GrpPermElt],tv::SeqEnum,gp::GrpFP : ReduceSchreier := false) -> GrpFP,HomGrp,UserProgram,HomGrp
 //////////////////////////
 {}
   require Identity(gp) in G: "must be a subgroup";
-  pres,pres_to_h,rewrite := Presentation(G,ct,tv,func<x|x in gp>);
+  pres,pres_to_h,rewrite := Presentation(G,ct,tv,func<x|x in gp> : ReduceSchreier := ReduceSchreier);
   h_to_pres := hom<gp->pres|[pres|rewrite(gp.i): i in [1..Ngens(gp)]]>;
   return pres,pres_to_h,rewrite,h_to_pres;
   return a,b,c,d where a,b,c,d is Presentation(G,ct,tv,func<x|x in gp>);
