@@ -1,6 +1,6 @@
 # Test status
 
-Last full run: 2026-11-21, on branch `feat/camelcase-intrinsics`, with a copy of the hecke `DATA/` tree, on a heavily loaded machine (load average about 60).
+Last full run: 2026-12-08, on branch `fix/test-data-root` (on top of `main` at `b1af8e5`), on the UPF server `aia-s27` with Magma 2.28-23, against a copy of the hecke `DATA/` tree. The previous full run was on 2026-11-21.
 
 ## Suite in `test/`
 
@@ -8,10 +8,17 @@ Last full run: 2026-11-21, on branch `feat/camelcase-intrinsics`, with a copy of
 
 | Test | Status | Note |
 |---|---|---|
-| `README-tests/test-32-cremona-table.mag` | PASS (long) | Takes about 30 minutes. It is marked `LONG-TEST`, so `run-all.sh` runs it only with `-l` (use `-t 3600`). |
+| `README-tests/test-32-cremona-table.mag` | PASS (long) | Takes 45 to 55 minutes on UPF. It is marked `LONG-TEST`, so `run-all.sh` runs it only with `-l` (use `-t 3600`). |
 | `README-tests/test-12-database-query.mag` | PASS (skips) | Skips its checks when no LMFDB Postgres server is reachable. |
 
-Counts: README-tests 53 pass. (test-26 failed in that run because of bug mca-3jy; after the fix of `HeckeCommutative` it passes in about 2 minutes.) Regression `.mag` tests 206 pass. Shell tests 38 pass. Python tests 8 pass.
+Counts on 2026-12-08: README-tests 54 pass (52 in the suite run, plus test-32 and the new test-48 run on their own). Regression `.mag` tests 208 pass. Shell tests 38 pass. Python tests 12 pass. Compared with 2026-11-21, the new tests are `README-tests/test-48-hecke-modular-symbols.mag`, `test-presentation-reduced-schreier.mag` and the four dispatch and completeness Python tests; one regression test was added on the modular-symbols branch.
+
+Running the suite:
+
+- Attach the package once before a parallel run (`echo 'AttachSpec("hecke.spec"); quit;' | magma -b`). Otherwise parallel tests race to write the `.sig` files and fail with "Incomplete signature".
+- The Python tests need `pytest`.
+- Tests read `../DATA` relative to `test/` (`../../DATA` from `test/README-tests/`). Do not set the LMFDB root to `.` or to an absolute path in a test.
+- Use `error if not (C), "message";` in test scripts, not `require`: Magma 2.28 accepts `require` only inside intrinsics.
 
 ## Tests that write to `DATA/`
 
