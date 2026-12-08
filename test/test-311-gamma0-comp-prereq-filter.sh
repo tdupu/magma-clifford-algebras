@@ -81,7 +81,7 @@ mkdir -p "$(dirname "$CACHE")"
 reseed_cache() {
     {
         # 1: legacy 2-col row (T1)
-        printf 'matrix=[[6,0],[0,1]]\t%s\n' "${ORDER}.legacy.1"
+        printf 'matrix=[[6,0],[0,1]]\t%s\n' "${ORDER}.6.legacy"
         # 2: both prereqs present on disk (T2)
         printf 'matrix=[[6,0],[0,1]]\t%s\t%s\t%s\n' \
                "${ORDER}.6.both" "$ORD_PP_A" "$ORD_PP_B"
@@ -122,7 +122,7 @@ inflight_add "99999" "6" "gamma0-comp" "$ORDER" "matrix=[[6,0],[0,1]]"
 
 reseed_cache_unique() {
     {
-        printf 'matrix=[[6,0],[0,1]]\t%s\n' "${ORDER}.legacy.1"
+        printf 'matrix=[[6,0],[0,1]]\t%s\n' "${ORDER}.6.legacy"
         printf 'matrix=[[6,0],[0,2]]\t%s\t%s\t%s\n' \
                "${ORDER}.6.both"       "$ORD_PP_A" "$ORD_PP_B"
         printf 'matrix=[[6,0],[0,3]]\t%s\t%s\t%s\n' \
