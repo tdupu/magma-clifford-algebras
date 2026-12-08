@@ -30,33 +30,17 @@ intrinsic RelativeH1(SL2O::GrpPSL2Cliff, PSigma::GrpFP
       Diagnostics := false, StopBeforeAq := false)
     -> GrpFP, RngIntElt
 ////////////////////
-{Compute the corrected H_1(X) for the finite-index subgroup PSigma of PSL2(O).
-
-For each cusp c of PSigma, computes the image of the cusp-link map
-H_1(T_c)^M_c -> H_1(Y), then returns the quotient
-  H1X = PSigma / <cusp-link kernel elements>
-and its torsion-free rank (homology_rank).
-
-Returns:
-  H1X           -- GrpFP quotient group
-  homology_rank -- RngIntElt: torsion-free rank of H1X
-
-Diagnostic parameters (issue #338 -- silent-kill / memory-blowup isolation).
-Both default to false, so every existing caller is bit-for-bit unchanged.
-
-  diagnostics    -- when true, emit DispatchStage() counter lines to stdout:
-                    the number of cusp representatives; each cusp stabilizer
-                    index and the running ind_sum; the number of cusp-link
-                    elements; Ngens and #Relations of the cached Gamma0
-                    presentation; the length of every word returned by
-                    rewrite_gamma0 (with running max/total); #ker_pres
-                    immediately before the quotient is formed; and a marker
-                    immediately before AQInvariants(H1X).
-
-  stop_before_aq -- diagnostic dry run. Implies diagnostics. Returns as soon
-                    as H1X has been built, BEFORE calling AQInvariants(H1X),
-                    and reports homology_rank = -1. Callers MUST treat -1 as
-                    "not computed" and must never store it as a rank.}
+{The quotient H of the finite-index subgroup PSigma of FPGroup(SL2O) by the
+cusp-link elements, and the free rank b_1 of the abelian quotient of H. The
+cusp-link elements are, for each cusp c of PSigma, the translations in the
+stabilizer of c that are fixed by the units in that stabilizer.
+If CosetReps (default []) is a right transversal of PSigma, given as matrices,
+it is used in place of coset enumeration. If moreover Gamma0DefiningMatrix
+(default false) is a matrix alpha with PSigma = Gamma_0(alpha) whose data is
+stored on SL2O, H is formed from the stored presentation of Gamma_0(alpha), and
+b_1 is stored there. If Diagnostics is true (default false), a line is printed
+at each stage. If StopBeforeAq is true (default false), the lines are printed
+and the function returns H and -1, without computing b_1.}
     O    := CliffordOrder(SL2O);
     cl   := CliffAlgebra(O);
     psl2 := FPGroup(SL2O);
@@ -346,41 +330,13 @@ end function;
 ////////////////////
 intrinsic BettiNumbers(O::CliffOrd : Gammaquo := false) -> SeqEnum[RngIntElt]
 ////////////////////
-{Rational Betti numbers [b_0, b_1, ..., b_n_plus_1] of the orbifold
-quotient Gamma_quot H, where Gamma is the finite-index subgroup of
-PSL2(O) corresponding to Gammaquo (default: Gamma = full PSL2(O), i.e.
-level 1) and H = hyperbolic space of dim n+1 = #Squares(cl) + 1.
-
-Uses the CW-cellular chain complex of the Clifford-Bianchi fundamental
-domain. Per Sub-issue H spec (v3): cells enumerated at the cone level
-via Faces(::TorCon, k+1); cusp 0-cells included in V_0 as ordinary
-0-cells (cellular convention); boundary degrees from canonical vertex
-ordering (issue #1); stabilizer-weighted transfer correction for
-orbifold isotropy.
-
-Cross-check (defining): b[2] (= b_1) should equal homological_rank
-from RelativeH1(SL2O, PSigma).
-
-Implementation status (Sub-issue H Part 1):
-  - Step 1 (enumeration) DONE
-  - Step 2 (orbit collapse via side_pairing) NOT IMPLEMENTED
-    (matrix-on-TorLatElt action format issue; Gammaquo != false
-     blocked by require; tracked as Sub-issue H Part 2)
-  - Step 4 (boundary) DONE for level 1 with caveats:
-      simplicial sigma uses (-1)^i where i is the dropped-ray lex position;
-      non-simplicial sigma with drop 1 ray falls through to the (-1)^i baseline;
-      non-simplicial sigma with drop > 1 ray returns SILENT 0;
-      polygon-cyclic helper IS shipped (polygon_cyclic_boundary) but NOT
-      wired into cell_deg because doing so requires Stub 2b sign-consistency
-      proof (composing polygon-cyclic 2-cells with simplicial higher-dim
-      requires a uniform sign convention to preserve d^2 = 0).
-      d^2 = 0 numerical assertion is in place at the end of cell enumeration.
-      Sub-issue H Part 2 will replace the silent-0 paths with the v3 spec
-      section 3.3.1 general orientation-comparison formula and wire in
-      polygon_cyclic_boundary with a verified sign convention.
-  - Step 5 (Betti from rank) DONE.
-  - b_1 (Option B): RelativeH1(SL2O, PSigma) — correct for all finite-index subgroups.
-  - Gammaquo != false: now supported for b_1; cellular b_2..b_n deferred to Part 3.}
+{The sequence [b_0, b_1, ..., b_m] of rational Betti numbers, where m is the
+dimension of the hyperbolic space on which the Clifford-Bianchi group of O
+acts. The entry b_1 is the rank returned by RelativeH1 for the subgroup
+Gammaquo of its finitely presented group, or for the whole group if Gammaquo
+is false (the default). The other entries come from the cellular chain complex
+of the fundamental domain of the whole group, without identifications by the
+side pairings; they do not depend on Gammaquo.}
 
     cl   := CliffAlgebra(O);
     // Hyperbolic space dim = #squares + 2 (n+1 where n = d+1, d = #squares):
@@ -611,7 +567,7 @@ end intrinsic;
 ////////////////////
 intrinsic ModularSymbols(SL2O::GrpPSL2Cliff,PSigma::GrpFP)->ModSymCliff
 ////////////////////
-{Alias for modular symbols with the signature flipped.}
+{Same as ModularSymbols(PSigma, SL2O).}
     return ModularSymbols(PSigma,SL2O);
 end intrinsic;
 
@@ -621,7 +577,25 @@ intrinsic ModularSymbols(Gammaquo::GrpFP,PSL2O::GrpPSL2Cliff : Method:="relators
         Gamma0DefiningMatrix := false, CosetReps := [], GetRep := false, HomologicalRank := -1,
         UseFareyCache := true) -> ModSymCliff
 //#############################
-{FAST PATH: after LoadGamma0FP(SL2O, alpha), call ModularSymbols(PSigma, SL2O : Gamma0DefiningMatrix := alpha_can, CosetReps := SL2O`Gamma0fpDict[alpha_can]["right_transversal_matrix"]); skips Todd-Coxeter, caches the result at SL2O`Gamma0fpDict[alpha_can]["modular_symbols"]. SLOW PATH: just ModularSymbols(PSigma, SL2O) for arbitrary subgroups. Computes Manin symbols for a finite-index Gammaquo of PSL2(O). Default method "relators": the bounded complete relation set, one row per (coset, relator of FPGroup(PSL2O)) and per (coset, generator of Stab(infinity)); it presents the Manin module integrally with no search depth and no rank target (needs exactly one generator of FPGroup(PSL2O) moving infinity, sending it to 0). Method "farey_cycles_v2" searches the Farey graph and stops when those rows are implied (stop certificate), adding them itself if FareyDepth is reached first. Consequence (not an input): rank Manin(PSigma) = b_1(X) + #Cusps(SL2O, PSigma) - 1 with b_1(X) the rank from RelativeH1. Parameters: Method -- relation method. CycleSampleSize, ActionPercentage -- "random_sample" only (deprecated). NumRels, Len -- dead. CosetMethod -- only "fp_group" implemented. Scramble -- dangerous. TorsionReps, TorsionPaths, TorsionPathMats -- for unimplemented method "torsion". Gamma0DefiningMatrix -- AlgMatElt alpha enabling #170 acceleration; pairs with CosetReps. CosetReps -- SeqEnum[AlgMatElt] populated by LoadGamma0FP; skips RightTransversal (no certification; use IsRightTransversal externally). GetRep -- UserProgram coset-rep override, requires CosetReps. HomologicalRank -- accepted for compatibility and ignored (no method uses a rank target). UseFareyCache -- reuse the Farey graph cached on PSL2O`FareyGraphCache (#323); set false to force a from-scratch build, e.g. when investigating a rank defect.}
+{The space of modular symbols (Manin symbols) for the finite-index subgroup
+Gammaquo of FPGroup(PSL2O). Its rank is b_1 + c - 1, where b_1 is the rank
+returned by RelativeH1 and c is the number of cusps of Gammaquo.
+The optional parameter Method (default "relators") selects how the relations
+are found. "relators" imposes one relation for each coset and each relator of
+FPGroup(PSL2O) or generator of the stabilizer of infinity; it needs exactly one
+generator of FPGroup(PSL2O) that moves infinity, and it must send infinity to
+0. "farey_cycles_v2" takes relations from cycles of the Farey graph, expanded
+to depth at most FareyDepth (default 8), and adds the "relators" relations if
+they do not follow from these.
+If CosetReps (default []) is a right transversal of Gammaquo, given as
+matrices, it is used without checks in place of coset enumeration; GetRep
+(default false) can then supply the map sending an element of FPGroup(PSL2O) to
+its coset representative. If Gamma0DefiningMatrix (default false) is a matrix
+alpha with Gammaquo = Gamma_0(alpha), the coset action on CosetReps is
+computed with matrices, and if the data for Gamma_0(alpha) is stored on PSL2O,
+the result is cached there and returned by later calls.
+If UseFareyCache is false (default true), "farey_cycles_v2" rebuilds the Farey
+graph instead of using the copy cached on PSL2O; the result is the same.}
 
 /*
 ================================================================================
@@ -2283,35 +2257,35 @@ end intrinsic;
 //#############################
 intrinsic CliffAlgebra(MS:ModSymCliff)->AlgClff
 //#############################
-{}
+{The Clifford algebra of the Clifford-Bianchi group of MS.}
     return CliffAlgebra(CliffordBianchiGroup(MS));
 end intrinsic;
 
 //#############################
 intrinsic GetCliffordAlgebra(MS:ModSymCliff)->AlgClff
 //#############################
-{}
+{Same as CliffAlgebra(MS).}
     return CliffAlgebra(MS);
 end intrinsic;
 
 //#############################
 intrinsic MagmaAlgebra(MS::ModSymCliff) -> AlgClff
 //#############################
-{}
+{The Magma Clifford algebra underlying the Clifford algebra of MS.}
   return GetMagmaAlgebra(CliffAlgebra(MS));
 end intrinsic;
 
 //#############################
 intrinsic GetMagmaAlgebra(MS::ModSymCliff) -> AlgClff
 //#############################
-{}
+{Same as MagmaAlgebra(MS).}
   return MagmaAlgebra(MS);
 end intrinsic;
 
 //############################
 intrinsic CliffordBianchiGroup(MS:ModSymCliff)->GrpPSL2Cliff
 //############################
-{}
+{The Clifford-Bianchi group containing the subgroup that defines MS.}
     return MS`Psl2o;
 end intrinsic;
 
@@ -2319,21 +2293,21 @@ end intrinsic;
 //############################
 intrinsic GetPSL2(MS:ModSymCliff)->GrpPSL2Cliff
 //############################
-{}
+{Same as CliffordBianchiGroup(MS).}
     return CliffordBianchiGroup(MS);
 end intrinsic;
 
 //############################
 intrinsic CliffordOrder(MS:ModSymCliff)->GrpPSL2Cliff
 //############################
-{}
+{The Clifford order of the Clifford-Bianchi group of MS.}
     return CliffordOrder(CliffordBianchiGroup(MS));
 end intrinsic;
 
 //#############################
 intrinsic Cusps(MS:ModSymCliff)->SetCspCliff
 //#############################
-{}
+{The set of cusps of the Clifford algebra of MS.}
     if not assigned MS`Cusps then
         MS`Cusps:=Cusps(CliffAlgebra(MS));
     end if;
@@ -2344,14 +2318,14 @@ end intrinsic;
 //#############################
 intrinsic GetCusps(MS:ModSymCliff)->SetCspCliff
 //#############################
-{}
+{Same as Cusps(MS).}
     return Cusps(MS);
 end intrinsic;
 
 //#############################
 intrinsic GetDefiningGroupFP(MS:ModSymCliff)->GrpFP
 //#############################
-{}
+{Same as SubgroupFP(MS).}
     return MS`FiniteIndexSubgroupFP;
 end intrinsic;
 
@@ -2359,21 +2333,23 @@ end intrinsic;
 //#############################
 intrinsic ZeroModSym(MS::ModSymCliff) -> ModSymCliffElt
 //#############################
-{create an empty modular symbol}
+{The zero modular symbol of MS.}
   return ModularSymbol(MS,<>);
 end intrinsic;
 
 //#############################
 intrinsic RandomManinSymbol(MS::ModSymCliff) -> GrpAbElt
 //#############################
-{Create a random manin symbol}
+{A random element of the group of Manin symbols of MS: the image of a random
+integer combination of the coset generators.}
   return MS`RandomManinSymbol();
 end intrinsic;
 
 //#############################
 intrinsic PrincipalSymbol(MS::ModSymCliff,A::AlgMatElt) -> ModSymCliffElt
 //#############################
-{}
+{The principal modular symbol of the matrix A in MS: the symbol from the cusp
+A(0) to the cusp A(infinity).}
     csp:=Cusps(MS);
     
     //old convention
@@ -2389,7 +2365,8 @@ end intrinsic;
 //#############################
 intrinsic BasicSymbol(MS::ModSymCliff,pair::Tup) -> ModSymCliffElt
 //#############################
-{}
+{The modular symbol of MS from the cusp pair[1] to the cusp pair[2]. The two
+entries of pair must be coercible into the cusps of MS.}
     require #pair eq 2: "The tuple must have length two";
     csp:=Cusps(MS);
     //old convention
@@ -2403,7 +2380,7 @@ end intrinsic;
 //#############################
 intrinsic BasicSymbol(MS::ModSymCliff,pair::SeqEnum) -> ModSymCliffElt
 //#############################
-{}
+{"}
     require #pair eq 2: "The sequence must have length two";
     csp:=Cusps(MS);
     k:=<csp!pair[1],csp!pair[2]>;
@@ -2416,10 +2393,9 @@ end intrinsic;
 //#############################
 intrinsic ModularSymbol(MS::ModSymCliff,y::Tup) -> ModSymCliffElt
 //#############################
-{
-Create a modular symbol from a tuple.
-Entries should be of the form <[x0,x1],c> where c is a rational number and x0 and x1 are cusps which can either be clifford algebra elements infty.
-}
+{The modular symbol of MS given by the tuple y, whose entries are pairs
+<[a, b], c> with a and b cusps of MS and c a rational coefficient. It is the
+sum of c times the symbol from a to b over the entries of y.}
     //---printing---
     vprintf Clifford, 5: "Entering mod_sym for Tup...\n";
 
@@ -2469,7 +2445,8 @@ end intrinsic;
 //###########################
 intrinsic GetAbstractSymbol(ms:ModSymCliffElt)->Tup
 //############################
-{}
+{The tuple of pairs <[a, b], c> such that ms is the sum of c times the symbol
+from the cusp a to the cusp b.}
     return <<k,Coefficient(ms,k)>:k in Keys(ms`Assoc)>;
     
 end intrinsic;
@@ -2478,7 +2455,8 @@ end intrinsic;
 //###########################
 intrinsic GetCrudeAbstractSymbol(ms:ModSymCliffElt)->Tup
 //############################
-{}
+{Same as GetAbstractSymbol(ms), with each pair of cusps replaced by the tuple
+of their values given by GetMagmaValue.}
     return <<<GetMagmaValue(k[1]),GetMagmaValue(k[2])>,Coefficient(ms,k)>:k in Keys(ms`Assoc)>;
     
 end intrinsic;
@@ -2486,7 +2464,8 @@ end intrinsic;
 //###########################
 intrinsic ManinSymbol(ms:ModSymCliffElt)->GrpAbElt
 //############################
-{}
+{The element of the group of Manin symbols of the parent of ms that
+represents ms.}
     MS:=Parent(ms);
     abs := GetCrudeAbstractSymbol(ms);
     vprintf Clifford, 2: "manin_symbol: reducing abstract terms=%o\n", #abs;
@@ -2498,7 +2477,7 @@ end intrinsic;
 //#############################
 intrinsic Print(MS::ModSymCliff)
 //#############################
-{}
+{Prints MS.}
     if not IsAmbientSpace(MS) then
         printf "Subspace of dimension %o of ", Dimension(MS);
     end if;
@@ -2510,12 +2489,7 @@ end intrinsic;
 //#############################
 intrinsic Print(m::ModSymCliffElt)
 //#############################
-{
-Print statement for modular symbol elements.
-We are following the magma template.
-//https://magma.maths.usyd.edu.au/magma/handbook/text/1668#18927
-
-}
+{Prints m.}
     //need these here for the function
     dict:=m`Assoc;
     pairs:=[k : k in Keys(dict)];
@@ -2542,7 +2516,7 @@ end intrinsic;
 //#############################
 intrinsic Parent(ms::ModSymCliffElt) -> ModSymCliff
 //#############################
-{}
+{The space of modular symbols containing ms.}
     return ms`Parent;
 
 end intrinsic;
@@ -2551,7 +2525,7 @@ end intrinsic;
 //#############################
 intrinsic Cusps(ms::ModSymCliffElt) -> SetCspCliff
 //#############################
-{}
+{The set of cusps of the parent of ms.}
     return Cusps(Parent(ms));
 
 end intrinsic;
@@ -2559,7 +2533,8 @@ end intrinsic;
 //#############################
 intrinsic Coefficient(m::ModSymCliffElt, v::SeqEnum) -> RngElt
 //#############################
-{coefficient of a pair}
+{The coefficient in m of the symbol from the cusp v[1] to the cusp v[2], or 0
+if it does not occur. Pairs are stored with the smaller cusp first.}
     isd,c := IsDefined(m`Assoc,v);
     if isd then
         return c;
@@ -2571,7 +2546,7 @@ end intrinsic;
 //#############################
 intrinsic '+'(m::ModSymCliffElt, n::ModSymCliffElt) -> ModSymCliffElt
 //#############################
-{sum of modular symbols}
+{The sum of the modular symbols m and n.}
     //this needs to be fixed.
     //error if Parent(m) ne Parent(n) "must be the same Clifford algebra";
     mn := <<k,Coefficient(m,k)+Coefficient(n,k)>: k in Keys(m`Assoc) join Keys(n`Assoc)>;
@@ -2582,7 +2557,7 @@ end intrinsic;
 //#############################
 intrinsic '-'(m::ModSymCliffElt, n::ModSymCliffElt) -> ModSymCliffElt
 //#############################
-{difference of modular symbols}
+{The difference m - n of the modular symbols m and n.}
   //error if m`Alg ne n`Alg, "must be the same Clifford algebra";
   mn := <<k,Coefficient(m,k)-Coefficient(n,k)>: k in Keys(m`Assoc) join Keys(n`Assoc)>;
   smn := ModularSymbol(Parent(m),mn);
@@ -2592,7 +2567,7 @@ end intrinsic;
 //#############################
 intrinsic '*'(m::RngElt, n::ModSymCliffElt) -> ModSymCliffElt
 //#############################
-{multiple of modular symbol}
+{The product of the scalar m and the modular symbol n.}
   mn := <<k,m*Coefficient(n,k)>: k in Keys(n`Assoc)>;
   smn := ModularSymbol(Parent(n),mn);
   return smn;
@@ -2601,7 +2576,8 @@ end intrinsic;
 //#############################
 intrinsic '*'(g::AlgMatElt, ms::ModSymCliffElt) -> ModSymCliffElt
 //#############################
-{multiple of modular symbol}
+{The image of the modular symbol ms under the matrix g, which acts on both
+cusps of each term.}
     new_abs := <<<g*k[1],g*k[2]>,Coefficient(ms,k)> : k in Keys(ms`Assoc)>;
     return ModularSymbol(Parent(ms),new_abs);
 end intrinsic;
@@ -2609,7 +2585,7 @@ end intrinsic;
 //#############################
 intrinsic '-'(n::ModSymCliffElt) -> ModSymCliff
 //#############################
-{negative of modular symbol}
+{The negative of the modular symbol n.}
   // could just do -1*n
   mn := <<k,-Coefficient(n,k)>: k in Keys(n`Assoc)>;
   smn := ModularSymbol(Parent(n),mn);
@@ -2619,14 +2595,15 @@ end intrinsic;
 //#############################
 intrinsic IsZero(n::ModSymCliffElt) -> BoolElt
 //#############################
-{test whether symbol is 0}
+{True if and only if every coefficient of the modular symbol n is zero.}
   return forall{k: k in Keys(n`Assoc)|n[k] eq 0};
 end intrinsic;
 
 //#############################
 intrinsic 'eq'(m::ModSymCliffElt, n::ModSymCliffElt) -> BoolElt
 //#############################
-{test whether symbols are equal}
+{True if and only if the modular symbols m and n have the same coefficient on
+every pair of cusps.}
   //error if m`Alg ne n`Alg, "must be the same Clifford algebra";
   return forall{k: k in Keys(m) join Keys(n)|Coefficient(m,k) eq Coefficient(n,k)};
 end intrinsic;
@@ -2634,21 +2611,23 @@ end intrinsic;
 //#############################
 intrinsic Eltseq(m::ModSymCliffElt) -> SeqEnum
 //#############################
-{list of terms in a modular symbol}
+{The sequence of pairs <[a, b], c> giving the terms of m, where c is the
+coefficient of the symbol from the cusp a to the cusp b.}
   return [<a,m`Assoc[a]>: a in Keys(m`Assoc)];
 end intrinsic;
 
 //#############################
 intrinsic Printf(MS::ModSymCliff)
 //#############################
-{print}
+{Prints a one-line description of MS.}
   printf "Modular symbols for the group %o inside %o.",MS`FiniteIndexSubgroupFP,MS`Psl2o;
 end intrinsic;
 
 //##########################
 intrinsic IsCoercible(MS::ModSymCliff, x::.)->ModSymElt
 //##########################
-{}
+{The modular symbol of MS represented by x, which must be an element of the
+group of Manin symbols of MS.}
     if ISA(Type(x),GrpAbElt) then
         V:=MS`Manin;
         return ManinToModularSymbol(MS,V!x);
@@ -2662,7 +2641,8 @@ end intrinsic;
 //##########################
 intrinsic ManinToModularSymbol(MS::ModSymCliff,v::GrpAbElt)->ModSymCliffElt
 //##########################
-{}
+{The modular symbol of MS represented by the element v of the group of Manin
+symbols of MS.}
     V:=MS`Manin;
     v_manin:=V!v;
     v_abs:=MS`ManToAbsFunc(v_manin);
@@ -2677,7 +2657,7 @@ end intrinsic;
 
 
 intrinsic IsIntegral(O::CliffOrd,g::AlgMatElt)->BoolElt
-{Determine if a matric has entries in an order}
+{True if and only if every entry of the matrix g lies in the order O.}
     return forall{ x : x in Eltseq(g) | x in O};
 end intrinsic;
 
@@ -2686,15 +2666,11 @@ end intrinsic;
 //##############################
 intrinsic HeckeDoubleCosets(PSL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->SeqEnum
 //##############################
-{
-Let Sigma be a finite index subgroup of PSL2(O).
-
-We can write  Sigma alpha Sigma a union of cosets for the left action by Sigma on Sigma alpha Sigma so that Sigma alpha Sigma = bigcup Sigma alphai. This algorithm returns the collection of alphai.
-
-We use that there is a bijection between the cosets for the left action of Sigma^alpha cap Sigma on Sigma  and cosets for the left action of Sigma on Sigma alpha Sigma. The map is given by Sigma^alpha cap Sigma)gamma mapsto Sigma alpha gamma. So if we are given a left coset representative for the previous then we have gamma mapping to alpha gamma.
-
-Hence to compute the double cosets it suffices to compute Sigma^alpha cap Sigma inside of Sigma.
-}
+{Matrices alpha_i such that the double coset Sigma alpha Sigma is the disjoint
+union of the cosets Sigma alpha_i, where Sigma is the finite-index subgroup
+PSigma of FPGroup(PSL2O). Each alpha_i is alpha*gamma_i, where the gamma_i form
+a right transversal of Sigma meet alpha^-1 Sigma alpha in Sigma. The result is
+cached on PSL2O.}
     //M2O:=PSL2O`MatrixAlgebra;//needs to be written
     PSL2O_quo:=FPGroup(PSL2O);
 
@@ -2732,11 +2708,12 @@ end intrinsic;
 intrinsic HeckeDoubleCosetsGamma0Fast(SL2O::GrpPSL2Cliff,
     alpha0::AlgMatElt, beta::AlgMatElt) -> SeqEnum
 //##############################
-{Fast Hecke double-coset reps for Sigma = Gamma0(alpha0) and Hecke element beta.
-Requires gamma0fp_dict[alpha0] to be populated via load_gamma0_data or Gamma0_fp.
-Does not call Gamma0FP(beta), conjugate_intersection, meet, or RightTransversal.
-Returns [beta * gamma_i] where gamma_i runs over a right transversal for H inside
-Gamma0(alpha0), with H = Gamma0(alpha0) intersected with its conjugate by beta.}
+{The matrices beta*gamma_i, where the gamma_i form a right transversal of
+Sigma meet beta^-1 Sigma beta in Sigma = Gamma_0(alpha0); as in
+HeckeDoubleCosets, Sigma beta Sigma is the disjoint union of the cosets
+Sigma beta gamma_i. The data for Gamma_0(alpha0), with its matrix generators,
+must be stored on SL2O. The cosets are found by breadth-first search on
+matrices.}
     require assigned SL2O`Gamma0fpDict and alpha0 in Keys(SL2O`Gamma0fpDict) :
         "gamma0fp_dict entry missing for alpha0; call load_gamma0_data or Gamma0_fp first";
 
@@ -2763,10 +2740,12 @@ end intrinsic;
 intrinsic HeckeDoubleCosetsSubgroupFast(SL2O::GrpPSL2Cliff,
     PSigma::GrpFP, beta::AlgMatElt) -> SeqEnum
 //##############################
-{Fast Hecke double-coset reps for a finite-index subgroup PSigma of FPGroup(SL2O).
-Uses matrix_to_fp_element for Sigma membership; efficient for low-index subgroups.
-Does not call Gamma0FP(beta) or conjugate_intersection.
-Errors on failure — callers that need a fallback should wrap in try/catch.}
+{The matrices beta*gamma_i, where the gamma_i form a right transversal of
+Sigma meet beta^-1 Sigma beta in the finite-index subgroup Sigma = PSigma of
+FPGroup(SL2O); as in HeckeDoubleCosets, Sigma beta Sigma is the disjoint union
+of the cosets Sigma beta gamma_i. The cosets are found by breadth-first search
+on matrices, testing membership in PSigma in FPGroup(SL2O), which suits
+subgroups of low index. The result is not cached.}
     PSL2O_quo := FPGroup(SL2O);
     O_ord     := CliffordOrder(SL2O);
     sg        := [FPElementToMatrix(SL2O, PSL2O_quo ! PSigma.i)
@@ -2882,7 +2861,10 @@ end intrinsic;
 //##########################
 intrinsic HeckeDoubleCosets(MS::ModSymCliff,alpha::AlgMatElt)->SeqEnum
 //##########################
-{}
+{The matrices alpha_i such that Sigma alpha Sigma is the disjoint union of the
+cosets Sigma alpha_i, where Sigma is the subgroup defining MS. If MS was
+created with Gamma0DefiningMatrix, HeckeDoubleCosetsGamma0Fast is used. The
+result is cached on MS.}
     if not assigned MS`HeckeDoubleCosets then
         MS`HeckeDoubleCosets := AssociativeArray();
     end if;
@@ -2914,14 +2896,15 @@ end intrinsic;
 //##########################
 intrinsic GetFiniteIndexFP(MS::ModSymCliff)->GrpFp
 //##########################
-{}
+{Same as SubgroupFP(MS).}
     return MS`FiniteIndexSubgroupFP;
 end intrinsic;
 
 //##########################
 intrinsic HeckeAction(alpha::AlgMatElt,ms::ModSymCliffElt)->ModSymCliffElt
 //##########################
-{}
+{The image of the modular symbol ms under the Hecke operator of alpha: the sum
+of g*ms over the matrices g in HeckeDoubleCosets(Parent(ms), alpha).}
     MS:=Parent(ms);
     hecke_mats:=HeckeDoubleCosets(MS,alpha);
     total := ZeroModSym(MS);
@@ -2941,7 +2924,8 @@ end intrinsic;
 //##########################
 intrinsic Generators(MS::ModSymCliff)->SeqEnum
 //##########################
-{}
+{The modular symbols MS.1, ..., MS.n corresponding to the generators of the
+group of Manin symbols of MS.}
     V:=ManinSymbols(MS);
     //cache these
     return [MS.i : i in [1..Ngens(MS)]];
@@ -2950,7 +2934,8 @@ end intrinsic;
 //##########################
 intrinsic '.'(MS::ModSymCliff,i::RngIntElt)->ModSymCliffElt
 //##########################
-{}
+{The modular symbol of MS corresponding to the i-th generator of its group of
+Manin symbols.}
    v:=ManinSymbols(MS).i;
    return ManinToModularSymbol(MS,v);
 end intrinsic;
@@ -2958,7 +2943,7 @@ end intrinsic;
 //##########################
 intrinsic ManinSymbols(MS::ModSymCliff)->GrpAb
 //##########################
-{Return the Manin symbols of the set of modular symbols as a finitely generated abelian group.}
+{The group of Manin symbols of MS, as a finitely generated abelian group.}
     return MS`Manin;
 end intrinsic;
 
@@ -2966,7 +2951,7 @@ end intrinsic;
 //##########################
 intrinsic 'eq'(m1::ModSymCliffElt,m2::ModSymCliffElt)->BoolElt
 //##########################
-{}
+{True if and only if the modular symbols m1 and m2 have the same Manin symbol.}
     man1:=ManinSymbol(m1);
     man2:=ManinSymbol(m2);
     //require: Parent(m1) eq Parent(m2));
@@ -2976,21 +2961,23 @@ end intrinsic;
 //##########################
 intrinsic Ngens(MS::ModSymCliff)->RngIntElt
 //##########################
-{}
+{The number of generators of the group of Manin symbols of MS.}
    return Ngens(MS`Manin);
 end intrinsic;
 
 //##########################
 intrinsic Rank(MS::ModSymCliff)->RngIntElt
 //##########################
-{}
+{The free rank of the group of Manin symbols of MS.}
    return Multiplicity(Invariants(MS`Manin), 0);
 end intrinsic;
 
 //##########################
 intrinsic HeckeMatrix(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
 //##########################
-{}
+{The integer matrix of the Hecke operator of alpha on the group of Manin
+symbols of MS, in the coordinates of its generators; row i is the image of the
+i-th generator. The result is cached on MS.}
     if not assigned MS`HeckeMatrices then
         MS`HeckeMatrices:=AssociativeArray();
     end if;
@@ -3031,7 +3018,7 @@ end intrinsic;
 //#########################
 intrinsic SubgroupMatrixGenerators(MS)->SeqEnum
 //#########################
-{}
+{The matrices of the generators of the subgroup defining MS.}
     if not assigned MS`SubgroupMatrixGenerators then
         PSigma:=SubgroupFP(MS);
         PSL2O:=MS`PSL2;
@@ -3045,7 +3032,8 @@ end intrinsic;
 //############################
 intrinsic SubgroupFP(MS::ModSymCliff)->GrpFP
 //############################
-{}
+{The finite-index subgroup of the finitely presented Clifford-Bianchi group
+that defines MS.}
     return MS`FiniteIndexSubgroupFP;
 end intrinsic;
 
@@ -3053,7 +3041,7 @@ end intrinsic;
 //############################
 intrinsic RandomBasicSymbolCrude(cl::AlgClff : Bound:=20)->Tup
 //###########################
-{}
+{A pair of random Clifford vectors of cl, as given by RandomCliffordVector.}
     //put optional parameters in
     return <RandomCliffordVector(cl),RandomCliffordVector(cl)>;
 end intrinsic;
@@ -3061,7 +3049,8 @@ end intrinsic;
 //#########################
 intrinsic RandomBasicSymbol(MS::ModSymCliff)->ModSymCliffElt
 //#########################
-{}
+{The modular symbol of MS between the cusps given by two random Clifford
+vectors.}
     cl:=GetCliffordAlgebra(MS);
     return BasicSymbol(MS,RandomBasicSymbolCrude(cl));
 end intrinsic;
@@ -3071,7 +3060,8 @@ end intrinsic;
 //#########################
 intrinsic RandomRelationBasic(MS::ModSymCliff)->ModSymCliffElt
 //#########################
-{}
+{A random relation s - g*s of MS, where s is RandomBasicSymbol(MS) and g is a
+random product of the matrices SubgroupMatrixGenerators(MS).}
     mats:=SubgroupMatrixGenerators(MS);
     g:=RandomProduct(mats);
     symb:=RandomBasicSymbol(MS);
@@ -3081,7 +3071,8 @@ end intrinsic;
 //#########################
 intrinsic ManinSymbolsTf(MS::ModSymCliff)->GrpAb,Map
 //#########################
-{}
+{The torsion-free quotient of the group of Manin symbols of MS, and the
+projection onto it.}
     if not assigned MS`ManinModuleTf then
         MS`ManinModuleTf,MS`ManinModuleTfMap:=FreeAbelianQuotient(ManinSymbols(MS));
     end if;
@@ -3091,7 +3082,9 @@ end intrinsic;
 //#########################
 intrinsic HeckeMatrixTf(MS::ModSymCliff,alpha::AlgMatElt)->AlgMatElt
 //########################
-{}
+{The integer matrix of the Hecke operator of alpha on ManinSymbolsTf(MS), in
+the coordinates of its generators; row i is the image of the i-th generator.
+The result is cached on MS.}
 
     if not assigned MS`HeckeMatricesTf then
         MS`HeckeMatricesTf:=AssociativeArray();
@@ -3134,7 +3127,8 @@ end intrinsic;
 //#########################
 intrinsic HeckeMatrices(MS::ModSymCliff)->Assoc
 //########################
-{}
+{The associative array, indexed by matrices alpha, of the matrices computed so
+far by HeckeMatrix(MS, alpha).}
     if not assigned MS`HeckeMatrices then
         MS`HeckeMatrices:=AssociativeArray();
     end if;
@@ -3146,7 +3140,8 @@ end intrinsic;
 //#########################
 intrinsic HeckeMatricesTf(MS::ModSymCliff)->SeqEnum
 //########################
-{}
+{The sequence of matrices computed so far by HeckeMatrixTf(MS, alpha), as
+matrices over the rationals.}
     if not assigned MS`HeckeMatricesTf then
         MS`HeckeMatricesTf:=AssociativeArray();
     end if;
@@ -3161,7 +3156,7 @@ end intrinsic;
 //#########################
 intrinsic HeckeAlgebraTf(MS::ModSymCliff)->AlgMat
 //########################
-{}
+{The matrix algebra over the rationals generated by HeckeMatricesTf(MS).}
     Mn:=MS`MatrixAlgebra;
     hecke_mats_tf:=HeckeMatricesTf(MS);
     hecke_alg_tf:=sub<Mn|hecke_mats_tf>;
@@ -3174,7 +3169,9 @@ end intrinsic;
 //#########################
 intrinsic HeckeEigenspaces(MS::ModSymCliff : Raw:=false)->SeqEnum
 //########################
-{}
+{The common eigenspaces of HeckeAlgebraTf(MS), as subgroups of
+ManinSymbolsTf(MS). If Raw is true (default false), they are returned as
+given by CommonEigenspaces instead.}
     manin_tf:=ManinSymbolsTf(MS);
     hecke_algebra_tf:=HeckeAlgebraTf(MS);
     // Same splitting-field exposure as package-LMFDB.mag's packet path --
@@ -3209,74 +3206,16 @@ intrinsic IncrementalHeckeDecomposition(
     : SeedPrime := 2, IterMax := 16, Label := ""
 ) -> SeqEnum
 ////////////////////
-{Incremental, per-prime, on-demand decomposition of the cuspidal modular-symbol
- space of MS into common Hecke eigenspaces. Returns one record per Q-line plus
- one record per K-conjugate of each Galois block (so a degree-d Galois block
- produces d records sharing the same V_block subspace but distinct K-roots).
-
- Each record is a 4-tuple:
-   <V::ModTupFld, kind::MonStgElt, primes_used::SeqEnum[RngIntElt], eigenvalues::List>
- where:
-   - V is the finalized subspace (1-dim for "Q-line", d-dim for each
-     "K-conjugate" record of a degree-d Galois block);
-   - kind is "Q-line" or "K-conjugate";
-   - primes_used is the list of rational primes consumed to finalize V
-     (for K-conjugates, ends with the splitting prime);
-   - eigenvalues for "Q-line" is a SeqEnum[FldRatElt] of length #primes_used,
-     listing the rational T_p eigenvalue at each consumed prime; for
-     "K-conjugate" it is a List containing the K-root at the splitting
-     prime (the per-K-prime eigenvalues at the other consumed primes are
-     left for a follow-up pass — see Phase 6.5 wiring in #280).
-
- Algorithm (per #270, decisions captured in comment 4664892228):
-   0. Stopping condition (he-1hq): a Hecke module of dim n <= 1 is trivially
-      decomposed — decomposition is only needed when n > 1. n = 0 returns [];
-      n = 1 returns the whole space as a single Q-line with primes_used = []
-      and empty eigenvalues (no primes are consumed).
-   1. Start with the full cuspidal space V_full = Q^n as the only workspace
-      entry.
-   2. For each next good prime p (not dividing conductor), build T_p, restrict
-      it to each remaining workspace subspace W, compute chi(T_p|W) and its
-      factorization over Q.
-   3. For each irreducible factor f of chi with multiplicity m:
-      - deg(f) = 1, kernel-dim = 1: a Q-line is finalized. Append to output
-        with rational T_p eigenvalue = -f(0)/f'(0) (here just -f[0]).
-      - deg(f) > 1: a Galois block is finalized. Record the irreducible
-        polynomial f as the splitting polynomial; K = Q[x]/f; emit one
-        record per K-root (so degree-d block → d records).
-      - deg(f) = 1, kernel-dim > 1: T_p did not separate; recurse with the
-        kernel as a new workspace subspace.
-   4. exhausted-block branch errors loudly (Atkin-Lehner-Li newform
-      multiplicity-one says this should not fire on clean newform data).
-
- Optional parameters:
-   - seed_prime: starting prime for the good-prime search (default 2).
-   - iter_max:   safety cap on number of primes consumed before erroring out
-                 (default 16). Hitting it indicates either a bug or an
-                 unexpected exhausted-block situation.
-
- Caller responsibilities:
-   - Pass conductor = Pdet(α) only — the level-pdet for Γ₀ (Phase 6.5
-     create_lmfdb_cbmf_gamma0_eigenform passes X_stored`level_norm) and the
-     known_level_pdet field for sub (create_lmfdb_cbmf_sub_eigenform). Per
-     Taylor 2026-06-18 conjecture (project_hecke_commute_conjecture,
-     verdict-approved bug bead he-2zv), T_p and T_q commute on the Bianchi
-     modular-symbol space iff gcd(pq, Pdet(α)) = 1. |Discriminant(O)| was
-     historically included but does NOT contribute to the bad-prime set.
-   - For #280 Phase 6.5 wiring, post-process the returned eigenvalues with
-     Polredabs canonicalization so the stored hecke_field_poly is the LMFDB-
-     canonical minpoly. This intrinsic returns Magma-natural K; canonicalization
-     happens at the constructor boundary.
-
- Performance note: T_p matrices are built via hecke_matrix_tf and then
- ChangeRing'd to Q. They are NOT cached across calls; for the typical
- cbmf eigenform constructor flow only one call per item happens, so the
- cost of building T_p dominates the per-prime work (the chi/factor/kernel
- work is sub-second on small dim).
-
- Source: prototype script experiments/test-incremental-decomp-23-1.mag
- (validated on Gaussian gamma0 level 23, see issue #270 comment
- 4675413738).}
+{The decomposition of the rational span of ManinSymbolsTf(MS) into common
+eigenspaces of the Hecke operators T_p = HeckeMatrixTf(MS, diag(p, 1)) for
+primes p not dividing conductor, which should be the pseudodeterminant of the
+level. The result is a sequence of tuples <V, kind, primes, eigenvalues>. For
+kind "Q-line", V is a line and eigenvalues lists the eigenvalue of T_p for each
+p in primes. For kind "K-conjugate", V is a block on which the characteristic
+polynomial f of T_p, for the last p in primes, is irreducible of degree d > 1;
+there are d such tuples, one for each root of f in K = Q[x]/(f), and
+eigenvalues is the list containing that root. Primes are tried from SeedPrime
+(default 2) upwards; an error is raised after IterMax (default 16) steps.}
 
     require conductor gt 0:
         "incremental_hecke_decomposition: conductor must be a positive integer.";
@@ -3466,12 +3405,10 @@ end intrinsic;
 ////////////////////
 intrinsic ConjugateIntersection(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->GrpFP
 ////////////////////
-{Given PSigma a subgroup of PSL2(O) compute alpha^-1*PSigma*alpha meet PSL2(O) symbolically.
-Note that this is not PSigma meet PSigma^alpha.
-
-Results are cached in SL2O`ConjIntersectionCache keyed by sigma_label.alpha_label.
-The sigma_label is resolved via SL2O`PSL2SubToLabel; if PSigma is not registered
-there, a hash-based fallback label is assigned and a warning is printed.}
+{The subgroup of FPGroup(SL2O) obtained by conjugating PSigma meet
+Gamma_0(alpha) by alpha, as alpha^-1 g alpha, and intersecting the result with
+PSigma; here PSigma is a subgroup of FPGroup(SL2O). The result is cached on
+SL2O under the labels of PSigma and alpha.}
 
     // --- initialise caches ---
     if not assigned SL2O`PSL2SubToLabel then
@@ -3541,7 +3478,10 @@ group_generators,relations:=LiftRelations(mat_gens_inverted,rels);
 ////////////////////
 intrinsic PresentSubgroup(G::GrpFP,H::GrpFP) -> GrpFP,HomGrp
 ////////////////////
-{Given a finitely-presented subgroup G and a subgroup H that might have been created in a way that doesn't give explicit relations, find a presentation.}
+{A finitely presented group with explicit relations isomorphic to the
+finite-index subgroup H of G, and a homomorphism to G. If H already has
+relations, H and its inclusion into G are returned; otherwise the presentation
+is computed by the Reidemeister-Schreier method and simplified.}
   if #Relations(H) gt 0 then
     return H,hom<H->G|[G!H.i: i in [1..Ngens(H)]]>;
   end if;
@@ -3561,12 +3501,11 @@ end intrinsic;
 intrinsic HeckeOperatorGamma0Fast(SL2O::GrpPSL2Cliff,
     alpha0::AlgMatElt, alpha::AlgMatElt) -> AlgMatElt
 ////////////////////
-{Fast Hecke operator on the torsion-free H_1 abelianization of Gamma0(alpha0)
-via matrix BFS coset table, Schreier-Reidemeister presentation, and rational
-linear algebra.  Returns an r x r matrix H over Q where r is the torsion-free
-rank of H_1(Gamma0(alpha0)^ab).  alpha0 keys gamma0fp_dict; alpha is the Hecke
-element.  Per-D setup (BFS + presentation + AbelianQuotient) is cached in
-d["hecke_ab_setup"]; per-alpha H is cached in d["hecke_H_cache"][Sprint(alpha)].}
+{The r by r matrix over the rationals of the Hecke operator of alpha on the
+torsion-free quotient of the abelian quotient of Gamma_0(alpha0), where r is
+its rank. The data for Gamma_0(alpha0), with matrix generators whose images
+span that quotient, must be stored on SL2O; the presentation used and the
+result are cached there.}
     Z := Integers(); Q := Rationals();
     require assigned SL2O`Gamma0fpDict and alpha0 in Keys(SL2O`Gamma0fpDict) :
         "gamma0fp_dict entry missing for alpha0; call Gamma0_fp or load_gamma0_data first";
@@ -3757,10 +3696,13 @@ end intrinsic;
 intrinsic HeckeOperatorGamma0FastStoredDelta(SL2O::GrpPSL2Cliff,
     alpha0::AlgMatElt, p::RngIntElt) -> AlgMatElt, RngIntElt, RngIntElt
 ////////////////////
-{Fast Hecke operator T_p on the torsion-free abelianization of Gamma0(alpha0)
-using stored Gamma0 right transversals for both the base level and diag(1,p).
-Returns the Hecke matrix over Q, the relative transfer degree, and the ambient
-Gamma0(diag(1,p)) index used by the stored-delta BFS.}
+{The matrix over the rationals of the Hecke operator T_p, of diag(p, 1), on
+the torsion-free quotient of the abelian quotient of Gamma_0(alpha0); the
+index of Gamma_0(alpha0) meet Gamma_0(diag(1, p)) in Gamma_0(alpha0); and the
+index of Gamma_0(diag(1, p)) in SL2O. The stored data for Gamma_0(alpha0) and
+Gamma_0(diag(1, p)), with right transversals, are used, and p must be coprime
+to the pseudodeterminant of alpha0. The results are cached on SL2O; an index
+not found in the cache is returned as -1.}
     Z := Integers(); Q := Rationals();
     require assigned SL2O`Gamma0fpDict :
         "gamma0fp_dict entry missing; call Gamma0_fp or load_Gamma0_fp first";
@@ -3957,13 +3899,10 @@ end intrinsic;
 ////////////////////
 intrinsic HeckeOperator(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->Map
 ////////////////////
-{The group theoretic version of Hecke operators on the abelianization.
-Computes T_alpha on H_1(X_Sigma, Q) via a matrix-level transfer formula.
-G1 = PSigma meet (elements g with alpha*g*alpha^(-1) in PSigma).
-
-PSigma must be a sub<psl2_fp | ...> formal subgroup of FPGroup(SL2O) so that
-fp_element_to_matrix works for its generators.
-}
+{The Hecke operator of alpha on the abelian quotient of PSigma, as an
+endomorphism of that group, computed by a transfer formula on matrices.
+PSigma must be a subgroup of FPGroup(SL2O) given by generators in
+FPGroup(SL2O). The result is cached on SL2O.}
 
     // AbelianQuotient works on sub<GrpFP|gens> with 0 stored relations.
 
@@ -4019,7 +3958,9 @@ end intrinsic;
 ////////////////////
 intrinsic HeckeMatrix(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->SeqEnum,Map
 ////////////////////
-{Compute the hecke matrix on the abelianization of PSigma associated to the matrix alpha.}
+{The images, as sequences of coordinates, of the generators of the abelian
+quotient of PSigma under the Hecke operator of alpha, and that operator, as
+returned by HeckeOperator(SL2O, PSigma, alpha).}
     
     T:=HeckeOperator(SL2O,PSigma,alpha);
     return [Eltseq(T(g)) : g in Generators(Domain(T))],T;
@@ -4028,14 +3969,18 @@ end intrinsic;
 ////////////////////
 intrinsic HeckeMatrixTf(SL2O::GrpPSL2Cliff,PSigma::GrpFP,alpha::AlgMatElt)->AlgMatElt
 ////////////////////
-{Compute the hecke matrix on the torsion free part of the abelianization of PSigma associated to the matrix alpha.}
+{The integer matrix of HeckeOperator(SL2O, PSigma, alpha) on the torsion-free
+quotient of the abelian quotient of PSigma, as given by MatrixOnTorsionFree.}
     T:=HeckeOperator(SL2O,PSigma,alpha);
     return MatrixOnTorsionFree(T);
 end intrinsic;
 
 
 intrinsic MatrixOnTorsionFree(f::Map)->AlgMatElt
-{Given an endomorphism of abelian groups return the associated on the torsion free part of the abelian group.}
+{The integer matrix of the map induced by the endomorphism f of an abelian group
+A on the quotient of A by its torsion subgroup, in the coordinates of the
+generators of TorsionFreeSubgroup(A); row i is the image of the i-th
+generator.}
     A:=Domain(f);
     r:=TorsionFreeRank(A);
     if r eq 0 then
@@ -4052,10 +3997,12 @@ end intrinsic;
 ////////////////////
 intrinsic LoadGamma0Data(SL2O::GrpPSL2Cliff : Method := "v2", Path := "")
 ////////////////////
-{Loads all stored Gamma0 subgroups into SL2O`Gamma0fpDict.
-method "v2" (default): reads per-file from DATA/gamma0/<order_label>/ directory.
-method "legacy-01": reads per-file from the explicit path argument (for migrating
-legacy data stored under old order labels).}
+{Loads the stored subgroups Gamma_0(alpha) of SL2O into the Gamma_0 data of
+SL2O, keyed by alpha. Each entry holds the finitely presented group, its
+inclusion into SL2FP(SL2O), its matrix generators, its index and a right
+transversal of matrices. By default (Method "v2") the files stored for the
+order of SL2O are read; if Method is "legacy-01", every file in the directory
+Path (default "") is read instead.}
     if not assigned SL2O`Gamma0fpDict then
         SL2O`Gamma0fpDict := AssociativeArray();
     end if;
@@ -4115,7 +4062,9 @@ end intrinsic;
 ////////////////////
 intrinsic LevelsByDet(SL2O::GrpPSL2Cliff)->Assoc
 ////////////////////
-{Get all of the levels of Gamma0 matrices and organize them by determinant}
+{An associative array sending each d to the sequence of matrices alpha with
+Gamma_0(alpha) in the Gamma_0 data of SL2O and pseudodeterminant d, the first
+entry of Pdet(alpha).}
     O:=CliffordOrder(SL2O);
     cl:=CliffAlgebra(O);
     M2:=MatrixAlgebra(MagmaAlgebra(cl),2);
@@ -4136,8 +4085,8 @@ end intrinsic;
 ////////////////////
 intrinsic Levels(SL2O::GrpPSL2Cliff)->SeqEnum[RngIntElt]
 ////////////////////
-{Return all of the level that are currently stored for this group. For levels of prime pseudodeterminant one can also compute Gamma0_fp for alpha^-1 if they have been loaded from storage. This is used in Hecke operators on abelian groups.
-}
+{The matrices alpha of pseudodeterminant greater than 1 with Gamma_0(alpha) in
+the Gamma_0 data of SL2O.}
     alphas_by_det:=LevelsByDet(SL2O);
     all_alphas:=&cat[ [alpha : alpha in alphas_by_det[d]] : d in Keys(alphas_by_det) | d gt 1];
     all_alphas:=Reverse([alpha : alpha in all_alphas]);
@@ -4147,7 +4096,8 @@ end intrinsic;
 ////////////////////
 intrinsic GroupsByRank(grps::SeqEnum[GrpFP])->Assoc,SeqEnum
 ////////////////////
-{}
+{An associative array sending each r to the sequence of the groups in grps
+whose abelian quotient has free rank r.}
     grps_by_rank:=AssociativeArray();
     for G in grps do
         aq_invs:=AQInvariants(G);
@@ -4165,7 +4115,8 @@ end intrinsic;
 ////////////////////
 intrinsic LowIndexByRank(SL2O::GrpPSL2Cliff,tup::Tup)->Assoc,SeqEnum
 ////////////////////
-{Return an associative array whose keys are subgroups of a given rank.}
+{The subgroups LowIndexSubgroups(FPGroup(SL2O), tup) sorted by rank as by
+GroupsByRank, and the sequence of these subgroups.}
     quot:=SL2O`SL2ToPSL2FP;
     psl2_quo:=FPGroup(SL2O);
     low_index_subs:=LowIndexSubgroups(psl2_quo,tup);
@@ -4176,7 +4127,9 @@ end intrinsic;
 ////////////////////
 intrinsic PGamma0ByRank(SL2O::GrpPSL2Cliff)->Assoc,SeqEnum
 ////////////////////
-{Return an associative array whose keys are ranks and whose output are a collection of alphas such that PGamma0_alpha has that rank.}
+{An associative array sending each r to the matrices alpha in the Gamma_0 data
+of SL2O for which the abelian quotient of Gamma0FP(SL2O, alpha) has free rank
+r.}
     quot:=SL2O`SL2ToPSL2FP;
     all_alphas:=[alpha : alpha in Keys(SL2O`Gamma0fpDict)];
     
@@ -4200,7 +4153,8 @@ end intrinsic;
 /////////////////////////
 intrinsic PGamma0FP(SL2O::GrpPSL2Cliff,seq::SeqEnum)->GrpFP
 /////////////////////////
-{Return the intersection of PGamma0(alpha) for alpha in seq.}
+{The intersection of the images in FPGroup(SL2O) of the groups Gamma_0(alpha)
+for alpha in seq.}
 //add caching
     quot:=SL2O`SL2ToPSL2FP;
     gammas:=[];
@@ -4216,7 +4170,9 @@ end intrinsic;
 /////////////////////////
 intrinsic HeckeMatricesForP(SL2O::GrpPSL2Cliff,PSigma::GrpFP,p::RngIntElt :Sample:=0)->Assoc
 /////////////////////////
-{Return the hecke matrices of a given level p.}
+{An associative array sending i to HeckeMatrixTf(SL2O, PSigma, alpha_i), where
+alpha_1, alpha_2, ... is LevelsByDet(SL2O)[p]. If Sample is positive (default
+0), only the first Sample matrices alpha_i are used.}
     lvl_by_det:=LevelsByDet(SL2O);
     Tp:=AssociativeArray();
     if Sample eq 0 then
@@ -4237,7 +4193,9 @@ end intrinsic;
 /////////////////////////
 intrinsic HeckeMatricesForP(MS::ModSymCliff,p::RngIntElt :Sample:=0)->Assoc
 /////////////////////////
-{Return the hecke matrices of a given level p.}
+{An associative array sending i to HeckeMatrixTf(MS, alpha_i), where alpha_1,
+alpha_2, ... is LevelsByDet(CliffordBianchiGroup(MS))[p]. If Sample is
+positive (default 0), only the first Sample matrices alpha_i are used.}
     SL2O:=CliffordBianchiGroup(MS);
     lvl_by_det:=LevelsByDet(SL2O);
     Tp:=AssociativeArray();
@@ -4259,7 +4217,9 @@ end intrinsic;
 /////////////////////////
 intrinsic HeckeMatrixDict(SL2O::GrpPSL2Cliff,PSigma::GrpFP,primes::SeqEnum[RngIntElt]:Sample:=0)->Assoc
 /////////////////////////
-{Return the hecke matrices of a given level p.}
+{An associative array sending each p in primes to
+HeckeMatricesForP(SL2O, PSigma, p : Sample := Sample). The optional parameter
+Sample (default 0) is as there.}
     T:=AssociativeArray();
     for p in primes do
         t0:=Time();
@@ -4272,7 +4232,9 @@ end intrinsic;
 /////////////////////////
 intrinsic HeckeMatrixDict(MS::ModSymCliff,primes::SeqEnum[RngIntElt]:Sample:=0)->Assoc
 /////////////////////////
-{Return the hecke matrices of a given level p.}
+{An associative array sending each p in primes to
+HeckeMatricesForP(MS, p : Sample := Sample). The optional parameter Sample
+(default 0) is as there.}
     T:=AssociativeArray();
     for p in primes do
         t0:=Time();
@@ -4286,19 +4248,15 @@ end intrinsic;
 //////////////////////////
 intrinsic LanglandsDecomposition(SL2O::GrpPSL2Cliff, cusp_stab::GrpFP, mat::AlgMatElt)
     -> Lat, SetIndx, SetIndx, Map
-{Langlands decomposition of the intersection Stab(c) ∩ PGamma at a cusp c.
-
-Inputs:
-  cusp_stab -- GrpFP: intersection Stab(c) ∩ PGamma, as returned by cusp_stabilizer
-  mat       -- AlgMatElt: matrix with mat(c) = infinity, as returned by stab_fp
-
-Returns:
-  trans_lat   -- Lat: lattice of translation vectors in the additive part
-  mult_part   -- SetIndx[CliffOrdElt]: units u whose diagonal matrix (u,0;0,u*^-1)
-                 has image in the stabilizer (up to translation)
-  pure_mult   -- SetIndx[AlgClffElt]: units whose diagonal matrix is literally
-                 in Stab(c) ∩ PGamma (no translation correction needed)
-  stab_to_ugp -- Map: homomorphism from a free group on generator matrices to the unit group}
+{The Langlands decomposition of the stabilizer cusp_stab of a cusp c in a
+subgroup of FPGroup(SL2O), as returned by CuspStabilizer, where mat is a
+matrix sending c to infinity, as returned by StabFP. Conjugating cusp_stab by
+mat gives upper triangular matrices. Returns the lattice of their translation
+parts, in the coordinates of 1 and the generators of the Clifford algebra; the
+units of the Clifford order that occur as upper left entries; those units u
+for which the matrix with upper left entry u and zero translation part occurs;
+and the homomorphism from a free group on the generators of cusp_stab to the
+unit group, given by the upper left entries.}
 //////////////////////////
     O  := CliffordOrder(SL2O);
     cl := CliffAlgebra(O);
@@ -4424,16 +4382,21 @@ end function;
 
 intrinsic GaussianCompleteSymbolRows(G::GrpPSL2Cliff, reps::SeqEnum,
     Member::UserProgram) -> BoolElt, SeqEnum, MonStgElt
-{For the native Z[i] order, certify an actual subgroup transversal and return
-all complete integral symbol rows. Member must be exact subgroup membership.
-Unsupported order models or failed transversal checks return false.}
+{True if and only if the order of G is Z[i] in the standard model and reps is
+a complete right transversal, of integral matrices of determinant 1, of the
+subgroup with exact membership test Member; if so, also returns the complete
+set of integral relation rows of the modular symbols of that subgroup, as
+sequences of coefficients on the cosets of reps. The third value is a message
+stating the outcome.}
     return GaussianCompleteRows(G, reps, Member);
 end intrinsic;
 
 intrinsic GaussianSymbolRowsCertificate(B::GrpAb, full_rows::SeqEnum,
     returned_rows::SeqEnum) -> BoolElt, SeqEnum, SeqEnum
-{Check both integral row-lattice inclusions against a certified complete row
-set on the ordered free abelian group B. Return missing and extra indices.}
+{True if and only if the rows full_rows and returned_rows generate the same
+subgroup of the free abelian group B; also returns the indices of the rows of
+full_rows not in the span of returned_rows, and the indices of the rows of
+returned_rows not in the span of full_rows.}
     return GaussianRowsCertificate(B, full_rows, returned_rows);
 end intrinsic;
 
@@ -4499,7 +4462,7 @@ end function;
 //##########################
 intrinsic IsAmbientSpace(MS::ModSymCliff) -> BoolElt
 //##########################
-{True if MS is an ambient space of modular symbols, false if it is a
+{True if and only if MS is an ambient space of modular symbols, not a
 subspace.}
     return not assigned MS`AmbientModSym;
 end intrinsic;
@@ -4534,7 +4497,7 @@ end intrinsic;
 //##########################
 intrinsic NumberOfCusps(MS::ModSymCliff) -> RngIntElt
 //##########################
-{The number of cusp classes of the group of MS.}
+{The number of classes of cusps of the subgroup defining MS.}
     c := cusp_classes(AmbientSpace(MS));
     return c;
 end intrinsic;
@@ -4544,8 +4507,8 @@ intrinsic BoundaryMap(MS::ModSymCliff) -> ModMatFldElt
 //##########################
 {The boundary map from MS to the rational vector space on the cusp classes
 of its group. Row i is the image of the i-th basis vector of VectorSpace(MS).
-The modular symbol of the coset rep g runs from g(0) to g(infinity), so
-its boundary is [g(infinity)] - [g(0)].}
+The modular symbol of the coset representative g runs from g(0) to
+g(infinity), so its boundary is [g(infinity)] - [g(0)].}
     A := AmbientSpace(MS);
     if not assigned A`BoundaryMatrix then
         c, cls := cusp_classes(A);
@@ -4598,7 +4561,8 @@ end intrinsic;
 //##########################
 intrinsic IsCuspidal(MS::ModSymCliff) -> BoolElt
 //##########################
-{True if MS is contained in its cuspidal subspace.}
+{True if and only if MS is contained in the cuspidal subspace of its ambient
+space.}
     return VectorSpace(MS) subset VectorSpace(CuspidalSubspace(AmbientSpace(MS)));
 end intrinsic;
 

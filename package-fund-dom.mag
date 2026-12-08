@@ -32,11 +32,9 @@ declare attributes HypFundDom:
 //#############################
 intrinsic FundDom(order_label :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
 //#############################
-{Create a HypFundDom for the order with given label, in hyperbolic space H.
-Other attributes must be assigned explicitly after construction.
-Named fund_dom per the package convention for type constructors (compare
-clifford_algebra → CliffAlg, hyperbolic_space → SpcHypCliff, modular_symbols
-→ ModSymCliff); HypFundDom-the-type is constructed only via New(...).}
+{The fundamental domain object for the order with label order_label, in the
+hyperbolic space H. Only the label and H are set; the fundamental domains, side
+pairings and other data must be assigned afterwards.}
     fd := New(HypFundDom);
     fd`OrderLabel     := order_label;
     fd`HyperbolicSpace := H;
@@ -111,8 +109,10 @@ end function;
 //#############################
 intrinsic Jsonify(fd :: HypFundDom) -> MonStgElt
 //#############################
-{Serialize a HypFundDom to a JSON string.  Attributes that are not yet assigned
-are recorded as null.  Halfspaces are serialized as coefficient lists.}
+{A JSON string encoding fd: its order label, the squares of the generators of
+the Clifford algebra of its hyperbolic space, its fundamental domains as lists
+of halfspace coefficients, the number of side pairings, its volume and its Betti
+numbers. Data that are not assigned are written as null.}
     Q := Rationals();
     parts := [Sprintf("\"order_label\":\"%o\"", fd`OrderLabel)];
     // hyperbolic_space: serialize as the clifford_algebra squares
@@ -162,8 +162,10 @@ end intrinsic;
 //#############################
 intrinsic DejsonifyHypFundDom(s :: MonStgElt, H :: SpcHypCliff) -> HypFundDom
 //#############################
-{Reconstruct a HypFundDom from its JSON string.  H must be the same hyperbolic
-space (clifford algebra) as when the object was serialized.}
+{The fundamental domain object encoded by the JSON string s, in the hyperbolic
+space H. The squares of the Clifford algebra of H must agree with those recorded
+in s. Only the order label and an empty fundamental domain are restored; a
+nonempty fundamental domain gives an error.}
     // Validate squares match H
     sq_tag := "\"squares\":[";
     sq_pos := Position(s, sq_tag);
@@ -209,9 +211,9 @@ end function;
 intrinsic SaveHypFundDom(label :: MonStgElt, fd :: HypFundDom
                              : LMFDBRoot := GetLMFDBRootFolder())
 //#############################
-{Serialize fd and write atomically to DATA/fund_domains/<label>/fund_dom.json.
-Delegates to print_file (package-LMFDB.mag) which handles mkdir, absolute paths,
-and the #276 atomic-rename pattern.}
+{Writes Jsonify(fd) to the file DATA/fund_domains/label/fund_dom.json under the
+root folder LMFDBRoot, replacing any existing file. The optional parameter
+LMFDBRoot defaults to GetLMFDBRootFolder().}
     fname := fund_dom_path(label, LMFDBRoot);
     data  := Jsonify(fd);
     PrintFileSafe(fname, data : Overwrite := true);
@@ -221,8 +223,10 @@ end intrinsic;
 intrinsic LoadHypFundDom(label :: MonStgElt, H :: SpcHypCliff
                              : LMFDBRoot := GetLMFDBRootFolder()) -> HypFundDom
 //#############################
-{Load and reconstruct a HypFundDom from DATA/fund_domains/<label>/fund_dom.json.
-H must match the hyperbolic space used when saving.}
+{The fundamental domain object in the hyperbolic space H read from the file
+DATA/fund_domains/label/fund_dom.json under the root folder LMFDBRoot; see
+DejsonifyHypFundDom for what is restored. The optional parameter LMFDBRoot
+defaults to GetLMFDBRootFolder().}
     fname := fund_dom_path(label, LMFDBRoot);
     ok, _ := OpenTest(fname, "r");
     require ok : "load_hyp_fund_dom: file not found: " * fname;

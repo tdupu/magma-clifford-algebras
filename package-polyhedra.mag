@@ -87,7 +87,8 @@ The polyhedron defined by the system of inequalities Aiv≥ci for each vector Ai
 /////////////////////////
 intrinsic EmptyPolyhedron(H::SpcHypCliff)->HypPol
 /////////////////////////
-{Return all of H as a polyhedron.}
+{The polyhedron with no defining halfspaces, which is all of the hyperbolic
+space H.}
     P:=New(HypPol);
     P`CurvedHalfspaces:={};
     P`FlatHalfspaces:={};
@@ -98,7 +99,8 @@ end intrinsic;
 /////////////////////////
 intrinsic IsFull(pol::HypPol)->BoolElt
 /////////////////////////
-{Is the polyhedron all of hyperbolic space?}
+{True if and only if the polyhedron pol has no defining halfspaces, so that it
+is all of hyperbolic space.}
     return #Halfspaces(pol) eq 0;
 end intrinsic;
 
@@ -106,7 +108,11 @@ end intrinsic;
 /////////////////////////
 intrinsic SphereEquation(pt_csp::SetCspCliffElt, rad::.)->RngMPolElt,Sch
 /////////////////////////
-{Find the algebraic equation of a sphere. This is coded to work with clifford algebra so it is impossible to mess up conventions. We take an element of a clifford algebra with the correct multiplication rules over a function field with N indeterminates, where N is the dimension of the hyperbolic space, then compute the equation of a sphere there using Weil restriction.}
+{The equation of the Euclidean sphere of radius rad centered at the cusp
+pt_csp, as a polynomial on the affine space of the hyperbolic space of pt_csp,
+and the scheme it defines. The equation is obtained from the reduced norm of a
+generic Clifford vector by Weil restriction, and is scaled so that its leading
+coefficient has absolute value 1.}
 
     //stuff we need
     H:=HyperbolicSpace(Parent(pt_csp));
@@ -153,7 +159,9 @@ end intrinsic;
 /////////////////////////
 intrinsic CurvedHalfspace(H::SpcHypCliff,eqn::RngMPolElt,sgn::RngIntElt)->HypPol
 /////////////////////////
-{}
+{The curved halfspace of H defined by sgn*eqn >= 0, where eqn is the quadratic
+equation of a hemisphere centered on the boundary and sgn is 1 or -1. The
+equation is scaled so that its leading coefficient has absolute value 1.}
     P:=New(HypPol);
     AN:=AffineSpace(H);
     eqn0:=Evaluate(eqn,[AN.i : i in [1..Dimension(H)]]);
@@ -208,7 +216,8 @@ end function;
 /////////////////////////
 intrinsic Center(H::SpcHypCliff)->SpcHypCliffElt
 /////////////////////////
-{Return the center of the curve halfspace}
+{The center of the sphere bounding the curved halfspace H. For a curved
+halfspace of type HypPol, use CenterAndRadiusSquared.}
     eqn:=Equation(H);
     center,radius,translate:=ellipsoid_data(eqn);
     return center;
@@ -217,7 +226,8 @@ end intrinsic;
 /////////////////////////
 intrinsic RadiusSquared(H::SpcHypCliff)->.
 /////////////////////////
-{Return the center of the curve halfspace}
+{The square of the radius of the sphere bounding the curved halfspace H. For a
+curved halfspace of type HypPol, use CenterAndRadiusSquared.}
     eqn:=Equation(H);
     center,radius,translate:=ellipsoid_data(eqn);
     return radius^2; //not sure if that is right.
@@ -226,7 +236,9 @@ end intrinsic;
 /////////////////////////
 intrinsic CurvedHalfspace(cen::SpcHypCliffElt,rad::.)->HypPol
 /////////////////////////
-{}
+{The curved halfspace of the hyperbolic space of cen consisting of the points
+on or outside the hemisphere of Euclidean radius rad centered at cen. The
+point cen must lie on the boundary.}
     H:=Parent(cen);
     AN:=AffineSpace(H);
     C:=Cusps(H);
@@ -245,7 +257,9 @@ end intrinsic;
 /////////////////////////
 intrinsic CurvedHalfspace(cen::SetCspCliffElt,rad::.)->HypPol
 /////////////////////////
-{}
+{The curved halfspace of the hyperbolic space of the cusp cen consisting of
+the points on or outside the hemisphere of Euclidean radius rad centered at
+cen.}
     H:=HyperbolicSpace(Parent(cen));
     cen_H:=H!cen;
     return CurvedHalfspace(cen_H,rad);
@@ -254,7 +268,8 @@ end intrinsic;
 /////////////////////////
 intrinsic Bubble(H::SpcHypCliff)->HypPol
 /////////////////////////
-{Return the region associated to x0^2 + ... + xn^2 >=1 (in the ellipsoid coordinates).}
+{The curved halfspace of H consisting of the points on or below the unit
+hemisphere centered at the cusp 0.}
 
     C:=Cusps(H);
     cl:=CliffAlgebra(H);
@@ -266,7 +281,9 @@ end intrinsic;
 /////////////////////////
 intrinsic CenterAndRadiusSquared(pol::HypPol)->HypPolElt,FldRatElt
 /////////////////////////
-{Given curved halfspace find the center and radius squared of the associated sphere.}
+{The center, as a point of the boundary of the hyperbolic space, and the
+square of the Euclidean radius of the hemisphere bounding the curved
+halfspace pol.}
     require IsCurvedHalfspace(pol): "Only curved halfspaces have a center and radius";
     H:=HyperbolicSpace(pol);
     eqn:=Equation(pol);
@@ -275,7 +292,10 @@ intrinsic CenterAndRadiusSquared(pol::HypPol)->HypPolElt,FldRatElt
 end intrinsic;
 
 intrinsic Halfspace(H::SpcHypCliff,eqn::RngMPolElt,sgn::RngIntElt)->HypPol
-{Given a hyperbolic space, an equation f of a geodesic plane in the halfspace model and a sgn return the hyperbolic polyhedron defined by the halfspace sign*f <=0 }
+{The halfspace of H defined by sgn*eqn >= 0, where eqn is the equation of a
+geodesic hyperplane in the upper half-space model and sgn is 1 or -1. It is a
+flat halfspace if eqn has degree 1 and a curved halfspace if eqn has degree
+2.}
     AN:=AffineSpace(H);
     eqn0:=CoordinateRing(AN)!eqn;
     if Degree(eqn0) eq 1 then
@@ -291,7 +311,9 @@ end intrinsic;
 /////////////////////////
 intrinsic FlatHalfspace(H::SpcHypCliff,eqn::RngMPolElt,sgn::RngIntElt)->HypPol
 /////////////////////////
-{}
+{The flat halfspace of H defined by sgn*eqn >= 0, where eqn is the linear
+equation of a vertical hyperplane and sgn is 1 or -1. The equation is scaled
+so that its leading coefficient has absolute value 1.}
     P:=New(HypPol);
     eqn0:=eqn/AbsoluteValue(LeadingCoefficient(eqn));
     P`FlatHalfspaces:={<eqn0,sgn>};
@@ -304,14 +326,14 @@ end intrinsic;
 /////////////////////////
 intrinsic HyperbolicSpace(pol::HypPol)->SpcHypCliff
 /////////////////////////
-{}
+{The hyperbolic space containing the polyhedron pol.}
     return pol`HyperbolicSpace;
 end intrinsic;
 
 /////////////////////////
 intrinsic CurvedHalfspaces(pol::HypPol)->SetEnum[HypPol]
 /////////////////////////
-{}
+{The set of curved halfspaces among the defining halfspaces of pol.}
     H:=HyperbolicSpace(pol);
     return {CurvedHalfspace(H,x[1],x[2]) : x in pol`CurvedHalfspaces};
 end intrinsic;
@@ -319,7 +341,7 @@ end intrinsic;
 /////////////////////////
 intrinsic FlatHalfspaces(pol::HypPol)->SetEnum[HypPol]
 /////////////////////////
-{}
+{The set of flat halfspaces among the defining halfspaces of pol.}
     H:=HyperbolicSpace(pol);
     return {FlatHalfspace(H,x[1],x[2]) : x in pol`FlatHalfspaces};
 end intrinsic;
@@ -327,49 +349,51 @@ end intrinsic;
 /////////////////////////
 intrinsic IsHalfspace(pol::HypPol)->SetEnum[Tup]
 /////////////////////////
-{}
+{True if and only if pol is defined by exactly one halfspace.}
     return #CurvedHalfspaces(pol)+#FlatHalfspaces(pol) eq 1;
 end intrinsic;
 
 /////////////////////////
 intrinsic IsCurved(pol::HypPol)->BoolElt
 /////////////////////////
-{}
+{True if and only if pol has no flat defining halfspaces.}
     return #pol`FlatHalfspaces eq 0;
 end intrinsic;
 
 /////////////////////////
 intrinsic IsFlat(pol::HypPol)->BoolElt
 /////////////////////////
-{}
+{True if and only if pol has no curved defining halfspaces.}
     return #pol`CurvedHalfspaces eq 0;
 end intrinsic;
 
 /////////////////////////
 intrinsic IsCurvedHalfspace(pol::HypPol)->BoolElt
 /////////////////////////
-{Returns true if the polyhedron is a curved halfspace.}
+{True if and only if pol is a curved halfspace.}
     return IsCurved(pol) and IsHalfspace(pol);
 end intrinsic;
 
 /////////////////////////
 intrinsic IsFlatHalfspace(pol::HypPol)->BoolElt
 /////////////////////////
-{Returns true if the polyhedron is a flat halfspace.}
+{True if and only if pol is a flat halfspace.}
     return IsFlat(pol) and IsHalfspace(pol);
 end intrinsic;
 
 /////////////////////////
 intrinsic Halfspaces(pol::HypPol)->SetEnum[HypPol]
 /////////////////////////
-{}
+{The set of defining halfspaces of pol, curved and flat.}
     return CurvedHalfspaces(pol) join FlatHalfspaces(pol);
 end intrinsic;
 
 /////////////////////////
 intrinsic Polyhedron(H::SpcHypCliff,pol0::TorPol)->HypPol
 /////////////////////////
-{Create a hyperbolic polyhedron from a TorPol.}
+{The flat polyhedron of H lying over the polyhedron pol0 in the boundary: it
+is cut out by the vertical halfspaces over the inequalities of pol0. The
+dimension of H must be one more than that of the ambient space of pol0.}
     require Dimension(H) eq 1+Dimension(Ambient(pol0)): "Dimension(pol) + 1 eq Dimension(H) fails.";
     pol:=New(HypPol);
     AN:=AffineSpace(H);
@@ -392,7 +416,9 @@ end intrinsic;
 /////////////////////////
 intrinsic 'eq'(pol1::HypPol,pol2::HypPol)->BoolElt
 /////////////////////////
-{Checks equality of halfspaces. This intrinsic won't work properly unless there are no redundant halfspaces in the set of halfspaces defining the equation.}
+{True if and only if the polyhedra pol1 and pol2 are equal. Two halfspaces
+are compared by their scaled equations and signs; otherwise each polyhedron
+is tested for containment in the other.}
     if IsHalfspace(pol1) and IsHalfspace(pol2) then
         return Sign(pol1)*Equation(pol1) eq Sign(pol2)*Equation(pol2);
     else
@@ -404,7 +430,7 @@ end intrinsic;
 /////////////////////////
 intrinsic Print(P::HypPol)
 /////////////////////////
-{Print statement for a convex polyhedron in hyperbolic space.}
+{Prints P.}
     //-----
     function halfspace_string(P)
     //-----
@@ -427,7 +453,9 @@ end intrinsic;
 /////////////////////////
 intrinsic Scheme(P::HypPol)->RngIntElt
 /////////////////////////
-{For all halfspaces take the union of the defining hyperplanes.}
+{The union of the boundaries of the halfspaces of P, intersected with
+AmbientLinearScheme(P). Halfspaces h for which Flip(h) is also a halfspace of
+P are omitted.}
     HN:=HyperbolicSpace(P);
     AN:=AffineSpace(HN);
     
@@ -443,7 +471,8 @@ end intrinsic;
 /////////////////////////
 intrinsic Dimension(P::HypPol)->RngIntElt
 /////////////////////////
-{Return the dimension of a convex polyhedron.}
+{The dimension of the polyhedron P, which is the dimension of
+AmbientLinearScheme(P).}
     return Dimension(AmbientLinearScheme(P));
 end intrinsic;
 
@@ -454,19 +483,9 @@ end intrinsic;
 /////////////////////////
 intrinsic 'meet'(P1::HypPol,P2::HypPol)->HypPol
 /////////////////////////
-{Set-theoretic intersection P1 ∩ P2 as a hyperbolic polyhedron. Closes #109.
-
-The HypPol-level representation is the union of halfspaces: a point lies in
-P1 ∩ P2 iff it lies in every halfspace of P1 and every halfspace of P2.
-This is exact (no pruning); redundancy is left for downstream consumers.
-
-For geometric queries — emptiness, vertex enumeration, subset tests — use
-is_empty / is_subset / hyppol_cone, which delegate to Magma's TorCon
-operations on the Lorentz cones C(P1), C(P2).
-
-Full-polyhedron identity: if P1 or P2 is_full (no halfspace constraints,
-represents all of H), the result has the other operand's halfspaces and cone.
-If both are full, the result is also full (cone left unassigned).}
+{The intersection of the polyhedra P1 and P2, defined by all the halfspaces
+of P1 and of P2. Redundant halfspaces are not removed. P1 and P2 must lie in
+the same hyperbolic space.}
 /////////////////////////
     require HyperbolicSpace(P1) eq HyperbolicSpace(P2) :
         "meet: P1 and P2 are in different hyperbolic spaces.";
@@ -488,7 +507,8 @@ end intrinsic;
 /////////////////////////
 intrinsic Equation(P::HypPol)->RngMPol
 /////////////////////////
-{Equations are always normalized so the leading coefficient is 1.}
+{The equation of the boundary of the halfspace P, scaled so that its leading
+coefficient has absolute value 1.}
     require IsHalfspace(P): "Only hyperplanes have a single equation";
     H:=HyperbolicSpace(P);
     AN:=AffineSpace(H);
@@ -502,9 +522,8 @@ end intrinsic;
 /////////////////////////
 intrinsic Sign(H::HypPol)->RngIntElt
 /////////////////////////
-{Return the sign of a halfspace which can only be plus or minus 1.
-If it is +1 and the equation is eqn (always normalized so the leading coefficient is 1) then the halfspace is defined by eqn \geq 0. If the sign is -1 then the halfspace is defined by eqn \leq 0.
-}
+{The sign of the halfspace H: 1 if H is defined by Equation(H) >= 0, and -1
+if H is defined by Equation(H) <= 0.}
     require IsHalfspace(H): "only halfspaces have signs";
     return Rep(H`CurvedHalfspaces join H`FlatHalfspaces)[2];
 end intrinsic;
@@ -512,7 +531,9 @@ end intrinsic;
 /////////////////////////
 intrinsic 'in'(pt::SpcHypCliffElt,P::HypPol)->BoolElt
 /////////////////////////
-{}
+{True if and only if the point pt lies in the polyhedron P. The point at
+infinity lies in every flat halfspace and in the curved halfspaces of sign 1.
+The coordinates of a finite point pt must be rational.}
     if IsFull(P) then
         return true;
     elif IsHalfspace(P) then
@@ -554,7 +575,8 @@ end intrinsic;
 /////////////////////////
 intrinsic Flip(P::HypPol)->HypPol
 /////////////////////////
-{change the inequality in each hyperplane}
+{The polyhedron obtained from P by reversing the inequality of each of its
+halfspaces. For a halfspace this is the closure of its complement.}
     P1:=New(HypPol);
     P1`HyperbolicSpace:=HyperbolicSpace(P);
     P1`CurvedHalfspaces:={ <x[1],-x[2]> : x in P`CurvedHalfspaces};
@@ -566,7 +588,8 @@ end intrinsic;
 /////////////////////////
 intrinsic Projection(pol::HypPol)->TorPol
 /////////////////////////
-{Given a flat hyperbolic polyhedron project the polyhedron onto the boundary to get a TorPol.}
+{The projection of the flat polyhedron pol onto the boundary, as a polyhedron
+of type TorPol.}
     require IsFlat(pol): "Can only project a flat polyhedron";
     H:=HyperbolicSpace(pol);
     AN:=AffineSpace(H);
@@ -599,7 +622,8 @@ end intrinsic;
 /////////////////////////
 intrinsic NormalAndIntercept(pol::HypPol)->SeqEnum,.
 /////////////////////////
-{Given a flat hyperbolic halfspace get the normal vector of the hyperplane and the intercept}
+{The normal vector and the constant term of the equation of the boundary of
+the flat halfspace pol, as for NormalAndIntercept of an equation.}
     
     require IsFlat(pol) and IsHalfspace(pol): "pol is not a flat halfspace";
     eqn:=Equation(Scheme(pol));
@@ -609,7 +633,8 @@ end intrinsic;
 /////////////////////////
 intrinsic NormalAndIntercept(plane::Sch)->SeqEnum,.
 /////////////////////////
-{Given a hyperplane of the hyperplane and the intercept}
+{The normal vector and the constant term of the equation of the hyperplane
+plane, as for NormalAndIntercept of an equation.}
     require Degree(plane) eq 1 : "The equation must be a plane in affine space";
     eqn:=Equation(plane);
     return NormalAndIntercept(eqn);
@@ -618,7 +643,8 @@ end intrinsic;
 /////////////////////////
 intrinsic NormalAndIntercept(eqn::RngMPolElt)->SeqEnum,.
 /////////////////////////
-{Given the equation of a plane return the normal vector (a1,...,an) and the intercept b such that the plane is given by a1*x1+...+an*xn=b.}
+{The normal vector [a1, ..., an] and the constant term b of the linear
+polynomial eqn = a1*x1 + ... + an*xn + b.}
     require Degree(eqn) eq 1: "Must be a hyperplane.";
     R:=Parent(eqn);
     nn:=Ngens(R);
@@ -632,9 +658,9 @@ end intrinsic;
 /////////////////////////
 intrinsic NearestPoint(pt::Pt,plane::Sch)->Pt
 /////////////////////////
-{Given a plane in affine space over a field contained in the reals and a point in affine space return the point in the plane closes to the given point.
-If n is the normal vector we have p+((p-p dot n)/|n|^2) n is the nearest point.
-}
+{The point of the hyperplane plane nearest to the point pt, that is, the
+orthogonal projection of pt onto plane. The field of definition must be a
+subfield of the reals.}
     require Degree(plane) eq 1: "Nearest point is only implemented for planes over the reals.";
     AN:=Ambient(plane);
     require pt in AN: "The point and the plane must be in the same ambient affine space.";
@@ -650,7 +676,8 @@ end intrinsic;
 /////////////////////////
 intrinsic DistanceSquared(p1::Pt,q1::Pt)->FldRatElt
 /////////////////////////
-{Return the Euclidean distance squared between two points in affine space.}
+{The square of the Euclidean distance between the points p1 and q1 of affine
+space.}
     assert Parent(p1) eq Parent(q1);
     N:=#Eltseq(p1);
     return &+[(p1[i]-q1[i])^2 : i in [1..N]];
@@ -776,20 +803,10 @@ end function;
 /////////////////////////
 intrinsic 'subset'(P1::HypPol,P2::HypPol)->BoolElt
 /////////////////////////
-{True iff P1 is contained in P2 as subsets of H.
-
-P1 is contained in P2 iff, for every halfspace h >= 0 of P2, P1 has no point
-with h < 0 (hyperboloid.tex, prop:subset(1); the complement is OPEN).  In the
-Klein chart, with Pi_h := Pi(P1) meet (h <= 0): P1 meets (h < 0) iff Pi_h meets
-the open ball and Pi_h is not contained in the hyperplane h = 0 (a nonempty
-relatively open subset of a convex set has the same affine hull).
-
-Fast path (sound by prop:subset(2)): if Cone(P1) is pointed and every ray of
-it satisfies every inequality of P2, then Cone(P1) is in Cone(P2) and P1 in P2.
-The cone comparison alone is not necessary for containment, and the old early
-return through is_empty gave wrong answers (beads he-41ptb7).
-
-Requires both polyhedra in the same hyperbolic space.}
+{True if and only if P1 is contained in P2, as subsets of hyperbolic space.
+The test is exact: for each halfspace of P2 it decides, in the Klein model,
+whether P1 has a point outside it. P1 and P2 must lie in the same hyperbolic
+space.}
 //////////////////////////
     require HyperbolicSpace(P1) eq HyperbolicSpace(P2) :
         "subset: P1 and P2 are in different hyperbolic spaces.";
@@ -883,10 +900,10 @@ end intrinsic;
 /////////////////////////
 intrinsic Vertices(pol::HypPolt)->SetEnum[SpcHypCliffElt]
 /////////////////////////
-{Return the assigned compactified UHS vertices of the polytope.
-cone_to_hyppolt supplies every finite and ideal vertex, using Qbar for
-irrational finite heights. Other construction paths may leave this attribute
-unassigned; extremal_rays is the uniform cone interface in that case.}
+{The vertices of the hyperbolic polytope pol, finite and ideal, as points of
+its hyperbolic space. They are known for polytopes constructed by
+ConeToHyppolt, ConvexHull or Polytope; otherwise an error is raised, and
+ExtremalRays(pol) should be used instead.}
     require assigned pol`Vertices :
         "Vertices(::HypPolt): vertex set is not available. This HypPolt was " *
         "built from a cone with irrational-height rays (typical of FD-derived " *
@@ -897,20 +914,18 @@ end intrinsic;
 /////////////////////////
 intrinsic HyperbolicSpace(pol::HypPolt)->SpcHypCliff
 /////////////////////////
-{Return the underlying compactified hyperbolic space of a convex hyperbolic polytope.}
+{The hyperbolic space containing the polytope pol.}
     return pol`HyperbolicSpace;
 end intrinsic;
 
 /////////////////////////
 intrinsic Scheme(pol::HypPolt)->Sch
 /////////////////////////
-{Return the scheme associated to a convex hyperbolic polytope.
-If the scheme attribute is unassigned (e.g. for HypPolt produced by the
-cone-based facets/faces path), attempt to populate it lazily: when all
-vertices are cusps the existing Geodesic(cusps) intrinsic gives the
-geodesic submanifold containing them; otherwise return an empty
-placeholder. Full geodesic-through-interior-vertices construction is
-deferred to Sub-issue D.}
+{The scheme of the hyperbolic polytope pol, the union of the geodesic
+hyperplanes containing its sides. If it is not stored and all vertices of pol
+are cusps, it is computed as the minimal geodesic subspace through them; if
+some vertex is not a cusp, the empty subscheme of the affine space is
+returned. The vertices of pol must be known.}
     if assigned pol`Scheme then
         return pol`Scheme;
     end if;
@@ -945,7 +960,7 @@ end intrinsic;
 /////////////////////////
 intrinsic Print(polt::HypPolt)
 /////////////////////////
-{Print statement for convex hyperbolic polytopes}
+{Prints polt.}
     if assigned polt`Vertices then
         printf "Convex hyperbolic polytope of dimension %o. Convex hull of %o.", Dimension(polt), Vertices(polt);
     elif assigned polt`Cone then
@@ -968,7 +983,8 @@ end intrinsic;
 
 
 intrinsic '*'(g::AlgMatElt,P::HypPol)->HypPol
-{Given a matrix of Clifford algebra elements act on a hyperbolic polyhedron by a fractional linear transformation.}
+{The image of the hyperbolic polyhedron P under the fractional linear
+transformation defined by the 2 by 2 matrix g over the Clifford algebra.}
     H:=HyperbolicSpace(P);
     g_alg,rationals:=MapOfAffineSpace(H,g^-1);
     
@@ -1009,17 +1025,9 @@ end intrinsic;
 
 
 intrinsic PolyhedralComplex(pols::SetEnum[HypPol])->PolComp
-{Given a set of hyperbolic polyhedra satisfying the intersection axiom, create a polyhedral complex.
-
-Hyperbolic-ambient only: the HypPol type constraint is enforced by the Magma type system
-at compile time. A lattice-ambient variant (accepting polyhedra in a lattice ambient space)
-was considered during the resolution of he-kkfz (gh-tdupu-hecke-111) and deferred — see
-the PolComp design note in hecke/CLAUDE.md. Option B (document and defer) was chosen over
-Option A (new constructor/type) because the cones-first architecture makes PolComp a
-polytope-fallback with lower implementation priority and a lattice-ambient variant requires
-new type design (ambient type, meet semantics, axiom-check semantics) outside this bead's scope.
-
-No axiom enforcement is added here; see he-6j5f for intersection-axiom enforcement.}
+{The polyhedral complex whose polyhedra are the hyperbolic polyhedra in pols.
+The polyhedra are assumed to satisfy the intersection axiom; this is not
+checked.}
     pol_comp:=New(PolComp);
     pol_comp`Ambient:=HyperbolicSpace(Rep(pols));
     pol_comp`Polyhedra:=pols;
@@ -1028,12 +1036,13 @@ No axiom enforcement is added here; see he-6j5f for intersection-axiom enforceme
 end intrinsic;
 
 intrinsic Polyhedra(pol_comp::PolComp)->SetEnum
-{Return the underlying polyhedra of a polyhedral complex}
+{The set of polyhedra of the polyhedral complex pol_comp.}
     return pol_comp`Polyhedra;
 end intrinsic;
 
 intrinsic Dimension(pol_comp::PolComp)->RngIntElt
-{Return the dimension of a polyhedral complex}
+{The dimension of the polyhedral complex pol_comp, taken to be the dimension
+of any one of its polyhedra.}
     pol:=Rep(Polyhedra(pol_comp));
     return Dimension(pol);
 end intrinsic;
@@ -1066,7 +1075,9 @@ end intrinsic;
 ////////////////////////////////////////
 
 intrinsic AmbientLinearScheme(pol::HypPol)->Sch
-{Find the minimal linear space containing the scheme of a polyhedron. The scheme of a polyhedron is the union of its sides.}
+{The smallest linear subscheme containing the polyhedron pol: the
+intersection of the boundaries of the halfspaces h of pol for which Flip(h)
+is also a halfspace of pol, or the whole affine space if there are none.}
     hyperplane_pairs:={@ {h,Flip(h)} : h in Halfspaces(pol) | Flip(h) in Halfspaces(pol) @};
     if #hyperplane_pairs eq 0 then
         return AffineSpace(HyperbolicSpace(pol));
@@ -1080,7 +1091,9 @@ end intrinsic;
 
 
 intrinsic Cluster(pol::HypPol)->Sch
-{Given a hyperbolic polyhedron determine the zero dimensional scheme that is its set of points.}
+{The zero-dimensional scheme of candidate vertices of the polyhedron pol: the
+union of the zero-dimensional intersections of the boundaries of n halfspaces
+of pol, where n is the dimension of the hyperbolic space.}
     H:=HyperbolicSpace(pol);
     n:=Dimension(H);
     halfs:=Setseq(Halfspaces(pol));
@@ -1105,13 +1118,12 @@ end intrinsic;
 
 
 intrinsic Vertices(pol::HypPol)->SeqEnum[HypSpcCliffElt],SeqEnumPt
-{
-Returns the vertices of a hyperbolic polyhedron. The second sequence returns their real values as points of affine space. This can be used for testing inequalities.
-There are at most two real embeddings of every point.
-We understand our algebraic one to mean the one that is in the upper half space.
-We can coerce these into points of hyperbolic space so we return them as such.
-We also test to make sure the points are genuinely points of the polyhedron.
-}
+{The vertices of the hyperbolic polyhedron pol, as points of its hyperbolic
+space, including the point at infinity when it lies in pol. If the cone of pol
+is known, they are read off its rays; otherwise they are the points of
+Cluster(pol) that lie in pol and in the upper half space, and the points of
+Cluster(pol) discarded for lying outside the upper half space are also
+returned.}
     if not assigned pol`Vertices then
         H:=HyperbolicSpace(pol);
         // Cone short-circuit: if pol`Cone is assigned (e.g. from meet(HypPol,HypPol)),
@@ -1214,8 +1226,10 @@ We also test to make sure the points are genuinely points of the polyhedron.
 end intrinsic;
 
 intrinsic Prune(pol::HypPol)->HypPol
-{Remove the excess halfspaces from a polyhedron given that it bounds a polytope.
-It does this by making sure that every bound plane contains at least one vertex.}
+{The polyhedron defined by those halfspaces of pol whose boundary contains a
+finite vertex of pol; if there are such halfspaces, pol is updated to them.
+If pol has no
+vertices, pol is returned unchanged. The polyhedron pol should be a polytope.}
     verts:=Vertices(pol);
     H:=HyperbolicSpace(pol);
     
@@ -1253,7 +1267,9 @@ It does this by making sure that every bound plane contains at least one vertex.
 end intrinsic;
 
 intrinsic Polytope(pol::HypPol)->HypPolt
-{Return the polytope of the hyperbolic polyhedron when possible. This is the convex hull of a finite set of points in Satake compactified hyperbolic space.}
+{The hyperbolic polytope equal to the polyhedron pol, that is, the convex hull
+of the vertices of pol in the compactified hyperbolic space. The halfspaces of
+pol are pruned first, as in Prune(pol).}
     if not assigned pol`Polytope then
         pol_new:=Prune(pol);
         polt:=New(HypPolt);
@@ -1268,10 +1284,9 @@ intrinsic Polytope(pol::HypPol)->HypPolt
 end intrinsic;
 
 intrinsic Dimension(polt::HypPolt)->RngIntElt
-{Returns the dimension of a hyperbolic polytope. It is the dimension of the
-underlying scheme plus one. When the scheme attribute is unassigned (HypPolt
-produced by the cone-based facets/faces path), short-circuit via hyppolt_cone:
-the cone over the polt has dimension one more than the polt itself.}
+{The dimension of the hyperbolic polytope polt. It is one more than the
+dimension of its stored scheme if there is one, and otherwise one less than
+the dimension of HyppoltCone(polt).}
     if assigned polt`Scheme then
         return Dimension(Scheme(polt))+1;
     end if;
@@ -1279,13 +1294,11 @@ the cone over the polt has dimension one more than the polt itself.}
 end intrinsic;
 
 intrinsic Polyhedron(polt::HypPolt : Bound:=10^-10)->HypPol
-{Return the underlying polyhedron of a polytope. The function checks inequalities numerically. The bound is the accuracy that we check these inequalities to.
-The algorithm proceeds by taking the geodesic hyperplanes defining the underlying scheme of the polytope.
-For each of these hyperplanes we plug in all of the points.
-If it is zero everywhere we know the polyhedron is contained in that hyperplane.
-If they are all positive we make the appropriate inequality for the associated halfspace.
-If they are all negative we make the appropriate inequality for the associated halfspace.
-}
+{The hyperbolic polyhedron equal to the polytope polt. Each equation of the
+scheme of polt gives the halfspace containing all vertices of polt, or both
+halfspaces if it vanishes on every vertex. The vertices of polt must be known.
+The optional parameter Bound (default 10^-10) is the tolerance used when the
+signs of the equations at the vertices are tested numerically.}
     if not assigned polt`Polyhedron then
         require assigned polt`Vertices :
             "Polyhedron(::HypPolt): requires UHS vertex coordinates. This HypPolt " *
@@ -1340,26 +1353,28 @@ If they are all negative we make the appropriate inequality for the associated h
 end intrinsic;
 
 intrinsic 'in'(x::SpcHypCliffElt,polt::HypPolt)->BoolElt
-{Determine if a point in hyperbolic space is a member of a polytope.}
+{True if and only if the point x lies in the polytope polt.}
     pol:=Polyhedron(polt);
     return x in pol;
     
 end intrinsic;
 
 intrinsic 'subset'(polt1::HypPolt,pol2::HypPol)->BoolElt
-{Determine if a polytope is a subset of a polyhedron}
+{True if and only if the polytope polt1 is contained in the polyhedron pol2,
+that is, every vertex of polt1 lies in pol2.}
     // return forall{v: v in pol2|v in Vertices(polt1)};
     // AML: it used to be as above--am I right that this doesn't make sense?
     return forall{v: v in Vertices(polt1)|v in pol2};
 end intrinsic;
 
 intrinsic 'subset'(polt1::HypPolt,polt2::HypPolt)->BoolElt
-{Determine if a polytope is contained in another polytope.}
+{True if and only if the polytope polt1 is contained in the polytope polt2,
+that is, every vertex of polt1 lies in polt2.}
     return forall{v: v in Vertices(polt1)|v in polt2};
 end intrinsic;
 
 intrinsic 'eq'(polt1::HypPolt,polt2::HypPolt)->BoolElt
-{Determine if two polytopes are equal}
+{True if and only if the polytopes polt1 and polt2 are equal.}
     return (polt1 subset polt2) and (polt2 subset polt1);
 
 end intrinsic;
@@ -1367,10 +1382,9 @@ end intrinsic;
 ////////////////////
 intrinsic 'meet'(P1::HypPolt, P2::HypPolt) -> HypPolt
 ////////////////////
-{Cone-primary intersection of two convex hyperbolic polytopes.
-Returns a new HypPolt with cone := HyppoltCone(P1) meet HyppoltCone(P2).
-Vertices, faces, and halfspaces are NOT populated on construction — derived on demand.
-The cone IS the polytope; everything else is a cached derivation from it.}
+{The intersection of the hyperbolic polytopes P1 and P2: the polytope whose
+cone is the intersection of HyppoltCone(P1) and HyppoltCone(P2). Its vertices
+are not computed.}
 ////////////////////
     C_meet := HyppoltCone(P1) meet HyppoltCone(P2);
     polt := New(HypPolt);
@@ -1380,13 +1394,15 @@ The cone IS the polytope; everything else is a cached derivation from it.}
 end intrinsic;
 
 intrinsic Facets(pol::HypPol)->SeqEnum[HypPol]
-{Return the facets of a hyperbolic polyhedron, equivalent to Faces(pol, Dimension(pol)-1) under the dim convention.}
+{The facets of the hyperbolic polyhedron pol; same as
+Faces(pol, Dimension(pol)-1).}
     return Faces(pol, Dimension(pol)-1);
 end intrinsic;
 
 
 intrinsic Faces(pol::HypPol,n::RngIntElt)->SeqEnum[HypPol]
-{Return the dimension n polyhedra which are faces of the given polyhedra (Magma's built-in faces semantic).}
+{The faces of dimension n of the hyperbolic polyhedron pol, as hyperbolic
+polyhedra.}
     assert n ge 0;
 
     if not assigned pol`Faces then
@@ -1414,18 +1430,9 @@ intrinsic Faces(pol::HypPol,n::RngIntElt)->SeqEnum[HypPol]
 end intrinsic;
 
 intrinsic Facets(polt::HypPolt)->SeqEnum[HypPolt]
-{Return the facets of a hyperbolic polytope, equivalent to Faces(polt, Dimension(polt)-1) under the dim convention. The implementation uses TorCon cone primitives.
-
-Replaces the scheme/IrreducibleComponents approach which crashed for max-dim polytopes
-(#153: &join over empty set when #IrreducibleComponents=1) and misbehaved for
-non-simplicial polytopes (#118). Uses hyppolt_cone (Sub-issue A.1) + Magma Faces(C, d-1).
-
-Cone-first: the primary computation uses hyppolt_cone and Faces(C, Dim(C)-1).
-Child HypPolt faces have cone set; vertices are populated only when the parent
-has vertices available.
-
-The ∞ null ray in hyppolt_cone (§3.7 amend) ensures Dim(C) = Dimension(polt)+1,
-so Faces(C, Dim(C)-1) returns genuine codim-1 facets (not codim-2 edges).}
+{The facets of the hyperbolic polytope polt, that is, its faces of dimension
+Dimension(polt)-1, obtained from the facets of the cone HyppoltCone(polt).
+Each facet has its cone set, and its vertices when those of polt are known.}
     facet_key := Dimension(polt) - 1;
 
     if not assigned polt`Faces then
@@ -1486,7 +1493,8 @@ so Faces(C, Dim(C)-1) returns genuine codim-1 facets (not codim-2 edges).}
 end intrinsic;
 
 intrinsic Faces(polt::HypPolt,n::RngIntElt)->SeqEnum[HypPolt]
-{Compute the dimension n faces of a polytope (Magma's built-in faces semantic). This intrinsic is faster than the one for polyhedra.}
+{The faces of dimension n of the hyperbolic polytope polt, computed
+recursively as the facets of its faces of dimension n+1.}
     if not assigned polt`Faces then
         polt`Faces:=AssociativeArray();
     end if;
@@ -1522,18 +1530,10 @@ end intrinsic;
 ////////////////////
 intrinsic HyppoltCone(P :: HypPolt) -> TorCon
 ////////////////////
-{The polyhedral cone C(P) spanned by the Lorentz rays of all vertices of P.
-Finite vertices contribute timelike rays via ConeRay(v); the cusp at infinity
-contributes the null ray (1, 0, ..., 0, 1).
-
-Including the null ray for ∞ ensures Dim(C) = Dimension(P) + 1, which makes
-Faces(C, Dim(C)-1) return the correct codim-1 (facet) faces.
-
-Result is cached on P`Cone. HypPolt has no mutators that modify vertices after
-construction, so no invalidation is needed.
-
-Use Faces(C, Dimension(C)-1) for facets of C; Facets() may not be defined
-for all cone construction formats (TorLatElt input).}
+{The polyhedral cone in ToricLattice(H) spanned by the cone rays of the
+vertices of the hyperbolic polytope P, where H is the hyperbolic space of P
+and the point at infinity contributes the null ray (1, 0, ..., 0, 1). Its
+dimension is Dimension(P)+1.}
 //////////////////////////
     if assigned P`Cone then
         return P`Cone;
@@ -1577,13 +1577,10 @@ end function;
 ////////////////////
 intrinsic Cone(P :: HypPol) -> TorCon
 ////////////////////
-{Lazy-cached Lorentz cone of P. Built from halfspace equations on first call;
-no RationalPoints needed. Cached on P`Cone after first computation.
-
-For meet-results, P`Cone is set eagerly by meet(::HypPol,::HypPol) and returned
-immediately here without rebuilding.
-
-P must have at least one halfspace (use is_full to guard).}
+{The cone of the hyperbolic polyhedron P in the Lorentz model: the
+intersection of the halfspaces of ToricLattice(H) corresponding to the
+halfspaces of P, where H is the hyperbolic space of P. P must have at least
+one halfspace.}
 //////////////////////////
     if not assigned P`Cone then
         H := HyperbolicSpace(P);
@@ -1598,11 +1595,7 @@ end intrinsic;
 ////////////////////
 intrinsic HyppolCone(P :: HypPol) -> TorCon
 ////////////////////
-{Alias for Cone(::HypPol). Backward-compatible wrapper.
-
-Prior to Sub-issue B v2 this routed through Polytope(P) → hyppolt_cone,
-requiring RationalPoints and crashing on raw FD halfspace cells.
-Now delegates to the halfspace-based lazy accessor.}
+{Same as Cone(P).}
 //////////////////////////
     return Cone(P);
 end intrinsic;
@@ -1610,15 +1603,10 @@ end intrinsic;
 ////////////////////
 intrinsic IsEmpty(P :: HypPol) -> BoolElt
 ////////////////////
-{True iff the hyperbolic polyhedron P (a subset of H, ideal points excluded)
-has no points.  A HypPol with no halfspaces is all of H and is not empty.
-
-Fast path: a future timelike ray of the cone K = Cone(P) normalizes to a point
-of P.  Otherwise the answer is decided exactly in the Klein chart: P is
-nonempty iff the polytope of z with e_i . (1,z) >= 0 meets the open weighted ball
-W(z) < 1 (hyperboloid.tex, prop:empty(1)).  Rays alone do not decide it: an
-ideal polyhedron has only null rays, and a cone containing a line has none
-(beads he-p2hcnk).}
+{True if and only if the hyperbolic polyhedron P contains no point of
+hyperbolic space; ideal points are not counted. A polyhedron with no
+halfspaces is not empty. The test is exact and is carried out in the Klein
+model.}
 //////////////////////////
     if IsFull(P) then
         return false;
@@ -1640,11 +1628,7 @@ end intrinsic;
 ////////////////////
 intrinsic ExtremalRays(C :: TorCon) -> SeqEnum[TorLatElt]
 ////////////////////
-{The extremal rays of a polyhedral cone C, as integer TorLatElt vectors.
-Pure linear-algebra primitive — a thin wrapper over Magma's Rays(C).
-
-Rays are unordered up to scaling; Rays already returns one integer
-representative per ray class.}
+{Same as Rays(C).}
 //////////////////////////
     return Rays(C);
 end intrinsic;
@@ -1652,15 +1636,8 @@ end intrinsic;
 ////////////////////
 intrinsic ExtremalRays(P :: HypPolt) -> SeqEnum[TorLatElt]
 ////////////////////
-{Extremal rays of the polyhedral cone C(P) associated to P.
-Delegates via HyppoltCone(P) + Rays.
-
-Returns BOTH timelike (finite vertex) rays and null (ideal cusp) rays.
-As of the cone-first refactor, hyppolt_cone always includes the null ray
-(1,0,...,0,1) for the cusp-at-infinity when it is a vertex — this holds
-for BOTH Path 1 (Polytope(::HypPol)) and Path 2 (cone_to_hyppolt).
-Unlike Vertices(::HypPolt), which only exposes finite UHS coordinates,
-extremal_rays uniformly returns all cone-land directions.}
+{The extremal rays of the cone HyppoltCone(P) of the hyperbolic polytope P:
+a timelike ray for each finite vertex and a null ray for each ideal vertex.}
 //////////////////////////
     return Rays(HyppoltCone(P));
 end intrinsic;
@@ -1668,15 +1645,7 @@ end intrinsic;
 ////////////////////
 intrinsic ExtremalRays(P :: HypPol) -> SeqEnum[TorLatElt]
 ////////////////////
-{Extremal rays of C(P), delegating via HyppolCone(P).
-
-Inherits the cone provenance: if hyppol_cone was constructed via the
-cone-side path (cone_to_hyppolt → polyhedron), null rays for ideal
-cusps survive; if via the halfspace-vertex path, only finite rays.
-
-Closes the vertex/ideal-cusp gap noted at Vertices(::HypPol):1097 for
-the cone-side construction. Fully unifying both paths is follow-up work
-on hyppol_cone itself.}
+{The extremal rays of the cone Cone(P) of the hyperbolic polyhedron P.}
 //////////////////////////
     return Rays(HyppolCone(P));
 end intrinsic;
@@ -1684,13 +1653,11 @@ end intrinsic;
 ////////////////////
 intrinsic ConeToHyppolt(C :: TorCon, H :: SpcHypCliff) -> HypPolt
 ////////////////////
-{Build a HypPolt from a rational cone generated by future causal rays.
-Both `cone` and the complete `vertices` attribute are set. Rational-height
-timelike rays use the direct Q-valued path; irrational-height rays use an
-exact Qbar fallback, since sqrt(-nrm) has degree at most two. Every null ray
-is converted to its compactified UHS point, including finite ideal cusps.
-
-The `scheme` attribute is NOT computed here.}
+{The hyperbolic polytope of H with cone C, together with its vertices: each
+timelike ray of C gives a finite vertex, with coordinates in the algebraic
+closure of the rationals if its height is irrational, and each null ray gives
+an ideal vertex. C must be a nonzero strictly convex cone in ToricLattice(H)
+whose rays are future-pointing and timelike or null.}
 //////////////////////////
     cl := CliffAlgebra(H);
     cs := Cusps(H);
@@ -1744,9 +1711,8 @@ end intrinsic;
 
 ////////////////////
 intrinsic 'join'(P1 :: HypPolt, P2 :: HypPolt) -> HypPolt
-{The geodesic convex hull of two finite-generator hyperbolic polytopes
-in the same space. The cone rays, including all ideal vertices, are the
-input. A rational cone computation removes redundant generators exactly.}
+{The convex hull of the hyperbolic polytopes P1 and P2, which must lie in the
+same hyperbolic space.}
     H := HyperbolicSpace(P1);
     require H eq HyperbolicSpace(P2) :
         "join: both polytopes must belong to the same hyperbolic space.";
@@ -1758,12 +1724,8 @@ end intrinsic;
 ////////////////////
 intrinsic ConvexHull(verts :: SeqEnum[SpcHypCliffElt], H :: SpcHypCliff) -> HypPolt
 ////////////////////
-{Convex (positive) hull HypPolt of the Lorentz lifts of the input finite UHS
-points.  Sugar over cone_ray + Cone + cone_to_hyppolt:
-
-  rays := [ConeRay(v) : v in verts];   C := Cone(rays);   return ConeToHyppolt(C, H);
-
-All ideal cusps are retained by cone_to_hyppolt.}
+{The convex hull in H of the finite points in the nonempty sequence verts, as
+a hyperbolic polytope.}
 //////////////////////////
     require #verts gt 0 : "convex_hull: empty input.";
     rays := [ConeRay(v) : v in verts];
@@ -1774,9 +1736,8 @@ end intrinsic;
 ////////////////////
 intrinsic ConvexHull(verts :: SeqEnum[SetCspCliffElt], H :: SpcHypCliff) -> HypPolt
 ////////////////////
-{Convex (positive) hull HypPolt of the Lorentz lifts of the input cusps.
-
-All ideal cusps occur in both the underlying cone and Vertices(::HypPolt).}
+{The convex hull in H of the cusps in the nonempty sequence verts, as an
+ideal hyperbolic polytope.}
 //////////////////////////
     require #verts gt 0 : "convex_hull: empty input.";
     rays := [ConeRay(v) : v in verts];
@@ -1787,11 +1748,8 @@ end intrinsic;
 ////////////////////
 intrinsic ConvexHull(verts :: List, H :: SpcHypCliff) -> HypPolt
 ////////////////////
-{Convex (positive) hull HypPolt of mixed SpcHypCliffElt and SetCspCliffElt input.
-Use this overload when you have both finite UHS points and cusps in the same
-hull; otherwise prefer the SeqEnum overloads.
-
-Finite and ideal vertices are retained by cone_to_hyppolt.}
+{The convex hull in H of the elements of the nonempty list verts, each of
+which is a finite point of H or a cusp, as a hyperbolic polytope.}
 //////////////////////////
     require #verts gt 0 : "convex_hull: empty input.";
     rays := [];
@@ -1807,19 +1765,10 @@ end intrinsic;
 ////////////////////
 intrinsic '*'(g :: AlgMatElt, P :: HypPolt) -> HypPolt
 ////////////////////
-{Act on a convex hyperbolic polytope by a fractional linear transformation g.
-
-Path A (when P`Vertices is assigned): applies the Mobius action to each vertex
-and null ray in P`Cone, lifting each result back to a cone ray. Fast path for
-polytopes with rational-height vertices.
-
-Path B (fallback, no vertices): applies the Mobius action to each ray in
-Rays(P`Cone) via UHS-point or cusp reconstruction. Irrational-height timelike
-rays (FD-derived via Reading D) are lifted over Qbar — degree <= 2 since
--<r,r>_Q is a rational integer — using the same fallback as cone_to_hyppolt.
-
-Output: a new HypPolt with only `cone` and `hyperbolic_space` set.
-Vertices and halfspace data are cleared — derivable from the cone on demand.}
+{The image of the hyperbolic polytope P under the fractional linear
+transformation defined by g, as the polytope whose cone is spanned by the
+images of the rays of the cone of P. The cone of P must be known; the vertices
+of the result are not computed.}
 //////////////////////////
     require assigned P`Cone :
         "'*'(g, P::HypPolt): P`Cone is not assigned. " *
@@ -1912,7 +1861,11 @@ end function;
 ////////////////////
 intrinsic Geodesic(cusps::Setq[SetCspCliffElt]) -> Sch
 ////////////////////
-{Given a set of cusps, find a geodesic of minimal dimension through them.}
+{The geodesic subspace of minimal dimension through the cusps in cusps, as a
+scheme in the affine space of the hyperbolic space: a vertical linear space if
+infinity is among cusps or no hemisphere passes through them, and otherwise a
+hemisphere in such a space. All squares of the generators of the Clifford
+algebra must be -1.}
   cs := Universe(cusps);
   require &and[a eq -1 : a in Squares(Parent(Rep(cusps)))]: "Only implemented for squares being -1";
   
@@ -1958,7 +1911,7 @@ end intrinsic;
 
 //TAD: I think we should rename this one 'in'.
 intrinsic CuspInPol(cusp::SetCspCliffElt,pol::HypPol) -> BoolElt
-{Given a cusp and a polyhedron, decide whether it is contained in the closure.}
+{True if and only if the cusp lies in the closure of the polyhedron pol.}
   if IsInfinite(cusp) then
     return forall{x: x in pol`CurvedHalfspaces|x[2] eq 1};
   else
@@ -1968,7 +1921,9 @@ intrinsic CuspInPol(cusp::SetCspCliffElt,pol::HypPol) -> BoolElt
 end intrinsic;
           
 intrinsic VerticesToFaces(cusps::Setq[SetCspCliffElt]) -> HypPol
-{Given a set of cusps, construct the facets of the polyhedron they span.}
+{The hyperbolic polyhedron cut out by the facets of the convex hull of the
+cusps in cusps: one halfspace for each geodesic hyperplane, spanned by some
+of the cusps, that has all of cusps on one side.}
   cs := Universe(cusps);
   if not assigned cs`HyperbolicSpace then cs`HyperbolicSpace := HyperbolicSpace(cs`clifford_algebra); end if;
   inf := cs!Infinity();
@@ -2006,15 +1961,16 @@ intrinsic VerticesToFaces(cusps::Setq[SetCspCliffElt]) -> HypPol
 end intrinsic;
 
 intrinsic Hash(polt::HypPolt)->RngIntElt
-{}
+{A hash value for the hyperbolic polytope polt, computed from its vertices.}
     return Hash(Vertices(polt));
 end intrinsic;
 
 // Exact rational finite-generator volume input; see README-certified-volume.md.
 intrinsic VolumeCertificateInput(P::HypPolt, tau::FldRatElt) -> MonStgElt
-{Exact JSON input for certified-volume.py, using every primitive cone ray
-and the actual weighted Lorentz metric. Only full-dimensional finite-ray
-polytopes are supported; the external solver certifies its final interval.}
+{A JSON string giving the Lorentz metric, the extremal rays of the hyperbolic
+polytope P and the tolerance tau, in exact arithmetic, as input for the
+external program certified-volume.py, which certifies the hyperbolic volume
+of P to within tau. P must be full-dimensional and tau must be positive.}
     require tau gt 0 : "The requested volume tolerance must be positive.";
     H := HyperbolicSpace(P);
     cl := CliffAlgebra(H);

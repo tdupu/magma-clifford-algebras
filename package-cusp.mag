@@ -60,15 +60,10 @@ infty:=Infinity();
 //#######################
 intrinsic Cusps(cl::AlgClff) -> SetCspCliff
 //#######################
-{
-
-Create a cusp set as a SetCspCliffElt object.
-    INPUT:
-        --cl, rational clifford algebra of CliffAlg type whose clifford vectors comprise the boundary of hyperbolic n+1-space. This means the clifford algebra dimension needs to have clifford vectors of dimension n. The arity of the form will be n-1. An order in C is going to act on Hyperbolic n+1 space.
-    OUTPUT:
-        --The set of cusps.
-
-}
+{The set of cusps of the rational Clifford algebra cl: its Clifford vectors
+together with infinity. It is the boundary of the hyperbolic space of
+dimension Arity(cl)+2, on which 2 by 2 matrices over cl act by fractional
+linear transformations.}
   if assigned cl`CuspSet then return cl`CuspSet; end if;
                                
     //%%%%%%%%%%%%%%%%%%%%%%%%
@@ -114,7 +109,8 @@ end intrinsic;
 /////////////////////////
 intrinsic 'eq'(cusps1::SetCspCliff,cusps2::SetCspCliff) -> SetCspCliff
 /////////////////////////
-{Determine if two sets of cusps are equal.}
+{True if and only if cusps1 and cusps2 are the cusps of the same Clifford
+algebra.}
     return CliffAlgebra(cusps1) eq CliffAlgebra(cusps2);
 end intrinsic;
 
@@ -124,11 +120,7 @@ end intrinsic;
 //#######################
 intrinsic Cusp(cusp_set::SetCspCliff, x::AlgClffElt) -> SetCspCliffElt
 //#######################
-{
-
-Create a cusp as a SetCspCliffElt object
-
-}
+{The cusp of cusp_set given by the Clifford vector x.}
     require IsVec(x): "The clifford algebra element must be a clifford vector or infinite.";
     my_cusp := New(SetCspCliffElt);
     my_cusp`Parent:=cusp_set;
@@ -143,14 +135,16 @@ end intrinsic;
 //#######################
 intrinsic GetMagmaElement(x::SetCspCliffElt)->.
 //#######################
-{Get the underlying AlgClffElt, if possible}
+{The element of Magma's Clifford algebra underlying the Clifford vector of
+the finite cusp x.}
     return GetAlgebraElt(x`CliffordAlgebraElement);
 end intrinsic;
 
 //#######################
 intrinsic Dimension(cusps::SetCspCliff)->RngIntElt
 //#######################
-{Return the dimension of the boundary of the hyperbolic space}
+{The dimension of the boundary of the hyperbolic space whose cusps are
+cusps, which is one more than the arity of the Clifford algebra.}
     cl:=CliffAlgebra(cusps);
     return Arity(cl)+1;
 end intrinsic;
@@ -159,7 +153,7 @@ end intrinsic;
 //#######################
 intrinsic Print(cusps::SetCspCliff)
 //#######################
-{The print statement for SetCspCliff}
+{Prints cusps.}
     printf "The set of cusps associated to %o", cusps`clifford_algebra;
 end intrinsic;
 
@@ -167,7 +161,7 @@ end intrinsic;
 //#######################
 intrinsic Cusp(cusp_set::SetCspCliff, x::Infty) -> SetCspCliffElt
 //#######################
-{Create a cusp as a SetCspCliff object for an infinite element.}
+{The cusp at infinity of cusp_set.}
     my_cusp := New(SetCspCliffElt);
     my_cusp`Parent:=cusp_set;
     my_cusp`clifford_algebra :=cusp_set`clifford_algebra;
@@ -180,7 +174,7 @@ end intrinsic;
 //#######################
 intrinsic Infinity(cusp_set::SetCspCliff) -> SetCspCliffElt
 //#######################
-{Create a cusp as a SetCspCliff object for a infinite elements.}
+{The cusp at infinity of cusp_set.}
     my_cusp:=New(SetCspCliffElt);
     my_cusp`IsInfinite:=true;
     my_cusp`MagmaElement:=infty;
@@ -192,7 +186,7 @@ end intrinsic;
 //#######################
 intrinsic Zero(cusp_set::SetCspCliff) -> SetCspCliffElt
 //#######################
-{Create a cusp as a SetCspCliff object for a infinite elements.}
+{The cusp 0 of cusp_set.}
     cl:=GetCliffordAlgebra(cusp_set);
     return Cusp(cusp_set,cl!0);
 end intrinsic;
@@ -201,14 +195,14 @@ end intrinsic;
 //#######################
 intrinsic Parent(cusp::SetCspCliffElt) -> SetCspCliff
 //#######################
-{Return the parent of a cusp.}
+{The set of cusps containing cusp.}
     return cusp`Parent;
 end intrinsic;
 
 //#######################
 intrinsic 'eq'(a::SetCspCliffElt,b::SetCspCliffElt) -> BoolElt
 //#######################
-{Returns whether two cusps are equal.}
+{True if and only if the cusps a and b are equal.}
   if IsInfinite(a) and IsInfinite(b) then
     return true;
   elif IsInfinite(a) or IsInfinite(b) then
@@ -234,27 +228,24 @@ end intrinsic;
 //#######################
 intrinsic CliffAlgebra(cusp_set::SetCspCliff) -> AlgClff
 //#######################
-{
-    Get the clifford algebra of a set of cusps.
-}
+{The Clifford algebra whose Clifford vectors are the finite cusps in
+cusp_set.}
     return cusp_set`clifford_algebra;
 end intrinsic;
 
 //#######################
 intrinsic GetCliffordAlgebra(cusp_set::SetCspCliff) -> AlgClff
 //#######################
-{
-    Alias for clifford_algebra with same signature.
-}
+{Same as CliffAlgebra(cusp_set).}
     return CliffAlgebra(cusp_set);
 end intrinsic;
 
 //#############################
 intrinsic IsCoercible(cusp_set::SetCspCliff, x::.) -> BoolElt, .
 //#############################
-{
-    Coercion for cusps.
-}
+{True if and only if x can be coerced into the set of cusps cusp_set; if so,
+also returns the cusp. Here x may be a cusp, infinity, or an element of the
+Clifford algebra that is a Clifford vector.}
     //---printing---
     vprintf Clifford, 6: "Entering IsCoercible for SetCspCliff with type=%o, x=%o...\n",Type(x),x;
     
@@ -281,7 +272,7 @@ end intrinsic;
 //#######################
 intrinsic IsInfinite(x::SetCspCliffElt) -> BoolElt
 //#######################
-{Returns whether the cusp under consideration is infinite or not.}
+{True if and only if x is the cusp at infinity.}
     return x`IsInfinite;
 end intrinsic;
 
@@ -290,11 +281,8 @@ end intrinsic;
 //#######################
 intrinsic Eltseq(x::SetCspCliffElt) -> SeqEnum[RngElt]
 //#######################
-{
-
-    Return the element sequence.
-
-}
+{The sequence of coefficients of the Clifford vector of the cusp x, or the
+sequence [Infinity()] if x is the cusp at infinity.}
 //This maybe seems like a bad idea since they all don't have the same type.
 
     if IsInfinite(x) then
@@ -307,18 +295,16 @@ end intrinsic;
 //#######################
 intrinsic Cusps(H:SpcHypCliff) -> SetCspCliff
 //#######################
-{
-    Get the cusps from a hyperbolic space.
-}
+{The set of cusps on the boundary of the hyperbolic space H.}
     return H`Cusps;
 end intrinsic;
 
 //#############################
 intrinsic '@'(x::SetCspCliffElt,g::AlgMatElt) -> SpcCspCliffElt
 //#############################
-{
- The function which allows for g(x) to make sense on a SetCspElt.
-}
+{The image g(x) of the cusp x under the fractional linear transformation
+x -> (a*x+b)*(c*x+d)^-1 defined by the 2 by 2 matrix g = [a, b; c, d] over
+the Clifford algebra.}
     cusps:=Parent(x);
     return Cusp(cusps,cusps`Action(g,x`MagmaElement)); //not implemented
 end intrinsic;
@@ -326,27 +312,23 @@ end intrinsic;
 //#############################
 intrinsic '@'(x::SetCspCliffElt,g::GrpMatElt) -> SpcCspCliffElt
 //#############################
-{
- The function which allows for g(x) to make sense on a SetCspElt.
-}
+{The image g(x) of the cusp x under the matrix g; same as g*x.}
     return g*x;
 end intrinsic;
 
 //#############################
 intrinsic GetMagmaValue(y::SetCspCliffElt) -> .
 //#############################
-{
- Using the ordering on magma AlgClff elements to order cusps.
-}
+{The value underlying the cusp y: its element of Magma's Clifford algebra if
+y is finite, and Infinity() otherwise.}
    return y`MagmaElement;
 end intrinsic;
 
 //#############################
 intrinsic CliffordVector(y::SetCspCliffElt) -> .
 //#############################
-{
- Using the ordering on magma AlgClff elements to order cusps.
-}
+{The Clifford vector of the finite cusp y, as an element of the Clifford
+algebra.}
     cl:=CliffAlgebra(Parent(y));
     return cl!y;
 end intrinsic;
@@ -354,18 +336,14 @@ end intrinsic;
 //#############################
 intrinsic GetCliffordVector(y::SetCspCliffElt) -> .
 //#############################
-{
-Return the clifford vector associated to a cusp.
-}
+{Same as CliffordVector(y).}
     return CliffordVector(y);
 end intrinsic;
 
 //#############################
 intrinsic 'eq'(y::SetCspCliffElt,x::SetCspCliffElt) -> BoolElt
 //#############################
-{
- Using the ordering on magma AlgClff elements to order cusps.
-}
+{True if and only if the cusps y and x are equal.}
     if IsInfinite(x) and IsInfinite(y) then
         return true;
     elif (IsInfinite(x) and (not IsInfinite(y))) or ( (not IsInfinite(x)) and IsInfinite(y)) then
@@ -378,9 +356,8 @@ end intrinsic;
 //#############################
 intrinsic 'eq'(y::SetCspCliffElt,z::.) -> BoolElt
 //#############################
-{
- Using the ordering on magma AlgClff elements to order cusps.
-}
+{True if and only if z, coerced into the set of cusps of y, is equal to the
+cusp y.}
     cusp_set:=Parent(y);
     x:=cusp_set!z;
     
@@ -396,9 +373,8 @@ end intrinsic;
 //#############################
 intrinsic 'eq'(z::.,y::SetCspCliffElt) -> BoolElt
 //#############################
-{
- Using the ordering on magma AlgClff elements to order cusps.
-}
+{True if and only if z, coerced into the set of cusps of y, is equal to the
+cusp y.}
     cusp_set:=Parent(y);
     x:=cusp_set!z;
     
@@ -417,9 +393,9 @@ end intrinsic;
 //#############################
 intrinsic 'lt'(y::SetCspCliffElt,x::SetCspCliffElt) -> SpcCspCliffElt
 //#############################
-{
- Using the ordering on magma AlgClff elements to order cusps.
-}
+{True if and only if the cusp y is less than the cusp x. Finite cusps are
+compared by their elements of Magma's Clifford algebra, and infinity is
+greater than every finite cusp.}
     if IsInfinite(x) then
         if IsInfinite(y) then
             return false;
@@ -438,16 +414,16 @@ end intrinsic;
 //#############################
 intrinsic '*'(g::GrpMatElt,x::SetCspCliffElt) -> SpcCspCliffElt
 //#############################
-{}
+{The image of the cusp x under the fractional linear transformation defined
+by the 2 by 2 matrix g.}
   return (MatrixAlgebra(Parent(g[1,1]),2)!Eltseq(g))*x;
 end intrinsic;
 
 //#############################
 intrinsic '*'(g::AlgMatElt,x::SetCspCliffElt) -> SpcCspCliffElt
 //#############################
-{
- The function which allows for g(x) to make sense on a SetCspElt.
-}
+{The image g(x) of the cusp x under the fractional linear transformation
+defined by the 2 by 2 matrix g over the Clifford algebra.}
     return g(x);
 end intrinsic;
 
@@ -455,7 +431,9 @@ end intrinsic;
 ////////////////////
 intrinsic MapOfAffineSpace(H::SpcHypCliff,mat::AlgMatElt)->Map,SeqEnum
 ////////////////////
-{Given an element of SL2(cl) and the associated Satake compactified hyperbolic space return the morphism of schemes AN->AN of the 2x2 matrix. }
+{The morphism of the affine space of H given by the fractional linear
+transformation of the 2 by 2 matrix mat over the Clifford algebra of H, and
+the sequence of rational functions defining it.}
 
     cl:=CliffAlgebra(H);
 
@@ -490,9 +468,9 @@ end intrinsic;
 //#############################
 intrinsic '*'(g::AlgMatElt,pt::SpcHypCliffElt) -> SpcHypCliffElt
 //#############################
-{
- The function which allows for g(pt) to make sense on a SpcHypCliffElt.
-}
+{The image of the finite point pt of hyperbolic space under the fractional
+linear transformation defined by the 2 by 2 matrix g over the Clifford
+algebra.}
     H:=Parent(pt);
     pt_alg:=AlgebraicPoint(pt);
     /*
@@ -507,9 +485,7 @@ end intrinsic;
 //#############################
 intrinsic '*'(g::AlgMatElt,x::SeqEnum) -> SeqEnum
 //#############################
-{
- The function which allows for g(x) to make sense on a SetCspElt.
-}
+{The sequence of the images g*y of the elements y of x.}
     return [g*y: y in x];
 end intrinsic;
 
@@ -518,9 +494,8 @@ end intrinsic;
 //#############################
 intrinsic '*'(n::RngIntElt,x::SpcHypCliffElt) -> SpcHypCliffElt
 //#############################
-{
- action on a hyperbolic space element.
-}
+{The image of the point x of hyperbolic space under the matrix
+TranslationMatrix(n).}
     return TranslationMatrix(n)*x; //not implemented yet.
 end intrinsic;
 
@@ -529,9 +504,7 @@ end intrinsic;
 //#############################
 intrinsic '*'(g::RngIntElt,x::SeqEnum) -> SeqEnum
 //#############################
-{
- Action of AlgMatElt consisting of AlgClffElts on tuples [SpcHypCliffElt]
-}
+{The sequence of the products g*y of the integer g with the elements y of x.}
     return [g*y : y in x]; //not implemented
 end intrinsic;
 
@@ -539,7 +512,7 @@ end intrinsic;
 //#######################
 intrinsic Print(x::SetCspCliffElt)
 //#######################
-{Print statement for SetCspCliffElt.}
+{Prints x.}
     if IsInfinite(x) then
         printf "infinity";
     else
@@ -554,7 +527,7 @@ end intrinsic;
 //############################
 intrinsic Hash(x::SetCspCliffElt) -> RngIntElt
 //############################
-{Return a hash value for the object x (should be between 0 and 2^31-1)}
+{A hash value for the cusp x.}
     if not IsInfinite(x) then
         x_mag:=GetMagmaElement(x);
         return Hash(x_mag);
@@ -568,7 +541,7 @@ end intrinsic;
 //##########################
 intrinsic RandomCusp(cusp_set::SetCspCliff)->SetCspCliffElt
 //##########################
-{}
+{A random finite cusp of cusp_set, given by a random Clifford vector.}
     cl:=GetCliffordAlgebra(cusp_set);
     return Cusp(cusp_set,RandomCliffordVector(cl));
 end intrinsic;
@@ -590,9 +563,10 @@ end intrinsic;
 //#######################
 intrinsic HyperbolicSpace(cl::AlgClff) -> SpcHypCliff
 //#######################
-{
-Create a partial Satake compactified hyperbolic space with cusps from the designated Clifford algebra.
-}
+{The hyperbolic space, partially compactified by its cusps, whose boundary is
+the set of cusps of the Clifford algebra cl. Its finite points are the
+Clifford vectors of the extension of cl by one generator with positive last
+coordinate, the height.}
   cusps:=Cusps(cl);
   if assigned cusps`HyperbolicSpace then
     return cusps`HyperbolicSpace;
@@ -610,16 +584,15 @@ end intrinsic;
 //#######################
 intrinsic HyperbolicSpaceWithCusps(cl::AlgClff) -> SpcHypCliff
 //#######################
-{
-Create a partial Satake compactified hyperbolic space with cusps from the designated Clifford algebra.
-}
+{Same as HyperbolicSpace(cl).}
     return HyperbolicSpace(cl);
 end intrinsic;
 
 //#######################
 intrinsic HyperbolicSpace(cusps::SetCspCliff)->SpcHypCliff
 //#######################
-{Return the Satake compactified hyperbolic space of which cusps is the boundary}
+{The hyperbolic space, partially compactified by its cusps, whose boundary is
+cusps.}
     return HyperbolicSpace(CliffAlgebra(cusps));
 end intrinsic;
 
@@ -627,7 +600,8 @@ end intrinsic;
 //#######################
 intrinsic 'eq'(H1::SpcHypCliff,H2::SpcHypCliff)->BoolElt
 //#######################
-{Test equality of hyperbolic spaces.}
+{True if and only if the hyperbolic spaces H1 and H2 have the same cusps and
+the same affine space.}
     return  H1`Cusps eq H2`Cusps and H1`AffineSpace eq H2`AffineSpace;
 end intrinsic;
 
@@ -635,16 +609,14 @@ end intrinsic;
 //#######################
 intrinsic Print(H::SpcHypCliff)
 //#######################
-{The print statement for SpcHypCliff
-}
+{Prints H.}
     printf "Satake compactified hyperbolic space of dimension %o with clifford vectors from %o", Dimension(H),CliffAlgebra(H);
 end intrinsic;
 
 //#######################
 intrinsic Print(pt::SpcHypCliffElt)
 //#######################
-{The print statement for SpcHypCliffElt
-}
+{Prints pt.}
     if IsInfinite(pt) then
         printf "infinity";
     else
@@ -656,34 +628,31 @@ end intrinsic;
 //#######################
 intrinsic Cusps(H::SpcHypCliff) -> SetCspCliff
 //#######################
-{
-Return the cusps for the boundary of the hyperbolic space.
-}
+{The set of cusps on the boundary of the hyperbolic space H.}
     return H`Cusps;
 end intrinsic;
 
 //#######################
 intrinsic CliffAlgebra(H::SpcHypCliff) -> AlgClff
 //#######################
-{
-Return the clifford algebra of the base of the underlying space.
-}
+{The Clifford algebra whose Clifford vectors are the finite cusps on the
+boundary of H.}
     return CliffAlgebra(Cusps(H));
 end intrinsic;
 
 //#######################
 intrinsic Dimension(H::SpcHypCliff) -> RngIntElt
 //#######################
-{
-Return the dimension of the hyperbolic space.
-}
+{The dimension of the hyperbolic space H, which is two more than the arity
+of its Clifford algebra.}
     return Arity(CliffAlgebra(Cusps(H)))+2;
 end intrinsic;
 
 /////////////////////////
 intrinsic AffineSpace(H::SpcHypCliff)->Sch
 /////////////////////////
-{Return a copy of affine space of the appropriate dimension}
+{The affine space over the rationals containing H in the upper half-space
+model; the last coordinate is the height.}
     if not assigned H`AffineSpace then
         H`AffineSpace:= AffineSpace(Q,Dimension(H));
     end if;
@@ -694,7 +663,8 @@ end intrinsic;
 ////////////////////
 intrinsic AlgebraicPoint(pt::SpcHypCliffElt)->Pt
 ////////////////////
-{Convert a point in hyperbolic space to a point in affine space.}
+{The point of the affine space of the parent of pt with the coordinates of
+pt, over the field of those coordinates.}
     if not assigned pt`AlgebraicPoint then
         AN:=AffineSpace(Parent(pt));
         seq:=Eltseq(pt);
@@ -707,8 +677,10 @@ end intrinsic;
 ////////////////////
 intrinsic RealAlgebraicPoint(pt::SpcHypCliffElt)->Pt
 ////////////////////
-{Convert a point in hyperbolic space to a point in affine space with values in a real field.
-This may need to be modified to account for other coordinates. There should only be a single real embedding for this to work.}
+{The point of the affine space of the parent of pt over the real field that
+approximates pt. All coordinates except the height must be rational; an
+irrational height is replaced by the first positive real root of its minimal
+polynomial.}
     if not assigned pt`RealAlgebraicPoint then
         H:=Parent(pt);
         AN:=AffineSpace(H);
@@ -734,7 +706,8 @@ end intrinsic;
 //#######################
 intrinsic Elt(H::SpcHypCliff, eltseq::SeqEnum[RngElt]) -> SpcHypCliffElt
 //#######################
-{Create a point of hyperbolic space}
+{The point of H with coordinates eltseq. The last coordinate is the height,
+which must be nonnegative.}
     
     N:=Dimension(H);
 
@@ -756,21 +729,21 @@ end intrinsic;
 //#######################
 intrinsic Parent(pt::SpcHypCliffElt) -> SpcHypCliff
 //#######################
-{Return the underlying hyperbolic space of a point in hyperbolic space.}
+{The hyperbolic space containing pt.}
     return pt`Parent;
 end intrinsic;
 
 //#######################
 intrinsic IsInfinite(x::SpcHypCliffElt) -> BoolElt
 //#######################
-{Create a point of hyperbolic space}
+{True if and only if x is the point at infinity.}
     return x`IsInfinite;
 end intrinsic;
 
 //#######################
 intrinsic Eltseq(x::SpcHypCliffElt) -> SeqEnum[RngElt]
 //#######################
-{Return the Eltseq of the corresponding vector if possible.}
+{The sequence of coordinates of the finite point x, with the height last.}
     require not IsInfinite(x): "element must not be infinite";
     return Eltseq(VectorCoordinates(x));
     
@@ -779,7 +752,7 @@ end intrinsic;
 //#######################
 intrinsic Infinity(H::SpcHypCliff) -> SpcHypCliffElt
 //#######################
-{Create an infinite element for hyperbolic space.}
+{The point at infinity of H.}
     pt:=New(SpcHypCliffElt);
     pt`IsInfinite:=true;
     pt`Vector:=infty;
@@ -790,7 +763,7 @@ end intrinsic;
 ////////////////////////
 intrinsic VectorCoordinates(pt::SpcHypCliffElt)->ModTupRngElt
 ////////////////////////
-{Return the coordinates of the point in hyperbolic space}
+{The vector of coordinates of the finite point pt, with the height last.}
     require not IsInfinite(pt): "Can't be an infinite point of partial Satake compactified hyperbolic space";
     return pt`Vector;
 end intrinsic;
@@ -799,9 +772,8 @@ end intrinsic;
 //#######################
 intrinsic Height(x::SpcHypCliffElt) -> RngElt
 //#######################
-{
-Get the last component of an element of hyperbolic space. All cusps (as hyperbolic space elements) are defined to have height zero. In particular infinity has height zero.
-}
+{The height, or last coordinate, of the point x of hyperbolic space. Points
+on the boundary, including the point at infinity, have height 0.}
     if IsInfinite(x) then
         return 0;
     else
@@ -814,7 +786,9 @@ end intrinsic;
 //#######################
 intrinsic IsCusp(x::SpcHypCliffElt) -> BoolElt,.
 //#######################
-{Determine if an element is in the boundary of compactified hyperbolic space.}
+{True if and only if x lies on the boundary of hyperbolic space, that is, x
+is the point at infinity or has height 0; if so, also returns the
+corresponding cusp.}
     if IsInfinite(x) then
         return true, Infinity(Cusps(Parent(x)));
     else
@@ -830,7 +804,7 @@ end intrinsic;
 //#######################
 intrinsic Cusp(x::SpcHypCliffElt) -> SetCspCliffElt
 //#######################
-{Return the element as SetCspCliffElt if possible.}
+{The cusp corresponding to the point x on the boundary of hyperbolic space.}
     flag,c:=IsCusp(x);
     require flag: "Element is not a cusp.";
     return c;
@@ -839,21 +813,23 @@ end intrinsic;
 //#######################
 intrinsic Elt(H::SpcHypCliff,x::ModTupRngElt) -> SpcHypCliffElt
 //#######################
-{Determine if an element is in the boundary of compactified hyperbolic space.}
+{The point of H whose coordinates are the entries of the vector x.}
     return H! Eltseq(x);
 end intrinsic;
 
 //#######################
 intrinsic Elt(H::SpcHypCliff,x::Pt[FldAC]) -> SpcHypCliffElt
 //#######################
-{Construct of Satake compactified hyperbolic space from a Qbar-point in affine space. The point should be totally real.}
+{The point of H with the coordinates of the point x of affine space over an
+algebraically closed field. The coordinates of x should be totally real.}
     return H! Eltseq(x);
 end intrinsic;
 
 //#######################
 intrinsic Elt(H::SpcHypCliff,x::AlgClffElt) -> BoolElt
 //#######################
-{If x is a Clifford vector coercible into hyperbolic space then  }
+{The point of H given by the Clifford vector x of the big Clifford algebra of
+H, or of a Clifford algebra of which it is an extension.}
     cl_big:=BigCliffordAlgebra(H);
     
     if IsIdentical(Parent(x), cl_big) then
@@ -867,14 +843,16 @@ end intrinsic;
 //#######################
 intrinsic BigCliffordAlgebra(H::SpcHypCliff) -> AlgClff
 //#######################
-{Return the big clifford algebra.}
+{The big Clifford algebra of H: the extension of the Clifford algebra of H by
+one generator, whose Clifford vectors are the finite points of H.}
     return H`BigCliffordAlgebra;
 end intrinsic;
 
 //#######################
 intrinsic CliffordVector(x::SpcHypCliffElt) -> AlgClffElt
 //#######################
-{Return x and an element of the big clifford algebra.}
+{The finite point x of hyperbolic space as a Clifford vector of the big
+Clifford algebra of its parent.}
     cl_big:=BigCliffordAlgebra(Parent(x));
     return CliffordVector(cl_big,VectorCoordinates(x));;
 end intrinsic;
@@ -883,7 +861,8 @@ end intrinsic;
 //#######################
 intrinsic 'eq'(x::SpcHypCliffElt,y::SpcHypCliffElt) -> BoolElt
 //#######################
-{Determines if two element of hyperbolic space are equal.}
+{True if and only if the points x and y of hyperbolic space are equal.
+Finite points are compared by their real approximations RealAlgebraicPoint.}
     if IsInfinite(x) and IsInfinite(y) then return true;
     elif IsInfinite(x) or IsInfinite(y) then return false;
     else
@@ -895,7 +874,7 @@ end intrinsic;
 //#######################
 intrinsic Elt(H::SpcHypCliff,y::SetCspCliffElt) -> SpcHypCliffElt
 //#######################
-{Creates an element of compactified hyperbolic space from a cusp.}
+{The point on the boundary of H corresponding to the cusp y.}
     require Cusps(H) eq Parent(y): "The cusp must be a cusp of the Satake compactification. The Clifford algebras do not match.";
     
     if IsInfinite(y) then
@@ -914,7 +893,9 @@ end intrinsic;
 ////////////////////////////////////////////////////////////////////
 
 intrinsic IsCoercible(C::SetCspCliff,pt::SpcHypCliffElt)->BoolElt,.
-{}
+{True if and only if the finite point pt of hyperbolic space has height 0 and
+the right dimension for the set of cusps C; if so, also returns the
+corresponding cusp.}
     seq:=Eltseq(pt);
     if Dimension(C)+1 eq #seq then
         if seq[#seq] eq 0 then
@@ -931,7 +912,9 @@ end intrinsic;
 
 
 intrinsic IsCoercible(H::SpcHypCliff,x::.)->BoolElt,.
-{}
+{True if and only if x can be coerced into the hyperbolic space H; if so,
+also returns the point. Here x may be a point of hyperbolic space, a point of
+the affine space of H, or any argument accepted by Elt(H, x).}
     if Type(x) eq SpcHypCliffElt then
         if Parent(x) eq H then
             return true, x;
@@ -961,51 +944,17 @@ intrinsic Cusps(SL2O::GrpPSL2Cliff, PSigma::GrpFP
       CosetTv := [])
     -> SeqEnum[SetCspCliffElt], SeqEnum[AlgMatElt]
 ////////////////////
-{Compute representatives of cusps of PSigma subset PSL2O and matrices g in
-SL2(O) with g(infty) = csps[i].  The cusps of PSigma correspond to double
-cosets PSigma\PSL2(O)/Stab(infty), with -I in Gamma0 and -I in Stab(infty)
-making the SL2 and PSL2 counts equal.
-
-Optional parameters (issue #175 acceleration):
-
-  gamma0_defining_matrix -- if set to an AlgMatElt alpha for which PSigma is
-    the projective image of Gamma0(alpha), results are cached in
-    SL2O`Gamma0fpDict[alpha]["cusps"], ["cusp_matrices"], and ["num_cusps"].
-    Subsequent calls with the same alpha return the cached result.
-
-  right_transversal -- if set to a non-empty SeqEnum[AlgMatElt] (typically the
-    stored right_transversal_matrix), the fast transversal-driven algorithm
-    is used instead of the slow double-coset Transversal.  The supplied
-    sequence MUST be a right transversal for Gamma0(alpha) in SL2(O); no
-    certification is performed here (use is_right_transversal in
-    package-grpcliff.mag:1953 to certify externally if needed).
-
-  coset_perms -- optional cached Gamma0(alpha)\PSL2(O) coset table.  When
-    supplied, or when Gamma0CosetData(SL2O, alpha) is already cached, the
-    fast path reuses it instead of rebuilding the table from right_transversal.
-
-  coset_tv -- optional Schreier transversal paired with coset_perms.  This is
-    required when coset_perms comes from gamma0_coset_data, whose BFS order need
-    not match right_transversal_matrix.
-
-Algorithm:
-  1. If gamma0_defining_matrix is set and a cached value exists in
-     gamma0fp_dict[alpha], return it.
-  2. If right_transversal is supplied, use the fast path:
-       ct  := coset_perms if supplied, otherwise cached gamma0_coset_data
-              when available, otherwise CosetTablePerms(SL2O, alpha, T)
-       For each matrix generator g of Stab(infty) (translations by vec_basis
-       and unit diagonals, same as stab_fp constructs), trace
-       Eltseq(MatrixToSL2FPElement(SL2O,g)) through ct to get the
-       induced permutation on T.
-       For each Stab(infty)-orbit on [1..#T], pick the smallest-index
-       representative i; T[i] is the orbit's matrix rep and T[i](infty) is
-       the cusp.
-  3. Otherwise (default), use the slow but always-correct double-coset
-     enumeration Transversal(psl2_quo, PSigma, psl2_infty).
-
-When gamma0_defining_matrix is supplied, the result is written to
-gamma0fp_dict[alpha]["cusps"], ["cusp_matrices"], ["num_cusps"] for reuse.}
+{Representatives of the cusps of the finite-index subgroup PSigma of the
+Clifford-Bianchi group SL2O, and matrices g in SL2O with g(infinity) equal to
+the corresponding cusp. The cusps correspond to the double cosets of PSigma
+and the stabilizer of infinity in PSL2(O).
+If Gamma0DefiningMatrix (default false) is a matrix alpha such that PSigma is
+the image of Gamma_0(alpha), the result is cached on SL2O and returned by
+later calls with the same alpha. In that case, if CosetReps (default []) is a
+right transversal of Gamma_0(alpha), not checked, the cusps are found from the
+orbits of the stabilizer of infinity on the cosets; CosetPerms (default [])
+and CosetTv (default []) may give the coset table and the matching Schreier
+transversal, which are otherwise computed or read from the cache.}
 
     use_cache := not (Gamma0DefiningMatrix cmpeq false);
     has_T     := not (CosetReps cmpeq []);
@@ -1114,9 +1063,8 @@ end intrinsic;
 ////////////////////
 intrinsic MatrixForCusp(PSL2O::GrpPSL2Cliff, v::SetCspCliffElt) -> AlgMatElt
 ////////////////////
-{Returns M in SL2(O) such that M(v) = infinity.
- Uses the continued fraction algorithm: takes the product of the individual
- CF step matrices in reverse order. Requires v to be a finite cusp.}
+{A matrix M in PSL2O with M(v) = infinity, found by the continued fraction
+algorithm. The cusp v must be finite.}
     require not IsInfinite(v) : "v must be a finite cusp";
     mats := GetConvergents(PSL2O, CliffordVector(v));
     return &*Reverse(mats);
@@ -1125,11 +1073,10 @@ end intrinsic;
 ////////////////////
 intrinsic FareyAdjacentTo(PSL2O::GrpPSL2Cliff, v::SetCspCliffElt, ws::SeqEnum) -> SeqEnum
 ////////////////////
-{Returns the subsequence of ws that are Farey-adjacent to v.
- A cusp w (w ne v) is Farey-adjacent to v if M_v(w) is a finite cusp with
- integral Clifford vector, where M_v = MatrixForCusp(PSL2O, v).
- When v = infinity the adjacency condition is that w is a finite integral cusp.
- A cusp is never considered adjacent to itself.}
+{The subsequence of ws consisting of the cusps w other than v that are
+Farey-adjacent to the cusp v: MatrixForCusp(PSL2O, v) maps w to a finite cusp
+whose Clifford vector lies in the order of PSL2O. If v is infinity, these are
+the finite cusps in ws whose Clifford vectors lie in the order.}
     O := CliffordOrder(PSL2O);
     if IsInfinite(v) then
         return [w : w in ws | w ne v
@@ -1147,23 +1094,13 @@ end intrinsic;
 ////////////////////
 intrinsic FareyNextMesh(PSL2O::GrpPSL2Cliff, mesh::SeqEnum) -> SeqEnum
 ////////////////////
-{Expand the Farey mesh by one level and return the updated mesh.
-
- mesh is a sequence of layers; layer i is a sequence of pairs
-   <cusp :: SetCspCliffElt, M :: AlgMatElt>
- where M = MatrixForCusp(PSL2O, cusp) (M(cusp) = infinity).
- The initial mesh [[<infinity, id>]] should be constructed by the caller.
-
- Algorithm (Adam Logan's "expands at infinity" version):
-   Let n = #mesh (current depth).  For each existing layer i, generate
-   candidate Clifford vectors with coordinates ranging over [i-n..n-i]
-   with at least one coordinate on the boundary.  Pull each candidate back
-   through the stored matrix M^(-1) to get a new cusp in the original
-   coordinates.  Collect all such cusps not already in the mesh, compute
-   their matrix_for_cusp, and append them as the new layer.
-
- Note: this procedure can produce a disconnected Farey graph at intermediate
- iterations (flagged by Adam Logan).  The caller should be aware of this.}
+{The Farey mesh mesh extended by one layer. A mesh is a sequence of layers,
+each a sequence of pairs <c, M> with c a cusp and M = MatrixForCusp(PSL2O, c);
+the caller starts from the mesh [[<infinity, M>]] with M the identity. With
+n = #mesh, the new layer consists of the finite cusps not already in mesh of
+the form M^-1(w), for <c, M> in layer i and w a Clifford vector with integer
+coordinates in [i-n..n-i], at least one of them equal to n-i or i-n. The Farey
+graph of an intermediate mesh may be disconnected.}
     cl       := GetCliffordAlgebra(PSL2O);
     cs       := Cusps(cl);
     I        := GetI(cl);
@@ -1185,8 +1122,8 @@ end intrinsic;
 
 //////////////////////////
 intrinsic Height(c::SetCspCliffElt) -> FldRatElt
-{Projective height of a cusp: 0 for infinity, otherwise HeightOnAmbient of the
-coordinate vector.  Used to pick canonical (lowest-height) cusp representatives.}
+{The height of the cusp c: 0 if c is infinite, and otherwise HeightOnAmbient
+of the point of affine space with coordinates Eltseq(c).}
 //////////////////////////
     if IsInfinite(c) then return 0; end if;
     cs := Eltseq(c);
@@ -1220,12 +1157,10 @@ end intrinsic;
 //   pos d+3   = bottom coordinate
 
 intrinsic LorentzVector(pt :: SpcHypCliffElt) -> ModTupFldElt
-{Lorentz lift of a finite UHS point (u, t) to a unit timelike vector.
-The output lives in R^(d+3) where d = #squares of the Clifford algebra.
-Satisfies the Lorentz norm condition: inner product with itself = -1.
-Result is cached on pt`LorentzVector after first computation.
-Raises an error if pt is the point at infinity;
-for that, use lorentz_vector on the corresponding SetCspCliffElt.}
+{The Lorentz lift of the finite point pt = (u, t) of hyperbolic space: the
+vector ((Q(u)+t^2+1)/(2t), u_0/t, ..., u_d/t, (Q(u)+t^2-1)/(2t)) of length
+d+3 and Lorentz norm -1, where d is the number of generators of the Clifford
+algebra and Q its norm form. See LorentzInnerProduct for the inner product.}
 //////////////////////////
     require not IsInfinite(pt) :
         "lorentz_vector: pt is the point at infinity. " *
@@ -1255,11 +1190,9 @@ end intrinsic;
 
 //////////////////////////
 intrinsic LorentzVector(cusp :: SetCspCliffElt) -> ModTupFldElt
-{Unnormalized null ray of a cusp. Output lives in R^(d+3), d = #squares.
-Satisfies the Lorentz inner product with itself = 0.
-The cusp at infinity maps to (1, 0, ..., 0, 1).
-A finite cusp u_0 maps to (Q(u_0)+1, 2*u_0, ..., 2*u_d, Q(u_0)-1).
-Result is cached on cusp`LorentzRay after first computation.}
+{The null vector of length d+3 representing cusp, where d is the number of
+generators of the Clifford algebra: (Q(u)+1, 2u_0, ..., 2u_d, Q(u)-1) for a
+finite cusp u, with Q the norm form, and (1, 0, ..., 0, 1) for infinity.}
 //////////////////////////
     if assigned cusp`LorentzRay then
         return cusp`LorentzRay;
@@ -1288,9 +1221,9 @@ end intrinsic;
 
 //////////////////////////
 intrinsic ToricLattice(H :: SpcHypCliff) -> TorLat
-{The toric lattice Z^(d+3) used for cone_ray output.
-d = #squares of the Clifford algebra; ambient cone rays live in Z^(d+3).
-Cached on H`ToricLattice after first call.}
+{The toric lattice of dimension d+3 containing the cone rays of the points
+and cusps of H, where d is the number of generators of the Clifford algebra
+of H.}
 //////////////////////////
     if not assigned H`ToricLattice then
         d := #Squares(CliffAlgebra(H));
@@ -1301,12 +1234,11 @@ end intrinsic;
 
 //////////////////////////
 intrinsic ConeRay(pt :: SpcHypCliffElt) -> TorLatElt
-{Integer-scaled un-normalized Lorentz lift of a finite UHS point.
-Uses v = (Q_u + t^2 + 1, 2u_0, ..., 2u_d, Q_u + t^2 - 1) directly,
-skipping the /(2t) normalization that lorentz_vector applies.
-Result direction matches lorentz_vector up to positive scaling.
-Requires t^2 to be rational — holds for all Bianchi/Clifford-Bianchi
-FDs where heights are 1/sqrt(positive rational). Cached on pt`ConeRay.}
+{The cone ray of the finite point pt = (u, t) of hyperbolic space: the vector
+(Q(u)+t^2+1, 2u_0, ..., 2u_d, Q(u)+t^2-1), a positive multiple of
+LorentzVector(pt), scaled to have integer entries, as an element of the
+toric lattice of the parent of pt. The square of the height t must be
+rational.}
 //////////////////////////
     require not IsInfinite(pt) :
         "cone_ray: pt is the point at infinity. " *
@@ -1337,9 +1269,9 @@ end intrinsic;
 
 //////////////////////////
 intrinsic ConeRay(cusp :: SetCspCliffElt) -> TorLatElt
-{Integer-scaled null ray of a cusp, as a TorLatElt.
-Scales LorentzVector(cusp) by LCM of denominators. Cached on cusp`ConeRay.
-For finite cusps the null ray already has integer entries (LCM = 1).}
+{The cone ray of cusp: LorentzVector(cusp) multiplied by the least common
+multiple of the denominators of its entries, as an element of a toric
+lattice.}
 //////////////////////////
     if assigned cusp`ConeRay then
         return cusp`ConeRay;
@@ -1380,9 +1312,10 @@ end intrinsic;
 
 intrinsic LorentzInnerProduct(r1 :: TorLatElt, r2 :: TorLatElt,
                                  cl :: AlgClff) -> FldRatElt
-{Lorentz inner product of two cone rays in Z^(d+3) for d = #Squares(cl):
-  <r1,r2>_Q = -r1[1]*r2[1] + r1[2]*r2[2] + sum a_k*r1[k+2]*r2[k+2] + r1[d+3]*r2[d+3]
-where a_k = -Squares(cl)[k] are the Clifford generator weights.}
+{The Lorentz inner product of the vectors r1 and r2 of length d+3, where d is
+the number of generators of cl: the sum -r1[1]*r2[1] + r1[2]*r2[2] +
+a_1*r1[3]*r2[3] + ... + a_d*r1[d+2]*r2[d+2] + r1[d+3]*r2[d+3], where
+a_k = -Squares(cl)[k].}
 //////////////////////////
     Q   := Rationals();
     s1  := [Q!x : x in Eltseq(r1)];
@@ -1400,23 +1333,23 @@ end intrinsic;
 ////////////////////
 intrinsic IsTimelike(r :: TorLatElt, cl :: AlgClff) -> BoolElt
 ////////////////////
-{True iff r is a future-pointing timelike Lorentz ray: LorentzInnerProduct(r,r,cl) lt 0.}
+{True if and only if r is timelike, that is, LorentzInnerProduct(r, r, cl)
+is negative.}
     return LorentzInnerProduct(r, r, cl) lt 0;
 end intrinsic;
 
 ////////////////////
 intrinsic IsNull(r :: TorLatElt, cl :: AlgClff) -> BoolElt
 ////////////////////
-{True iff r is an ideal (null) Lorentz ray: LorentzInnerProduct(r,r,cl) eq 0.}
+{True if and only if r is null, that is, LorentzInnerProduct(r, r, cl) is 0.}
     return LorentzInnerProduct(r, r, cl) eq 0;
 end intrinsic;
 
 ////////////////////
 intrinsic IsRationalHeight(r :: TorLatElt, cl :: AlgClff) -> BoolElt
 ////////////////////
-{True iff r is timelike AND -<r,r>_Q is a rational square.
-This is the condition under which Elt(H, r::TorLatElt) succeeds without error:
-the UHS height t = sqrt(-<r,r>_Q)/delta is rational.}
+{True if and only if r is timelike and -LorentzInnerProduct(r, r, cl) is the
+square of a rational number, so that the point Elt(H, r) has rational height.}
     nrm := LorentzInnerProduct(r, r, cl);
     if nrm ge 0 then return false; end if;
     sq, _ := IsSquare(-nrm);
@@ -1424,10 +1357,10 @@ the UHS height t = sqrt(-<r,r>_Q)/delta is rational.}
 end intrinsic;
 
 intrinsic Cusp(cusp_set :: SetCspCliff, r :: TorLatElt) -> SetCspCliffElt
-{Inverse of cone_ray for a null Lorentz ray: build the SetCspCliffElt
-whose cone_ray (modulo positive rescaling) is r.
-Rays with r[1] = r[d+3] map to infinity; otherwise u_k = r[k+1] / (r[1] - r[d+3]).
-Loud error if r is not null (use Elt(H, r::TorLatElt) for timelike rays).}
+{The cusp of cusp_set whose cone ray is a positive multiple of the null
+vector r of length d+3, where d is the number of generators of the Clifford
+algebra. It is infinity if r[1] = r[d+3], and otherwise has coordinates
+u_k = r[k+1]/(r[1]-r[d+3]).}
 //////////////////////////
     cl   := CliffAlgebra(cusp_set);
     d    := #Squares(cl);
@@ -1448,11 +1381,11 @@ Loud error if r is not null (use Elt(H, r::TorLatElt) for timelike rays).}
 end intrinsic;
 
 intrinsic Elt(H :: SpcHypCliff, r :: TorLatElt) -> SpcHypCliffElt
-{Inverse of cone_ray for a timelike Lorentz ray: build the finite UHS point
-whose cone_ray (modulo positive rescaling) is r.
-Coordinates u_k = r[k+1] / delta where delta = r[1] - r[d+3]; height
-t = sqrt(-<r,r>_Q) / delta. Requires -<r,r>_Q to be a rational square.
-Loud error if r is null (use Cusp(cs, r::TorLatElt) for null rays).}
+{The finite point of H whose cone ray is a positive multiple of the timelike
+vector r of length d+3, where d is the number of generators of the Clifford
+algebra cl of H. Its coordinates are u_k = r[k+1]/delta and its height is the
+square root of -LorentzInnerProduct(r, r, cl) divided by delta, where
+delta = r[1]-r[d+3] must be positive and the height must be rational.}
 //////////////////////////
     cl  := CliffAlgebra(H);
     d   := #Squares(cl);

@@ -70,14 +70,15 @@ LMFDBRootFolder := New(LMFDBRootFolderCache);
 //#########################
 intrinsic GetLMFDBRootFolderCache() -> LMFDBRootFolderCache
 //#########################
-{}
+{The global object of type LMFDBRootFolderCache that stores the LMFDB root
+folder.}
     return LMFDBRootFolder;
 end intrinsic;
 
 //#########################
 intrinsic SetLMFDBRootFolder(folder::MonStgElt)
 //#########################
-{}
+{Sets the LMFDB root folder to folder.}
     cache := GetLMFDBRootFolderCache();
     cache`folder := folder;
 end intrinsic;
@@ -85,7 +86,8 @@ end intrinsic;
 //#########################
 intrinsic GetLMFDBRootFolder() -> MonStgElt
 //#########################
-{}
+{The LMFDB root folder set by SetLMFDBRootFolder. An error is raised if no
+folder has been set.}
     cache := GetLMFDBRootFolderCache();
     if assigned cache`folder then
         return cache`folder;
@@ -97,7 +99,7 @@ end intrinsic;
 //#########################
 intrinsic LoadBool(inp::MonStgElt) -> BoolElt
 //#########################
-    {}
+    {The boolean encoded by the PostgreSQL string inp, which must be "t" or "f".}
     assert inp in ["t", "f"];
     return (inp eq "t");
 end intrinsic;
@@ -105,14 +107,16 @@ end intrinsic;
 //#########################
 intrinsic SaveBool(out::BoolElt) -> MonStgElt
 //#########################
-    {}
+    {The PostgreSQL string encoding the boolean out: "t" if out is true and "f"
+otherwise.}
     return (out select "t" else "f");
 end intrinsic;
 
 //#########################
 intrinsic LoadIntegerList(inp::MonStgElt) -> SeqEnum
 //#########################
-    {}
+    {The sequence of integers encoded by the PostgreSQL array string inp. Nested
+arrays give nested sequences.}
     assert inp[1] eq "{" and inp[#inp] eq "}";
     /*
     return [StringToInteger(elt) : elt in Split(Substring(inp, 2, #inp-2), ",")];
@@ -124,7 +128,8 @@ end intrinsic;
 //#########################
 intrinsic SaveIntegerList(out::SeqEnum) ->  MonStgElt
 //#########################
-    {}
+    {The PostgreSQL array string encoding the sequence of integers out. Nested
+sequences and tuples give nested arrays.}
     //return "{" * Join([IntegerToString(o) : o in out], ",") * "}";
     out_str := Sprint(out);
     ReplaceString(~out_str, ["[","]","<",">"," ","\n"],["{","}","{","}","", ""]);
@@ -136,7 +141,8 @@ end intrinsic;
 //#########################
 intrinsic LoadTextList(inp::MonStgElt) -> SeqEnum
 //#########################
-{}
+{The sequence of strings encoded by the PostgreSQL text array string inp.
+Double quotes are removed and nested arrays are not supported.}
     if inp eq "{}" then
         return [];
     end if;
@@ -148,7 +154,7 @@ end intrinsic;
 //#########################
 intrinsic SaveTextList(out::SeqEnum) ->  MonStgElt
 //#########################
-{}
+{The PostgreSQL text array string encoding the sequence of strings out.}
     if #out eq 0 then
         return "{}";
     end if;
@@ -158,44 +164,50 @@ end intrinsic;
 //#########################
 intrinsic SaveJsonb(inp::MonStgElt) -> MonStgElt
 //#########################
-{Save a string by wrapping with quotes}
+{The JSON encoding of the string inp, that is, inp enclosed in double quotes.
+No characters are escaped.}
     return "\"" * inp * "\"";
 end intrinsic;
 //#########################
 intrinsic SaveJsonb(inp::RngIntElt) -> MonStgElt
 //#########################
-{Save an integer}
+{The JSON encoding of the integer inp.}
     return Sprint(inp);
 end intrinsic;
 //#########################
 intrinsic SaveJsonb(inp::FldRatElt) -> MonStgElt
 //#########################
-{Save an integer}
+{The JSON encoding of the rational number inp, which must be an integer.}
     assert Denominator(inp) eq 1;
     return Sprint(inp);
 end intrinsic;
 //#########################
 intrinsic SaveJsonb(inp::List) ->  MonStgElt
 //#########################
-{assuming list of strings or integers (or embedded lists of these) only}
+{The JSON array encoding the list inp. Each entry is encoded by SaveJsonb, so
+the entries must be strings, integers, or nested lists, sequences, tuples or
+associative arrays of these.}
     return "[" * Join([SaveJsonb(x) : x in inp], ",") * "]";
 end intrinsic;
 //#########################
 intrinsic SaveJsonb(inp::SeqEnum) ->  MonStgElt
 //#########################
-{assuming list of strings or integers (or embedded lists of these) only}
+{The JSON array encoding the sequence inp. Each entry is encoded by SaveJsonb,
+so the entries must be strings, integers, or nested lists, sequences, tuples
+or associative arrays of these.}
     return "[" * Join([SaveJsonb(x) : x in inp], ",") * "]";
 end intrinsic;
 //#########################
 intrinsic SaveJsonb(inp::Tup) -> MonStgElt
 //#########################
-{assuming list of strings or integers (or embedded lists of these) only}
+{The JSON array encoding the tuple inp. Each entry is encoded by SaveJsonb.}
     return "[" * Join([SaveJsonb(x) : x in inp], ",") * "]";
 end intrinsic;
 //#########################
 intrinsic SaveJsonb(inp::Assoc) -> MonStgElt
 //#########################
-{saving a dictionary}
+{The JSON object encoding the associative array inp. Each key and value is
+encoded by SaveJsonb.}
     return "{" * Join([Sprintf("%o:%o", SaveJsonb(k), SaveJsonb(v)) : k -> v in inp], ",") * "}";
 end intrinsic;
 
@@ -225,7 +237,9 @@ end function;
 //#########################
 intrinsic LoadJsonb(inp::MonStgElt) -> Any
 //#########################
-{Supports lists and dictionaries (iteratively), with strings and integers as leaves}
+{The Magma object encoded by the JSON string inp. Arrays give sequences (or
+lists, if the entries have no common universe), objects give associative
+arrays, strings give strings, and all other values are read as integers.}
     i := 1; k := #inp;
     while inp[i] eq " " do i +:= 1; end while;
     while inp[k] eq " " do k -:= 1; end while;
@@ -259,9 +273,8 @@ end intrinsic;
 //##########################
 intrinsic MagmaColPGType(col::MonStgElt) -> MonStgElt
 //##########################
-{Return the PostgreSQL column type for a Magma attribute name.
-Uses the same dispatch as LoadAttr/SaveAttr (TextCols, IntegerCols, BoolCols, JsonbCols).
-Returns "text" as a conservative default for unknown columns.}
+{The PostgreSQL column type ("text", "integer", "boolean" or "jsonb") of the
+attribute named col. Attributes that are not known give "text".}
     if col in TextCols then
         return "text";
     elif col in IntegerCols then
@@ -278,16 +291,16 @@ end intrinsic;
 //##########################
 intrinsic IsJsonbCol(col::MonStgElt) -> BoolElt
 //##########################
-{Return true if the attribute uses jsonb dispatch in LoadAttr/SaveAttr.
-Exposed so callers outside package-IO can key off the same table without
-duplicating it.}
+{True if and only if the attribute named col is stored in a jsonb column.}
     return col in JsonbCols;
 end intrinsic;
 
 //##########################
 intrinsic LoadAttr(attr::MonStgElt, inp::MonStgElt, obj::Any) -> Any
 //##########################
-    {Load a single attribue}
+    {The value of the attribute named attr decoded from the PostgreSQL string inp.
+The null string gives None(). The argument obj is not used. An error is
+raised if attr is not a known attribute.}
     // Decomposition is a bit different for gps_crep and gps_zrep/gps_qrep
     if inp eq "\\N" then
         return None();
@@ -328,7 +341,9 @@ end intrinsic;
 //##########################
 intrinsic SaveAttr(attr::MonStgElt, val::Any, obj::Any) -> MonStgElt
 //##########################
-    {Save a single attribute}
+    {The PostgreSQL string encoding the value val of the attribute named attr.
+None() gives the null string. The argument obj is not used. An error is
+raised if attr is not a known attribute.}
 //"Save",attr, val, obj;
     if Type(val) eq NoneType then
         return "\\N";
@@ -367,7 +382,8 @@ end intrinsic;
 //##########################
 intrinsic DefaultAttributes(c::Cat) -> SeqEnum
 //##########################
-    {List of attributes that should be saved to disc for postgres}
+    {The names of the attributes of the category c that are saved to PostgreSQL:
+those whose names begin with a lowercase letter, except is_cuspidal.}
     defaults := [];
     all_attrs := GetAttributes(c);
     for attr in all_attrs do
@@ -391,7 +407,10 @@ end intrinsic;
 //##########################
 intrinsic SaveLMFDBObject(G::Any : Attrs:=[], Sep:="|") -> MonStgElt
 //##########################
-{Save an LMFDB object to a single line. This generates a single string.}
+{The string encoding the LMFDB object G as one line of a PostgreSQL data file.
+The optional parameter Attrs (default []) is the sequence of attribute names
+to save; if it is empty, DefaultAttributes(Type(G)) is used. The optional
+parameter Sep (default "|") is the field separator.}
     if Attrs eq [] then
         Attrs := DefaultAttributes(Type(G));
     end if;
@@ -418,7 +437,8 @@ end intrinsic;
 //##########################
 intrinsic AttrType(attr::MonStgElt) -> MonStgElt
 //##########################
-    {Type of a single attribute}
+    {The PostgreSQL column type of the attribute named attr. An error is raised
+if attr is not a known attribute.}
 //"Save",attr, val, obj;
     if attr in TextCols then
         return "text";
@@ -458,7 +478,12 @@ end intrinsic;
 //##########################
 intrinsic WriteHeaders(typ::Any : Attrs:=[], Sep:="|", Filename:="")
 //##########################
-{Write a file with headers for one of our types}
+{Writes a header file for the type typ. Its first line is the list of
+attribute names and its second line their PostgreSQL types, separated by Sep
+(default "|"). The optional parameter Attrs (default []) is the sequence of
+attribute names; if it is empty, DefaultAttributes(typ) is used. The file is
+Filename, or typ.header if Filename is "" (the default); an existing file is
+overwritten.}
     if Attrs eq [] then
         Attrs := DefaultAttributes(typ);
     end if;
@@ -498,7 +523,9 @@ end intrinsic;
 //##########################
 intrinsic WriteByTmpHeader(G::Any, filename::MonStgElt, header::MonStgElt: Sep:="|")
 //##########################
-{}
+{Appends one line encoding the LMFDB object G to the file filename. The file
+header.tmpheader must have two lines: a prefix for the line, and the
+attribute names to save, separated by Sep (default "|").}
     code, attrs := Explode(Split(Read(header * ".tmpheader"), "\n"));
     attrs := Split(attrs, Sep);
     s := code * SaveLMFDBObject(G: Attrs:=attrs, Sep:=Sep);
@@ -526,7 +553,9 @@ end intrinsic;
 //##########################
 intrinsic AppendToLogfile(label::MonStgElt, msg::MonStgElt)
 //##########################
-{}
+{Appends msg to the log file /hostname.log if the host name begins with
+"grp-" and is not grp-setup; otherwise does nothing. The message is first
+written to DATA/timings/tmp_label.}
     hfile := "/etc/hostname";
     if OpenTest(hfile, "r") then
         hostname := Split(Read("/etc/hostname"))[1];
@@ -543,7 +572,9 @@ end intrinsic;
 //##########################
 intrinsic ReportStart(label::MonStgElt, job::MonStgElt : Logfile:=false) -> FldReElt
 //##########################
-{}
+{Writes a message that job is starting to the file DATA/timings/label, and
+returns the current CPU time. If Logfile is true (default false), the
+message is also passed to AppendToLogfile.}
     msg := "Starting " * job;
     System("mkdir -p DATA/timings/");
     PrintFile("DATA/timings/" * label, msg);
@@ -564,7 +595,9 @@ end intrinsic;
 //##########################
 intrinsic ReportEnd(label::MonStgElt, job::MonStgElt, t0::FldReElt : Logfile:=false)
 //##########################
-{}
+{Writes a message that job has finished, with the CPU time since t0 and the
+memory used, to the file DATA/timings/label. If Logfile is true (default
+false), the message is also passed to AppendToLogfile.}
     msg := Sprintf("Finished %o in %o (%oGB used)", job, Cputime() - t0, RealField(3)!(GetMemoryUsage() / 1073741824.0));
     System("mkdir -p DATA/timings/");
     PrintFile("DATA/timings/" * label, msg);

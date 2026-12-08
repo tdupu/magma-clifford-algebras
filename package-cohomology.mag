@@ -94,11 +94,10 @@ end function;
 intrinsic RationalChainComplex(D1::Mtrx, D2::Mtrx, D3::Mtrx)
     -> RatChainComplex
 //#############################
-{Construct an exact rational chain complex through degree three.
-
-The matrices use column-chain conventions: D_k has n_(k-1) rows and n_k
-columns.  The constructor rejects incompatible sizes and rejects either
-nonzero composite D1*D2 or D2*D3.}
+{The chain complex C3 -> C2 -> C1 -> C0 of rational vector spaces with boundary
+matrices D1, D2, D3. The matrices act on column vectors: D_k is the matrix of
+the map from C_k to C_(k-1), with dim C_(k-1) rows and dim C_k columns. The
+sizes of the matrices must be compatible, and D1*D2 and D2*D3 must be zero.}
     require Ncols(D1) eq Nrows(D2) :
         "RationalChainComplex: D1 and D2 have incompatible dimensions";
     require Ncols(D2) eq Nrows(D3) :
@@ -127,14 +126,14 @@ end intrinsic;
 //#############################
 intrinsic Print(C::RatChainComplex)
 //#############################
-{Print a compact description of a rational chain complex.}
+{Prints C.}
     printf "Rational chain complex C0..C3 of dimensions %o", C`Dimensions;
 end intrinsic;
 
 //#############################
 intrinsic BoundaryMatrix(C::RatChainComplex, k::RngIntElt) -> Mtrx
 //#############################
-{Return D_k for k equal to 1, 2, or 3.}
+{The boundary matrix D_k of the chain complex C, for k equal to 1, 2 or 3.}
     require k in {1, 2, 3} : "BoundaryMatrix: degree must be 1, 2, or 3";
     if k eq 1 then return C`Boundary1; end if;
     if k eq 2 then return C`Boundary2; end if;
@@ -144,19 +143,19 @@ end intrinsic;
 //#############################
 intrinsic ChainDimensions(C::RatChainComplex) -> SeqEnum
 //#############################
-{Return [dim C0, dim C1, dim C2, dim C3].}
+{The sequence [dim C0, dim C1, dim C2, dim C3] of dimensions of the chain spaces
+of C.}
     return C`Dimensions;
 end intrinsic;
 
 //#############################
 intrinsic CohomologyQuotient(C::RatChainComplex, k::RngIntElt) -> RatCohQuot
 //#############################
-{Compute exact rational H^2 as ker(D3^t)/im(D2^t).
-
-Only degree two is implemented.  Cocycles and coboundaries are stored as row
-subspaces of Q^(dim C2): Kernel(D3) and RowSpace(D2), respectively.  A
-deterministic complement of the coboundaries inside the cocycles supplies
-explicit class representatives and exact coordinate reduction.}
+{The rational cohomology group H^k of the cochain complex dual to C, as the
+quotient of the cocycles by the coboundaries. Only k = 2 is implemented.
+Cochains are row vectors of length dim C2: the cocycles are Kernel(D3) and the
+coboundaries are RowSpace(D2). A basis of H^2 is chosen by extending a basis of
+the coboundaries by cocycles.}
     require k eq 2 :
         "CohomologyQuotient: only degree two is currently implemented";
     require C`ChainIdentitiesVerified :
@@ -201,35 +200,36 @@ end intrinsic;
 //#############################
 intrinsic Print(H::RatCohQuot)
 //#############################
-{Print a compact description of an exact rational cohomology quotient.}
+{Prints H.}
     printf "Rational H^%o of dimension %o", H`Degree, H`dimension;
 end intrinsic;
 
 //#############################
 intrinsic CohomologyDimension(H::RatCohQuot) -> RngIntElt
 //#############################
-{Return the dimension of the rational cohomology quotient.}
+{The dimension of the rational cohomology group H.}
     return H`dimension;
 end intrinsic;
 
 //#############################
 intrinsic CocycleSpace(H::RatCohQuot) -> ModTupFld
 //#############################
-{Return the row-vector space representing degree-two cocycles.}
+{The space of degree-two cocycles of H, as a space of row vectors.}
     return H`Cocycles;
 end intrinsic;
 
 //#############################
 intrinsic CoboundarySpace(H::RatCohQuot) -> ModTupFld
 //#############################
-{Return the row-vector space representing degree-two coboundaries.}
+{The space of degree-two coboundaries of H, as a space of row vectors.}
     return H`Coboundaries;
 end intrinsic;
 
 //#############################
 intrinsic CohomologyRepresentatives(H::RatCohQuot) -> Mtrx
 //#############################
-{Return one row cocycle representative for each selected H^2 basis class.}
+{The matrix whose rows are the cocycles representing the chosen basis of the
+cohomology group H.}
     return H`Representatives;
 end intrinsic;
 
@@ -237,7 +237,8 @@ end intrinsic;
 intrinsic CohomologyCoordinates(H::RatCohQuot, z::ModTupFldElt)
     -> ModTupFldElt
 //#############################
-{Reduce a degree-two cocycle modulo coboundaries and return H^2 coordinates.}
+{The coordinates, in the chosen basis of the cohomology group H, of the class of
+the degree-two cocycle z. An error results if z is not a cocycle.}
     coords := full_cocycle_coordinates(H, z);
     b := Dimension(H`Coboundaries);
     h := H`dimension;
@@ -249,7 +250,8 @@ end intrinsic;
 intrinsic CohomologyRepresentative(H::RatCohQuot, coords::ModTupFldElt)
     -> ModTupFldElt
 //#############################
-{Lift H^2 coordinates to the selected explicit cocycle representative.}
+{The cocycle coords*CohomologyRepresentatives(H), which represents the class
+with coordinates coords in the chosen basis of the cohomology group H.}
     require Degree(Parent(coords)) eq H`dimension :
         "CohomologyRepresentative: coordinate vector has the wrong degree";
     Q := H`CoefficientField;
@@ -326,12 +328,10 @@ end function;
 intrinsic InducedH2Map(H::RatCohQuot, F1::Mtrx, F2::Mtrx, F3::Mtrx)
     -> RatCohMap
 //#############################
-{Descend an exact degreewise chain endomorphism to H^2.
-
-F_i acts on column chains C_i and must satisfy D2*F2 = F1*D2 and
-D3*F3 = F2*D3.  The cochain action is Transpose(F2); in the row
-representation used internally this is z |-> z*F2.  The result stores both
-the induced H^2 matrix and an exact coboundary-correction witness.}
+{The endomorphism of the degree-two cohomology group H induced by the chain
+endomorphism given by the square matrices F1, F2, F3 on C1, C2, C3. The matrices
+act on column vectors and must satisfy D2*F2 = F1*D2 and D3*F3 = F2*D3; on
+cochains, which are row vectors, the induced map is z -> z*F2.}
     return induced_h2_map(H, F1, F2, F3);
 end intrinsic;
 
@@ -339,18 +339,16 @@ end intrinsic;
 intrinsic HeckeOnH2(H::RatCohQuot, F1::Mtrx, F2::Mtrx, F3::Mtrx)
     -> RatCohMap
 //#############################
-{Descend a caller-certified chain-level Hecke correspondence to rational H^2.
-
-This is the exact linear-algebra backend only.  The caller remains responsible
-for constructing the transfer/conjugation/inclusion chain maps, their double
-coset and normalization metadata, and their geometric certification.}
+{Same as InducedH2Map(H, F1, F2, F3). It is not checked that F1, F2, F3 come
+from a Hecke correspondence.}
     return induced_h2_map(H, F1, F2, F3);
 end intrinsic;
 
 //#############################
 intrinsic CohomologyMatrix(A::RatCohMap) -> Mtrx
 //#############################
-{Return the induced matrix on the selected rational H^2 basis.}
+{The matrix T of the induced map A in the chosen basis of the cohomology group,
+acting on row vectors of coordinates.}
     require A`DescentVerified : "CohomologyMatrix: descent was not verified";
     return A`Matrix;
 end intrinsic;
@@ -358,7 +356,9 @@ end intrinsic;
 //#############################
 intrinsic CoboundaryCorrection(A::RatCohMap) -> Mtrx
 //#############################
-{Return R in U*F2 = R*B + T*U for the selected row bases.}
+{The matrix R such that U*F2 = R*B + T*U, where U is the matrix of cocycle
+representatives of the cohomology group, the rows of B are the chosen basis of
+its coboundaries, F2 is the chain map in degree two and T = CohomologyMatrix(A).}
     require A`DescentVerified :
         "CoboundaryCorrection: descent was not verified";
     return A`CoboundaryCorrection;

@@ -18,12 +18,14 @@ end function;
 */
 
 intrinsic ReplaceString(s::MonStgElt, fs::MonStgElt, ts::MonStgElt) -> MonStgElt
-    {Return a string obtained from the string s by replacing all occurences of the string fs with ts, using Python split semantics}
+    {The string obtained from s by replacing every occurrence of fs with ts.
+Occurrences are found from left to right and do not overlap.}
     return Join(PySplit(s, fs), ts);
 end intrinsic;
 
 intrinsic ReplaceString(s::MonStgElt, fs::[MonStgElt], ts::[MonStgElt]) -> MonStgElt
-{Return a string obtained from the string s by replacing all occurences of strings in fs with strings in ts.}
+{The string obtained from s by replacing every occurrence of fs[i] with
+ts[i], for i = 1, ..., #fs in turn.}
     // assert not (true in [ts[i] in s : i in [1..#ts]]);
     for i:=1 to #fs do
         s:=ReplaceString(s,fs[i],ts[i]);
@@ -32,7 +34,11 @@ intrinsic ReplaceString(s::MonStgElt, fs::[MonStgElt], ts::[MonStgElt]) -> MonSt
 end intrinsic;
 
 intrinsic PySplit(s::MonStgElt, sep::MonStgElt : Limit:=-1) -> SeqEnum[MonStgElt]
-{Splits using Python semantics (different when #sep > 1, and different when sep at beginning or end)}
+{The sequence of substrings of s separated by the nonempty string sep, as
+returned by the Python method split: empty substrings are kept, also at the
+beginning and end of s. If sep has more than one character, the optional
+parameter Limit (default -1) is the maximal number of splits, where -1
+means no limit.}
     if #sep eq 0 then
         error "Empty separator";
     elif #sep eq 1 then
@@ -56,12 +62,13 @@ end intrinsic;
 
 // procedure versions
 intrinsic ReplaceString(~s::MonStgElt, fs::MonStgElt, ts::MonStgElt)
-  {In the string s, replace all occurences of fs with ts.}
+  {Replaces every occurrence of fs in s with ts.}
   s := ReplaceString(s,fs,ts);
 end intrinsic;
 
 intrinsic ReplaceString(~s::MonStgElt, fs::[MonStgElt], ts::[MonStgElt])
-  {In the string s, replace all occurences of strings in fs with strings in ts.}
+  {Replaces every occurrence of fs[i] in s with ts[i], for i = 1, ..., #fs in
+turn.}
   for i:=1 to #fs do
     ReplaceString(~s,fs[i],ts[i]);
   end for;
@@ -69,7 +76,9 @@ end intrinsic;
 
 // More code from Tim
 intrinsic PrintRelExtElement(r::Any) -> Any
-  {For storing character values as lists}
+  {The element r written as a rational number if its parent is its own base
+ring, and otherwise as the sequence of its coefficients over the base ring,
+each written in the same way. Used to store character values as lists.}
   K:=Parent(r);
   QQ:=Rationals();
   return K eq BaseRing(K)
@@ -78,7 +87,7 @@ intrinsic PrintRelExtElement(r::Any) -> Any
 end intrinsic;
 
 intrinsic DelSpaces(s::MonStgElt) ->MonStgElt
-{Delete spaces from a string s}
+{The string Sprint(s) with all spaces and newlines removed.}
     chars := [x: x in Eltseq(Sprint(s)) | (x ne " ") and (x ne "\n")];
     if #chars eq 0 then
         return "";
@@ -87,14 +96,17 @@ intrinsic DelSpaces(s::MonStgElt) ->MonStgElt
 end intrinsic;
 
 intrinsic PolredabsCache(f::Any, g::Any)
-  { Write to a cache file of polredabs results }
+  {Appends f and g, with spaces removed, as one line to the file Polredabs/n,
+where n is the degree of f. Here g is the polredabs representative of f.}
   ff:= DelSpaces(Sprint(f));
   gg:= DelSpaces(Sprint(g));
   WriteLine(Sprintf("Polredabs/%o", Degree(f)), Sprintf("%o %o", ff, gg) : Rewrite:=false);
 end intrinsic;
 
 intrinsic LoadPolredabsCache(n) -> Any
-  {Load polredabs values of degree n from a file}
+  {The associative array, read from the file Polredabs/n written by
+PolredabsCache, that sends each polynomial of degree n to its polredabs
+representative. It is empty if the file cannot be read.}
   prac:= AssociativeArray();
   try
     prastr:=Split(Read(Sprintf("Polredabs/%o", n)));
@@ -110,7 +122,9 @@ intrinsic LoadPolredabsCache(n) -> Any
 end intrinsic;
 
 intrinsic Polredabs(f::Any) -> Any
-  {Have gp compute polredabs}
+  {The polynomial returned by the PARI function polredabs on f, computed by
+calling gp, through Sage if Sage is installed. If f has degree greater than
+48, f itself is returned.}
   // If degree is too large, we just return f, since we won't be adding this field to the LMFDB
   if Degree(f) gt 48 then
     return f;
@@ -144,7 +158,9 @@ intrinsic Polredabs(f::Any) -> Any
 end intrinsic;
 
 intrinsic GAPID(G::Grp) -> Tup
-{Use GAP to identify the group}
+{The GAP small group identifier <n, i> of G, where n is the order of G,
+computed by calling GAP through Sage. G must be a polycyclic or permutation
+group.}
     vprint User1: "Using GAP to identify group of order", #G;
     out := Sprintf("/tmp/gap%o.out", Random(10^30));
     txt := Sprintf("/tmp/gap%o.txt", Random(10^30));
@@ -169,10 +185,10 @@ intrinsic GAPID(G::Grp) -> Tup
 end intrinsic;
 
 intrinsic WriteLine(filename::MonStgElt,str::MonStgElt: Console:=false, Rewrite:=false)
-  {Write str to file filename as a line
-   rewrite:= true means we overwrite the file, default is to append to it
-   console:= true means we echo the string as well.
-   If the filename is the empty string, don't write it.}
+  {Writes str, followed by a newline, to the file filename. If filename is the
+empty string, nothing is written. If Rewrite is true (default false), the
+file is overwritten; otherwise str is appended. If Console is true (default
+false), str is also printed.}
   if Console then str; end if;
   if filename ne "" then
     F:=Open(filename,Rewrite select "w" else "a");
@@ -182,27 +198,15 @@ intrinsic WriteLine(filename::MonStgElt,str::MonStgElt: Console:=false, Rewrite:
 end intrinsic;
 
 intrinsic DispatchStage(stage::MonStgElt)
-{Emit a STAGE marker line for silent-kill diagnostics. Use in dispatch-*
- scripts to bracket major computational stages so that worker-<pid>.out
- preserves a trail of where the process was at the moment of a
- SIGKILL/OOM/timeout.
-
- Writes one line to stdout: "STAGE: <stage> (cputime=<seconds>)".
-
- The cputime suffix lets us correlate stage transitions against the
- worker's total elapsed time and against history.log's [WARN] stuck-worker
- lines.
-
- Caveat: Magma's printf to a redirected stdout is block-buffered, so the
- very last STAGE line before a SIGKILL may be lost in the buffer. With
- normally-multiple stage transitions per worker run, the previous N-1
- stages survive on disk — so the last visible STAGE in worker-<pid>.out
- brackets the kill to the [last visible stage, next planned stage] window.}
+{Prints the line "STAGE: stage (cputime=t)", where t is the CPU time used so
+far in seconds. Used to mark the stages of a long computation in its log.}
     printf "STAGE: %o (cputime=%.1o)\n", stage, Cputime();
 end intrinsic;
 
 intrinsic Classify (S::[], E::UserProgram) -> SeqEnum[SeqEnum]
-{ Given a list of objects S and an equivalence relation E on them returns a list of equivalence classes (each of which is a list). }
+{The sequence of equivalence classes of S under the equivalence relation E,
+where E is a function of two elements of S returning a boolean. Each class
+is a sequence of elements of S in the order in which they occur in S.}
     if #S eq 0 then return []; end if;
     if #S eq 1 then return [S]; end if;
     if #S eq 2 then return E(S[1],S[2]) select [S] else [[S[1]],[S[2]]]; end if;
@@ -218,7 +222,8 @@ intrinsic Classify (S::[], E::UserProgram) -> SeqEnum[SeqEnum]
 end intrinsic;
 
 intrinsic IndexFibers(S::SeqEnum, f::UserProgram) -> Assoc
-    {Given a list of objects S and a function f on S creates an associative array satisfying A[f(s)] = [t:t in S|f(t) eq f(s)]}
+    {The associative array A such that, for each value y of f on S, A[y] is the
+sequence of the elements s of S with f(s) eq y.}
     A:=AssociativeArray();
     for x in S do
         y := f(x);
@@ -232,7 +237,9 @@ intrinsic IndexFibers(S::SeqEnum, f::UserProgram) -> Assoc
 end intrinsic;
 
 intrinsic CountFibers(S::SeqEnum, f::UserProgram : Sorted:=true) -> SeqEnum
-{Given a list of objects S and a function f on S creates an list of pairs <y, m> where m is the number of s in S with f(s) = y.}
+{The sequence of pairs <y, m>, where y runs over the values of f on S and m
+is the number of elements s of S with f(s) eq y. If Sorted is true (default
+true), the sequence is sorted.}
     A := IndexFibers(S, f);
     C := [<y, #vals> : y -> vals in A];
     if Sorted then
@@ -242,13 +249,15 @@ intrinsic CountFibers(S::SeqEnum, f::UserProgram : Sorted:=true) -> SeqEnum
 end intrinsic;
 
 intrinsic AssociativeArrayToMap(xs :: Assoc, codomain) -> Map
-  {The map from Keys(xs) to codomain implied by xs.}
+  {The map from the set of keys of xs to codomain that sends k to xs[k].}
   return map<Keys(xs) -> codomain | k :-> xs[k]>;
 end intrinsic;
 
 /* convert number to cremona-type number */
 intrinsic CremonaCode(num::RngIntElt : Upper:=false) -> MonStgElt
-{}
+{The letter code of the nonnegative integer num used in Cremona labels:
+num is written in base 26 with digits a, ..., z, so that 0 is a, 25 is z
+and 26 is ba. If Upper is true (default false), uppercase letters are used.}
     q,r:=Quotrem(num,26);
     shift := Upper select 65 else 97;
     strg:=CodeToString(r+shift);  /* a=97 z=122  A=65 Z=90 */
@@ -264,7 +273,9 @@ intrinsic CremonaCode(num::RngIntElt : Upper:=false) -> MonStgElt
 end intrinsic;
 
 intrinsic SplitLabel(label::MonStgElt) -> SeqEnum
-{}
+{The sequence of pieces of the string label, which is split at each period
+and at each change between digits, lowercase letters and uppercase letters.
+label may contain only these characters.}
     function chartype(c)
         c := StringToCode(c);
         if 48 le c and c le 57 then return 0; end if;
@@ -296,7 +307,9 @@ intrinsic SplitLabel(label::MonStgElt) -> SeqEnum
 end intrinsic;
 
 intrinsic CremonaUncode(code::MonStgElt) -> RngIntElt
-{Also works on normal integers}
+{The integer represented by code, which is either a string of decimal digits
+or a letter code in lowercase or uppercase letters as returned by
+CremonaCode.}
     digits := [StringToCode(c) : c in Eltseq(code)];
     if &and[48 le c and c le 57 : c in digits] then
         return StringToInteger(code);
@@ -311,25 +324,29 @@ intrinsic CremonaUncode(code::MonStgElt) -> RngIntElt
 end intrinsic;
 
 intrinsic SortLabels(labels::SeqEnum) -> SeqEnum
-{Sort labels appropriately by splitting on "." and converting the pieces into integers}
+{The sequence labels sorted by the sequences of integers obtained by
+applying CremonaUncode to the pieces given by SplitLabel.}
     keys := [[CremonaUncode(c) : c in SplitLabel(label)] : label in labels];
     ParallelSort(~keys, ~labels);
     return labels;
 end intrinsic;
 
 intrinsic RemoveWhitespace(X::MonStgElt) -> MonStgElt
-{ Strips spaces and carraige returns from string; much faster than StripWhiteSpace. }
+{The string X with all spaces and newlines removed.}
     return Join(Split(Join(Split(X," "),""),"\n"),"");
 end intrinsic;
 
 intrinsic SprintStripped(X::.) -> MonStgElt
-{ Sprints object X with spaces and carraige returns stripped. }
+{The string Sprint(X) with all spaces and newlines removed. If X is an
+associative array, the result is the sorted list of strings key=value,
+computed in the same way, joined by colons.}
     if Type(X) eq Assoc then return Join(Sort([ $$(k) cat "=" cat $$(X[k]) : k in Keys(X)]),":"); end if;
     return RemoveWhitespace(Sprintf("%o",X));
 end intrinsic;
 
 intrinsic Strip(X::MonStgElt) -> MonStgElt
-{ Removes whitespace from beginning and end of a string}
+{The string X with spaces, tabs and newlines removed from its beginning and
+end.}
     i := 1;
     while X[i] in [" ", "\n", "\t"] do i +:= 1; end while;
     j := #X;
@@ -338,7 +355,9 @@ intrinsic Strip(X::MonStgElt) -> MonStgElt
 end intrinsic;
 
 intrinsic FindProcessID(N::RngIntElt, i::RngIntElt : Nlower:=1) -> RngIntElt
-{The overall index of a given group N.i among groups of all orders}
+{The position of the small group with identifier <N, i> in the list of all
+small groups ordered by order and then by number. The optional parameter
+Nlower (default 1) is the smallest order in the list.}
     return &+[NumberOfSmallGroups(m) : m in [Nlower..N-1]] + i;
 end intrinsic;
 
@@ -402,7 +421,10 @@ function IntegerToHex(n, b)
 end function;
 
 intrinsic SplitMatrixCodes(L::MonStgElt, d::RngIntElt, Rcode::MonStgElt) -> SeqEnum, Rng
-{Given a string L representing a list of matrices via MatricesToHexList, returns a list of lists of integers giving the corresponding matrices together with the base ring}
+{The sequence of matrices encoded by the string L, each given as the
+sequence of its d^2 entries, and the coefficient ring encoded by Rcode (see
+CoefficientRingCode). L is a concatenation of the hexadecimal strings
+returned by MatricesToHexlist, or a comma-separated list of integers.}
     b := 1;
     if Rcode eq "0" then
         R := Integers();
@@ -437,12 +459,15 @@ intrinsic SplitMatrixCodes(L::MonStgElt, d::RngIntElt, Rcode::MonStgElt) -> SeqE
 end intrinsic;
 
 intrinsic Pad(X::SeqEnum, m::RngIntElt) -> SeqEnum
-{Pad X with 0s until it has length at least m}
+{The sequence X extended by zeros to length at least m.}
     return #X ge m select X else X cat [0 : i in [1..m-#X]];
 end intrinsic;
 
 intrinsic SplitMATRIXCodes(L::MonStgElt, d::RngIntElt, Rcode::MonStgElt, b::MonStgElt) -> SeqEnum, Rng
-{}
+{The sequence of matrices encoded by the comma-separated integers in L, as
+returned by MatricesToIntegers, each given as the sequence of its d^2
+entries, and the coefficient ring encoded by Rcode. For integer matrices, b
+is the base of the encoding as a string; otherwise b is not used.}
     if Rcode eq "0" then
         R := Integers();
         b := StringToInteger(b);
@@ -484,7 +509,14 @@ function dbcFromdR(dR)
 end function;
 
 intrinsic StringToGroup(s::MonStgElt : BaseG:=0) -> Grp
-{}
+{The group described by the string s, as returned by GroupToString, up to
+isomorphism. Besides the encodings of GroupToString, s may be a small group
+identifier N.i, a transitive group identifier nTt, SimpN, PerfN, a
+classical group such as GL(n,q), a sporadic group name from J1 to Co1, or
+such a description followed by -A, -Z, -D, -P, -F, -R or -S for the
+automorphism group, center, derived subgroup, Frattini subgroup, Fitting
+subgroup, radical or socle. If BaseG is a group (default 0), these
+constructions are applied to BaseG instead of the first part of s.}
     // We want to support iterated constructions separated by hyphens, but also need to handle negative signs
     s := Strip(s);
     if is_iterative_description(s) then
@@ -587,7 +619,8 @@ intrinsic StringToGroup(s::MonStgElt : BaseG:=0) -> Grp
 end intrinsic;
 
 intrinsic StringIsPermGroup(s::MonStgElt) -> BoolElt
-{}
+{True if and only if StringToGroup(s) is a permutation group. Where possible
+this is decided from the form of s without constructing the group.}
     if "-A" in s then
         return Type(StringToGroup(s)) eq GrpPerm;
     elif "Perm" in s or "Perf" in s or "T" in s then
@@ -600,7 +633,10 @@ intrinsic StringIsPermGroup(s::MonStgElt) -> BoolElt
 end intrinsic;
 
 intrinsic MatGroupToPermGroup(G0::GrpMat) -> GrpPerm, Map
-{}
+{A faithful permutation representation of the matrix group G0, given as the
+image group and the homomorphism from G0 to it. Of the action on an orbit
+of random vectors and the one given by MyQuotient, the representation of
+smaller degree is returned.}
     V := RSpace(G0);
     x := Random(V);
     T := {x};
@@ -620,8 +656,11 @@ intrinsic MatGroupToPermGroup(G0::GrpMat) -> GrpPerm, Map
 end intrinsic;
 
 intrinsic PCGroupToPermGroup(G::Grp : NumStarts:=60, NumSteps:=60) -> GrpPerm, Map
-{Randomly searchest for corefree subgroups to get a transitive permutation representation of G0.
- Increasing num_starts and num_steps will increase the runtime linearly and may give a lower degree representation.}
+{A transitive permutation representation of G, given as the image group and
+the homomorphism from G to it, by the action on the cosets of a core-free
+subgroup found by random search. The optional parameter NumStarts (default
+60) is the number of searches and NumSteps (default 60) is the number of
+random elements tried in each search.}
     best := sub<G|>;
     for i in [1..NumStarts] do
         H := sub<G|>;
@@ -644,7 +683,8 @@ intrinsic PCGroupToPermGroup(G::Grp : NumStarts:=60, NumSteps:=60) -> GrpPerm, M
 end intrinsic;
 
 intrinsic StringToPermGroup(s::MonStgElt) -> GrpPerm
-{}
+{A permutation group isomorphic to the group described by s (see
+StringToGroup).}
     if s in ["J1", "J2", "He", "Co3", "Co2"] then
         return StringToGroup(perm_codes[s]);
     end if;
@@ -665,7 +705,10 @@ intrinsic StringToPermGroup(s::MonStgElt) -> GrpPerm
 end intrinsic;
 
 intrinsic CoefficientRingCode(R::Rng) -> MonStgElt
-{}
+{The string encoding R in group descriptions: "0" for the integers, N for
+Z/NZ and for a prime field with N elements, and qN for a finite field with
+N elements that is not prime. Such a field must be defined by a Conway
+polynomial.}
     if Type(R) eq RngInt then
         return "0";
     elif Type(R) eq RngIntRes then
@@ -686,7 +729,9 @@ intrinsic CoefficientRingCode(R::Rng) -> MonStgElt
 end intrinsic;
 
 intrinsic MatricesToHexlist(L::SeqEnum, R::Rng) -> SeqEnum, MonStgElt
-{}
+{The sequence of hexadecimal strings, all of the same length, encoding the
+entries of the matrices in L over R, and the string CoefficientRingCode(R).
+Over a nonprime finite field the coefficients of each entry are encoded.}
     L := &cat[Eltseq(g) : g in L];
     if Type(R) eq RngInt then
         b := Max([1 + Ilog(16, Integers()!(2*Abs(c+1/2))) : c in L]); // only need 1 digit for -8, but 2 for 8; deals with c=0 correctly
@@ -703,7 +748,11 @@ intrinsic MatricesToHexlist(L::SeqEnum, R::Rng) -> SeqEnum, MonStgElt
 end intrinsic;
 
 intrinsic MatricesToIntegers(L::SeqEnum, R::Rng) -> SeqEnum, MonStgElt
-{}
+{The sequence of integers encoding the matrices in L over R, one for each
+matrix, and the code of R. Each matrix is encoded by its entries as digits
+in a base b. Over the integers the entries are shifted to be nonnegative
+and the code is CoefficientRingCode(R) followed by ",b"; otherwise b is
+the characteristic of R and the code is CoefficientRingCode(R).}
     L := [Eltseq(g) : g in L];
     Rcode := CoefficientRingCode(R);
     if Type(R) eq RngInt then
@@ -730,7 +779,9 @@ intrinsic MatricesToIntegers(L::SeqEnum, R::Rng) -> SeqEnum, MonStgElt
 end intrinsic;
 
 intrinsic GroupToString(G::Grp : UseID:=true) -> MonStgElt
-{}
+{A string from which StringToGroup reconstructs a group isomorphic to G.
+If UseID is true (default true), the small group identifier N.i or the
+transitive group identifier nTt is used when it is available.}
     // This produces a string from which the group can be reconstructed, up to isomorphism
     // Note that it does not guarantee the same presentation or choice of generators
     N := UseID select #G else 0;
@@ -777,7 +828,9 @@ intrinsic GroupToString(G::Grp : UseID:=true) -> MonStgElt
 end intrinsic;
 
 intrinsic SubgroupToString(G::Grp, H::Grp) -> MonStgElt
-{}
+{A string encoding the subgroup H of G by its generators, in a format that
+depends on the type of G. If G is a group of automorphisms, this is
+GroupToString(H).}
     // H should be a subgroup of G
     if Type(G) eq GrpAuto then
         // Stripping out the ambient group description would require a lot of code duplication in decoding
@@ -819,7 +872,12 @@ function LieHom(cmd, n, q, up)
 end function;
 
 intrinsic StringToGroupHom(s::MonStgElt) -> Map, BoolElt
-{Returns the map described, together with a boolean describing whether elements should be lifted from the codomain to the domain (indicated by a >> arrowhead) or mapped from the domain to the codomain (true in first case, false in second)}
+{The homomorphism described by s, and true if elements are to be lifted from
+the codomain to the domain or false if they are to be mapped from the
+domain to the codomain. Lifting is indicated by a >> arrowhead in s and is
+used for the quotient map onto a projective classical group such as
+PGL(n,q). If s describes a single group, its identity homomorphism and
+false are returned.}
     if "--" in s then
         // Describe the homomorphism explicitly
         pieces := PySplit(s, "--");
@@ -880,7 +938,11 @@ intrinsic StringToGroupHom(s::MonStgElt) -> Map, BoolElt
 end intrinsic;
 
 intrinsic GroupHomToString(f::Map : Cover:=false, GG:="", HH:="") -> MonStgElt
-{}
+{A string encoding the homomorphism of groups f, from which StringToGroupHom
+reconstructs it. If f is the identity of a group, this is the description
+of the group. If Cover is true (default false), the string marks elements
+as lifted from the codomain to the domain. If GG or HH (default "") is
+nonempty, it is used as the description of the domain or codomain.}
     G := Domain(f);
     H := Codomain(f);
     if G cmpeq H and &and[f(g) eq g : g in Generators(G)] then
@@ -904,7 +966,9 @@ end intrinsic;
 
 // Computing the hom for projective groups like PGL can get slow, so we save them
 intrinsic PStringToHomString(s::MonStgElt) -> MonStgElt
-{}
+{The string describing the quotient map onto the projective classical group
+described by s, such as the map from GL(n,q) onto PGL(n,q), in the format
+read by StringToGroupHom. s must not describe PGammaL, PSigmaL or PSigmaSp.}
     f := StringToGroupHom(s);
     desc := PySplit(GroupHomToString(f), "--")[2];
     cmd, data := Explode(Split(s[1..#s-1], "("));
@@ -932,7 +996,12 @@ intrinsic StringToSubgroup(G::Grp, s::MontStgElt) -> Grp
 */
 
 intrinsic ConjClassTupAction(A::GrpAuto : N:=1, Dbound:=5000, TryUnion:=false) -> Grp
-{G, a permutation group; reps, a list of elements of G in DISTINCT conjugacy classes}
+{A faithful permutation representation of the group of automorphisms A of
+G = Group(A), by its action on N-tuples of elements from unions of
+conjugacy classes of G permuted by A, or G if none is found. The optional
+parameter N (default 1) is the length of the tuples and Dbound (default
+5000) bounds the degree of the actions tried. If TryUnion is true (default
+false), only the action on the union of all these sets of tuples is tried.}
     dmin := 1;
     dprod := 1;
     while dprod lt #A do
@@ -990,7 +1059,11 @@ intrinsic ConjClassTupAction(A::GrpAuto : N:=1, Dbound:=5000, TryUnion:=false) -
 end intrinsic;
 
 intrinsic AutPermRep(A::GrpAuto : Dbound:=1000, Verbose:=false) -> GrpPerm, MonStgElt
-{Gives a permutation representation of A, either a transitive one of degree up to 47 or one of smallest degree}
+{A permutation group of small degree isomorphic to the group of
+automorphisms A of a permutation group, and the string "nPerm..." giving
+the images of the generators of A in it. It is found by searching
+subgroups of Group(A) of index at most Dbound (default 1000), doubling the
+bound as needed. If Verbose is true (default false), progress is printed.}
     t0 := Cputime();
     G := Group(A);
     if Type(G) ne GrpPerm then
@@ -1092,7 +1165,9 @@ intrinsic AutPermRep(A::GrpAuto : Dbound:=1000, Verbose:=false) -> GrpPerm, MonS
 end intrinsic;
 
 intrinsic ProjMatHom(G, P, L) -> Map
-{Returns the homomorphism from the matrix group G to its projectivization P, given the set of lines L on which P acts (returned by the constructor of P)}
+{The homomorphism from the matrix group G to its projectivization P, where
+L is the sequence of vectors spanning the lines on which P acts, as
+returned by the constructor of P.}
     K := CoefficientRing(G);
     images := [];
     lookup := AssociativeArray();

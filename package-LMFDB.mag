@@ -247,8 +247,10 @@ LMFDBOrderSnfs_ATTRS := Sort([
 //################################
 intrinsic GetTypenameAttrs(typename::MonStgElt) -> SeqEnum
 //################################
-{Return the sorted *_ATTRS list for the given LMFDB typename.
-Used by package-database.mag for schema sync without direct variable access.}
+{The sorted sequence of attribute names stored for the LMFDB type named
+typename, which must be one of "LMFDBCliffOrd", "LMFDBGrpSL2Cliff",
+"LMFDBGrpSL2CliffGamma0", "LMFDBPSL2GrpCliffSub", "LMFDBCBMFGamma0Eigenform",
+"LMFDBCBMFSubEigenform", "LMFDBGamma0HeckePacket" or "LMFDBOrderSnfs".}
     if typename eq "LMFDBCliffOrd" then
         return LMFDBCliffOrd_ATTRS;
     elif typename eq "LMFDBGrpSL2Cliff" then
@@ -279,7 +281,7 @@ end intrinsic;
 //################################
 intrinsic Print(O::LMFDBCliffOrd)
 //################################
-  {Print LMFDBCliffOrd}
+  {Prints O.}
   printf "LMFDBCliffOrd %o:\n", Get(O, "label");
   printf "clifford algebra %o", Get(O, "clifford_algebra");
 end intrinsic;
@@ -287,7 +289,7 @@ end intrinsic;
 //################################
 intrinsic Print(Gamma::LMFDBGrpSL2CliffGamma0)
 //################################
-  {Print LMFDBGrpSL2Cliff}
+  {Prints Gamma.}
   printf "LMFDBGrpSL2Cliff %o:\n", Get(Gamma, "label");
   printf " defining_element %o", Get(Gamma, "defining_element");
   printf " level_norm %o", Get(Gamma, "level_norm");
@@ -296,7 +298,7 @@ end intrinsic;
 //################################
 intrinsic Print(G::LMFDBGrpSL2Cliff)
 //################################
-  {Print LMFDBGrpSL2Cliff}
+  {Prints G.}
   printf "LMFDBGrpSL2Cliff %o:\n", Get(G, "label");
   printf "  Order %o", Get(G, "order");
 end intrinsic;
@@ -304,7 +306,7 @@ end intrinsic;
 //##########################
 intrinsic Print(H::LMFDBSubGrpSL2Cliff)
 //##########################
-  {Print LMFDBSubGrpSL2Cliff}
+  {Prints H.}
   printf "LMFDBSubGrpSL2Cliff %o:\n", Get(H, "label");
   printf "  Group label %o\n", Get(H, "Ambient");
   printf " index %o \n", Get(H,"index");
@@ -318,14 +320,14 @@ _None := New(NoneType);
 //#############################
 intrinsic None() -> Any
 //#############################
-{None}
+{The object of type NoneType that represents an unassigned value.}
  return _None;
 end intrinsic;
 
 //#############################
 intrinsic Print(None)
 //#############################
-  {Print none}
+  {Prints None().}
   printf "none";
 end intrinsic;
 
@@ -334,7 +336,7 @@ end intrinsic;
 //#############################
 intrinsic Get(G::Any, attr::MonStgElt) -> Any
 //#############################
-{}
+{The attribute attr of G if it is assigned, and None() otherwise.}
     if HasAttribute(G, attr) then
         return G``attr;
     else
@@ -361,7 +363,8 @@ end intrinsic;
 //####################
 intrinsic LoadLMFDBCliffordOrder(line::MonStgElt: Sep:="|") -> LMFDBCliffOrd
 //####################
-{}
+{The LMFDBCliffOrd record encoded by line, whose fields are separated by Sep
+(default "|").}
     vprintf LMFDB,4: "entering load_lmfdb_clifford_order \n";
     
     attrs:=LMFDBCliffOrd_ATTRS;
@@ -383,7 +386,8 @@ end intrinsic;
 //####################
 intrinsic LoadLMFDBSL2(line::MonStgElt: Sep:="|") -> LMFDBGrpSL2Cliff
 //####################
-{}
+{The LMFDBGrpSL2Cliff record encoded by line, whose fields are separated by Sep
+(default "|").}
     vprintf LMFDB,4: "entering load_lmfdb_sl2 \n";
     
     attrs:=LMFDBGrpSL2Cliff_ATTRS;
@@ -400,7 +404,9 @@ end intrinsic;
 //####################
 intrinsic LoadLMFDBGamma0(line::MonStgElt: Sep:="|") -> LMFDBGrpSL2CliffGamma0
 //####################
-{}
+{The LMFDBGrpSL2CliffGamma0 record encoded by line, whose fields are separated
+by Sep (default "|"). Lines without the fields homological_rank, manin_rank
+and num_cusps are also accepted.}
     vprintf LMFDB,4: "entering load_lmfdb_gamma0\n";
     data := Split(line, Sep: IncludeEmpty := true);
     if #data eq #LMFDBGrpSL2CliffGamma0_ATTRS_LEGACY then
@@ -428,21 +434,21 @@ end intrinsic;
 //#####################
 intrinsic 'eq'(X1::LMFDBCliffOrd,X2::LMFDBCliffOrd)->BoolElt
 //#####################
-{}
+{True if and only if X1 and X2 are equal as LMFDB records (see LMFDBEquality).}
     return LMFDBEquality(X1,X2);
 end intrinsic;
 
 //#####################
 intrinsic 'eq'(X1::LMFDBGrpSL2Cliff,X2::LMFDBGrpSL2Cliff)->BoolElt
 //#####################
-{}
+{"}
     return LMFDBEquality(X1,X2);
 end intrinsic;
 
 //#####################
 intrinsic 'eq'(X1::LMFDBGrpSL2CliffGamma0,X2::LMFDBGrpSL2CliffGamma0)->BoolElt
 //#####################
-{}
+{"}
     return LMFDBEquality(X1,X2);
 end intrinsic;
 
@@ -451,7 +457,9 @@ end intrinsic;
 //#####################
 intrinsic LMFDBEquality(X1::Any,X2::Any)->BoolElt
 //#####################
-{}
+{True if and only if the LMFDB records X1 and X2, which must have the same
+type, agree in every attribute of that type. Attributes stored as JSON are
+compared by their JSON encodings.}
     my_type:=Type(X1);
     require Type(X1) eq Type(X2): "object must be LMFDB object of the same type";
     for attr in GetTypenameAttrs(Sprintf("%o", my_type)) do
@@ -487,7 +495,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBSL2(cl::AlgClff)->SetIndx
 //###########################
-{}
+{The indexed set of stored Clifford-Bianchi group records of the Clifford
+algebra cl.}
     fname:=GetLMFDBSL2Path(cl);
     lines := {@ H : H in Split(Read(fname), "\n") @};
     return {@ LoadLMFDBSL2(line) : line in lines @};
@@ -497,7 +506,9 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBCliffordOrders(fname::MonStgElt)->SetIndx
 //###########################
-{}
+{The indexed set of Clifford order records stored in the file fname. If there
+is no such file, the records in all files of the same directory whose names
+begin with the last component of fname are returned.}
     // fname is like "DATA/orders/3.1_1".
     // Old format: a single file at that path.
     // New format: one file per order, each named by full label starting with
@@ -527,7 +538,7 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBCliffordOrders(cl::AlgClff)->SetIndx
 //###########################
-{}
+{The indexed set of stored Clifford order records of the Clifford algebra cl.}
     fname:=GetLMFDBCliffordOrderPath(cl);
     return ReadLMFDBCliffordOrders(fname);
 end intrinsic;
@@ -535,7 +546,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBGamma0(O::CliffOrd)->SetIndx
 //###########################
-{Read all stored gamma0 objects for order O from the v2 per-file directory.}
+{The indexed set of stored Gamma_0 records of the order O, one for each file in
+its directory (see GetLMFDBGamma0Path).}
     dir   := GetLMFDBGamma0Path(O);
     fnames := [f : f in Split(Pipe("ls " * dir * " 2>/dev/null || true", ""), "\n") | #f gt 0];
     return {@ LoadLMFDBGamma0(Split(Read(dir * f), "\n")[1]) : f in fnames @};
@@ -544,7 +556,7 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBGamma0(sl2o::GrpPSL2Cliff)->SetIndx
 //###########################
-{Read all stored gamma0 objects for the order of sl2o from the v2 per-file directory.}
+{The indexed set of stored Gamma_0 records of the Clifford order of sl2o.}
     O := CliffordOrder(sl2o);
     return ReadLMFDBGamma0(O);
 end intrinsic;
@@ -552,8 +564,9 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBGamma0(fname::MonStgElt : Single := false)->SetIndx
 //###########################
-{Read gamma0 object(s) from a file. If single is true, return the first element only
-(for v2 per-object files). If false, return the full indexed set (for v1 multi-line files).}
+{The indexed set of Gamma_0 records stored, one per line, in the file fname. If
+Single is true (default false), the indexed set containing only the first of
+them is returned.}
     lines := {@ H : H in Split(Read(fname), "\n") | #H gt 0 @};
     result := {@ LoadLMFDBGamma0(line) : line in lines @};
     return Single select {@ result[1] @} else result;
@@ -562,7 +575,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBGamma0(sl2o::GrpPSL2Cliff, alpha::AlgMatElt)->LMFDBGrpSL2CliffGamma0
 //###########################
-{Read the single stored gamma0 object for the given alpha (v2 per-file scheme).}
+{The stored record of the subgroup Gamma_0(alpha) of sl2o. The matrix alpha
+must be diagonal and in canonical Smith normal form.}
     fname := GetLMFDBGamma0Path(sl2o, alpha);
     return ReadLMFDBGamma0(fname : Single := true)[1];
 end intrinsic;
@@ -576,7 +590,8 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBCliffordOrderPath(cl::AlgClff)->MonStgElt
 //###############################
-{}
+{The path orders/L in the data folder of the file of Clifford order records of
+the Clifford algebra cl, where L is the label of cl.}
     SetColumns(0);
     Folder:=GetDataFolder();
     quad_form:=JsonifyQuadraticForm(cl);
@@ -592,7 +607,8 @@ end intrinsic;
 //
 intrinsic GetDataFolder()->MonStgElt
 //
-{}
+{The data folder DATA/ in the folder GetLMFDBRootFolder(), as a string ending
+in a slash.}
     root:=GetLMFDBRootFolder();
     if root[#root] ne "/" then
         root := root * "/";
@@ -605,7 +621,8 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBSL2Path(cl)->MonStgElt
 //###############################
-{}
+{The path sl2/L in the data folder of the file of Clifford-Bianchi group
+records of the Clifford algebra cl, where L is the label of cl.}
     
     SetColumns(0);
     Folder:=GetDataFolder();
@@ -622,7 +639,10 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBGamma0Path(O::CliffOrd : Method := "v2")->MonStgElt
 //###############################
-{}
+{The location of the stored Gamma_0 records of the Clifford order O. If Method
+is "v2" (default), this is the directory gamma0/L/ of the data folder, where L
+is the label of O, which holds one file per record; if Method is "v1", it is
+the single file gamma0/L.}
     SetColumns(0);
     Folder := GetDataFolder();
     label  := GetLabel(O);
@@ -636,7 +656,8 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBGamma0Path(MS::ModSymCliff : Method := "v2")->MonStgElt
 //###############################
-{}
+{Same as GetLMFDBGamma0Path(O : Method := Method), where O is the Clifford
+order of the space of modular symbols MS.}
     O := CliffordOrder(MS);
     return GetLMFDBGamma0Path(O : Method := Method);
 end intrinsic;
@@ -644,7 +665,8 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBGamma0Path(sl2o::GrpPSL2Cliff, beta::AlgMatElt)->MonStgElt
 //###############################
-{}
+{The path of the file storing the record of the subgroup Gamma_0(beta) of sl2o.
+The matrix beta must be diagonal and in canonical Smith normal form.}
     SetColumns(0);
     Folder       := GetDataFolder();
     order_label  := GetLabel(CliffordOrder(sl2o));
@@ -655,7 +677,7 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBGamma0Path(X::LMFDBGrpSL2CliffGamma0)->MonStgElt
 //###############################
-{}
+{The path of the file storing the Gamma_0 record X.}
     SetColumns(0);
     Folder := GetDataFolder();
     return Sprintf("%ogamma0/%o/%o", Folder, X`order, X`label);
@@ -670,7 +692,8 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBCliffordOrders(cl::AlgClff,ords::SeqEnum: Overwrite := false, Timing:=" ")
 //#############################
-{}
+{Writes the LMFDBCliffOrd record of each order in ords with WriteTextfile.
+Timing (default " ") is stored as the timing of each record.}
     for O in ords do
         X := CreateLMFDBObject(O);
         X`timing := Timing;
@@ -682,7 +705,10 @@ end intrinsic;
 //###########################
 intrinsic PrintFileSafe(fname::MonStgElt,data::MonStgElt: Overwrite := false)
 //###########################
-{}
+{Writes the string data to the file fname. If the file exists and Overwrite is
+false (default), data is appended to it; if Overwrite is true, the file is
+replaced atomically. If the file does not exist, its directory is created and
+the file is written atomically.}
     vprintf Clifford, 4: "printing %o to %o...\n\n", data, fname;
     
     existing := OpenTest(fname, "r");
@@ -733,7 +759,7 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBCliffordOrder(cl::AlgClff, X::LMFDBCliffOrd: Overwrite := false)
 //#############################
-{}
+{Writes the Clifford order record X with WriteTextfile.}
     SetColumns(0);
     WriteTextfile("LMFDBCliffOrd", X);
 end intrinsic;
@@ -741,7 +767,8 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBCliffordOrder(O::CliffOrd: Overwrite := false, Timing:=" ")
 //#############################
-{}
+{Writes the LMFDBCliffOrd record of the Clifford order O with WriteTextfile.
+Timing (default " ") is stored as the timing of the record.}
     cl := CliffAlgebra(O);
     WriteLMFDBCliffordOrders(cl, [O] : Overwrite := Overwrite, Timing := Timing);
 end intrinsic;
@@ -749,7 +776,9 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBSL2(cl::AlgClff,X::LMFDBGrpSL2Cliff: Overwrite := false, Timing:=" ")
 //#############################
-{}
+{Writes the Clifford-Bianchi group record X to the file of the Clifford algebra
+cl (see GetLMFDBSL2Path), replacing any line there with the same label. If
+Timing (default " ") is not " ", it is stored as the timing of X.}
     SetColumns(0);
     Y:=New(LMFDBGrpSL2Cliff);
     Y:=X;
@@ -774,7 +803,9 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBSL2(PSL2O::GrpPSL2Cliff: Overwrite := false,Timing:=" ")
 //#############################
-{}
+{Writes the LMFDBGrpSL2Cliff record of PSL2O, computed by CreateLMFDBObject, to
+the file of its Clifford algebra, replacing any line there with the same
+label. Timing (default " ") is stored as the timing of the record.}
     X:=CreateLMFDBObject(PSL2O);
     X`timing:=Timing;
     cl:=GetCliffordAlgebra(PSL2O);
@@ -785,8 +816,11 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBGamma0(X::LMFDBGrpSL2CliffGamma0: Overwrite := false, Timing:=" ", Method := "v2")
 //#############################
-{Write a gamma0 LMFDB object to disk. method "v2" (default) uses per-file storage
-at DATA/gamma0/<order>/<label>; method "v1" appends to the old single-file scheme.}
+{Writes the Gamma_0 record X to disk with timing Timing (default " "). If
+Method is "v2" (default), X is written to its own file (see
+GetLMFDBGamma0Path), replacing any existing file. If Method is "v1", X is
+added to the single file of its order; that file is replaced if Overwrite is
+true (default false) and appended to otherwise.}
     SetColumns(0);
     Y := X; Y`timing := Timing;
     data := SaveLMFDBObject(Y);
@@ -806,7 +840,10 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBGamma0(SL2O::GrpPSL2Cliff,beta::AlgMatElt: DoOver:=false)
 //#############################
-{Compute and write a gamma0 group to disc.}
+{Computes the subgroup Gamma_0(beta) of SL2O with Gamma0FP and writes its
+record with WriteLMFDBGamma0, with the CPU time used as its timing. Nothing is
+done if a record with the same label is already stored, unless DoOver is true
+(default false).}
     O1:=CliffordOrder(SL2O);
     cl1:=CliffAlgebra(SL2O);
     SL2O;
@@ -846,7 +883,7 @@ end intrinsic;
 //################################
 intrinsic Print(X::LMFDBPSL2GrpCliffSub)
 //################################
-{Print LMFDBPSL2GrpCliffSub}
+{Prints X.}
     printf "LMFDBPSL2GrpCliffSub %o (index %o, order %o)\n",
         Get(X, "label"), Get(X, "index"), Get(X, "order");
 end intrinsic;
@@ -854,7 +891,9 @@ end intrinsic;
 //####################
 intrinsic LoadLMFDBPSL2GrpCliffSub(line::MonStgElt: Sep:="|") -> LMFDBPSL2GrpCliffSub
 //####################
-{}
+{The LMFDBPSL2GrpCliffSub record encoded by line, whose fields are separated by
+Sep (default "|"). Lines without the fields coset_table, prelabel and
+provisional_ordinals are also accepted.}
     data := Split(line, Sep: IncludeEmpty := true);
     if #data eq #LMFDBPSL2GrpCliffSub_ATTRS_LEGACY then
         attrs := LMFDBPSL2GrpCliffSub_ATTRS_LEGACY;
@@ -875,14 +914,15 @@ end intrinsic;
 //#####################
 intrinsic 'eq'(X1::LMFDBPSL2GrpCliffSub, X2::LMFDBPSL2GrpCliffSub) -> BoolElt
 //#####################
-{}
+{True if and only if the subgroup records X1 and X2 have the same label.}
     return X1`label eq X2`label;
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBPSL2GrpCliffSubDir(SL2O::GrpPSL2Cliff) -> MonStgElt
 //###############################
-{Directory: DATA/subgroups/<order_label>/}
+{The directory subgroups/L of the data folder in which the subgroup records of
+SL2O are stored, where L is the label of the Clifford order of SL2O.}
     SetColumns(0);
     Folder := GetDataFolder();
     order_label := GetLabel(GetCliffordOrder(SL2O));
@@ -892,7 +932,7 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBPSL2GrpCliffSubPath(SL2O::GrpPSL2Cliff, sub_label::MonStgElt) -> MonStgElt
 //###############################
-{Path: DATA/subgroups/<order_label>/<sub_label>}
+{The path of the file storing the subgroup of SL2O with label sub_label.}
     SetColumns(0);
     return GetLMFDBPSL2GrpCliffSubDir(SL2O) * "/" * sub_label;
 end intrinsic;
@@ -900,7 +940,7 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBPSL2GrpCliffSubPath(X::LMFDBPSL2GrpCliffSub) -> MonStgElt
 //###############################
-{Path: DATA/subgroups/<order_label>/<label>, using X`order for the order label.}
+{The path of the file storing the subgroup record X.}
     SetColumns(0);
     Folder := GetDataFolder();
     return Sprintf("%osubgroups/%o/%o", Folder, X`order, X`label);
@@ -909,7 +949,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBPSL2GrpCliffSub(fname::MonStgElt) -> LMFDBPSL2GrpCliffSub
 //###########################
-{Read one LMFDBPSL2GrpCliffSub from a single-line file.}
+{The subgroup record stored in the file fname, which must contain exactly one
+line.}
     lines := [H : H in Split(Read(fname), "\n") | #H gt 0];
     assert #lines eq 1;
     return LoadLMFDBPSL2GrpCliffSub(lines[1]);
@@ -918,7 +959,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBPSL2GrpCliffSubs(SL2O::GrpPSL2Cliff) -> SetIndx
 //###########################
-{Read all stored LMFDBPSL2GrpCliffSub entries for this order.}
+{The indexed set of stored subgroup records of SL2O; it is empty if there is no
+directory for SL2O.}
     dir    := GetLMFDBPSL2GrpCliffSubDir(SL2O);
     dir_check := Pipe("test -d " * dir * " && echo yes || echo no", "");
     if dir_check[1..2] eq "no" then return {@ @}; end if;
@@ -930,14 +972,11 @@ end intrinsic;
 //###########################
 intrinsic PSL2SubGroupData(PSL2O::GrpPSL2Cliff, X::LMFDBPSL2GrpCliffSub) -> Assoc
 //###########################
-{Reconstruct the live Magma group data for a stored low-index subgroup.
-Returns an AssociativeArray with keys matching the gamma0fp_dict format:
-  "group"                    — GrpFP: abstract FP presentation (own generators/relations)
-  "inclusion"                — Map: homomorphism grp -> FPGroup(PSL2O) (the PSL2 FP group)
-  "matrix_generators"        — SeqEnum[AlgMatElt]: one matrix per generator of "group"
-  "right_transversal_matrix" — SeqEnum[AlgMatElt]: matrix coset representatives
-  "index"                    — RngIntElt: index of the subgroup in PSL2O
-Analogous to load_gamma0_data but for PSL2 low-index subgroups.}
+{An associative array describing the stored subgroup X of PSL2O, with keys
+"group" (a finitely presented group G), "inclusion" (the homomorphism from G
+to FPGroup(PSL2O)), "matrix_generators" (a matrix for each generator of G),
+"right_transversal_matrix" (matrices representing the right cosets of G in
+PSL2O) and "index" (the index of G in PSL2O).}
     O      := GetCliffordOrder(PSL2O);
     cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
@@ -968,13 +1007,9 @@ end intrinsic;
 intrinsic SubgroupFP(PSL2O::GrpPSL2Cliff, X::LMFDBPSL2GrpCliffSub)
     -> GrpFP, Map, SeqEnum, RngIntElt, SeqEnum
 //###########################
-{Wrapper for psl2_sub_group_data, returning the 5 standard values in positional order.
-Analogous to Gamma0FP(PSL2O, alpha).
-  1st: GrpFP — abstract FP presentation
-  2nd: Map   — inclusion into FPGroup(PSL2O)
-  3rd: SeqEnum[AlgMatElt] — matrix generators
-  4th: RngIntElt — index in PSL2O
-  5th: SeqEnum[AlgMatElt] — matrix right transversal}
+{The finitely presented group of the stored subgroup X of PSL2O, its inclusion
+into FPGroup(PSL2O), its matrix generators, its index in PSL2O, and matrices
+representing its right cosets (see PSL2SubGroupData).}
     d := PSL2SubGroupData(PSL2O, X);
     return d["group"], d["inclusion"], d["matrix_generators"],
            d["index"], d["right_transversal_matrix"];
@@ -983,7 +1018,9 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBPSL2GrpCliffSub(X::LMFDBPSL2GrpCliffSub: Overwrite := false)
 //#############################
-{}
+{Writes the subgroup record X to its file (see GetLMFDBPSL2GrpCliffSubPath). If
+the file exists, it is replaced if Overwrite is true (default false) and
+appended to otherwise.}
     SetColumns(0);
     file := GetLMFDBPSL2GrpCliffSubPath(X);
     data := SaveLMFDBObject(X);
@@ -999,7 +1036,7 @@ end intrinsic;
 //################################
 intrinsic Print(X::LMFDBCBMFGamma0Eigenform)
 //################################
-{Print LMFDBCBMFGamma0Eigenform}
+{Prints X.}
     printf "LMFDBCBMFGamma0Eigenform %o:\n", Get(X, "label");
     printf "  order %o\n", Get(X, "order");
     printf "  hecke_primes %o\n", Get(X, "hecke_primes");
@@ -1008,7 +1045,8 @@ end intrinsic;
 //####################
 intrinsic LoadLMFDBCBMFGamma0Eigenform(line::MonStgElt: Sep:="|") -> LMFDBCBMFGamma0Eigenform
 //####################
-{}
+{The LMFDBCBMFGamma0Eigenform record encoded by line, whose fields are
+separated by Sep (default "|").}
     attrs := LMFDBCBMFGamma0Eigenform_ATTRS;
     data  := Split(line, Sep: IncludeEmpty := true);
     error if #data ne #attrs,
@@ -1025,14 +1063,16 @@ end intrinsic;
 //#####################
 intrinsic 'eq'(X1::LMFDBCBMFGamma0Eigenform, X2::LMFDBCBMFGamma0Eigenform) -> BoolElt
 //#####################
-{}
+{True if and only if the eigenform records X1 and X2 have the same label.}
     return X1`label eq X2`label;
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBCBMFGamma0EigenformDir(SL2O::GrpPSL2Cliff) -> MonStgElt
 //###############################
-{Directory: DATA/cbmf_gamma0_eigenforms/<order_label>/}
+{The directory cbmf_gamma0_eigenforms/L of the data folder in which the Gamma_0
+eigenform records of SL2O are stored, where L is the label of the Clifford
+order of SL2O.}
     SetColumns(0);
     Folder := GetDataFolder();
     order_label := GetLabel(GetCliffordOrder(SL2O));
@@ -1042,7 +1082,8 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBCBMFGamma0EigenformPath(SL2O::GrpPSL2Cliff, entry_label::MonStgElt) -> MonStgElt
 //###############################
-{Path: DATA/cbmf_gamma0_eigenforms/<order_label>/<entry_label>}
+{The path of the file storing the Gamma_0 eigenform of SL2O with label
+entry_label.}
     SetColumns(0);
     return GetLMFDBCBMFGamma0EigenformDir(SL2O) * "/" * entry_label;
 end intrinsic;
@@ -1050,7 +1091,7 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBCBMFGamma0EigenformPath(X::LMFDBCBMFGamma0Eigenform) -> MonStgElt
 //###############################
-{Path: DATA/cbmf_gamma0_eigenforms/<order_label>/<label>, using X`order for the order label.}
+{The path of the file storing the eigenform record X.}
     SetColumns(0);
     Folder := GetDataFolder();
     return Sprintf("%ocbmf_gamma0_eigenforms/%o/%o", Folder, X`order, X`label);
@@ -1059,7 +1100,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBCBMFGamma0Eigenform(fname::MonStgElt) -> LMFDBCBMFGamma0Eigenform
 //###########################
-{Read one LMFDBCBMFGamma0Eigenform from a single-line file.}
+{The Gamma_0 eigenform record stored in the file fname, which must contain
+exactly one line.}
     lines := [H : H in Split(Read(fname), "\n") | #H gt 0];
     assert #lines eq 1;
     return LoadLMFDBCBMFGamma0Eigenform(lines[1]);
@@ -1068,7 +1110,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBCBMFGamma0Eigenforms(SL2O::GrpPSL2Cliff) -> SetIndx
 //###########################
-{Read all stored LMFDBCBMFGamma0Eigenform entries for this order.}
+{The indexed set of stored Gamma_0 eigenform records of SL2O; it is empty if
+there is no directory for SL2O.}
     dir := GetLMFDBCBMFGamma0EigenformDir(SL2O);
     dir_check := Pipe("test -d " * dir * " && echo yes || echo no", "");
     if dir_check[1..2] eq "no" then return {@ @}; end if;
@@ -1080,7 +1123,9 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBCBMFGamma0Eigenform(X::LMFDBCBMFGamma0Eigenform: Overwrite := false)
 //#############################
-{}
+{Writes the eigenform record X to its file (see
+GetLMFDBCBMFGamma0EigenformPath). If the file exists, it is replaced if
+Overwrite is true (default false) and appended to otherwise.}
     SetColumns(0);
     file := GetLMFDBCBMFGamma0EigenformPath(X);
     data := SaveLMFDBObject(X);
@@ -1096,7 +1141,7 @@ end intrinsic;
 //################################
 intrinsic Print(X::LMFDBCBMFSubEigenform)
 //################################
-{Print LMFDBCBMFSubEigenform}
+{Prints X.}
     printf "LMFDBCBMFSubEigenform %o:\n", Get(X, "label");
     printf "  order %o\n", Get(X, "order");
     printf "  hecke_primes %o\n", Get(X, "hecke_primes");
@@ -1105,7 +1150,8 @@ end intrinsic;
 //####################
 intrinsic LoadLMFDBCBMFSubEigenform(line::MonStgElt: Sep:="|") -> LMFDBCBMFSubEigenform
 //####################
-{}
+{The LMFDBCBMFSubEigenform record encoded by line, whose fields are separated
+by Sep (default "|").}
     attrs := LMFDBCBMFSubEigenform_ATTRS;
     data  := Split(line, Sep: IncludeEmpty := true);
     error if #data ne #attrs,
@@ -1122,14 +1168,16 @@ end intrinsic;
 //#####################
 intrinsic 'eq'(X1::LMFDBCBMFSubEigenform, X2::LMFDBCBMFSubEigenform) -> BoolElt
 //#####################
-{}
+{True if and only if the eigenform records X1 and X2 have the same label.}
     return X1`label eq X2`label;
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBCBMFSubEigenformDir(SL2O::GrpPSL2Cliff) -> MonStgElt
 //###############################
-{Directory: DATA/cbmf_sub_eigenforms/<order_label>/}
+{The directory cbmf_sub_eigenforms/L of the data folder in which the subgroup
+eigenform records of SL2O are stored, where L is the label of the Clifford
+order of SL2O.}
     SetColumns(0);
     Folder := GetDataFolder();
     order_label := GetLabel(GetCliffordOrder(SL2O));
@@ -1139,7 +1187,8 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBCBMFSubEigenformPath(SL2O::GrpPSL2Cliff, entry_label::MonStgElt) -> MonStgElt
 //###############################
-{Path: DATA/cbmf_sub_eigenforms/<order_label>/<entry_label>}
+{The path of the file storing the subgroup eigenform of SL2O with label
+entry_label.}
     SetColumns(0);
     return GetLMFDBCBMFSubEigenformDir(SL2O) * "/" * entry_label;
 end intrinsic;
@@ -1147,7 +1196,7 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBCBMFSubEigenformPath(X::LMFDBCBMFSubEigenform) -> MonStgElt
 //###############################
-{Path: DATA/cbmf_sub_eigenforms/<order_label>/<label>, using X`order for the order label.}
+{The path of the file storing the eigenform record X.}
     SetColumns(0);
     Folder := GetDataFolder();
     return Sprintf("%ocbmf_sub_eigenforms/%o/%o", Folder, X`order, X`label);
@@ -1156,7 +1205,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBCBMFSubEigenform(fname::MonStgElt) -> LMFDBCBMFSubEigenform
 //###########################
-{Read one LMFDBCBMFSubEigenform from a single-line file.}
+{The subgroup eigenform record stored in the file fname, which must contain
+exactly one line.}
     lines := [H : H in Split(Read(fname), "\n") | #H gt 0];
     assert #lines eq 1;
     return LoadLMFDBCBMFSubEigenform(lines[1]);
@@ -1165,7 +1215,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBCBMFSubEigenforms(SL2O::GrpPSL2Cliff) -> SetIndx
 //###########################
-{Read all stored LMFDBCBMFSubEigenform entries for this order.}
+{The indexed set of stored subgroup eigenform records of SL2O; it is empty if
+there is no directory for SL2O.}
     dir := GetLMFDBCBMFSubEigenformDir(SL2O);
     dir_check := Pipe("test -d " * dir * " && echo yes || echo no", "");
     if dir_check[1..2] eq "no" then return {@ @}; end if;
@@ -1177,7 +1228,9 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBCBMFSubEigenform(X::LMFDBCBMFSubEigenform: Overwrite := false)
 //#############################
-{}
+{Writes the eigenform record X to its file (see GetLMFDBCBMFSubEigenformPath).
+If the file exists, it is replaced if Overwrite is true (default false) and
+appended to otherwise.}
     SetColumns(0);
     file := GetLMFDBCBMFSubEigenformPath(X);
     data := SaveLMFDBObject(X);
@@ -1187,9 +1240,10 @@ end intrinsic;
 //####################
 intrinsic CBMFSubLevel(X::LMFDBPSL2GrpCliffSub) -> RngIntElt
 //####################
-{The level used for the Hecke operators of a stored sub: |num * den| for
- known_level_pdet = [num, den] on a sub recognized as a Gamma0, and 1 when
- known_level_pdet is None or 0. The primes that divide it are the bad primes.}
+{The level of the stored subgroup X used for its Hecke operators: the absolute
+value of a*b if known_level_pdet is [a, b], and 1 if known_level_pdet is
+None() or this product is 0. Hecke operators are used only at primes not
+dividing the level.}
     level := X`known_level_pdet;
     if level cmpeq None() then
         return 1;
@@ -1210,21 +1264,15 @@ intrinsic CreateLMFDBCBMFSubEigenform(
     sub_label::MonStgElt,
     primes::SeqEnum[RngIntElt] : Timing := " "
 ) -> SeqEnum
-{Given a stored PSL₂(O) subgroup label, compute simultaneous Hecke eigenspaces
- via incremental_hecke_decomposition (conductor = known_level_pdet; falls back
- to level_factor=1 for non-Γ₀ subs; per Taylor 2026-06-18 conjecture / he-2zv,
- |Disc(O)| is informational only), sort lex by eigenvalue vector,
- assign label suffixes atomically, and return the full set of
- LMFDBCBMFSubEigenform records with all 11 ATTRS populated.
- Requires HeckeCommutative(SL2O, PSigma) = true; errors otherwise.
- The `primes` argument is unused (kept in the signature for backward compat
- with existing callers); the incremental decomposition consults its own seed
- prime + iter_max budget and skips conductor-bad primes automatically (#308).
- Per #274 (Phase 1.2): every silent return [] / continue is now a LOUD ERROR
- preceded by a "DISPATCH: ERROR reason=<tag>" sentinel printf so the dispatcher
- captures a fingerprint. The function never returns [] silently — either it
- produces eigenforms or it errors with a named invariant violation.
- Atomic: returns all-or-nothing; never writes partial results to disk.}
+{The sequence of LMFDBCBMFSubEigenform records of the Hecke eigenforms on the
+stored subgroup of SL2O with label sub_label. The modular symbols of the
+subgroup are decomposed into common eigenspaces of Hecke operators at primes
+not dividing its level (see CBMFSubLevel), and the records are labeled by
+AssignEigenformSuffixes, cusp forms first. When the eigenvalues are not
+rational, only the eigenvalue at the last prime in hecke_primes is stored; the
+other entries are zero. The stored subgroup must have nonzero homological rank
+and a commutative Hecke algebra; otherwise, or if no eigenform is found, an
+error is raised. Timing (default " ") is stored as the timing of each record.}
 
     O           := GetCliffordOrder(SL2O);
     cl          := GetCliffordAlgebra(O);
@@ -1404,20 +1452,16 @@ intrinsic CreateLMFDBCBMFGamma0Eigenform(
     gamma0_label::MonStgElt,
     primes::SeqEnum[RngIntElt] : Timing := " "
 ) -> SeqEnum
-{Given a stored Γ₀ entry label, compute simultaneous Hecke eigenspaces via
- incremental_hecke_decomposition (conductor = X_stored`level_norm; per Taylor
- 2026-06-18 conjecture / he-2zv, |Disc(O)| is informational only),
- sort eigenforms lex by Hecke eigenvalue vector, assign label suffixes
- atomically via assign_eigenform_suffixes, and return the full set of
- LMFDBCBMFGamma0Eigenform records with all 11 ATTRS populated.
- The `primes` argument is unused (kept in the signature for backward compat
- with existing callers); the incremental decomposition consults its own seed
- prime + iter_max budget and skips conductor-bad primes automatically (#308).
- Per #274 (Phase 1.2): every silent return [] / continue is now a LOUD ERROR
- preceded by a "DISPATCH: ERROR reason=<tag>" sentinel printf so the dispatcher
- captures a fingerprint. The function never returns [] silently — either it
- produces eigenforms or it errors with a named invariant violation.
- Atomic: returns all-or-nothing; never writes partial results to disk.}
+{The sequence of LMFDBCBMFGamma0Eigenform records of the Hecke eigenforms on
+the stored subgroup Gamma_0 of SL2O with label gamma0_label. The modular
+symbols of the subgroup are decomposed into common eigenspaces of Hecke
+operators at primes not dividing its level_norm, and the records are labeled
+by AssignEigenformSuffixes, cusp forms first. When the eigenvalues are not
+rational, only the eigenvalue at the last prime in hecke_primes is stored; the
+other entries are zero. The stored record must have nonzero homological rank
+and a defining element in canonical Smith normal form; otherwise, or if no
+eigenform is found, an error is raised. Timing (default " ") is stored as the
+timing of each record.}
 
     O           := GetCliffordOrder(SL2O);
     cl          := GetCliffordAlgebra(O);
@@ -1633,7 +1677,12 @@ intrinsic CreateLMFDBPSL2GrpCliffSub(
     : Timing := " ", LowIndexNumber := 0
 ) -> LMFDBPSL2GrpCliffSub
 //########################
-{Vanilla constructor. pres and incl must be outputs of SchreierPresentSub(PSL2O, PSigma).}
+{The LMFDBPSL2GrpCliffSub record of the subgroup of PSL2O with presentation
+pres and inclusion incl into FPGroup(PSL2O), which must be the first two
+return values of SchreierPresentSub. The last component of its label is the
+first letter not used by a stored subgroup with the same index and prelabel.
+The homological and Manin ranks are left unset. Timing (default " ") is stored
+as the timing and LowIndexNumber (default 0) as low_index_number.}
     Z := Integers(); Q := Rationals();
     X := New(LMFDBPSL2GrpCliffSub);
     psl2 := FPGroup(PSL2O);
@@ -1686,7 +1735,9 @@ intrinsic CreateLMFDBPSL2GrpCliffSub(
     : Timing := " "
 ) -> LMFDBPSL2GrpCliffSub
 //########################
-{Gamma0 variant (GrpMatElt overload): coerces alpha to AlgMatElt and delegates.}
+{Same as CreateLMFDBPSL2GrpCliffSub(PSL2O, pres, incl, alpha : Timing :=
+Timing) with alpha coerced into the 2 by 2 matrix algebra over the Clifford
+algebra of PSL2O.}
     cl  := CliffAlgebra(CliffordOrder(PSL2O));
     M2  := MatrixAlgebra(MagmaAlgebra(cl), 2);
     return CreateLMFDBPSL2GrpCliffSub(PSL2O, pres, incl, M2!alpha : Timing := Timing);
@@ -1698,7 +1749,12 @@ intrinsic CreateLMFDBPSL2GrpCliffSub(
     : Timing := " "
 ) -> LMFDBPSL2GrpCliffSub
 //########################
-{Gamma0 variant: fills known_gamma0_level and known_level_pdet.}
+{The LMFDBPSL2GrpCliffSub record of the subgroup Gamma_0(alpha) of PSL2O with
+presentation pres and inclusion incl, as for CreateLMFDBPSL2GrpCliffSub(PSL2O,
+pres, incl), with known_gamma0_level set to alpha and known_level_pdet set to
+Pdet(alpha), or to the inverse of Pdet(alpha^-1) if Pdet(alpha) is not
+integral, as [numerator, denominator]. Timing (default " ") is stored as the
+timing.}
     Z := Integers(); Q := Rationals();
     X := CreateLMFDBPSL2GrpCliffSub(PSL2O, pres, incl : Timing := Timing);
     X`known_gamma0_level := JsonifyMatrix(alpha);
@@ -1720,7 +1776,10 @@ intrinsic CreateLMFDBPSL2GrpCliffSub(
     : Timing := " "
 ) -> LMFDBPSL2GrpCliffSub
 //########################
-{Conjugate-intersection variant: fills known_conjugate_intersection.}
+{The LMFDBPSL2GrpCliffSub record of the subgroup of PSL2O with presentation
+pres and inclusion incl, as for CreateLMFDBPSL2GrpCliffSub(PSL2O, pres, incl),
+with known_conjugate_intersection set to the pair consisting of sigma_label
+and the encoding of alpha. Timing (default " ") is stored as the timing.}
     X := CreateLMFDBPSL2GrpCliffSub(PSL2O, pres, incl : Timing := Timing);
     X`known_conjugate_intersection := [sigma_label, JsonifyMatrix(alpha)];
     return X;
@@ -1735,7 +1794,9 @@ end intrinsic;
 //########################
 intrinsic JsonifyMagmaElement(a::AlgClffElt)->Tup
 //########################
-{}
+{The JSON encoding [* c, d *] of the Clifford algebra element a, where d is the
+least common denominator of the coordinates of a and c is the sequence of its
+coordinates multiplied by d.}
     elt:=Eltseq(a);
     den:=Z!LeastCommonMultiple([Denominator(i) : i in elt]);
     num:=[Z!den*a : a in elt];
@@ -1746,7 +1807,7 @@ end intrinsic;
 //########################
 intrinsic DejsonifyMagmaElement(cl_mag::AlgClff,json::List)->AlgClffElt
 //########################
-{}
+{The element of cl_mag with JSON encoding json (see JsonifyMagmaElement).}
 /*
     EXAMPLE:
         cl_mag:=GetMagmaAlgebra(cl);
@@ -1762,7 +1823,9 @@ end intrinsic;
 //########################
 intrinsic GramMatrix(cl::AlgClff)->AlgMatElt
 //########################
-{}
+{The integral Gram matrix of the quadratic form of the Clifford algebra cl with
+respect to its generators e_1, ..., e_n; its (i, j) entry is -(e_i e_j + e_j
+e_i)/2.}
     I:=GetI(cl);
     return Matrix([[ Z!Eltseq((-(i1+i2)^2 + i1^2+i2^2)/2)[1] : i1 in I] : i2 in I]);
 end intrinsic;
@@ -1770,7 +1833,8 @@ end intrinsic;
 //########################
 intrinsic JsonifyQuadraticForm(cl::AlgClff)->SeqEnum
 //########################
-{}
+{The upper triangle of GramMatrix(cl), as the sequence of rows [g_ii, ...,
+g_in] for i = 1, ..., n.}
     gram:=GramMatrix(cl);
     d:=Ncols(gram);
     return [ [gram[i][j] : j in [i..d] ]: i in [1..d] ];
@@ -1780,7 +1844,9 @@ end intrinsic;
 //########################
 intrinsic DejsonifyCliffordAlgebra(json::SeqEnum)->AlgClff
 //########################
-{}
+{The Clifford algebra over Q of the diagonal quadratic form encoded by json
+(see JsonifyQuadraticForm); the generators square to the negatives of the
+first entries of the rows of json. Only diagonal forms are supported.}
     //only for diagonals for now
     d:=#json;
     sqs:=[-json[i][1] : i in [1..d]];
@@ -1792,28 +1858,31 @@ end intrinsic;
 //########################
 intrinsic JsonifyBasis(O::CliffOrd)->SeqEnum
 //########################
-{}
+{The sequence of JSON encodings of the basis elements of the Clifford order O.}
     return [JsonifyMagmaElement(GetMagmaElt(b)) : b in Basis(O)];
 end intrinsic;
 
 //########################
 intrinsic JsonifyMagmaElementList(my_list::SeqEnum)->SeqEnum
 //########################
-{}
+{The sequence of JSON encodings of the elements of my_list (see
+JsonifyMagmaElement).}
     return [JsonifyMagmaElement(x): x in my_list];
 end intrinsic;
 
 //########################
 intrinsic DejsonifyMagmaElementList(cl_mag::AlgClff, my_list::SeqEnum)->SeqEnum
 //########################
-{}
+{The sequence of elements of cl_mag with JSON encodings in my_list (see
+JsonifyMagmaElement).}
     return [DejsonifyMagmaElement(cl_mag,x): x in my_list];
 end intrinsic;
 
 //########################
 intrinsic DejsonifyOrder(cl::AlgClff,basis_json::SeqEnum)->CliffOrd
 //########################
-{}
+{The order over the integers in the Clifford algebra cl with basis encoded by
+basis_json (see JsonifyBasis).}
     cl_mag:=GetMagmaAlgebra(cl);
     return CliffordOrder(Integers(),[cl!x : x in DejsonifyMagmaElementList(cl_mag,basis_json)]);
 end intrinsic;
@@ -1822,7 +1891,8 @@ end intrinsic;
 //###########################
 intrinsic JsonifyMatrix(mat::GrpMatElt)->SeqEnum
 //##########################
-{}
+{The JSON encoding of the matrix mat: the sequence of its rows, each the
+sequence of encodings of its entries (see JsonifyMagmaElement).}
     m:=Nrows(mat);
     n:=Ncols(mat);
     return [[JsonifyMagmaElement(mat[i][j]) : j in [1..n]] : i in [1..m]];
@@ -1831,7 +1901,8 @@ end intrinsic;
 //###########################
 intrinsic JsonifyMatrix(mat::AlgMatElt)->SeqEnum
 //##########################
-{}
+{The JSON encoding of the invertible 2 by 2 matrix mat, computed as for an
+element of GL(2).}
     cl_mag:=Parent(mat[1][1]);
     GL2:=GeneralLinearGroup(2,cl_mag);
     return JsonifyMatrix(GL2!mat);
@@ -1842,24 +1913,24 @@ end intrinsic;
 //##########################
 intrinsic JsonifyIntegerMatrix(mat::AlgMatElt[RngInt])->SeqEnum[SeqEnum[RngIntElt]]
 //##########################
-{}
+{The sequence of rows of the integer matrix mat.}
     return [Eltseq(row) : row in Rows(mat)];
 end intrinsic;
 
 //##########################
 intrinsic DejsonifyIntegerMatrix(seq::SeqEnum[SeqEnum[RngIntElt]])->AlgMatElt[RngInt]
 //##########################
-{}
+{The integer matrix with sequence of rows seq.}
     return Matrix(seq);
 end intrinsic;
 
 //##########################
 intrinsic JsonifyCuspSequence(cusps::SeqEnum) -> SeqEnum
 //##########################
-{Serialize a sequence of SetCspCliffElt to a nested JSON-compatible SeqEnum.
- Encoding: infinity -> [Jsonify(cl!0), Jsonify(cl!0)]
-           finite x -> [Jsonify(x), Jsonify(cl!1)]
- The caller is responsible for ordering (infinity first, then by size, then lex).}
+{The JSON encoding of the sequence of cusps cusps. With e =
+JsonifyMagmaElement, a cusp at infinity is encoded as [e(0), e(0)] and a
+finite cusp x as [e(x), e(1)]. The cusps at infinity come first; the others
+keep their order.}
     return [[JsonifyMagmaElement(GetAlgebra(c`clifford_algebra)!0),
               JsonifyMagmaElement(GetAlgebra(c`clifford_algebra)!0)]
               : c in cusps | IsInfinite(c)]
@@ -1872,8 +1943,9 @@ end intrinsic;
 //##########################
 intrinsic DejsonifyCuspSequence(cl::AlgClff, json::SeqEnum) -> SeqEnum
 //##########################
-{Deserialize a nested SeqEnum produced by jsonify_cusp_sequence back to
- a SeqEnum of SetCspCliffElt. Infinity is detected by a zero denominator.}
+{The sequence of cusps of the Clifford algebra cl encoded by json (see
+JsonifyCuspSequence). An entry with second component 0 is the cusp at
+infinity.}
     cusp_set := Cusps(cl);
     cl_mag   := GetAlgebra(cl);
     result   := [];
@@ -1892,7 +1964,8 @@ end intrinsic;
 //########################
 intrinsic DejsonifyMatrix(cl_mag::AlgClff,json::SeqEnum)->AlgMatElt
 //########################
-{}
+{The square matrix over cl_mag with JSON encoding json (see JsonifyMatrix), as
+an element of GL(2, cl_mag).}
 //assumes the matrix is square
 /*
     
@@ -1908,7 +1981,7 @@ end intrinsic;
 //########################
 intrinsic JsonifyMatrixList(cl_mag::AlgClff,mat_gens::SeqEnum)->SeqEnum
 //########################
-{}
+{Same as JsonifyMatrixList(mat_gens).}
 /*
 TAD: This is very dumb. We need to get rid of this extra argument (or this intrinsic altogether).
 */
@@ -1918,7 +1991,8 @@ end intrinsic;
 //########################
 intrinsic JsonifyMatrixList(mat_gens::SeqEnum)->SeqEnum
 //########################
-{The better intrinsic for jsonifying 2x2 matrices in clifford algebras for storing into LMFDB objects.}
+{The sequence of JSON encodings of the matrices in mat_gens (see
+JsonifyMatrix).}
     return [JsonifyMatrix(g) : g in mat_gens];
 end intrinsic;
 
@@ -1926,14 +2000,17 @@ end intrinsic;
 //########################
 intrinsic DejsonifyMatrixList(cl_mag::AlgClff,json::SeqEnum)->SeqEnum
 //########################
-{}
+{The sequence of matrices over cl_mag with JSON encodings in json (see
+DejsonifyMatrix).}
     return [DejsonifyMatrix(cl_mag,j) : j in json];
 end intrinsic;
 
 //########################
 intrinsic JsonifyRelations(Gamma_quo::GrpFP)->SeqEnum
 //########################
-{}
+{The relations of the finitely presented group Gamma_quo as words: a relation u
+= v is encoded as the sequence of generator indices of u*v^-1, with negative
+indices for inverses.}
     rels:=Relations(Gamma_quo);
     return [Eltseq(rel[1]) cat [-x: x in Reverse(Eltseq(rel[2]))] : rel in rels];
 end intrinsic;
@@ -1941,7 +2018,8 @@ end intrinsic;
 //########################
 intrinsic JsonifySL2Gens(PSL2O::GrpPSL2Cliff)->SeqEnum
 //########################
-{}
+{The JSON encodings of matrices representing the generators of the finitely
+presented group SL2FPGroup of PSL2O.}
     SL2O_quo:=PSL2O`SL2FPGroup;
     q_map:=PSL2O`SL2ToPSL2Map;
     mat_gens:=[FPElementToMatrix(PSL2O,q_map(g)) : g in Generators(SL2O_quo)];
@@ -1951,7 +2029,8 @@ end intrinsic;
 //########################
 intrinsic JsonifySL2Rels(PSL2O::GrpPSL2Cliff)->SeqEnum
 //########################
-{}
+{The relations of the finitely presented group SL2FPGroup of PSL2O, encoded by
+JsonifyRelations.}
     SL2O_quo:=PSL2O`SL2FPGroup;
     return JsonifyRelations(SL2O_quo);
 end intrinsic;
@@ -1959,7 +2038,9 @@ end intrinsic;
 //########################
 intrinsic JsonifyMatrixToFpgroup(PSL2O::GrpPSL2Cliff)->SeqEnum
 //########################
-{}
+{The JSON encoding of the stored map MatToSl2quo of PSL2O from matrices to
+elements of its finitely presented group, as a sequence of pairs <m, w> with m
+the encoding of a matrix and w its word as a sequence of generator indices.}
     mydict:=PSL2O`MatToSl2quo;
     cl_magma:=GetMagmaAlgebra(GetCliffordAlgebra(PSL2O));
     mykeys:=[k : k in Keys(mydict)];
@@ -1970,7 +2051,8 @@ end intrinsic;
 //########################
 intrinsic DejsonifyMatrixToFpgroup(cl_mag::AlgClff,SL2Oquo::GrpFP,seq::List)->Assoc
 //########################
-{}
+{The associative array from matrices over cl_mag to elements of SL2Oquo encoded
+by seq (see JsonifyMatrixToFpgroup).}
     mydict:=AssociativeArray();
     for x in seq do
         mat:=DejsonifyMatrix(cl_mag,x[1]);
@@ -1988,7 +2070,8 @@ end intrinsic;
 //########################
 intrinsic IntegerToBase62(n::RngIntElt)->StrMonElt
 //########################
-{}
+{The base 62 representation of the nonnegative integer n, with digits 0-9, a-z,
+A-Z in that order.}
     big_alphabet:="0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
     q,r:=Quotrem(n,62);
     list:=[r];
@@ -2009,7 +2092,7 @@ end intrinsic;
 //########################
 intrinsic Base62ToInteger(num::MonStgElt) -> RngIntElt
 //########################
-{Convert a string representing a number in base 62 to an integer.}
+{The integer with base 62 representation num (see IntegerToBase62).}
   digits := "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
   n := 0;
   for i in [1..#num] do
@@ -2244,7 +2327,8 @@ end function;
 //########################
 intrinsic QuadraticFormLabel(my_form::SeqEnum)->MonStgElt
 //########################
-{}
+{The label of the quadratic form my_form, given as in JsonifyQuadraticForm: the
+base 62 representations of its diagonal entries, joined by "_".}
     d:=#my_form[1];
     my_form_label:=IntegerToBase62(my_form[1][1]);
     for i in [2..d] do
@@ -2256,7 +2340,8 @@ end intrinsic;
 //########################
 intrinsic GetLabel(cl::AlgClff)->MonStgElt
 //########################
-{}
+{The label n.F of the Clifford algebra cl, where n - 1 is the number of
+generators of cl and F is the QuadraticFormLabel of its quadratic form.}
     quad_form:=JsonifyQuadraticForm(cl);
     my_label:=IntegerToString(#quad_form[1]+1) cat "." cat QuadraticFormLabel(quad_form);
     return my_label;
@@ -2273,7 +2358,8 @@ end function;
 //########################
 intrinsic GetLabel0(L::Lat) -> MonStgElt
 //########################
-{Three-component lattice sublabel: <det>.<level>.<class_number>.}
+{The label d.l.h of the lattice L, where d is its determinant, l its level and
+h the number of classes in its genus.}
     det := Integers() ! AbsoluteValue(Determinant(L));
     lvl := Integers() ! Level(L);
     cls := #Genus(L);
@@ -2284,7 +2370,8 @@ end intrinsic;
 //########################
 intrinsic GetLabel(L::Lat) -> MonStgElt
 //########################
-{LMFDB lattice label: <rank>.<det>.<level>.<class_number>.}
+{The LMFDB label r.d.l.h of the lattice L, where r is its rank and d.l.h is
+GetLabel0 of L scaled to be integral.}
     L_int := lmfdb_make_integral(L);
     return IntegerToString(Rank(L_int)) cat "." cat GetLabel0(L_int);
 end intrinsic;
@@ -2292,7 +2379,8 @@ end intrinsic;
 //########################
 intrinsic LexCompareIntSeq(a::SeqEnum, b::SeqEnum) -> RngIntElt
 //########################
-{Lexicographic compare for integer sequences; returns -1, 0, or 1.}
+{-1, 0 or 1 according as the integer sequence a is lexicographically less than,
+equal to or greater than b.}
     for i in [1..Min(#a, #b)] do
         if a[i] lt b[i] then return -1; end if;
         if a[i] gt b[i] then return 1; end if;
@@ -2305,12 +2393,13 @@ end intrinsic;
 //########################
 intrinsic GetLabel(O::CliffOrd) -> MonStgElt
 //########################
-{
-LMFDB label for a Clifford order:
-  <dim>.<quad_form>.<disc>.<vec_det>.<vec_lvl>.<vec_cls>.<ord_det>.<ord_lvl>.<ord_cls>.<N>
-where N counts maximal orders of the same algebra sharing the same prefix,
-ordered lex by basis.
-}
+{The LMFDB label n.F.D.a.b.N of the maximal Clifford order O. Here n.F is the
+label of its Clifford algebra; D is the absolute value of the discriminant of
+O, preceded by m if the discriminant is negative; a and b are GetLabel0 of the
+vector lattice of O and of O itself, scaled to be integral; and N is the
+position of O among the maximal orders of the algebra with the same prefix,
+sorted by the coordinates of their bases. If the label attribute of O is
+assigned, it is returned.}
     cl  := GetCliffordAlgebra(O);
 
     if assigned O`label then return O`label; end if;
@@ -2356,11 +2445,11 @@ end intrinsic;
 //########################
 intrinsic GetLabel(O::CliffOrd, alpha::AlgMatElt) -> MonStgElt
 //########################
-{
-LMFDB SNF label for a matrix alpha associated to order O: <pdet>.<index>
-where alpha must be a canonical diagonal SNF matrix over O and
-index is the 1-based position in lex-sorted snf_reps(O, pdet).
-}
+{The label p.i of the matrix alpha, which must be diagonal and in canonical
+Smith normal form over the Clifford order O: p is the pseudo-determinant
+Pdet(alpha) and i is the position of alpha among the canonical Smith normal
+forms over O with pseudo-determinant p, sorted by the coordinates of their
+diagonal entries.}
     cl := GetCliffordAlgebra(O);
     require alpha[1][2] eq cl!0 and alpha[2][1] eq cl!0
         : "alpha must be diagonal for lmfdb SNF label";
@@ -2393,15 +2482,19 @@ end intrinsic;
 //########################
 intrinsic GetLabel(sigma::GrpPermElt) -> MonStgElt
 //########################
-{v2 cycle-structure label for a permutation. Identity -> "1"; single L-cycle -> "L";
- k copies of L-cycle -> "LeK"; parts dot-joined in decreasing length order.}
+{The cycle-structure label of the permutation sigma: "1" for the identity, and
+otherwise the lengths of its nontrivial cycles in decreasing order, joined by
+"."; a length L occurring k > 1 times is written Lek.}
     return cycle_structure_label_v2(sigma);
 end intrinsic;
 
 //########################
 intrinsic GetPrelabel(PSL2O::GrpPSL2Cliff, H::GrpFP) -> MonStgElt
 //########################
-{v2 coset-action prelabel for subgroup H of FPGroup(PSL2O). Conjugacy-invariant.}
+{The prelabel of the subgroup H of FPGroup(PSL2O): the cycle-structure labels
+(see GetLabel for permutations) of the generators of FPGroup(PSL2O) acting on
+the cosets of H, joined by "-", where a run of k > 1 equal labels l is written
+lek. It is invariant under conjugation of H.}
     G := FPGroup(PSL2O);
     phi, _ := CosetAction(G, H);
     perms := [phi(G.i) : i in [1..Ngens(G)]];
@@ -2411,10 +2504,12 @@ end intrinsic;
 //########################
 intrinsic GetInvariantInvolutions(PSL2O::GrpPSL2Cliff, PSigma::GrpFP, gen_mats::SeqEnum[AlgMatElt]) -> SeqEnum[MonStgElt]
 //########################
-{Names of the 8 contravariant involutions (in the order of contravariant_involutions) that
- preserve PSigma. Invariance is tested via phi(gen_mats[i]) in PSigma for each generator.
- Names: ["adj","x*adj","y*adj","z*adj","xy*adj","xz*adj","yz*adj","xyz*adj"].
- Empty gen_mats -> all 8 names returned (vacuously true).}
+{The names of those of the eight contravariant involutions, in the order of
+ContravariantInvolutions, that preserve the subgroup PSigma of FPGroup(PSL2O).
+The names are "adj", "x*adj", "y*adj", "z*adj", "xy*adj", "xz*adj", "yz*adj"
+and "xyz*adj". An involution is taken to preserve PSigma if it maps every
+matrix in gen_mats, which should generate PSigma, into PSigma; if gen_mats is
+empty, all eight names are returned.}
     con_names := ["adj", "x*adj", "y*adj", "z*adj",
                   "xy*adj", "xz*adj", "yz*adj", "xyz*adj"];
     result := [];
@@ -2429,9 +2524,10 @@ end intrinsic;
 //########################
 intrinsic MinimizePermTuple(perms::SeqEnum[GrpPermElt]) -> SeqEnum[GrpPermElt]
 //########################
-{Greedy stabiliser-chain canonical form for a permutation tuple. Minimizes each permutation
- in turn subject to the centralizer of previous results. The result is idempotent and conjugacy-
- class-stable, but not guaranteed to be the globally lex-smallest conjugate.}
+{A canonical form of the sequence of permutations perms under simultaneous
+conjugation, in which each permutation is minimized in turn under conjugation
+by the centralizer of the previous ones. Conjugate sequences give the same
+result, but it need not be the lexicographically smallest conjugate.}
     p_out, _ := minimize_perms(perms);
     return p_out;
 end intrinsic;
@@ -2439,8 +2535,9 @@ end intrinsic;
 //########################
 intrinsic MinimizeCosetTuple(PSL2O::GrpPSL2Cliff, H::GrpFP) -> SeqEnum[GrpPermElt]
 //########################
-{Canonical (minimized) coset-action permutation tuple for subgroup H of FPGroup(PSL2O).
- Two conjugate subgroups produce the same tuple.}
+{The canonical form (see MinimizePermTuple) of the permutations by which the
+generators of FPGroup(PSL2O) act on the cosets of H. Conjugate subgroups give
+the same result.}
     G := FPGroup(PSL2O);
     cato, _ := CosetAction(G, H);
     perms := [cato(G.i) : i in [1..Ngens(G)]];
@@ -2451,10 +2548,10 @@ end intrinsic;
 //########################
 intrinsic CanonicalTupleString(perms::SeqEnum[GrpPermElt]) -> MonStgElt
 //########################
-{One-line comma/semicolon encoding of the canonical (minimized) coset-action tuple.
- Permutations are separated by ";" (not "|") so the value is safe as a field in
- the "|"-delimited flat-file format. Used as the coset_table attribute and sort
- key for assign_provisional_ordinals.}
+{A string encoding the canonical form (see MinimizePermTuple) of the sequence
+of permutations perms: each permutation of degree n is written as the
+comma-separated images of 1, ..., n, and the permutations are separated by
+";".}
     n := Degree(Parent(perms[1]));
     canon := canonical_coset_tuple(perms);
     s := "";
@@ -2472,21 +2569,23 @@ end intrinsic;
 //########################
 intrinsic Jsonify(perms::SeqEnum[GrpPermElt]) -> SeqEnum[MonStgElt]
 //########################
-{Serialize a permutation sequence to Magma cycle-notation strings. Exact round-trip via dejsonify.}
+{The sequence of strings in cycle notation of the permutations in perms.}
     return [Sprint(pi) : pi in perms];
 end intrinsic;
 
 //########################
 intrinsic Dejsonify(strs::SeqEnum[MonStgElt], d::RngIntElt) -> SeqEnum[GrpPermElt]
 //########################
-{Deserialize a sequence of Magma cycle-notation strings back to permutations in Sym(d).}
+{The sequence of permutations in Sym(d) written in cycle notation in strs (see
+Jsonify).}
     return [string_to_perm(s, d) : s in strs];
 end intrinsic;
 
 //########################
 intrinsic ComparePermTuples(t1::SeqEnum[GrpPermElt], t2::SeqEnum[GrpPermElt]) -> RngIntElt
 //########################
-{Compare two permutation tuples by their canonical one-line string. Returns -1, 0, or 1.}
+{-1, 0 or 1 according as CanonicalTupleString(t1) is less than, equal to or
+greater than CanonicalTupleString(t2).}
     s1 := CanonicalTupleString(t1);
     s2 := CanonicalTupleString(t2);
     if s1 lt s2 then return -1;
@@ -2498,17 +2597,20 @@ end intrinsic;
 //########################
 intrinsic JsonifyCosetTable(PSL2O::GrpPSL2Cliff, H::GrpFP) -> MonStgElt
 //########################
-{Full canonical coset-action tuple string for subgroup H. This is the coset_table attribute.}
+{The coset table string of the subgroup H of FPGroup(PSL2O): the
+CanonicalTupleString of MinimizeCosetTuple(PSL2O, H).}
     return CanonicalTupleString(MinimizeCosetTuple(PSL2O, H));
 end intrinsic;
 
 //########################
 intrinsic AssignProvisionalOrdinals(~records::SeqEnum[LMFDBPSL2GrpCliffSub])
 //########################
-{One-shot batch procedure. For each (order, index, prelabel) bucket, sort records by
- coset_table and assign integer ordinals 1, 2, ... Append to provisional_ordinals and
- update label. Conjugate subgroups share the same coset_table and receive the same ordinal.
- Call only when the full set of subgroups for each bucket is known.}
+{Assigns integer ordinals to the subgroup records in records. Records with the
+same order, index and prelabel are sorted by coset_table and numbered 1, 2,
+..., records with equal coset_table receiving the same ordinal; the ordinal is
+appended to provisional_ordinals and replaces the last component of the label.
+All subgroups with the same order, index and prelabel should be present in
+records.}
     // Group by bucket key
     buckets := AssociativeArray();
     for i := 1 to #records do
@@ -2554,14 +2656,15 @@ end intrinsic;
 //########################
 intrinsic GetGamma0Label(sl2o::GrpPSL2Cliff, beta::AlgMatElt) -> MonStgElt
 //########################
-{Label for a Gamma0(beta) subgroup. Format: <order_lmfdb>.<pdet>.<index>}
+{Same as GetLabel(sl2o, beta).}
     return GetLabel(sl2o, beta);
 end intrinsic;
 
 //########################
 intrinsic GetLabel(PSL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> MonStgElt
 //########################
-{LMFDB Gamma0 label. Format: <order_lmfdb>.<pdet>.<index>}
+{The label of the subgroup Gamma_0(alpha) of PSL2O: the label of the Clifford
+order O of PSL2O followed by GetLabel(O, alpha).}
     O := GetCliffordOrder(PSL2O);
     return GetLabel(O) cat "." cat GetLabel(O, alpha);
 end intrinsic;
@@ -2569,9 +2672,11 @@ end intrinsic;
 //########################
 intrinsic GetSubgroupLabel(PSL2O::GrpPSL2Cliff, pres::GrpFP, incl::HomGrp) -> MonStgElt
 //########################
-{Label for a subgroup already in Schreier form.
- pres and incl must be the first two outputs of SchreierPresentSub(PSL2O, PSigma).
- Format: <order_label>.<index>.<base62(Hash(generators_as_psl2_words))>}
+{The label L.i.h of the subgroup with presentation pres and inclusion incl,
+which must be the first two return values of SchreierPresentSub: L is the
+label of the Clifford order of PSL2O, i is the index of the subgroup and h is
+the base 62 hash of the words of its generators. This label depends on the
+presentation and is not invariant under conjugation.}
     psl2 := FPGroup(PSL2O);
     ind  := Index(psl2, Image(incl));
     gens_words := [Eltseq(incl(pres.i)) : i in [1..Ngens(pres)]];
@@ -2589,7 +2694,9 @@ end intrinsic;
 //########################
 intrinsic CreateLMFDBObject(O::CliffOrd: Timing:=" ", LabelOld:="")->LMFDBCliffOrd
 //########################
-{}
+{The LMFDBCliffOrd record of the Clifford order O. Timing (default " ") is
+stored as its timing; if LabelOld (default "") is not empty, it is stored as
+label_old.}
     vprintf LMFDB,4: "creating LMFDBCliffOrd object...\n ";
     lmfdb_ord:=New(LMFDBCliffOrd);
     cl:=GetCliffordAlgebra(O);
@@ -2617,7 +2724,9 @@ end intrinsic;
 //########################
 intrinsic CreateLMFDBObject(PSL2O::GrpPSL2Cliff: Timing:=" ")->LMFDBGrpSL2Cliff
 //########################
-{}
+{The LMFDBGrpSL2Cliff record of the Clifford-Bianchi group PSL2O, with its
+generators and relations, abelianization, cusps, and the Manin and homological
+ranks of its modular symbols. Timing (default " ") is stored as its timing.}
     O:=GetCliffordOrder(PSL2O);
     cl:=CliffAlgebra(O);
     cl_mag:=GetMagmaAlgebra(cl);
@@ -2653,9 +2762,10 @@ end intrinsic;
 //########################
 intrinsic CreateLMFDBObject(SL2O::GrpPSL2Cliff,alpha::AlgMatElt)->LMFDBGrpSL2CliffGamma0
 //########################
-{The user is not resposible for checking that gamma0 is actually a subgroup of SL2O`SL2FPGroup.
-They can use the map to actually determine the subgroup.
-}
+{The LMFDBGrpSL2CliffGamma0 record of the subgroup Gamma_0(alpha) of SL2O. This
+subgroup must already be stored in the attribute Gamma0fpDict of SL2O, as by
+Gamma0FP, and alpha must be diagonal and in canonical Smith normal form. The
+attributes homological_rank, manin_rank, num_cusps and timing are left unset.}
     /*
     TAD (11/16/24):
         This is a better version of the above one.
@@ -2741,34 +2851,22 @@ end intrinsic;
 //########################
 intrinsic GetLabel(beta::AlgMatElt)->MonStgElt
 //########################
-{}
+{The base 62 representation of the hash value of the matrix beta.}
     return IntegerToBase62(Hash(beta));
 end intrinsic;
 
 //########################
 intrinsic GetLabel(X::LMFDBCliffOrd) -> MonStgElt
 //########################
-{Label for an LMFDB Clifford-order wrapper object.
-
-Extracts the raw CliffOrd via CliffordOrder(X) and delegates to
-GetLabel(O::CliffOrd). Without this overload, code paths that iterate
-LMFDBCliffOrd objects (e.g. loops over read_lmfdb_clifford_orders or
-LoadTextfiles("LMFDBCliffOrd")) crash with "Bad argument types" when
-the LMFDB wrapper accidentally reaches get_label.
-
-Canonical pattern documented elsewhere in the codebase:
-    O_raw := CliffordOrder(lmfdb_obj);
-    GetLabel(O_raw);
-This intrinsic encapsulates that pattern so the same call is safe to
-make directly on an LMFDBCliffOrd. See issue #249 (make-sl2 workers for
-dim-3 orders).}
+{Same as GetLabel(CliffordOrder(X)).}
     return GetLabel(CliffordOrder(X));
 end intrinsic;
 
 //###########################
 intrinsic CliffordOrderLMFDB(label::MonStgElt)->CliffOrdLMFDB
 //###########################
-{}
+{The stored LMFDBCliffOrd record of the Clifford order with label label. An
+error is raised if there is none.}
     // Per-order file (canonical format): DATA/orders/<label>
     per_path := Sprintf("%oorders/%o", GetDataFolder(), label);
     ok, fh := OpenTest(per_path, "r");
@@ -2803,7 +2901,8 @@ end intrinsic;
 //###########################
 intrinsic SL2LMFDB(label::MonStgElt)->LMFDBGrpSL2Cliff
 //###########################
-{}
+{The stored LMFDBGrpSL2Cliff record of the Clifford-Bianchi group of the
+Clifford order with label label. An error is raised if there is none.}
     O:=CliffordOrder(label);
     O`label := label;   // pre-assign so get_label short-circuits for 2-maximal orders
     cl:=GetCliffordAlgebra(O);
@@ -2828,7 +2927,8 @@ end intrinsic;
 //###########################
 intrinsic CliffordOrder(X::LMFDBCliffOrd)->CliffOrd
 //###########################
-{}
+{The Clifford order of the record X, with its label and is_maximal attributes
+set.}
     cl1:=DejsonifyCliffordAlgebra(X`clifford_algebra);
     O1:=DejsonifyOrder(cl1,X`basis);
     O1`is_maximal:=X`is_maximal;
@@ -2839,23 +2939,24 @@ end intrinsic;
 //###########################
 intrinsic LoadCliffordOrders(cl::AlgClff)->CliffOrd
 //###########################
-{}
+{The indexed set of stored Clifford orders of the Clifford algebra cl.}
     return {@ CliffordOrder(X) : X in ReadLMFDBCliffordOrders(cl) @};
 end intrinsic;
 
 //###########################
 intrinsic CliffordOrder(label::MonStgElt)->CliffOrd
 //###########################
-{}
+{The stored Clifford order with label label.}
     return CliffordOrder(CliffordOrderLMFDB(label));
 end intrinsic;
 
 //##################
 intrinsic CliffordBianchiGroup(label::MonStgElt : LoadGamma0 := false)->GrpPSL2Cliff
 //##################
-{Load a stored Clifford-Bianchi group by LMFDB label. Sets the label attribute on
-the returned group. If load_gamma0 is true, also populates gamma0fp_dict by calling
-load_gamma0_data (slow: several minutes for large orders).}
+{The Clifford-Bianchi group of the Clifford order with label label, built from
+its stored generators and relations, with its label attribute set. If
+LoadGamma0 is true (default false), the stored Gamma_0 subgroups are also
+loaded with LoadGamma0Data, which can take several minutes.}
     SL2O_lmfdb:=SL2LMFDB(label);
     relations:=SL2O_lmfdb`relations;
     O:=CliffordOrder(label);
@@ -2876,14 +2977,18 @@ load_gamma0_data (slow: several minutes for large orders).}
 end intrinsic;
 
 intrinsic LoadCliffordBianchiGroup(O::CliffOrd)->GrpPSL2Cliff
-{}
+{Same as CliffordBianchiGroup(GetLabel(O)).}
     return CliffordBianchiGroup(GetLabel(O));
 end intrinsic;
 
 //####################
 intrinsic Gamma0FP(SL2O::GrpPSL2Cliff,alpha_label::MonStgElt: Redo := false) -> GrpFP, Map, SeqEnum
 //####################
-{Get the finitely presented Gamma0 group from storage.}
+{The finitely presented group of the stored subgroup Gamma_0 of SL2O whose
+defining element has label alpha_label, its inclusion into the finitely
+presented group of SL2O, and its matrix generators. The stored records are
+read and entered in the attribute Gamma0fpDict of SL2O until the one with this
+label is found; an error is raised if there is none.}
     if not assigned SL2O`Gamma0fpDict then
         SL2O`Gamma0fpDict:=AssociativeArray();
     end if;
@@ -2985,9 +3090,12 @@ end function;
 //####################
 intrinsic LoadGamma0FP(SL2O::GrpPSL2Cliff,alpha::AlgMatElt: Redo := false) -> GrpFP, Map, SeqEnum
 //####################
-{Fast single-file load of a stored Gamma0 from disk. Reads
-DATA/gamma0/<order>/<gamma0_label> directly instead of scanning every
-stored entry. Populates SL2O`Gamma0fpDict keyed by canonical alpha.}
+{The finitely presented group of the stored subgroup Gamma_0(alpha) of SL2O,
+its inclusion into the finitely presented group of SL2O, and its matrix
+generators. The record is read from its own file and stored, with its index
+and coset representatives, in the attribute Gamma0fpDict of SL2O under the
+canonical Smith normal form of alpha. If Redo is false (default), a value
+already stored there is returned without reading the file.}
     if not assigned SL2O`Gamma0fpDict then
         SL2O`Gamma0fpDict := AssociativeArray();
     end if;
@@ -3008,11 +3116,12 @@ end intrinsic;
 //####################
 intrinsic LoadGamma0FPFromLabel(SL2O::GrpPSL2Cliff, gamma0_label::MonStgElt : Redo := false) -> GrpFP, Map, SeqEnum
 //####################
-{Fast single-entry load of a stored Gamma0 by its full LMFDB label.
- Format: <order_label>.<pdet>.<index> (e.g. "3.1_2.m64.32.16.1.4.2.1.1.12.5").
- Reads DATA/gamma0/<order_label>/<gamma0_label> directly. Extracts the
- canonical matrix, checks the dict cache, then calls build_gamma0_fp_from_record.
- No second file read.}
+{The finitely presented group of the stored subgroup Gamma_0 of SL2O with full
+label gamma0_label, its inclusion into the finitely presented group of SL2O,
+and its matrix generators. The result is stored, with its index and coset
+representatives, in the attribute Gamma0fpDict of SL2O under the canonical
+Smith normal form of its defining element. If Redo is false (default), a value
+already stored there is returned.}
     if not assigned SL2O`Gamma0fpDict then
         SL2O`Gamma0fpDict := AssociativeArray();
     end if;
@@ -3166,20 +3275,11 @@ end function;
 //################################
 intrinsic HeckeEigenvalueBlockField(lams::SeqEnum) -> SeqEnum, Rng
 //################################
-{Re-express one common eigenspace's eigenvalue tuple in E_b, the subfield of
- its parent generated by the tuple itself. Returns the reduced tuple and E_b.
-
- CommonEigenspaces diagonalizes the whole operator family at once, so the
- parent is a splitting field for the entire system: two quartic Galois orbits
- with linearly disjoint S_4 splitting fields give degree 24 * 24 = 576, while
- each orbit's own eigenvalues generate only a quartic field.
-
- The tuple is reduced together, never eigenvalue by eigenvalue. Sending each
- lambda to its own Q(lambda) in isolation would discard which root of one
- minimal polynomial pairs with which root of another, and that pairing is
- precisely what makes the tuple an eigensystem. E_b is therefore the compositum
- of the individual Q(lambda), which is in general strictly larger than any one
- of them and strictly smaller than the whole system's splitting field.}
+{The eigenvalues lams of a common eigenspace, expressed in the subfield E of
+their universe that they generate, and the field E. If the universe is Q, lams
+and Q are returned. The eigenvalues are reduced together, so E is the
+compositum of the fields Q(lambda) for lambda in lams, and the matching of
+conjugates between them is kept.}
     require #lams gt 0: "empty eigenvalue tuple";
     K := Universe(lams);
     if K cmpeq Rationals() then
@@ -3197,16 +3297,13 @@ end function;
 //################################
 intrinsic Gamma0HeckePacketJSONEigenvalue(lam::RngElt : Item := "") -> List
 //################################
-{Serialize one Hecke eigenvalue already reduced to its block field E_b.
-
- Rational eigenvalues keep the [* num, den *] encoding, so packets whose
- eigenvalues are all rational serialize byte-identically to the previous
- format. An irrational one becomes [* "nf", coords, minpoly *]: its coordinate
- vector in E_b, decoded against the block's "field" entry, together with its
- own minimal polynomial over Q, which is the Galois-orbit invariant.
-
- Every component is rational by construction, so each goes through
- gamma0_hecke_packet_json_rational and stays behind that function's size guard.}
+{The JSON encoding of the Hecke eigenvalue lam, an element of the field
+returned by HeckeEigenvalueBlockField. A rational lam is encoded as [* a, b *]
+with lam = a/b; otherwise lam is encoded as [* "nf", c, f *], where c lists
+the coordinates of lam in its field and f the coefficients of its minimal
+polynomial over Q, each encoded as a rational. The optional parameter Item
+(default "") is the label reported in the error raised when an encoding is too
+large.}
     ok, q := IsCoercible(Rationals(), lam);
     if ok then
         return gamma0_hecke_packet_json_rational(q : Item := Item);
@@ -3221,7 +3318,7 @@ end intrinsic;
 //################################
 intrinsic Print(X::LMFDBGamma0HeckePacket)
 //################################
-{Print LMFDBGamma0HeckePacket}
+{Prints X.}
     printf "LMFDBGamma0HeckePacket %o:\n", Get(X, "label");
     printf "  order %o\n", Get(X, "order");
     printf "  hecke_primes %o\n", Get(X, "hecke_primes");
@@ -3231,14 +3328,16 @@ end intrinsic;
 //#####################
 intrinsic 'eq'(X1::LMFDBGamma0HeckePacket, X2::LMFDBGamma0HeckePacket) -> BoolElt
 //#####################
-{}
+{True if and only if the Hecke packets X1 and X2 have the same label.}
     return X1`label eq X2`label;
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBGamma0HeckePacketDir(order_label::MonStgElt) -> MonStgElt
 //###############################
-{Directory: DATA/hecke_gamma0_abelianization/<order_label>/}
+{The directory hecke_gamma0_abelianization/order_label of the data folder in
+which the Gamma_0 Hecke packets of the Clifford order with label order_label
+are stored.}
     SetColumns(0);
     Folder := GetDataFolder();
     return Sprintf("%ohecke_gamma0_abelianization/%o", Folder, order_label);
@@ -3247,14 +3346,16 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBGamma0HeckePacketDir(SL2O::GrpPSL2Cliff) -> MonStgElt
 //###############################
-{Directory for Hecke packets on Gamma0 subgroups of SL2O.}
+{The directory in which the Gamma_0 Hecke packets of the Clifford order of SL2O
+are stored.}
     return GetLMFDBGamma0HeckePacketDir(GetLabel(GetCliffordOrder(SL2O)));
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBGamma0HeckePacketPath(order_label::MonStgElt, gamma0_label::MonStgElt) -> MonStgElt
 //###############################
-{Path: DATA/hecke_gamma0_abelianization/<order_label>/<gamma0_label>}
+{The path of the file storing the Hecke packet of the subgroup with label
+gamma0_label of the Clifford order with label order_label.}
     SetColumns(0);
     return GetLMFDBGamma0HeckePacketDir(order_label) * "/" * gamma0_label;
 end intrinsic;
@@ -3262,14 +3363,15 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBGamma0HeckePacketPath(X::LMFDBGamma0HeckePacket) -> MonStgElt
 //###############################
-{Path for a stored LMFDBGamma0HeckePacket.}
+{The path of the file storing the Hecke packet X.}
     return GetLMFDBGamma0HeckePacketPath(X`order, X`label);
 end intrinsic;
 
 //####################
 intrinsic LoadLMFDBGamma0HeckePacket(line::MonStgElt: Sep:="|") -> LMFDBGamma0HeckePacket
 //####################
-{Deserialize one pipe-delimited line into an LMFDBGamma0HeckePacket.}
+{The LMFDBGamma0HeckePacket record encoded by line, whose fields are separated
+by Sep (default "|").}
     attrs := LMFDBGamma0HeckePacket_ATTRS;
     data  := Split(line, Sep: IncludeEmpty := true);
     error if #data ne #attrs,
@@ -3286,7 +3388,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBGamma0HeckePacket(fname::MonStgElt) -> LMFDBGamma0HeckePacket
 //###########################
-{Read one LMFDBGamma0HeckePacket from a single-line file.}
+{The Hecke packet stored in the file fname, which must contain exactly one
+line.}
     lines := [H : H in Split(Read(fname), "\n") | #H gt 0];
     assert #lines eq 1;
     return LoadLMFDBGamma0HeckePacket(lines[1]);
@@ -3295,7 +3398,9 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBGamma0HeckePackets(SL2O::GrpPSL2Cliff) -> SetIndx
 //###########################
-{Read all stored Gamma0 Hecke packets for this order.}
+{The indexed set of stored Gamma_0 Hecke packets of the Clifford order of SL2O;
+files whose names end in .json are skipped. It is empty if there is no
+directory for SL2O.}
     dir := GetLMFDBGamma0HeckePacketDir(SL2O);
     dir_check := Pipe("test -d " * dir * " && echo yes || echo no", "");
     if dir_check[1..2] eq "no" then return {@ @}; end if;
@@ -3307,7 +3412,9 @@ end intrinsic;
 //#############################
 intrinsic WriteLMFDBGamma0HeckePacket(X::LMFDBGamma0HeckePacket: Overwrite := false)
 //#############################
-{Write X to DATA/hecke_gamma0_abelianization/<order>/<label>.}
+{Writes the Hecke packet X to its file (see GetLMFDBGamma0HeckePacketPath). If
+the file exists, it is replaced if Overwrite is true (default false) and
+appended to otherwise.}
     SetColumns(0);
     file := GetLMFDBGamma0HeckePacketPath(X);
     data := SaveLMFDBObject(X);
@@ -3319,9 +3426,17 @@ intrinsic CreateLMFDBGamma0HeckePacket(SL2O::GrpPSL2Cliff,
     gamma0_label::MonStgElt : HeckePrimeBound := 13,
     Primes := [Integers() | ], Timing := " ") -> LMFDBGamma0HeckePacket
 //###############################
-{Compute Hecke operators on the torsion-free abelianization of Gamma0(gamma0_label)
- using the stored-transversal fast path. The stored operators are rational
- matrices encoded as numerator/denominator pairs.}
+{The LMFDBGamma0HeckePacket of Hecke operators on the torsion-free
+abelianization of the stored subgroup Gamma_0 of SL2O with label gamma0_label,
+with their characteristic polynomials and common eigenspaces. The operator
+matrices are stored with rational entries, and the eigenvalues on each common
+eigenspace are expressed in the field they generate. The status is "split" if
+every common eigenspace has dimension 1. The operators T_p are computed for
+the primes p up to HeckePrimeBound (default 13) not dividing the
+pseudo-determinant of the defining element; if Primes (default []) is not
+empty, its primes are used instead and must be coprime to it. If Timing
+(default " ") is not " ", it is stored as the timing; otherwise the CPU times
+are recorded.}
     total_t := Cputime();
     setup_t := Cputime();
     order_label := gamma0_hecke_packet_order_from_label(gamma0_label);
@@ -3468,12 +3583,9 @@ end function;
 //########################
 intrinsic HeckeFieldPolyPrimitive(eigenvector::ModFldElt) -> SeqEnum
 //########################
-{Extract the primitive (non-polredabs-reduced) minimal polynomial of the
- number field generated by the Hecke eigenvalues, as an integer coefficient
- list [c_0, ..., c_n] for sum c_i x^i. Returns [0, 1] for rational eigenvalues.
- No canonicalization is applied; whatever MinimalPolynomial produces is returned.
- This is the primary overload: CommonEigenspaces over Q or a number field
- produces ModFldElt elements.}
+{The coefficients [c_0, ..., c_n] of the minimal polynomial over Q of the
+generator of the base field of the parent of eigenvector, or [0, 1] if that
+field is Q. The polynomial is not reduced or normalized.}
     R := BaseRing(Parent(eigenvector));
     if R cmpeq Rationals() then return [0, 1]; end if;
     f := MinimalPolynomial(R.1);
@@ -3483,9 +3595,7 @@ end intrinsic;
 //########################
 intrinsic HeckeFieldPolyPrimitive(eigenvector::ModTupFldElt) -> SeqEnum
 //########################
-{ModTupFldElt overload (CommonEigenspaces on hecke_matrix_tf output produces
- ModTupFld subspaces whose basis vectors have this type). Same semantics as
- the ModFldElt overload above; logic factored verbatim.}
+{"}
     R := BaseRing(Parent(eigenvector));
     if R cmpeq Rationals() then return [0, 1]; end if;
     f := MinimalPolynomial(R.1);
@@ -3498,14 +3608,12 @@ intrinsic AssignEigenformSuffixes(
     SL2O::GrpPSL2Cliff,
     subgroup_label::MonStgElt,
     eigenforms::SeqEnum) -> SeqEnum
-{Given the full set of computed eigenforms for one subgroup, sort lex by
- Hecke eigenvalue vector and assign suffixes atomically. Cusp forms receive
- suffixes a, b, c, ..., z, aa, ab, ... (bijective base-26, lex order on
- hecke_eigs). Eisenstein forms receive e1, e2, e3, ... (same lex order).
- Returns the eigenforms with label fields populated, cusp forms first.
- Each eigenform must have hecke_eigs (SeqEnum[SeqEnum[RngIntElt]]) and
- is_cuspidal (BoolElt) set before calling. SL2O is reserved for future
- validation and is currently unused.}
+{The sequence eigenforms with labels assigned, cusp forms first. The cusp forms
+(those with is_cuspidal true) are sorted lexicographically by their Hecke
+eigenvalues and labeled subgroup_label-a, subgroup_label-b, ...,
+subgroup_label-z, subgroup_label-aa, ...; the other forms are sorted in the
+same way and labeled subgroup_label-e1, subgroup_label-e2, .... Each form must
+have hecke_eigs and is_cuspidal assigned.}
     cusps       := [ef : ef in eigenforms | ef`is_cuspidal];
     eisensteins := [ef : ef in eigenforms | not ef`is_cuspidal];
 
@@ -3553,9 +3661,8 @@ end intrinsic;
 //########################
 intrinsic EigenformKind(ef::Any) -> MonStgElt
 //########################
-{Classify ef as "Q-line" or "K-conjugate" by inspecting hecke_field_poly.
- [0, 1] (= x, the rational minimal poly) is Q-line; any higher-degree poly
- is K-conjugate. Helper used by the Eisenstein filter and the audit script.}
+{"Q-line" if the Hecke field polynomial of the eigenform record ef is [0, 1],
+so that its eigenvalues are rational, and "K-conjugate" otherwise.}
     poly := ef`hecke_field_poly;
     if poly eq [Integers() | 0, 1] then
         return "Q-line";
@@ -3567,27 +3674,19 @@ end intrinsic;
 //########################
 intrinsic EigenformGoodPrimes(ef::Any, conductor::RngIntElt) -> SeqEnum
 //########################
-{Filter ef`hecke_primes to rational primes coprime to conductor.
- Conductor = level_norm * |disc(O)| for the eigenform's setting. Good primes
- are where Hecke operators are well-defined and Ramanujan-style bounds apply
- (plan §1.1, §4.2). Bad primes (dividing conductor) carry Atkin-Lehner /
- U_pi eigenvalues whose magnitudes follow a different rule and must be
- skipped by the predicate.}
+{The primes in the hecke_primes of the eigenform record ef that are coprime to
+conductor.}
     return [p : p in ef`hecke_primes | GCD(p, conductor) eq 1];
 end intrinsic;
 
 //########################
 intrinsic StoredTPNormSquared(ef::Any, prime_idx::RngIntElt) -> RngIntElt, BoolElt
 //########################
-{Return (|T(p)|^2 in Z, meaningful) where prime_idx is the position of the
- prime in ef@hecke_primes. For Q-line: T(p) is the stored integer, |T(p)|^2
- = T(p)^2. For K-conjugate: the only meaningful entry is the splitting
- prime (prime_idx = #hecke_primes); other positions are zero-padded
- placeholders (per #270 Phase 6.5, package-LMFDB.mag:1474-1475 comment) and
- the boolean flag returns false to tell the caller "no usable eigenvalue
- here, skip the bound test". For the meaningful K-conjugate entry, the
- absolute norm of the K-element a_pi back to Z is used as the |T(p)|^2
- quantity (i.e. product of |sigma(a_pi)|^2 over all complex embeddings sigma).}
+{The square of the stored Hecke eigenvalue of the eigenform record ef at the
+prime_idx-th prime of its hecke_primes, and true; or 0 and false if no
+eigenvalue is stored there. For a form whose eigenvalues are not rational,
+only the last prime has a stored eigenvalue a, and the first return value is
+the absolute value of the norm of a to Q.}
     eigs        := ef`hecke_eigs;
     kind        := EigenformKind(ef);
 
@@ -3620,18 +3719,10 @@ end intrinsic;
 //########################
 intrinsic RamanujanBoundSquaredOnStored(p::RngIntElt, order_label::MonStgElt) -> RngIntElt, BoolElt
 //########################
-{Return (|T(p)|^2 upper bound in Z, is_pinned) for the recommended predicate
- P1 (plan §3) applied to the stored T(p), as a function of the rational
- prime p's splitting type in the order's base imaginary quadratic field.
- Per plan §1.4:
-   inert    (p == 3 mod 4 in Z[i]):  |T(p)| <= 2p,     so |T(p)|^2 <= 4*p^2
-   split    (p == 1 mod 4 in Z[i]):  |T(p)| <= 4p,     so |T(p)|^2 <= 16*p^2
-   ramified (p == 2 in Z[i]):        |T(p)| <= 2*sqrt(p), so |T(p)|^2 <= 4*p
- Only pinned (is_pinned=true) for Bianchi (Gaussian Z[i], orders with
- label prefix "2.1."). For higher-n Clifford-Bianchi (Hurwitz "3.1_1.",
- quaternionic "2.2.", ...) the splitting-type-to-bound formula is open
- (plan §6.2). Returns (0, false) so the predicate defers to the
- Eisenstein-signature check, which is settings-agnostic.}
+{An upper bound for the square of a Hecke eigenvalue at the rational prime p,
+and true, if order_label begins with "2.1." (the Gaussian integers); otherwise
+0 and false. The bound is 4p if p = 2, 16p^2 if p is 1 modulo 4, and 4p^2
+otherwise.}
     if #order_label lt 4 or order_label[1..4] ne "2.1." then
         return 0, false;
     end if;
@@ -3651,19 +3742,13 @@ intrinsic MatchesEisensteinSignature(
     : RMax := 4
 ) -> Tup
 //########################
-{Sharp Eisenstein witness: for Q-line eigenforms, scan r in [1..r_max] for
- the divisor-sum pattern
-   T(p) = sigma_1(p^r) = 1 + p + p^2 + ... + p^r
- at every good prime. If any r matches at every good prime, return a tuple
- <true, r, signature_kind_string, good_primes>; else <false, 0, "", []>.
- Plan he-iywm.10 cohort-E fold-in: the Hurwitz-order entry .m64...t-a with
- (a_3,a_5,a_7,a_11)=(40,156,400,1464) is the regression target — at r=3
- these match sigma_1(p^3) at every prime in [3,5,7,11].
-
- Skipped for K-conjugate forms: only the splitting prime has a meaningful
- eigenvalue, which isn't enough data to detect a multi-prime pattern.
- Returns <false, 0, "", []> in that case, deferring entirely to the
- Ramanujan bound.}
+{A tuple <b, r, s, P> recording whether the eigenform record ef looks like an
+Eisenstein series, where P is the sequence of primes in its hecke_primes
+coprime to conductor. If for some r at most RMax (default 4) the stored
+eigenvalue at every p in P equals 1 + p + ... + p^r, then b is true, r is the
+least such r, and s is the string "sigma_1(p^r)" with r written out. Otherwise
+<false, 0, "", []> is returned, as it is if the eigenvalues of ef are not
+rational or P has fewer than two primes.}
     if EigenformKind(ef) ne "Q-line" then
         return <false, 0, "", [Integers() | ]>;
     end if;
@@ -3706,28 +3791,14 @@ intrinsic IsCuspFormCandidate(
     : OrderLabel := ""
 ) -> BoolElt
 //########################
-{Two-predicate write-time cuspidal-candidate filter (plan §3 P1 +
- §he-iywm.10 cohort-E fold-in):
-   is_cusp_form_candidate := ramanujan_bound_ok AND NOT matches_eisenstein_signature
-
- Returns true iff (a) at every good prime the stored |T(p)|^2 is at or
- below the splitting-type-dependent Ramanujan bound (plan §1.4 formulas;
- only pinned for Bianchi label-prefix "2.1.", deferred elsewhere — see
- ramanujan_bound_squared_on_stored docstring), AND (b) the form does NOT
- match a divisor-sum 1 + p + p^2 + ... + p^r pattern at every good prime
- for any r in [1..4] (matches_eisenstein_signature returns true).
-
- K-conjugate forms have most entries zero-padded (only the splitting prime
- has a meaningful eigenvalue; #270 Phase 6.5 lifting deferred), so the
- Ramanujan check only runs at the splitting prime; the Eisenstein-signature
- check is skipped entirely (insufficient data, see matches_eisenstein_signature
- docstring) and the predicate is effectively single-prime Ramanujan there.
-
- The audit / repair pass in magma/make/one-offs/filter-existing-eisenstein.mag
- applies this predicate to every record in DATA/cbmf_*_eigenforms/ to
- re-partition (cusp, Eisenstein) sets and re-run assign_eigenform_suffixes
- for label rewrites; an audit CSV records PASS/FAIL per (eigenform, predicate)
- with witness columns.}
+{True if and only if the eigenform record ef, of level conductor, passes two
+tests for being a cusp form: MatchesEisensteinSignature(ef, conductor) fails,
+and at every prime in its hecke_primes coprime to conductor the stored
+eigenvalue satisfies the bound of RamanujanBoundSquaredOnStored. The optional
+parameter OrderLabel (default "") is the label of the Clifford order, which
+determines whether the bound is applied; with the default only the first test
+is made. For a form whose eigenvalues are not rational, only the bound at the
+last prime is tested.}
 
     // Eisenstein-signature check (sharp; settings-agnostic; Q-line only).
     sig_tup := MatchesEisensteinSignature(ef, conductor);
@@ -3764,8 +3835,10 @@ end intrinsic;
 //#######################################
 intrinsic JsonifySNFsByDet(snfs_by_det::Assoc) -> SeqEnum
 //#######################################
-{Serialize O`snfs_by_det (Assoc pdet -> SeqEnum[AlgMatElt]) as
- [[pdet, [JsonifyMatrix(M), ...]], ...]. Order of pdets is ascending.}
+{The JSON encoding of snfs_by_det, an associative array from
+pseudo-determinants to sequences of matrices as returned by SNFsUpTo: a list
+of pairs [* d, L *], with d increasing and L the list of encodings of the
+matrices (see JsonifyMatrix).}
     ks := Sort([k : k in Keys(snfs_by_det)]);
     return [* [* k, [* JsonifyMatrix(M) : M in snfs_by_det[k] *] *] : k in ks *];
 end intrinsic;
@@ -3773,9 +3846,8 @@ end intrinsic;
 //#######################################
 intrinsic DejsonifySNFsByDet(cl_mag::AlgClff, json::SeqEnum) -> Assoc
 //#######################################
-{Inverse of jsonify_snfs_by_det. Returns Assoc pdet -> SeqEnum[AlgMatElt].
- Note: dejsonify_matrix returns a GrpMatElt; we coerce to AlgMatElt via the
- matrix algebra so callers (e.g. get_gamma0_label) get the type they expect.}
+{The associative array encoded by json (see JsonifySNFsByDet), with matrices in
+the 2 by 2 matrix algebra over cl_mag.}
     M2 := MatrixAlgebra(cl_mag, 2);
     A := AssociativeArray();
     for entry in json do
@@ -3789,9 +3861,9 @@ end intrinsic;
 //#######################################
 intrinsic JsonifySNFCollisions(coll::Assoc) -> SeqEnum
 //#######################################
-{Serialize O`snf_collisions (Assoc D -> SeqEnum<6-tup of AlgMatElt>) as
- [[JsonifyMatrix(D), [[m1,m2,m3,m4,m5,m6], ...]], ...]. Six-tuple shape per
- snfs_up_to spec: <D_alpha, L_alpha, D_beta, L_beta, L1, L2>.}
+{The JSON encoding of coll, an associative array from matrices to sequences of
+6-tuples of matrices as returned by SNFsUpTo: a list of pairs [* D, C *],
+where D encodes a key and C lists the encodings of its tuples.}
     out := [* *];
     for D in Keys(coll) do
         cands := [* [* JsonifyMatrix(tup[i]) : i in [1..6] *] : tup in coll[D] *];
@@ -3803,10 +3875,8 @@ end intrinsic;
 //#######################################
 intrinsic DejsonifySNFCollisions(cl_mag::AlgClff, json::SeqEnum) -> Assoc
 //#######################################
-{Inverse of jsonify_snf_collisions. Returns Assoc D -> SeqEnum<6-tup of AlgMatElt>.
- Six-tuples are returned as Magma <a,b,c,d,e,f> tuples (Tup type), matching the
- shape produced by snfs_up_to. dejsonify_matrix returns GrpMatElt; coerce to
- AlgMatElt so callers see the same type they would from a live snfs_up_to.}
+{The associative array encoded by json (see JsonifySNFCollisions), with
+matrices in the 2 by 2 matrix algebra over cl_mag and the 6-tuples as tuples.}
     M2 := MatrixAlgebra(cl_mag, 2);
     A := AssociativeArray();
     for entry in json do
@@ -3824,7 +3894,7 @@ end intrinsic;
 //#################################
 intrinsic Print(X::LMFDBOrderSnfs)
 //#################################
-{Print LMFDBOrderSnfs}
+{Prints X.}
     printf "LMFDBOrderSnfs %o:\n", Get(X, "label");
     printf "  pdet_max %o\n", Get(X, "pdet_max");
     snfs := Get(X, "snfs_by_det");
@@ -3840,14 +3910,15 @@ end intrinsic;
 //#####################################
 intrinsic 'eq'(X1::LMFDBOrderSnfs, X2::LMFDBOrderSnfs) -> BoolElt
 //#####################################
-{Equality by (label, pdet_max).}
+{True if and only if X1 and X2 have the same label and pdet_max.}
     return X1`label eq X2`label and X1`pdet_max eq X2`pdet_max;
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBOrderSNFsPath(order_label::MonStgElt) -> MonStgElt
 //###############################
-{Path: DATA/order_snfs/<order_label>}
+{The path order_snfs/order_label in the data folder of the file storing the
+Smith normal form record of the Clifford order with label order_label.}
     SetColumns(0);
     Folder := GetDataFolder();
     return Sprintf("%oorder_snfs/%o", Folder, order_label);
@@ -3856,31 +3927,32 @@ end intrinsic;
 //###############################
 intrinsic GetLMFDBOrderSNFsPath(O::CliffOrd) -> MonStgElt
 //###############################
-{Path for the SNF cache file for the given order.}
+{The path of the file storing the Smith normal form record of the Clifford
+order O.}
     return GetLMFDBOrderSNFsPath(GetLabel(O));
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBOrderSNFsPath(SL2O::GrpPSL2Cliff) -> MonStgElt
 //###############################
-{Path for the SNF cache file for SL2O's underlying order.}
+{The path of the file storing the Smith normal form record of the Clifford
+order of SL2O.}
     return GetLMFDBOrderSNFsPath(GetLabel(GetCliffordOrder(SL2O)));
 end intrinsic;
 
 //###############################
 intrinsic GetLMFDBOrderSNFsPath(X::LMFDBOrderSnfs) -> MonStgElt
 //###############################
-{Path: DATA/order_snfs/<X`label>.}
+{The path of the file storing the Smith normal form record X.}
     return GetLMFDBOrderSNFsPath(X`label);
 end intrinsic;
 
 //####################
 intrinsic LoadLMFDBOrderSNFs(line::MonStgElt: Sep:="|") -> LMFDBOrderSnfs
 //####################
-{Deserialize one pipe-delimited line into an LMFDBOrderSnfs. Values are still
- in their JSON-array form for snfs_by_det / snf_collisions; call
- dejsonify_snfs_by_det + dejsonify_snf_collisions (or attach_lmfdb_order_snfs)
- to reconstruct the AssocArrays with real AlgMatElt entries.}
+{The LMFDBOrderSnfs record encoded by line, whose fields are separated by Sep
+(default "|"). The attributes snfs_by_det and snf_collisions are left in JSON
+form; AttachLMFDBOrderSNFs decodes them.}
     attrs := LMFDBOrderSnfs_ATTRS;
     data  := Split(line, Sep: IncludeEmpty := true);
     error if #data ne #attrs,
@@ -3897,7 +3969,8 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBOrderSNFs(fname::MonStgElt) -> LMFDBOrderSnfs
 //###########################
-{Read one LMFDBOrderSnfs from a single-line file.}
+{The Smith normal form record stored in the file fname, which must contain
+exactly one line.}
     lines := [H : H in Split(Read(fname), "\n") | #H gt 0];
     assert #lines eq 1;
     return LoadLMFDBOrderSNFs(lines[1]);
@@ -3906,14 +3979,16 @@ end intrinsic;
 //###########################
 intrinsic ReadLMFDBOrderSNFs(O::CliffOrd) -> LMFDBOrderSnfs
 //###########################
-{Read the LMFDBOrderSnfs record for this order, if present.}
+{The stored Smith normal form record of the Clifford order O, which must exist.}
     return ReadLMFDBOrderSNFs(GetLMFDBOrderSNFsPath(O));
 end intrinsic;
 
 //#############################
 intrinsic WriteLMFDBOrderSNFs(X::LMFDBOrderSnfs: Overwrite := false)
 //#############################
-{Write X to DATA/order_snfs/<label>. Uses print_file (atomic per #276 pattern).}
+{Writes the Smith normal form record X to its file (see GetLMFDBOrderSNFsPath).
+If the file exists, it is replaced if Overwrite is true (default false) and
+appended to otherwise.}
     SetColumns(0);
     file := GetLMFDBOrderSNFsPath(X);
     data := SaveLMFDBObject(X);
@@ -3924,9 +3999,9 @@ end intrinsic;
 intrinsic CreateLMFDBOrderSNFs(O::CliffOrd, pdet_max::RngIntElt
                                  : Timing := " ") -> LMFDBOrderSnfs
 //###############################
-{Compute SNFsUpTo(O, pdet_max) and wrap into an LMFDBOrderSnfs. Stored fields
- carry jsonified forms of snfs_by_det / snf_collisions (so the resulting object
- round-trips through write_lmfdb_order_snfs / read_lmfdb_order_snfs unchanged).}
+{The LMFDBOrderSnfs record of the Smith normal forms over the Clifford order O
+up to pseudo-determinant pdet_max, as computed by SNFsUpTo, with snfs_by_det
+and snf_collisions in JSON form. Timing (default " ") is stored as its timing.}
     snfs_by_det, snf_collisions := SNFsUpTo(O, pdet_max);
     X := New(LMFDBOrderSnfs);
     X`label          := GetLabel(O);
@@ -3940,8 +4015,8 @@ end intrinsic;
 //###############################
 intrinsic AttachLMFDBOrderSNFs(O::CliffOrd, X::LMFDBOrderSnfs)
 //###############################
-{Populate O`snfs_by_det and O`snf_collisions from a loaded LMFDBOrderSnfs
- record. Idempotent — overwrites any existing AssocArrays.}
+{Sets the attributes snfs_by_det and snf_collisions of the Clifford order O
+from the record X, replacing any existing values.}
     cl     := GetCliffordAlgebra(O);
     cl_mag := GetAlgebra(cl);
     O`snfs_by_det    := DejsonifySNFsByDet(cl_mag, X`snfs_by_det);

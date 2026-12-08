@@ -25,7 +25,10 @@ end function;
 //########################
 intrinsic GetCongruenceTest(O::CliffOrd,p::RngIntElt)->.,. //user functions but I forget the type
 //########################
-{}
+{A function f and the reduction map modulo p for 2 by 2 matrices over the
+Clifford order O. For matrices x and y over O, f(x, y) is true if and only if x
+and x*y have the same reduction modulo p; when y is the inverse of x, this means
+that x is congruent to the identity modulo p.}
     O_ass,ass_map:=AssociativeAlgebra(O);
     //O_assp,ass_mapp:=AssociativeAlgebra(O,p);
     O_mat,mat_map:=MatrixAlgebra(O_ass);
@@ -57,7 +60,7 @@ end intrinsic;
 //############################
 intrinsic GivesRelation(elt3::.,elt3_inv::. : Verbose:=false)->BoolElt
 //############################
-{}
+{True if and only if elt3*elt3_inv equals elt3.}
     //---printing---
     if Verbose then
         printf "entering gives_relation...\n";
@@ -70,7 +73,9 @@ end intrinsic;
 //###########################
 intrinsic GetGamma0Test(O::CliffOrd,alpha::AlgMatElt)-> UserProgram //user function
 //###########################
-{}
+{A function f such that, for a 2 by 2 matrix x over the Clifford algebra of the
+order O, f(x, y) is true if and only if alpha^-1*x*alpha has entries in O. The
+second argument y of f is not used.}
     O_mag:=GetMagmaOrder(O);
     M2O:=MatrixRing(O_mag,2);
     
@@ -92,7 +97,7 @@ end intrinsic;
 //########################
 intrinsic EvaluateRelation(eltseq::SeqEnum,rel::SeqEnum) -> . //element of some group
 //########################
-{}
+{The product eltseq[i_1]*...*eltseq[i_r], where rel = [i_1, ..., i_r].}
 /*
     INPUT:
         --eltseq, a nonempty sequence of elements which can be multiplied
@@ -107,7 +112,9 @@ end intrinsic;
 //########################
 intrinsic InverseSequence(mygens::SeqEnum,seq::SeqEnum,myinverse::. : Verbose:=false)->SeqEnum //the dot is a user defined function
 //########################
-{}
+{The word for the inverse of the word seq in mygens: the sequence of indices in
+mygens of the inverses myinverse[x], for the elements x = mygens[i] with i
+running through seq in reverse order.}
     //---printing---
     if Verbose then
         printf "inverting sequence... \n mygens=%o \n,seq=%o \n ",mygens,seq;
@@ -134,11 +141,8 @@ end intrinsic;
 //########################
 intrinsic GetTrivialRelations(gens::Setq,inverse::Setq)->SeqEnum
 //########################
-{
-
-Assume that it has an element and its inverse.
-
-}
+{The sequence of relations [i, inverse[i]], for i from 1 to #gens, where
+inverse[i] is the index in gens of the inverse of gens[i].}
     triv_rels:=[];
     for g in gens do
         i:=Index(gens,g);
@@ -151,7 +155,8 @@ end intrinsic;
 //###########################
 intrinsic RandomSubset(S::SetCart,k::RngIntElt) -> SetEnum
 //###########################
-{Random subset of a cartesian product}
+{A random subset of size k of the Cartesian product S. The integer k must lie
+between 0 and #S.}
   error if k lt 0, "subsets of negative size not allowed";
   error if k gt #S, "size of subset cannot be greater than size of set";
   s := {};
@@ -176,7 +181,13 @@ end intrinsic;
 //################################
 intrinsic GetRelationsWrong(elts::Setq,inv_seq::Setq,membership_test::UserProgram : Len:=10,NumRels:=1000,BatchSize := 1000)->SeqEnum
 //################################
-{Look for relations}
+{A sequence of words in elts, each a sequence of indices into elts, whose
+products lie in the subgroup H defined by membership_test. Same as GetRelations,
+except that the random words only contain elements of elts outside H and pairs
+of consecutive elements whose product lies outside H; since H need not be
+normal, this can miss relations.
+The optional parameters Len (default 10), NumRels (default 1000) and BatchSize
+(default 1000) are as in GetRelations.}
 /*
     EXAMPLE:
         sn := SymmetricGroup(5);
@@ -280,7 +291,15 @@ end intrinsic;
 //################################
 intrinsic GetRelations(elts::Setq,inv_seq::Setq,membership_test::UserProgram : Len:=10,NumRels:=1000,BatchSize := 1000)->SeqEnum
 //################################
-{Look for relations}
+{A sequence of words in elts, each a sequence of indices into elts, whose
+products lie in the subgroup H defined by membership_test. Here inv_seq[i] is
+the index in elts of the inverse of elts[i], and membership_test(x, y), where y
+is the inverse of x, must be true if and only if x lies in H. The words of
+length at most 2 with product in H are included; longer relations u*v^-1 are
+found by comparing random words u and v without cancellation.
+The optional parameter Len (default 10) is the maximal length of the random
+words. At most BatchSize (default 1000) words of each length are tried, and the
+search stops after NumRels (default 1000) relations are found.}
 /*
     EXAMPLE:
         sn := SymmetricGroup(5);
@@ -360,7 +379,10 @@ end intrinsic;
 //#####################
 intrinsic GetRelationsEasy(mat_gens::SeqEnum[AlgMatElt] : Len:=10,NumRels:=1000,BatchSize := 1000)->SeqEnum
 //#####################
-{}
+{Relations among the matrices of mat_gens modulo scalars, and the indexed set of
+the matrices of mat_gens and their inverses into which the relations index. The
+relations are found by GetRelations with Len 10, NumRels 1000 and BatchSize
+1000, and include the trivial relations from GetTrivialRelations.}
     gens:={@ g : g in mat_gens @} join {@ g^-1 : g in mat_gens @};
     inverse:={@ Index(gens, g^(-1)) : g in gens @};
     membership_test:=func<x,y| IsScalar(x) >;
@@ -377,7 +399,13 @@ end intrinsic;
 //########################
 intrinsic GetRelationsOld(elts::SeqEnum,myinverse::Assoc,membership_test::. : Len:=10,NumRels:=10,BatchSize:=1000, Verbose:=false)->SeqEnum
 //########################
-{}
+{An associative array of relations among the elements of elts. Each relation is
+a word u*v^-1, for distinct random words u, v of indices into elts, such that
+membership_test(x, y) is true, where x is the product of u*v^-1 and y that of
+v*u^-1; the key is x and the value the sequence of such words. Here myinverse[e]
+is the inverse of e for each element e of elts.
+The optional parameter BatchSize (default 1000) is the number of random words,
+and the search stops after NumRels (default 10) relations are found.}
 /*
     INPUT:
   

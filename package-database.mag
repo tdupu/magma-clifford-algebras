@@ -206,10 +206,11 @@ end function;
 //##########################
 intrinsic OpenDB(dbname::MonStgElt : Host := "", Port := 0, User := "", Password := "", ScriptPath := "") -> DB0
 //##########################
-{Open a database handle for the given dbname.
-Connection parameters (host, port, user, password) are read from environment
-variables by db_rw.py; they are stored on the handle for reference only.
-If script_path is empty, defaults to GetLMFDBRootFolder() * "/magma/python/db_rw.py".}
+{A handle for the PostgreSQL database named dbname. Each operation on the
+handle runs the Python script db_rw.py, which reads the host, port, user and
+password from environment variables. The optional parameter ScriptPath
+(default "") gives the path of that script; if it is empty, the file
+python/db_rw.py under GetLMFDBRootFolder() is used.}
     db := New(DB0);
     db`dbname := dbname;
     db`host := Host;
@@ -229,7 +230,7 @@ end intrinsic;
 //##########################
 intrinsic Print(db::DB0)
 //##########################
-{Print connection parameters for this DB0 handle.}
+{Prints db.}
     printf "DB0(\n";
     printf "  dbname      = %o\n", db`dbname;
     printf "  script_path = %o\n", db`script_path;
@@ -248,12 +249,17 @@ end intrinsic;
 //##########################
 intrinsic Search(db::DB0, table::MonStgElt, query::Assoc : OutputAttr := [], Limit := 0, Offset := 0, Sorted := "") -> SeqEnum
 //##########################
-{Search the table for rows matching query (an AssociativeArray of col->value pairs).
-Returns a SeqEnum of AssociativeArrays, one per matching row.
-output_attr: list of column names to return (empty = all columns).
-limit: max rows (0 = no limit).
-offset: row offset (0 = no offset).
-sort: column name to sort by (empty = no sort).}
+{The sequence of rows of the table lmfdb.table in the database db that match
+query, each row given as an associative array from column names to values.
+The keys of query are column names; a row matches if, for each key, the column
+equals the given value or, when the value is an associative array of
+operators ("$gt", "$gte", "$lt", "$lte", "$ne", "$in", "$contains",
+"$exists"), satisfies each of them. An empty query matches every row.
+The optional parameter OutputAttr (default []) is the sequence of columns to
+return; if it is empty, all columns are returned. If Limit (default 0) is
+positive, at most Limit rows are returned. If Offset (default 0) is positive,
+that many rows are skipped first. If Sorted (default "") is nonempty, the rows
+are ordered by the column Sorted.}
     filter_file := write_filter_file(query);
     cols_file := write_cols_file(OutputAttr);
 
@@ -281,7 +287,12 @@ end intrinsic;
 //##########################
 intrinsic Lucky(db::DB0, table::MonStgElt, query::Assoc : OutputAttr := [], Sorted := "") -> Assoc
 //##########################
-{Return the first row matching query, or an empty AssociativeArray if none found.}
+{The first row of the table lmfdb.table in the database db that matches
+query, as an associative array, or an empty associative array if no row
+matches. The format of query is as for Search. The optional parameter
+OutputAttr (default []) is the sequence of columns to return; if it is empty,
+all columns are returned. If Sorted (default "") is nonempty, the rows are
+ordered by the column Sorted before the first is taken.}
     filter_file := write_filter_file(query);
     cols_file := write_cols_file(OutputAttr);
 
@@ -307,7 +318,11 @@ end intrinsic;
 //##########################
 intrinsic LookUp(db::DB0, table::MonStgElt, label::MonStgElt : OutputAttr := [], LabelCol := "label") -> Assoc
 //##########################
-{Look up a single row by its label. Returns AssociativeArray (empty if not found).}
+{The row of the table lmfdb.table in the database db whose label is label, as
+an associative array, or an empty associative array if there is none.
+The optional parameter LabelCol (default "label") is the name of the label
+column. The optional parameter OutputAttr (default []) is the sequence of
+columns to return; if it is empty, all columns are returned.}
     cols_file := write_cols_file(OutputAttr);
 
     extra := table * " " * label * " " * cols_file * " --label-col " * LabelCol;
@@ -328,7 +343,8 @@ end intrinsic;
 //##########################
 intrinsic Exists(db::DB0, table::MonStgElt, query::Assoc) -> BoolElt
 //##########################
-{Return true if any row in table matches query.}
+{True if and only if some row of the table lmfdb.table in the database db
+matches query. The format of query is as for Search.}
     filter_file := write_filter_file(query);
 
     extra := table * " " * filter_file;
@@ -348,7 +364,8 @@ end intrinsic;
 //##########################
 intrinsic Count(db::DB0, table::MonStgElt, query::Assoc) -> RngIntElt
 //##########################
-{Count rows in table matching query.}
+{The number of rows of the table lmfdb.table in the database db that match
+query. The format of query is as for Search.}
     filter_file := write_filter_file(query);
 
     extra := table * " " * filter_file;
@@ -367,7 +384,11 @@ end intrinsic;
 //##########################
 intrinsic Random(db::DB0, table::MonStgElt, query::Assoc : OutputAttr := []) -> Assoc
 //##########################
-{Return a random row matching query, or an empty AssociativeArray if none found.}
+{A random row of the table lmfdb.table in the database db that matches query,
+as an associative array, or an empty associative array if no row matches.
+The format of query is as for Search. The optional parameter OutputAttr
+(default []) is the sequence of columns to return; if it is empty, all
+columns are returned.}
     filter_file := write_filter_file(query);
     cols_file := write_cols_file(OutputAttr);
 
@@ -390,7 +411,10 @@ end intrinsic;
 //##########################
 intrinsic Max(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> Any
 //##########################
-{Return the maximum value of col in table matching query. Returns None() if result is null.}
+{The maximum value of the column col over the rows of the table lmfdb.table in
+the database db, or None() if there is no such value. The optional parameter
+Query (default the empty associative array) restricts to the rows matching
+it, in the format described for Search.}
     filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
@@ -412,7 +436,10 @@ end intrinsic;
 //##########################
 intrinsic Min(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> Any
 //##########################
-{Return the minimum value of col in table matching query. Returns None() if result is null.}
+{The minimum value of the column col over the rows of the table lmfdb.table in
+the database db, or None() if there is no such value. The optional parameter
+Query (default the empty associative array) restricts to the rows matching
+it, in the format described for Search.}
     filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
@@ -434,7 +461,10 @@ end intrinsic;
 //##########################
 intrinsic Sum(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> Any
 //##########################
-{Return the sum of col in table matching query. Returns None() if result is null.}
+{The sum of the column col over the rows of the table lmfdb.table in the
+database db, or None() if there is no such value. The optional parameter
+Query (default the empty associative array) restricts to the rows matching
+it, in the format described for Search.}
     filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
@@ -456,7 +486,10 @@ end intrinsic;
 //##########################
 intrinsic Distinct(db::DB0, table::MonStgElt, col::MonStgElt : Query := AssociativeArray()) -> SeqEnum
 //##########################
-{Return the distinct values of col in table matching query, as a SeqEnum.}
+{The sorted sequence of distinct values of the column col over the rows of the
+table lmfdb.table in the database db. The optional parameter Query (default
+the empty associative array) restricts to the rows matching it, in the format
+described for Search.}
     filter_file := write_filter_file(Query);
 
     extra := table * " " * col * " " * filter_file;
@@ -475,8 +508,12 @@ end intrinsic;
 //##########################
 intrinsic Add(db::DB0, table::MonStgElt, records::SeqEnum : Overwrite := false, LabelCol := "label")
 //##########################
-{Insert records (a SeqEnum of AssociativeArrays) into table.
-If overwrite is true, upsert on label_col conflict. Otherwise error on duplicates.}
+{Inserts records into the table lmfdb.table in the database db. Each element
+of records is an associative array from column names to values, and all must
+have the same keys. The optional parameter LabelCol (default "label") is the
+name of the label column. If Overwrite is true (default false), a row whose
+label is already present is replaced; otherwise an error is signaled if any
+label is already present, and nothing is inserted.}
     if #records eq 0 then return; end if;
 
     tmpfile := write_tmp_jsonl(records);
@@ -497,8 +534,10 @@ end intrinsic;
 //##########################
 intrinsic Update(db::DB0, table::MonStgElt, query::Assoc, changes::Assoc)
 //##########################
-{Update rows in table matching query with the key-value pairs in changes.
-query must be non-empty to prevent accidental full-table updates.}
+{Sets, in each row of the table lmfdb.table in the database db that matches
+query, every column that is a key of changes to the corresponding value.
+The format of query is as for Search. Both query and changes must be
+nonempty.}
     error if #Keys(query) eq 0,
         "Update requires non-empty query to prevent full-table update";
     error if #Keys(changes) eq 0,
@@ -519,8 +558,8 @@ end intrinsic;
 //##########################
 intrinsic Delete(db::DB0, table::MonStgElt, query::Assoc)
 //##########################
-{Delete rows in table matching query.
-query must be non-empty to prevent accidental full-table deletion.}
+{Deletes the rows of the table lmfdb.table in the database db that match
+query. The format of query is as for Search; query must be nonempty.}
     error if #Keys(query) eq 0,
         "Delete requires non-empty query to prevent full-table deletion";
 
@@ -537,7 +576,8 @@ end intrinsic;
 //##########################
 intrinsic TableNames(db::DB0) -> SeqEnum
 //##########################
-{Return a SeqEnum of table names in the lmfdb schema.}
+{The sorted sequence of names of the tables in the schema lmfdb of the
+database db.}
     cmd := build_cmd(db, "tables", "");
     output := Pipe(cmd, "");
     _ := check_error(output);
@@ -550,7 +590,8 @@ end intrinsic;
 //##########################
 intrinsic ColumnNames(db::DB0, table::MonStgElt) -> SeqEnum
 //##########################
-{Return a SeqEnum of column names for the given table.}
+{The sequence of column names of the table lmfdb.table in the database db, in
+column order.}
     cmd := build_cmd(db, "columns", table);
     output := Pipe(cmd, "");
     _ := check_error(output);
@@ -561,16 +602,15 @@ end intrinsic;
 //##########################
 intrinsic MagmaColToPGType(col::MonStgElt) -> MonStgElt
 //##########################
-{Return the PostgreSQL column type for a Magma attribute name.
-Delegates to magma_col_pg_type from package-IO.mag.}
+{Same as MagmaColPGType(col).}
     return MagmaColPGType(col);
 end intrinsic;
 
 //##########################
 intrinsic AddColumn(db::DB0, table::MonStgElt, col::MonStgElt)
 //##########################
-{Add a nullable column to lmfdb.<table> if it does not already exist.
-The PostgreSQL type is inferred from the column name via MagmaColToPGType.}
+{Adds a nullable column named col to the table lmfdb.table in the database db,
+unless it already exists. Its PostgreSQL type is MagmaColToPGType(col).}
     dtype := MagmaColToPGType(col);
     Execute(db,
         Sprintf("ALTER TABLE lmfdb.%o ADD COLUMN IF NOT EXISTS \"%o\" %o",
@@ -580,7 +620,8 @@ end intrinsic;
 //##########################
 intrinsic DropColumn(db::DB0, table::MonStgElt, col::MonStgElt)
 //##########################
-{Drop a column from lmfdb.<table> if it exists.}
+{Removes the column col from the table lmfdb.table in the database db, if it
+exists.}
     Execute(db,
         Sprintf("ALTER TABLE lmfdb.%o DROP COLUMN IF EXISTS \"%o\"", table, col));
 end intrinsic;
@@ -588,10 +629,10 @@ end intrinsic;
 //##########################
 intrinsic SyncSchema(db::DB0, typename::MonStgElt)
 //##########################
-{Compare the expected columns for typename (from its *_ATTRS list) against the
-live database table and add any missing columns. Reports what was added.
-typename must be one of: LMFDBCliffOrd, LMFDBGrpSL2Cliff,
-LMFDBGrpSL2CliffGamma0, LMFDBPSL2GrpCliffSub.}
+{Adds to the database table for the LMFDB type typename every attribute in
+GetTypenameAttrs(typename) that is not yet a column, and prints the columns
+added. typename must be one of "LMFDBCliffOrd", "LMFDBGrpSL2Cliff",
+"LMFDBGrpSL2CliffGamma0" and "LMFDBPSL2GrpCliffSub".}
     table := typename_to_table(typename);
 
     expected := GetTypenameAttrs(typename);
@@ -618,8 +659,9 @@ end intrinsic;
 //##########################
 intrinsic SyncSchema(db::DB0)
 //##########################
-{Sync all four LMFDB tables against their current *_ATTRS lists.
-Adds any columns that are in the Magma schema but missing from the live DB.}
+{Applies SyncSchema(db, typename) for each of the four LMFDB types
+"LMFDBCliffOrd", "LMFDBGrpSL2Cliff", "LMFDBGrpSL2CliffGamma0" and
+"LMFDBPSL2GrpCliffSub".}
     for typename in ["LMFDBCliffOrd", "LMFDBGrpSL2Cliff",
                      "LMFDBGrpSL2CliffGamma0", "LMFDBPSL2GrpCliffSub"] do
         SyncSchema(db, typename);
@@ -629,9 +671,8 @@ end intrinsic;
 //##########################
 intrinsic Execute(db::DB0, sql::MonStgElt)
 //##########################
-{Execute a DDL or DML statement against the database and commit.
-Useful for schema migrations: ALTER TABLE, CREATE INDEX, etc.
-The SQL is written to a temp file to avoid shell quoting issues.}
+{Executes the SQL statement sql, such as ALTER TABLE or CREATE INDEX, on the
+database db and makes its changes permanent.}
     tmp := Sprintf("/tmp/db_exec_%o.sql", Random(10^9));
     System("touch " * tmp);
     PrintFile(tmp, sql);
@@ -663,8 +704,11 @@ end function;
 //##########################
 intrinsic SearchLMFDB(db::DB0, typename::MonStgElt, query::Assoc : OutputAttr := [], Limit := 0) -> SeqEnum
 //##########################
-{Search the table for typename, returning a SeqEnum of LMFDB wrapper objects.
-Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
+{The sequence of objects of the LMFDB type typename stored in the database db
+that match query. The format of query is as for Search. typename must be one
+of "LMFDBCliffOrd", "LMFDBGrpSL2Cliff", "LMFDBGrpSL2CliffGamma0" and
+"LMFDBPSL2GrpCliffSub". If Limit (default 0) is positive, at most Limit
+objects are returned.}
     filter_file := write_filter_file(query);
     lines := db_run_lmfdb(db, typename, filter_file, Limit);
     if filter_file ne "-" then System("rm -f " * filter_file); end if;
@@ -674,8 +718,9 @@ end intrinsic;
 //##########################
 intrinsic LuckyLMFDB(db::DB0, typename::MonStgElt, query::Assoc : OutputAttr := []) -> .
 //##########################
-{Return the first LMFDB object matching query, or an empty AssociativeArray if none found.
-Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
+{The first object of the LMFDB type typename stored in the database db that
+matches query, or an empty associative array if none matches. The format of
+query is as for Search.}
     filter_file := write_filter_file(query);
     lines := db_run_lmfdb(db, typename, filter_file, 1);
     if filter_file ne "-" then System("rm -f " * filter_file); end if;
@@ -686,8 +731,8 @@ end intrinsic;
 //##########################
 intrinsic LookUpLMFDB(db::DB0, typename::MonStgElt, label::MonStgElt : OutputAttr := []) -> .
 //##########################
-{Look up a single LMFDB object by label. Returns empty AssociativeArray if not found.
-Uses lmfdb_pipe for type-correct deserialization (avoids LoadJsonb boolean bug).}
+{The object of the LMFDB type typename stored in the database db whose label
+is label, or an empty associative array if there is none.}
     q := AssociativeArray(); q["label"] := label;
     filter_file := write_filter_file(q);
     lines := db_run_lmfdb(db, typename, filter_file, 1);
@@ -699,8 +744,10 @@ end intrinsic;
 //##########################
 intrinsic AddLMFDB(db::DB0, typename::MonStgElt, objects::SeqEnum : Overwrite := false)
 //##########################
-{Insert LMFDB objects into the database table for typename.
-Each object must have a non-None label attribute.}
+{Inserts the objects of the LMFDB type typename in the sequence objects into
+the corresponding table of the database db. Each object must have its label
+set. If Overwrite is true (default false), a row with the same label is
+replaced; otherwise an error is signaled if any label is already present.}
     table := typename_to_table(typename);
     for X in objects do
         error if Type(Get(X, "label")) eq NoneType,
@@ -713,9 +760,12 @@ end intrinsic;
 //##########################
 intrinsic PrintToTextfile(db::DB0, table::MonStgElt : DumpPath := "", Query := AssociativeArray())
 //##########################
-{Export rows from the database table to DATA/ flat files.
-Uses lmfdb_pipe for type-correct deserialization, then write_textfile.
-If dump_path is non-empty, uses it as the base directory instead of the default.}
+{Writes each row of the table lmfdb.table in the database db to its text file,
+using WriteTextfile. table must be one of "clifford_orders", "clifford_sl2",
+"clifford_gamma0" and "clifford_subgroups". The optional parameter Query
+(default the empty associative array) restricts to the rows matching it, in
+the format described for Search. If DumpPath (default "") is nonempty, it is
+used as the data folder in place of GetDataFolder().}
     typename := table_to_typename(table);
     filter_file := write_filter_file(Query);
     lines := db_run_lmfdb(db, typename, filter_file, 0);

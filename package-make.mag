@@ -73,8 +73,9 @@ SQUARES_DIM5 := [];
 //#############################
 intrinsic KnownEuclideanSquares(n::RngIntElt) -> SeqEnum
 //#############################
-{The known squares sequences sq with n generators such that CliffAlgebra(Q, sq)
-has a norm-Euclidean *-invariant maximal order (the list SQUARES_DIM<n>).}
+{The known sequences sq of length n such that CliffAlgebra(Q, sq) has a
+norm-Euclidean star-invariant maximal order. For n greater than 5 the
+sequence is empty.}
     require n ge 1: "n must be at least 1";
     lists := [SQUARES_DIM1, SQUARES_DIM2, SQUARES_DIM3, SQUARES_DIM4, SQUARES_DIM5];
     return n le #lists select lists[n] else [];
@@ -83,9 +84,9 @@ end intrinsic;
 //#############################
 intrinsic KnownNonStarEuclideanSquares(n::RngIntElt) -> SeqEnum
 //#############################
-{The known squares sequences sq with n generators such that CliffAlgebra(Q, sq)
-has norm-Euclidean maximal orders but none of them is *-invariant (the list
-SQUARES_NOT_STAR_DIM<n>).}
+{The known sequences sq of length n such that CliffAlgebra(Q, sq) has
+norm-Euclidean maximal orders but none that is star-invariant. Only n = 2
+and n = 3 give a nonempty sequence.}
     require n ge 1: "n must be at least 1";
     case n:
         when 2: return SQUARES_NOT_STAR_DIM2;
@@ -116,9 +117,9 @@ end function;
 //#############################
 intrinsic CandidateSquares(k::RngIntElt, max_prod::RngIntElt) -> SeqEnum
 //#############################
-{Generate all tuples of length k of negative squarefree integers, non-decreasing
-in absolute value, whose product of absolute values is at most max_prod.
-Repeated entries (e.g. [-1,-1]) are allowed.}
+{The sequences of length k of negative squarefree integers, nondecreasing in
+absolute value, whose absolute values have product at most max_prod.
+Repeated entries are allowed.}
     require k ge 1 : "k must be at least 1";
     require max_prod ge 1 : "max_prod must be at least 1";
     return cand_rec(k, max_prod, 1);
@@ -131,14 +132,12 @@ end intrinsic;
 //#############################
 intrinsic MakeLMFDBOrders(squares_list::SeqEnum : DoOver := false, SkipOver := true)
 //#############################
-{For each tuple of squares, compute maximal orders and write those that are
-norm-Euclidean and star-invariant to DATA/orders/.
-
-skip_over (default true): skip the entire algebra if any order file for it already
-    exists. Set to false to recompute the algebra regardless (e.g. when switching
-    from p-maximal to truly maximal orders).
-do_over (default false): when writing each order file, overwrite if it already
-    exists. Ignored when skip_over is true and a file is found.}
+{Computes the maximal orders of CliffAlgebra(Q, sq) for each sequence sq in
+squares_list and writes those that are norm-Euclidean and star-invariant to
+DATA/orders/ in the LMFDB root folder. If DoOver is true (default false),
+existing order files are overwritten; otherwise they are kept. If SkipOver is
+true (default true) and DoOver is false, an algebra is skipped when an order
+file for it already exists.}
     for sq in squares_list do
         cl := CliffAlgebra(Q, sq);
         if SkipOver and not DoOver then
@@ -169,14 +168,11 @@ end intrinsic;
 intrinsic MakeLMFDBOrdersAll( : DoOver := false, UseCandidate := false,
     MaxDim := 3, MaxProd := 150)
 //#############################
-{Compute and store norm-Euclidean star-invariant maximal orders for all known
-Clifford-Euclidean signatures.
-
-use_candidate := false (default): uses hardcoded SQUARES_DIM1 / SQUARES_DIM2 /
-    SQUARES_DIM3 lists. Fast; covers all known signatures.
-use_candidate := true: calls CandidateSquares(k, max_prod) for k = 1..max_dim.
-    Systematically verifies and potentially extends the known lists.
-    Pass max_dim := 4 or 5 and a larger max_prod to search for new algebras.}
+{Runs MakeLMFDBOrders on the known signatures, that is, on
+KnownEuclideanSquares(n) for n from 1 to 5. If UseCandidate is true (default
+false), it runs instead on CandidateSquares(k, MaxProd) for k from 1 to
+MaxDim, with MaxDim (default 3) and MaxProd (default 150). If DoOver is true
+(default false), existing order files are overwritten.}
     if UseCandidate then
         for k := 1 to MaxDim do
             squares := CandidateSquares(k, MaxProd);
@@ -192,18 +188,9 @@ end intrinsic;
 //#############################
 intrinsic PrintKnownAlgebras()
 //#############################
-{Emit one algebra label per line for all known Clifford-Euclidean star-invariant
-signatures (SQUARES_DIM1 cat SQUARES_DIM2 cat SQUARES_DIM3 cat SQUARES_DIM4 cat
-SQUARES_DIM5), sorted by dimension and then lexicographically within each dimension.
-
-Canonical generator for scripts/known-algebras.txt, consumed by dispatch.sh's
-tier-2 (orders) enumerator. Regenerate the file from the repo root via:
-
-  magma -b -c 'AttachSpec("hecke.spec"); PrintKnownAlgebras(); quit;' \
-    > scripts/known-algebras.txt
-
-Any commit that edits SQUARES_DIM* above MUST regenerate the .txt file in
-the same commit. test-256-mre.sh's run_tier2 asserts no drift between the two.}
+{Prints a comment header followed by the labels of the algebras
+CliffAlgebra(Q, sq) for the known signatures sq, one per line, sorted by
+number of generators and then by label.}
     print "# Generated by print_known_algebras intrinsic in package-make.mag.";
     print "# Regenerate after editing SQUARES_DIM* in package-make.mag.";
     labels := [];
@@ -275,8 +262,13 @@ end function;
 intrinsic MakeOrdersSearchDim2One(a::RngIntElt, b::RngIntElt : DoOver := false)
     -> RngIntElt, RngIntElt
 //#############################
-{Process the single squarefree pair (a,b) for the dim-2 order search.
-Returns (written, skipped). Non-squarefree input returns (0,0) immediately.}
+{Computes the maximal orders of CliffAlgebra(Q, [-a, -b]) and writes each to
+DATA/orders/ in the LMFDB root folder; returns the number of orders written
+and the number skipped. Existing files are skipped unless DoOver is true
+(default false). If a or b is not squarefree, nothing is done and 0, 0 is
+returned. A norm-Euclidean star-invariant order of a signature not in
+KnownEuclideanSquares(2) is reported in ALERT.log in the LMFDB root folder
+and by email.}
     if not IsSquarefree(a) or not IsSquarefree(b) then return 0, 0; end if;
     sq := [-a, -b];
     printf "  [%o,%o]\n", a, b;
@@ -287,8 +279,13 @@ end intrinsic;
 intrinsic MakeOrdersSearchDim3One(a::RngIntElt, b::RngIntElt, c::RngIntElt
     : DoOver := false) -> RngIntElt, RngIntElt
 //#############################
-{Process the single squarefree triple (a,b,c) for the dim-3 order search.
-Returns (written, skipped). Non-squarefree input returns (0,0) immediately.}
+{Computes the maximal orders of CliffAlgebra(Q, [-a, -b, -c]) and writes each
+to DATA/orders/ in the LMFDB root folder; returns the number of orders
+written and the number skipped. Existing files are skipped unless DoOver is
+true (default false). If a, b or c is not squarefree, nothing is done and
+0, 0 is returned. A norm-Euclidean star-invariant order of a signature not in
+KnownEuclideanSquares(3) is reported in ALERT.log in the LMFDB root folder
+and by email.}
     if not IsSquarefree(a) or not IsSquarefree(b) or not IsSquarefree(c) then
         return 0, 0;
     end if;
@@ -301,8 +298,12 @@ end intrinsic;
 intrinsic MakeOrdersSearchDim4One(a::RngIntElt, b::RngIntElt, c::RngIntElt,
     d::RngIntElt : DoOver := false) -> RngIntElt, RngIntElt
 //#############################
-{Process the single squarefree quadruple (a,b,c,d) for the dim-4 order search.
-Returns (written, skipped). Non-squarefree input returns (0,0) immediately.}
+{Computes the maximal orders of CliffAlgebra(Q, [-a, -b, -c, -d]) and writes
+each to DATA/orders/ in the LMFDB root folder; returns the number of orders
+written and the number skipped. Existing files are skipped unless DoOver is
+true (default false). If a, b, c or d is not squarefree, nothing is done and
+0, 0 is returned. Every norm-Euclidean star-invariant order found is reported
+in ALERT.log in the LMFDB root folder and by email.}
     if not IsSquarefree(a) or not IsSquarefree(b)
         or not IsSquarefree(c) or not IsSquarefree(d) then return 0, 0; end if;
     sq := [-a, -b, -c, -d];
@@ -314,16 +315,11 @@ end intrinsic;
 intrinsic MakeOrdersSearchDim2(N_lower::RngIntElt, N_upper::RngIntElt
     : DoOver := false)
 //#############################
-{For each squarefree pair [a,b] with 1<=a<=b<=30 sorted by N=a+b, in [N_lower,N_upper]:
-compute all maximal orders of CliffAlgebra(Q,[-a,-b]) and write every order to
-DATA/orders/ regardless of norm-Euclidean or star-invariant status. Non-squarefree
-entries are skipped. Existing label files are skipped unless do_over is true.
-
-Writes a progress checkpoint (last completed N) to DATA/orders/progress-search-dim2
-after each N-level. If N_lower <= 0, resumes from checkpoint+1 (or from N=2).
-
-ALERT (ALERT.log + email) when a norm-Euclidean star-invariant order is found whose
-signature [-a,-b] is not in SQUARES_DIM2.}
+{Runs MakeOrdersSearchDim2One(a, b) for all integers 1 <= a <= b <= 30 with
+N_lower <= a + b <= N_upper, in increasing order of a + b. After each value
+of a + b, it is recorded in DATA/orders/progress-search-dim2; if N_lower <= 0,
+the search resumes after the recorded value. If DoOver is true (default
+false), existing order files are overwritten.}
     data_dir := GetDataFolder();
     System("mkdir -p " * data_dir * "orders");
     progress_file := data_dir * "orders/progress-search-dim2";
@@ -355,16 +351,11 @@ end intrinsic;
 intrinsic MakeOrdersSearchDim3(N_lower::RngIntElt, N_upper::RngIntElt
     : DoOver := false)
 //#############################
-{For each squarefree triple [a,b,c] with 1<=a<=b<=c<=26 sorted by N=a+b+c, in [N_lower,N_upper]:
-compute all maximal orders of CliffAlgebra(Q,[-a,-b,-c]) and write every order to
-DATA/orders/ regardless of norm-Euclidean or star-invariant status. Non-squarefree
-entries are skipped. Existing label files are skipped unless do_over is true.
-
-Writes a progress checkpoint (last completed N) to DATA/orders/progress-search-dim3
-after each N-level. If N_lower <= 0, resumes from checkpoint+1 (or from N=3).
-
-ALERT (ALERT.log + email) when a norm-Euclidean star-invariant order is found whose
-signature [-a,-b,-c] is not in SQUARES_DIM3.}
+{Runs MakeOrdersSearchDim3One(a, b, c) for all integers 1 <= a <= b <= c <= 26
+with N_lower <= a + b + c <= N_upper, in increasing order of a + b + c. After
+each value of a + b + c, it is recorded in DATA/progress-search-dim3; if
+N_lower <= 0, the search resumes after the recorded value. If DoOver is true
+(default false), existing order files are overwritten.}
     data_dir := GetDataFolder();
     System("mkdir -p " * data_dir * "orders");
     progress_file := data_dir * "progress-search-dim3";
@@ -398,16 +389,12 @@ end intrinsic;
 intrinsic MakeOrdersSearchDim4(N_lower::RngIntElt, N_upper::RngIntElt
     : DoOver := false)
 //#############################
-{For each squarefree quadruple [a,b,c,d] with 1<=a<=b<=c<=d<=20 sorted by N=a+b+c+d,
-in [N_lower,N_upper]: compute all maximal orders of CliffAlgebra(Q,[-a,-b,-c,-d])
-and write every order to DATA/orders/ regardless of norm-Euclidean or star-invariant
-status. Non-squarefree entries are skipped. Existing label files are skipped unless
-do_over is true.
-
-Writes a progress checkpoint (last completed N) to DATA/orders/progress-search-dim4
-after each N-level. If N_lower <= 0, resumes from checkpoint+1 (or from N=4).
-
-ALERT (ALERT.log + email) when a norm-Euclidean star-invariant order is found.}
+{Runs MakeOrdersSearchDim4One(a, b, c, d) for all integers
+1 <= a <= b <= c <= d <= 20 with N_lower <= a + b + c + d <= N_upper, in
+increasing order of a + b + c + d. After each value of the sum, it is
+recorded in DATA/orders/progress-search-dim4; if N_lower <= 0, the search
+resumes after the recorded value. If DoOver is true (default false),
+existing order files are overwritten.}
     data_dir := GetDataFolder();
     System("mkdir -p " * data_dir * "orders");
     progress_file := data_dir * "orders/progress-search-dim4";
@@ -446,8 +433,9 @@ end intrinsic;
 //#############################
 intrinsic MakeLMFDBSL2(lbl::MonStgElt : DoOver := false)
 //#############################
-{Compute and store the Clifford-Bianchi group SL2(O) for order label lbl.
-Skips if already cached (loads from DATA/sl2/), unless do_over is true.}
+{Computes the Clifford-Bianchi group of the order with label lbl and writes
+it to DATA/sl2/ in the LMFDB root folder. If the group is already stored,
+nothing is done unless DoOver is true (default false).}
     if not DoOver then
         try
             _ := CliffordBianchiGroup(lbl);
@@ -466,13 +454,9 @@ end intrinsic;
 //#############################
 intrinsic MakeLMFDBSL2All( : DoOver := false, MaxDim := 3)
 //#############################
-{Compute and store SL2(O) for all stored norm-Euclidean star-invariant orders.
-Reads order labels from DATA/orders/ via the hardcoded squares lists.
-
-max_dim (default 3): highest generator-count to include:
-  3 → SQUARES_DIM1 ∪ SQUARES_DIM2 ∪ SQUARES_DIM3
-  4 → also SQUARES_DIM4 (Cl(-1)^4 family)
-  5 → also SQUARES_DIM5 (Cl(-1)^5 family, if non-empty)}
+{Runs MakeLMFDBSL2 on every stored norm-Euclidean star-invariant order of the
+algebras of known signature with at most MaxDim (default 3) generators. If
+DoOver is true (default false), stored groups are recomputed.}
     squares := SQUARES_DIM1 cat SQUARES_DIM2 cat SQUARES_DIM3;
     if MaxDim ge 4 then squares cat:= SQUARES_DIM4; end if;
     if MaxDim ge 5 and #SQUARES_DIM5 gt 0 then squares cat:= SQUARES_DIM5; end if;
@@ -494,14 +478,10 @@ end intrinsic;
 //#############################
 intrinsic MakeGamma0(SL2O::GrpPSL2Cliff, d::RngIntElt : DoOver := false)
 //#############################
-{Compute and store Gamma0(D) for all canonical SNF representatives D with
-pseudo-determinant up to d. Handles both prime-power and 2-factor composite
-SNFs in a single pass (processes in ascending pseudo-determinant order, so
-prime-power data is in gamma0fp_dict when composite SNFs are reached).
-
-Use this for algebras that do NOT have legacy data. For Gaussian integers
-or Hurwitz quaternions (which have Phase 1 legacy data), use
-make_gamma0_composite after running make-gamma0-migrate-snf.mag.}
+{Computes the group Gamma_0(D) for the Clifford-Bianchi group SL2O and every
+canonical Smith normal form D of pseudo-determinant at most d, in increasing
+order of pseudo-determinant, and writes each to the data folder. Existing
+files are skipped unless DoOver is true (default false).}
     O := CliffordOrder(SL2O);
     snfs_by_det, _ := SNFsUpTo(O, d);
     det_keys := Sort([n : n in Keys(snfs_by_det)]);
@@ -543,10 +523,12 @@ end intrinsic;
 intrinsic MakeGamma0Composite(SL2O::GrpPSL2Cliff, d::RngIntElt :
     DoOver := false) -> RngIntElt, RngIntElt
 //#############################
-{Compute and store Gamma0(D) for composite pseudo-determinants 2..d.
-Requires phase 1 (prime-power SNFs) to already be written to disk, because
-load_gamma0_data is called first to populate gamma0fp_dict from those files.
-Returns (n_written, n_skipped).}
+{Computes the group Gamma_0(D) for the Clifford-Bianchi group SL2O and every
+canonical Smith normal form D whose pseudo-determinant is at most d and not
+a prime power, and writes each to the data folder; returns the number written
+and the number skipped. The groups for prime-power pseudo-determinants must
+already be stored. Existing files are skipped unless DoOver is true (default
+false).}
     O := CliffordOrder(SL2O);
 
     // Phase 1 data must exist on disk; load it to populate gamma0fp_dict.
@@ -597,21 +579,15 @@ end intrinsic;
 intrinsic MakeGamma0Ranks(SL2O::GrpPSL2Cliff : DoOver := false,
     WorkerIdx := 0, NumWorkers := 1)
 //#############################
-{For each stored Gamma0 file, compute manin_rank, num_cusps, and
-homological_rank, then overwrite the file. Safe to restart: entries with
-manin_rank already set are skipped unless do_over is true.
-
-worker_idx / num_workers: stride-based parallelism. Worker w (0-based)
-processes entries at positions w, w+N, w+2N, ... (N = num_workers). All
-entries are assigned to exactly one worker, so concurrent bomb.sh workers
-for the same order never write the same file.
-
-Bug fixes applied (vs make-gamma0-compute-ranks.mag):
-  1. dejsonify_matrix coercion: GrpMatElt -> AlgMatElt via explicit indexing
-  2. Skip condition: Type(X`manin_rank) ne NoneType (not 'assigned X`manin_rank',
-     which is always true since LoadAttr returns None() for \\N fields)
-  3. Dimension check for alert: uses Dimension(cl_mag) to detect quaternion/
-     higher algebras where homological_rank > 0 would be significant.}
+{Computes num_cusps, homological_rank and manin_rank for every stored
+Gamma_0 record of the Clifford-Bianchi group SL2O and rewrites the record.
+Records whose manin_rank is set are skipped unless DoOver is true (default
+false). For each record of positive homological rank, the eigenforms are
+computed and written (for the primes in the environment variable
+MAGMA_PRIMES, default 3,5,7,11) and an alert is written to ALERT.log in the
+LMFDB root folder and sent by email. If NumWorkers (default 1) is greater
+than 1, only the records at positions congruent to WorkerIdx (default 0)
+modulo NumWorkers are processed.}
     O      := CliffordOrder(SL2O);
     cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
@@ -751,15 +727,11 @@ end intrinsic;
 intrinsic MakeSubgroupsLowIndex(SL2O_init::GrpPSL2Cliff,
     max_index::RngIntElt : DoOver := false, SubBatchSize := 20) -> RngIntElt, RngIntElt
 //#############################
-{Enumerate LowIndexSubgroups of SL2O_init up to max_index, compute Schreier
-presentations, and write LMFDBPSL2GrpCliffSub objects.
-
-Rebuilds SL2O fresh every sub_batch_size subgroups (default 20) to prevent
-Magma coset-table accumulation from causing the heap-corruption segfault
-(issues #158, #168). Outer batches are per index level; inner sub-batches
-cap the number of consecutive schreier_present_sub calls per SL2O instance.
-Existing entries are skipped unless do_over is true.
-Returns (n_written, n_skipped).}
+{Writes every subgroup of index at most max_index of the Clifford-Bianchi
+group SL2O_init, with its Schreier presentation, as an LMFDBPSL2GrpCliffSub
+record; returns the number written and the number skipped. Existing records
+are skipped unless DoOver is true (default false). The group is rebuilt from
+its label after every SubBatchSize (default 20) subgroups to limit memory use.}
     ord_lbl := GetLabel(CliffordOrder(SL2O_init));
 
     // Initial call to learn total count and batch boundaries.
@@ -870,9 +842,10 @@ end function;
 //#############################
 intrinsic MakeGamma0PrimePowerAll(d::RngIntElt : DoOver := false) -> RngIntElt, RngIntElt
 //#############################
-{For each stored SL2O, compute and write Gamma0(D) for all prime-power-norm SNFs
-with pdet in [2..d]. Restartable: existing entries are skipped unless do_over.
-Returns (n_written, n_skipped) totals across all orders.}
+{Runs MakeGamma0PrimePower(SL2O, d) for every stored norm-Euclidean
+star-invariant Clifford-Bianchi group SL2O; returns the total number written
+and the total number skipped. If DoOver is true (default false), existing
+files are overwritten.}
     total_written := 0; total_skipped := 0;
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
@@ -890,9 +863,11 @@ end intrinsic;
 //#############################
 intrinsic MakeGamma0PrimePower(SL2O::GrpPSL2Cliff, d::RngIntElt : DoOver := false) -> RngIntElt, RngIntElt
 //#############################
-{Compute and write Gamma0(D) for all prime-power-norm SNFs with pdet in [2..d].
-Restartable: existing entries are skipped unless do_over.
-Returns (n_written, n_skipped).}
+{Computes the group Gamma_0(D) for the Clifford-Bianchi group SL2O and every
+canonical Smith normal form D whose pseudo-determinant is a prime power at
+most d, and writes each to the data folder; returns the number written and
+the number skipped. Existing files are skipped unless DoOver is true (default
+false).}
     O := CliffordOrder(SL2O);
     snfs_by_det, _ := SNFsUpTo(O, d);
     n_written := 0; n_skipped := 0;
@@ -920,9 +895,10 @@ end intrinsic;
 //#############################
 intrinsic MakeGamma0CompositeAll(d::RngIntElt : DoOver := false) -> RngIntElt, RngIntElt
 //#############################
-{For each stored SL2O, compute composite Gamma0 entries for pdet in [4..d].
-Requires prime-power entries to exist first.
-Returns (n_written, n_skipped) totals across all orders.}
+{Runs MakeGamma0Composite(SL2O, d) for every stored norm-Euclidean
+star-invariant Clifford-Bianchi group SL2O; returns the total number written
+and the total number skipped. If DoOver is true (default false), existing
+files are overwritten.}
     total_written := 0; total_skipped := 0;
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
@@ -940,9 +916,8 @@ end intrinsic;
 //#############################
 intrinsic MakeGamma0RanksAll( : DoOver := false)
 //#############################
-{For each stored SL2O, compute manin_rank, num_cusps, homological_rank for all
-stored Gamma0 entries. Fast path: trivial free abelianization → set ranks from
-formula without running modular symbols. Restartable.}
+{Runs MakeGamma0Ranks on every stored Clifford-Bianchi group. If DoOver is
+true (default false), ranks that are already stored are recomputed.}
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
         SL2O := CliffordBianchiGroup(ord_label);
@@ -953,8 +928,10 @@ end intrinsic;
 //#############################
 intrinsic MakeSubgroupsLowIndexAll(max_index::RngIntElt : DoOver := false) -> RngIntElt, RngIntElt
 //#############################
-{For each stored SL2O, enumerate LowIndexSubgroups up to max_index.
-Returns (n_written, n_skipped) totals across all orders.}
+{Runs MakeSubgroupsLowIndex(SL2O, max_index) for every stored
+Clifford-Bianchi group SL2O; returns the total number written and the total
+number skipped. If DoOver is true (default false), existing records are
+overwritten.}
     total_written := 0; total_skipped := 0;
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
@@ -969,9 +946,14 @@ end intrinsic;
 intrinsic MakeSubgroupsRanks(SL2O::GrpPSL2Cliff : DoOver := false,
     WorkerIdx := 0, NumWorkers := 1)
 //#############################
-{For all stored LMFDBPSL2GrpCliffSub entries for one order, fill manin_rank /
-homological_rank. Fast path: abelian_rank = 0 → rank formula, no modular symbols.
-worker_idx / num_workers: stride-based parallelism (same convention as make_gamma0_ranks).}
+{Computes homological_rank and manin_rank for every stored
+LMFDBPSL2GrpCliffSub record of the Clifford-Bianchi group SL2O and rewrites
+the record. Records whose manin_rank is set are skipped unless DoOver is true
+(default false). For each record of positive homological rank whose Hecke
+algebra is commutative, the eigenforms are computed and written (for the
+primes in the environment variable MAGMA_PRIMES, default 3,5,7,11). If
+NumWorkers (default 1) is greater than 1, only the records at positions
+congruent to WorkerIdx (default 0) modulo NumWorkers are processed.}
     O     := CliffordOrder(SL2O);
     cl_mag := GetAlgebra(GetCliffordAlgebra(O));
     M2     := MatrixAlgebra(cl_mag, 2);
@@ -1069,8 +1051,8 @@ end intrinsic;
 //#############################
 intrinsic MakeSubgroupsRanksAll( : DoOver := false)
 //#############################
-{For each stored LMFDBPSL2GrpCliffSub, fill manin_rank / homological_rank.
-Delegates to make_subgroups_ranks per order.}
+{Runs MakeSubgroupsRanks on every stored Clifford-Bianchi group. If DoOver is
+true (default false), ranks that are already stored are recomputed.}
     for ord_label in iterate_sl2_labels() do
         printf "=== Order: %o ===\n", ord_label;
         SL2O := CliffordBianchiGroup(ord_label);
@@ -1088,15 +1070,15 @@ end intrinsic;
 //#############################
 intrinsic ReadLMFDBSubgroups(SL2O::GrpPSL2Cliff) -> SetIndx
 //#############################
-{Alias for read_lmfdb_psl2_grp_cliff_subs. Returns all stored sub entries for SL2O.}
+{Same as ReadLMFDBPSL2GrpCliffSubs(SL2O).}
     return ReadLMFDBPSL2GrpCliffSubs(SL2O);
 end intrinsic;
 
 //#############################
 intrinsic TryCliffordBianchiGroup(lbl::MonStgElt) -> BoolElt, GrpPSL2Cliff
 //#############################
-{Try to load SL2(O) for order label lbl from stored data.
-Returns (true, SL2O) on success, (false, _) if not yet computed.}
+{True if and only if the Clifford-Bianchi group of the order with label lbl
+can be loaded; if so, also returns the group.}
     try
         SL2O := CliffordBianchiGroup(lbl);
         return true, SL2O;
@@ -1108,7 +1090,8 @@ end intrinsic;
 //#############################
 intrinsic SL2Exists(lbl::MonStgElt) -> BoolElt
 //#############################
-{True if a stored SL2(O) record exists for order label lbl.}
+{True if and only if a Clifford-Bianchi group is stored for the order with
+label lbl.}
     try
         _ := SL2LMFDB(lbl);
         return true;
@@ -1120,7 +1103,8 @@ end intrinsic;
 //#############################
 intrinsic Gamma0FPExists(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
 //#############################
-{True if a stored Gamma0(alpha) file exists for the given SL2O and alpha.}
+{True if and only if a Gamma_0(alpha) record is stored for the
+Clifford-Bianchi group SL2O.}
     fpath := GetLMFDBGamma0Path(SL2O, alpha);
     ok, fh := OpenTest(fpath, "r");
     if ok then delete fh; end if;
@@ -1130,10 +1114,11 @@ end intrinsic;
 //#############################
 intrinsic Gamma0PrerequisitesMet(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
 //#############################
-{True if all dependencies for computing Gamma0(alpha) are stored on disk.
-Prime-power pseudo-determinant: always returns true.
-Composite pseudo-determinant: checks that at least one valid prime-power split
-(D_a, D_b) has both component files present.}
+{True if and only if the stored data needed to compute Gamma_0(alpha) for the
+Clifford-Bianchi group SL2O is present. This always holds if the
+pseudo-determinant of alpha is a prime power; otherwise it requires a
+factorization of the Smith normal form of alpha into two factors whose
+Gamma_0 records are both stored.}
     O := CliffordOrder(SL2O);
     n := Z ! Eltseq(Pdet(alpha))[1];
     if IsPrimePower(n) then return true; end if;
@@ -1159,11 +1144,10 @@ end intrinsic;
 //#############################
 intrinsic Gamma0PreparePrerequisites(SL2O::GrpPSL2Cliff, alpha::AlgMatElt) -> BoolElt
 //#############################
-{Prepare the stored dependencies for computing Gamma0(alpha).
-Prime-power pseudo-determinant: returns true without loading anything.
-Composite pseudo-determinant: chooses a disk-ready collision certificate and
-loads both component Gamma0 records into SL2O`Gamma0fpDict.  Returns false
-when no collision certificate has both component files on disk.}
+{True if and only if the stored data needed to compute Gamma_0(alpha) for the
+Clifford-Bianchi group SL2O is present; if the pseudo-determinant of alpha is
+not a prime power, the Gamma_0 records of the two factors of the cheapest
+such factorization are also loaded into SL2O.}
     O := CliffordOrder(SL2O);
     n := Z ! Eltseq(Pdet(alpha))[1];
     if IsPrimePower(n) then return true; end if;
@@ -1209,8 +1193,9 @@ end intrinsic;
 intrinsic MakeGamma0Single(SL2O::GrpPSL2Cliff, alpha::AlgMatElt :
     DoOver := false) -> RngIntElt
 //#############################
-{Compute and store Gamma0(alpha) for a single SNF matrix.
-Returns 1 if written, 0 if skipped (file exists and do_over is false).}
+{Computes the group Gamma_0(alpha) for the Clifford-Bianchi group SL2O and
+writes it to the data folder; returns 1 if it was written and 0 otherwise.
+An existing file is kept unless DoOver is true (default false).}
     fpath := GetLMFDBGamma0Path(SL2O, alpha);
     ok, fh := OpenTest(fpath, "r");
     if ok then
@@ -1238,33 +1223,14 @@ intrinsic MakeGamma0RanksSingle(SL2O::GrpPSL2Cliff, X::LMFDBGrpSL2CliffGamma0 :
     DoOver := false, Primes := [3,5,7,11], RankDryRun := false,
     Diagnostics := false)
 //#############################
-{Fill homological_rank for a single stored Gamma0 record, compute num_cusps when
-needed, and infer manin_rank from homological_rank + num_cusps - 1. Skips if
-homological_rank is already set and do_over is false. Overwrites the stored file.
-This dispatch-facing path intentionally does not build Manin symbols or inline
-CBMF eigenforms; those run in later stages after rank discovery.
-
-STAGE markers (issue #338). Every substep below is bracketed by DispatchStage()
-so that when a worker is SIGKILLed mid-rank the last surviving line in
-worker-<pid>.out names the substep it died in. Before #338 the finest resolution
-available was dispatch-ranks.mag's "entered make_gamma0_ranks_single", which
-covers load_Gamma0_fp, cusps, AbelianQuotient and relative_h1 all at once.
-
-rank_dry_run -- diagnostic mode. Forwards stop_before_aq to relative_h1, which
-returns just before AQInvariants(H1X) with rank -1 after dumping its counters.
-NOTHING is written in that case, on ANY path. The check used to sit only inside
-the ab_rank ne 0 branch, so both zero-abelianization paths -- the stored-ab
-fast path and the computed ab_rank eq 0 branch -- wrote a record and returned
-before ever reaching it. The value written was correct and the -1 sentinel
-never reached disk, but dispatch-ranks.mag reports SKIP reason=rank_dry_run for
-every item, so a dry-run sweep was silently ranking and writing every
-zero-abelianization item while reporting that it had skipped them.
-
-diagnostics -- forwarded to relative_h1. Defaults to FALSE so that with default
-arguments this path is output-identical to master; it used to pass true
-unconditionally, which put one STAGE line per element of ker_ambient_list into
-every rank dispatch. rank_dry_run still implies diagnostics inside relative_h1,
-so a dry run keeps its counters without this flag.}
+{Computes num_cusps and homological_rank for the stored Gamma_0 record X of
+the Clifford-Bianchi group SL2O and rewrites the record; manin_rank is set to
+None(). If homological_rank is already set, nothing is done unless DoOver is
+true (default false). If the stored abelianization has free rank 0,
+homological_rank is set to 0 without computing num_cusps. If RankDryRun is
+true (default false), the computation stops before the homological rank is
+found and nothing is written. If Diagnostics is true (default false),
+progress counters are printed during the computation of the homological rank.}
     if (not DoOver) and Type(X`homological_rank) ne NoneType then return; end if;
 
     // STORED-DATA FAST-PATH: relative_h1 ≤ ab_rank (Hurewicz). If the stored
@@ -1381,9 +1347,13 @@ end intrinsic;
 intrinsic MakeSubRanksSingle(SL2O::GrpPSL2Cliff, X::LMFDBPSL2GrpCliffSub :
     DoOver := false, Primes := [3,5,7,11])
 //#############################
-{Fill manin_rank and homological_rank for a single stored subgroup record.
-Skips if ranks already set and do_over is false. Overwrites the stored file.
-Fires inline CBMF eigenform computation on positive homological_rank.}
+{Computes homological_rank and manin_rank for the stored subgroup record X of
+the Clifford-Bianchi group SL2O and rewrites the record. If manin_rank is
+already set, nothing is done unless DoOver is true (default false); if
+abelian_rank or num_cusps is not stored, nothing is done. If the
+homological rank is positive, no eigenforms are stored for X and the Hecke
+algebra is commutative, the eigenforms for the primes in Primes (default
+[3,5,7,11]) are computed and written.}
     if (not DoOver) and Type(X`manin_rank) ne NoneType then return; end if;
 
     if Type(X`abelian_rank) eq NoneType or Type(X`num_cusps) eq NoneType then
@@ -1459,8 +1429,10 @@ end intrinsic;
 intrinsic MakeCBMFGamma0EigenformsSingle(SL2O::GrpPSL2Cliff,
     g0::LMFDBGrpSL2CliffGamma0 : Primes := [3,5,7,11]) -> RngIntElt
 //#############################
-{Compute and write CBMF eigenforms for a single stored Gamma0 entry.
-Skips if eigenform files already exist. Returns number of eigenforms written.}
+{The number of eigenforms written for the stored Gamma_0 record g0 of the
+Clifford-Bianchi group SL2O. The eigenforms are computed for the primes in
+Primes (default [3,5,7,11]); if eigenforms for g0 are already stored, nothing
+is done and 0 is returned.}
     ef_dir := GetLMFDBCBMFGamma0EigenformDir(SL2O);
     exists_s := Pipe("ls " * ef_dir * " 2>/dev/null | grep -m1 '^" *
                      g0`label * "-' || true", "");
@@ -1475,10 +1447,11 @@ end intrinsic;
 intrinsic MakeCBMFSubEigenformsSingle(SL2O::GrpPSL2Cliff,
     sub::LMFDBPSL2GrpCliffSub : Primes := [3,5,7,11]) -> RngIntElt
 //#############################
-{Compute and write CBMF eigenforms for a single stored subgroup entry.
-Skips if eigenform files already exist. Returns number of eigenforms written.
-Non-commutative Hecke algebra is handled inside create_lmfdb_cbmf_sub_eigenform
-(DISPATCH: ERROR reason=hecke_noncommutative sentinel + error).}
+{The number of eigenforms written for the stored subgroup record sub of the
+Clifford-Bianchi group SL2O. The eigenforms are computed for the primes in
+Primes (default [3,5,7,11]); if eigenforms for sub are already stored,
+nothing is done and 0 is returned. An error is raised if the Hecke algebra
+is not commutative.}
     ef_dir := GetLMFDBCBMFSubEigenformDir(SL2O);
     exists_s := Pipe("ls " * ef_dir * " 2>/dev/null | grep -m1 '^" *
                      sub`label * "-' || true", "");
@@ -1493,11 +1466,11 @@ end intrinsic;
 intrinsic MakeSubsSingle(SL2O_init::GrpPSL2Cliff, idx::RngIntElt :
     DoOver := false, SubBatchSize := 20) -> RngIntElt, RngIntElt
 //#############################
-{Enumerate all LowIndexSubgroups at exactly index idx, compute Schreier
-presentations, and write LMFDBPSL2GrpCliffSub objects. Rebuilds SL2O every
-sub_batch_size subgroups to prevent coset-table accumulation (issues #158, #168).
-Existing entries are skipped unless do_over is true.
-Returns (n_written, n_skipped).}
+{Writes every subgroup of index exactly idx of the Clifford-Bianchi group
+SL2O_init, with its Schreier presentation, as an LMFDBPSL2GrpCliffSub
+record; returns the number written and the number skipped. Existing records
+are skipped unless DoOver is true (default false). The group is rebuilt from
+its label after every SubBatchSize (default 20) subgroups to limit memory use.}
     ord_lbl   := GetLabel(CliffordOrder(SL2O_init));
     psl2_init := FPGroup(SL2O_init);
     subs_init := LowIndexSubgroups(psl2_init, idx);
@@ -1549,16 +1522,17 @@ end intrinsic;
 //#############################
 intrinsic MakeSL2Single(lbl::MonStgElt : DoOver := false)
 //#############################
-{Compute and store SL2(O) for a single order label. Wrapper for make_lmfdb_sl2.}
+{Same as MakeLMFDBSL2(lbl : DoOver := DoOver).}
     MakeLMFDBSL2(lbl : DoOver := DoOver);
 end intrinsic;
 
 //#############################
 intrinsic MakeOrdersSingle(algebra_lbl::MonStgElt : DoOver := false)
 //#############################
-{Compute and store all norm-Euclidean star-invariant maximal orders for the
-algebra identified by algebra_lbl (format "<dim>.<form>", e.g. "2.1" for
-Gaussian integers, "3.1_1" for Hurwitz quaternions).}
+{Runs MakeLMFDBOrders on the algebra with label algebra_lbl, of the form
+dim.form such as "2.1" or "3.1_1". If DoOver is true (default false),
+existing order files are overwritten; otherwise the algebra is skipped when
+an order file for it exists.}
     parts := Split(algebra_lbl, ".");
     sqs := [-Base62ToInteger(s) : s in Split(parts[2], "_")];
     MakeLMFDBOrders([sqs] : DoOver := DoOver, SkipOver := not DoOver);
@@ -1617,12 +1591,11 @@ end function;
 //#############################
 intrinsic TryParseDispatchMatrix(M2::AlgMat, s::MonStgElt) -> BoolElt, AlgMatElt
 //#############################
-{Parse a 2x2 matrix from the dispatch format "[[e00,e01],[e10,e11]]".
-Each entry eij is an integer (scalar Clifford element) or [c1,...,cn]
-(Clifford element with those eltseq components). Entries written with
-curly braces instead of square brackets are also accepted and converted
-to bracket notation before parsing.
-Returns (true, alpha) on success, (false, _) on parse error.}
+{True if and only if s is a 2 by 2 matrix in the format
+"[[e00,e01],[e10,e11]]" that defines an element of M2; if so, also returns
+the matrix, and otherwise an error message. Each entry is a rational number
+or a list [c1,...,cn] of the coefficients of an element of the Clifford
+algebra. Curly braces may be used instead of square brackets.}
     cl_mag := BaseRing(M2);
 
     // Normalize {x,y} → [x,y] and strip whitespace.
@@ -1678,9 +1651,9 @@ end intrinsic;
 //#############################
 intrinsic DispatchRequest(step::MonStgElt, order_lbl::MonStgElt, item::MonStgElt)
 //#############################
-{Append a priority queue entry to the dispatch system's priority.conf file.
-Writes to $DISPATCH_DIR/priority.conf; no-ops silently if DISPATCH_DIR is unset.
-Format matches dispatch-add.sh: "step=<step> order=<order_lbl> item=<item>"}
+{Appends the line "step=step order=order_lbl item=item" to the file
+priority.conf in the directory given by the environment variable
+DISPATCH_DIR. If DISPATCH_DIR is not set, nothing is done.}
     d := GetEnv("DISPATCH_DIR");
     if #d eq 0 then return; end if;
     if d[#d] ne "/" then d *:= "/"; end if;
