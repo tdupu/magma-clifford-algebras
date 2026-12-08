@@ -37,10 +37,10 @@ All coordinates are rational. The ambient dimension is `d+3` where `d = #Squares
 
 Lorentz vectors and toric-lattice objects are computed once and cached on the Magma types. Never call the underlying computation twice.
 
-### `SpcHypCliffElt::lorentz_vector` (A.1.a)
+### `SpcHypCliffElt::LorentzVector` (A.1.a)
 
 ```magma
-declare attributes SpcHypCliffElt: ..., lorentz_vector, cone_ray;
+declare attributes SpcHypCliffElt: ..., LorentzVector, ConeRay;
 ```
 
 - **What's cached**: the unit timelike vector in `R^(d+3)` as a `ModTupFldElt[FldRat]`.
@@ -48,22 +48,22 @@ declare attributes SpcHypCliffElt: ..., lorentz_vector, cone_ray;
 - **When populated**: first call to `LorentzVector(pt)`.
 - **Norm invariant**: `⟨v,v⟩_Q = -1` always (verified by test).
 
-### `SetCspCliffElt::lorentz_ray` (A.1.b)
+### `SetCspCliffElt::LorentzRay` (A.1.b)
 
 ```magma
-declare attributes SetCspCliffElt: ..., lorentz_ray, cone_ray;
+declare attributes SetCspCliffElt: ..., LorentzRay, ConeRay;
 ```
 
 - **What's cached**: the unnormalized null ray in `R^(d+3)` as a `ModTupFldElt[FldRat]`.
-  Named `lorentz_ray` (not `LorentzVector`) to distinguish: cusps are **rays** (unnormalized), UHS points are **unit vectors** (normalized to the hyperboloid).
+  Named `LorentzRay` (not `LorentzVector`) to distinguish: cusps are **rays** (unnormalized), UHS points are **unit vectors** (normalized to the hyperboloid).
 - **Intrinsic**: `LorentzVector(cusp :: SetCspCliffElt) -> ModTupFldElt`
   (Yes, the intrinsic name is `LorentzVector` for both — the attribute names differ.)
 - **When populated**: first call to `LorentzVector(cusp)`.
 
-### `SpcHypCliff::toric_lattice` (A.1, A.2)
+### `SpcHypCliff::ToricLattice` (A.1, A.2)
 
 ```magma
-declare attributes SpcHypCliff: ..., toric_lattice;
+declare attributes SpcHypCliff: ..., ToricLattice;
 ```
 
 - **What's cached**: `ToricLattice(d+3)` — the ambient toric lattice for cone rays.
@@ -205,7 +205,7 @@ C := Cone([ConeRay(p) : p in pts]);
 
 // If you really need the manual path (e.g. building a ray off a custom vector):
 lcm  := LCM([Denominator(x) : x in Eltseq(v)]);
-r_manual := L ! [Integers() ! (lcm * x) : x in Eltseq(v)];   // same as what cone_ray does
+r_manual := L ! [Integers() ! (lcm * x) : x in Eltseq(v)];   // same as what ConeRay does
 ```
 
 **`Determinant` on a 2×2 matrix with `CliffAlg` entries returns `AlgClffElt`, not rational.** Even when the determinant is integer-valued (e.g. an SL₂ matrix has determinant 1), the result is wrapped in the Clifford algebra. Note also that Magma's `Matrix` constructor doesn't accept the `CliffAlg` wrapper directly — extract the underlying `AlgClff` via `GetAlgebra(cl)` first:
