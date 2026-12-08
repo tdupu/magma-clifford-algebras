@@ -61,8 +61,10 @@ for j in [1..#FD] do
     C    := Cone(pol);
     printf "  cell %o: #hs=%o Dim=%o #rays=%o\n",
         j, n_hs, Dimension(C), #Rays(C);
-    require Dimension(C) eq 4 : Sprintf("cell %o: cone dim should be 4", j);
-    require #Rays(C) eq n_hs : Sprintf("cell %o: #rays should equal #halfspaces", j);
+    error if not (Dimension(C) eq 4),
+        Sprintf("cell %o: cone dim should be 4", j);
+    error if not (#Rays(C) eq n_hs),
+        Sprintf("cell %o: #rays should equal #halfspaces", j);
     Append(~cones_fd, C);
 end for;
 printf "  PASS: all %o cells\n", #FD;
@@ -79,7 +81,7 @@ for j in [1..#FD] do
         eqn := Equation(hs); sgn := Sign(hs);
         C_pp := Cone(CurvedHalfspace(H, eqn, +1));
         C_mn := Cone(CurvedHalfspace(H, -eqn, -1));
-        require C_pp eq C_mn :
+        error if not (C_pp eq C_mn),
             Sprintf("cell %o curved hs: sign-flip invariance fails", j);
         n_curved_checked +:= 1;
     end for;
@@ -87,7 +89,7 @@ for j in [1..#FD] do
         eqn := Equation(hs); sgn := Sign(hs);
         C_pp := Cone(FlatHalfspace(H, eqn, +1));
         C_mn := Cone(FlatHalfspace(H, -eqn, -1));
-        require C_pp eq C_mn :
+        error if not (C_pp eq C_mn),
             Sprintf("cell %o flat hs: sign-flip invariance fails", j);
         n_flat_checked +:= 1;
     end for;
@@ -104,13 +106,13 @@ for i in [1..#FD] do
 for j in [i+1..#FD] do
     Pi := FD[i]; Pj := FD[j];
     Pij := Pi meet Pj;
-    require assigned Pij`Cone :
+    error if not (assigned Pij`Cone),
         Sprintf("§C: cell (%o,%o): meet must have eager cone", i, j);
     C_meet_eager  := Pij`Cone;
     C_meet_manual := cones_fd[i] meet cones_fd[j];
     rays_e := Seqset([norm_ray(r) : r in Rays(C_meet_eager)]);
     rays_m := Seqset([norm_ray(r) : r in Rays(C_meet_manual)]);
-    require rays_e eq rays_m :
+    error if not (rays_e eq rays_m),
         Sprintf("§C: cell (%o,%o): eager-cone rays != TorCon meet rays", i, j);
     n_pairs +:= 1;
 end for;
@@ -125,9 +127,9 @@ n_mono := 0;
 for i in [1..#FD] do
 for j in [i+1..#FD] do
     Pij := FD[i] meet FD[j];
-    require Pij subset FD[i] :
+    error if not (Pij subset FD[i]),
         Sprintf("§D: (FD[%o] meet FD[%o]) not ⊆ FD[%o]", i, j, i);
-    require Pij subset FD[j] :
+    error if not (Pij subset FD[j]),
         Sprintf("§D: (FD[%o] meet FD[%o]) not ⊆ FD[%o]", i, j, j);
     n_mono +:= 1;
 end for;
@@ -144,7 +146,8 @@ if #FD ge 3 then
     P12 := FD[1] meet FD[2];
     P23 := FD[2] meet FD[3];
     // P12 ⊆ FD[1] (antimonotonicity) and FD[1] ⊆ FD[1] (trivial).
-    require P12 subset FD[1] : "§E: P12 ⊆ FD[1] should hold";
+    error if not (P12 subset FD[1]),
+        "§E: P12 ⊆ FD[1] should hold";
     // P23 ⊆ FD[2] ⊆ FD[2], and FD[1] may not contain FD[2] — just check P12 ⊆ FD[1].
     printf "  PASS: transitivity through (P12 ⊆ FD[1])\n";
 else

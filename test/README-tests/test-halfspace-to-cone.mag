@@ -64,18 +64,18 @@ f_pos := u0^2 + u1^2 + t^2 - 1;
 
 hs_pp := CurvedHalfspace(H, f_pos, +1);
 hs_mn := CurvedHalfspace(H, -f_pos, -1);
-require Cone(hs_pp) eq Cone(hs_mn) :
+error if not (Cone(hs_pp) eq Cone(hs_mn)),
     "sign-invariance (exterior): Cone(f,+1) must equal Cone(-f,-1)";
 printf "§1 exterior:  Cone(f_pos, +1) = Cone(-f_pos, -1)  [PASS]\n";
 
 hs_pm := CurvedHalfspace(H, f_pos, -1);
 hs_mp := CurvedHalfspace(H, -f_pos, +1);
-require Cone(hs_pm) eq Cone(hs_mp) :
+error if not (Cone(hs_pm) eq Cone(hs_mp)),
     "sign-invariance (interior): Cone(f,-1) must equal Cone(-f,+1)";
 printf "§1 interior:  Cone(f_pos, -1) = Cone(-f_pos, +1)  [PASS]\n";
 
 // Sanity: exterior and interior of the same sphere are distinct halfspaces.
-require not (Cone(hs_pp) eq Cone(hs_pm)) :
+error if not (not (Cone(hs_pp) eq Cone(hs_pm))),
     "sign-invariance must NOT collapse exterior and interior to the same cone";
 printf "§1 distinct:  Cone(f_pos, +1) ≠ Cone(f_pos, -1)  [PASS]\n";
 
@@ -89,7 +89,7 @@ printf "§1 distinct:  Cone(f_pos, +1) ≠ Cone(f_pos, -1)  [PASS]\n";
 cen0   := H ! (C ! (cl ! 0));
 hs_ctr := CurvedHalfspace(cen0, 1);
 hs_eqn := CurvedHalfspace(H, u0^2 + u1^2 + t^2 - 1, +1);
-require Cone(hs_ctr) eq Cone(hs_eqn) :
+error if not (Cone(hs_ctr) eq Cone(hs_eqn)),
     "unit sphere at 0: center/radius lift must equal equation lift";
 printf "§2 unit sphere at 0:  ctr-form = eqn-form  [PASS]\n";
 
@@ -97,7 +97,7 @@ cen1    := H ! (C ! (cl ! 1));
 hs1_ctr := CurvedHalfspace(cen1, 1);
 // f for sphere at c0 = 1+0i, ρ = 1: (u0-1)^2 + u1^2 + t^2 - 1 = u0^2+u1^2+t^2 - 2u0.
 hs1_eqn := CurvedHalfspace(H, u0^2 + u1^2 + t^2 - 2*u0, +1);
-require Cone(hs1_ctr) eq Cone(hs1_eqn) :
+error if not (Cone(hs1_ctr) eq Cone(hs1_eqn)),
     "sphere at c0=1: center/radius lift must equal equation lift";
 printf "§2 sphere at c0=1:  ctr-form = eqn-form  [PASS]\n";
 
@@ -105,7 +105,7 @@ printf "§2 sphere at c0=1:  ctr-form = eqn-form  [PASS]\n";
 f2     := u0^2 + u1^2 + t^2 - u0 - 3*(Q ! 1)/4;
 hs2_pp := CurvedHalfspace(H,  f2, +1);
 hs2_mn := CurvedHalfspace(H, -f2, -1);
-require Cone(hs2_pp) eq Cone(hs2_mn) :
+error if not (Cone(hs2_pp) eq Cone(hs2_mn)),
     "sphere at c0=(1/2,0): sign-flip lift must agree";
 printf "§2 sphere at c0=(1/2,0):  sign-flip OK  [PASS]\n";
 
@@ -121,9 +121,9 @@ printf "§2 sphere at c0=(1/2,0):  sign-flip OK  [PASS]\n";
 
 expected_n    := L ! [0, 0, 0, 2];
 expected_cone := Dual(Cone([expected_n]));
-require Cone(hs_pp) eq expected_cone :
+error if not (Cone(hs_pp) eq expected_cone),
     "closed form: Cone(f_pos,+1) must equal Dual(Cone([(0,0,0,2)]))";
-require Cone(hs_mn) eq expected_cone :
+error if not (Cone(hs_mn) eq expected_cone),
     "closed form: Cone(-f_pos,-1) must equal Dual(Cone([(0,0,0,2)]))";
 printf "§3 closed form n = (0,0,0,2):  Cone(f,+1) = Cone(-f,-1) = Dual(Cone([n]))  [PASS]\n";
 
@@ -143,9 +143,9 @@ hs_same := CurvedHalfspace(H, -f_pos, -1);
 S_orig := S_alg * hs_orig;
 S_same := S_alg * hs_same;
 
-require Cone(S_orig) eq Cone(S_same) :
+error if not (Cone(S_orig) eq Cone(S_same)),
     "S * (f,+1) and S * (-f,-1) must yield equal cones";
-require Dimension(Cone(S_orig)) gt 0 :
+error if not (Dimension(Cone(S_orig)) gt 0),
     "S * (unit-sphere halfspace) must be non-trivial after Möbius pullback";
 printf "§4 S · (sign-equivalent reps):  cones agree, dim=%o, #rays=%o  [PASS]\n",
     Dimension(Cone(S_orig)), #Rays(Cone(S_orig));
@@ -158,7 +158,7 @@ printf "§4 S · (sign-equivalent reps):  cones agree, dim=%o, #rays=%o  [PASS]\
 
 hs_unit := CurvedHalfspace(H, f_pos, +1);
 S4_hs   := S_alg * (S_alg * (S_alg * (S_alg * hs_unit)));
-require Cone(hs_unit) eq Cone(S4_hs) :
+error if not (Cone(hs_unit) eq Cone(S4_hs)),
     "S^4 = I in PSL_2: cone must be preserved";
 printf "§5 S^4 · hs = hs (PSL_2 involution sanity)  [PASS]\n";
 
@@ -172,15 +172,17 @@ printf "§5 S^4 · hs = hs (PSL_2 involution sanity)  [PASS]\n";
 
 bub      := Bubble(H);
 bub_flip := Flip(bub);
-require Dimension(Cone(bub))      gt 0 : "Cone(bubble) must be non-trivial";
-require Dimension(Cone(bub_flip)) gt 0 : "Cone(Flip(bubble)) must be non-trivial";
-require not (Cone(bub) eq Cone(bub_flip)) :
+error if not (Dimension(Cone(bub))      gt 0),
+    "Cone(bubble) must be non-trivial";
+error if not (Dimension(Cone(bub_flip)) gt 0),
+    "Cone(Flip(bubble)) must be non-trivial";
+error if not (not (Cone(bub) eq Cone(bub_flip))),
     "bubble and Flip(bubble) are opposite halfspaces; their cones must differ";
 printf "§6 bubble vs Flip(bubble):  distinct cones  [PASS]\n";
 
 // Final pullback non-triviality: S · bubble lands somewhere meaningful.
 S_bub := S_alg * bub;
-require Dimension(Cone(S_bub)) gt 0 :
+error if not (Dimension(Cone(S_bub)) gt 0),
     "S · bubble must remain a non-trivial halfspace cone";
 printf "§6 S · bubble:  non-trivial cone, dim=%o  [PASS]\n", Dimension(Cone(S_bub));
 

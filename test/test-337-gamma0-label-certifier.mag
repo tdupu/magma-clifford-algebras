@@ -28,7 +28,7 @@ printf "fixture=%o duplicate_candidate=%o\n", bad_label, good_label;
 
 SL2O := CliffordBianchiGroup(order_label);
 fpath := "fixtures/gamma0/" * order_label * "/" * bad_label;
-require OpenTest(fpath, "r") :
+error if not (OpenTest(fpath, "r")),
     "fixture not found: " * fpath;
 
 X_bad := ReadLMFDBGamma0(fpath : Single := true)[1];
@@ -36,9 +36,9 @@ ok_good, reason_good, expected_good := CertifyGamma0LabelConsistency(
     SL2O, X_bad, bad_label : Verbose := true);
 printf "canonical duplicate: ok=%o reason=%o expected=%o stored=%o def=%o\n",
     ok_good, reason_good, expected_good, X_bad`label, X_bad`defining_element_label;
-require ok_good :
+error if not (ok_good),
     "stored fixture label should certify against the current local SNF cache";
-require reason_good eq "ok" :
+error if not (reason_good eq "ok"),
     "expected ok reason for current canonical duplicate label";
 
 wrong_label := expected_good eq bad_label select good_label else bad_label;
@@ -51,11 +51,11 @@ ok_fileonly, reason_fileonly, expected_fileonly := CertifyGamma0LabelConsistency
 printf "filename-only relabel: ok=%o reason=%o expected=%o stored=%o def=%o\n",
     ok_fileonly, reason_fileonly, expected_fileonly, X_filename_only`label,
     X_filename_only`defining_element_label;
-require not ok_fileonly :
+error if not (not ok_fileonly),
     "filesystem-only relabel with stale serialized fields should not certify";
-require reason_fileonly eq "label_mismatch" :
+error if not (reason_fileonly eq "label_mismatch"),
     "expected label_mismatch for stale serialized fields";
-require expected_fileonly eq expected_good :
+error if not (expected_fileonly eq expected_good),
     Sprintf("expected canonical label %o, got %o", expected_good, expected_fileonly);
 
 X_wrong := ReadLMFDBGamma0(fpath : Single := true)[1];
@@ -66,11 +66,11 @@ ok_wrong, reason_wrong, expected_wrong := CertifyGamma0LabelConsistency(
 printf "alternate duplicate: ok=%o reason=%o expected=%o stored=%o def=%o\n",
     ok_wrong, reason_wrong, expected_wrong, X_wrong`label,
     X_wrong`defining_element_label;
-require not ok_wrong :
+error if not (not ok_wrong),
     "alternate duplicate filename/serialized fields should not certify";
-require reason_wrong eq "label_mismatch" :
+error if not (reason_wrong eq "label_mismatch"),
     "expected label_mismatch for alternate duplicate label";
-require expected_wrong eq expected_good :
+error if not (expected_wrong eq expected_good),
     Sprintf("expected canonical label %o, got %o", expected_good, expected_wrong);
 
 print "test-337-gamma0-label-certifier: PASS";

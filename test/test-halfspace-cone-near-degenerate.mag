@@ -73,7 +73,7 @@ for rho in [Q!9/10, Q!99/100, Q!999/1000] do
     // Sign-flip invariance.
     C_pp := Cone(hs_pp);
     C_mn := Cone(hs_mn);
-    require C_pp eq C_mn :
+    error if not (C_pp eq C_mn),
         Sprintf("§A: sign-flip fails for rho=%o", rho);
 
     // Closed-form normal: n = (1-rho^2, 0, 0, 1+rho^2).
@@ -82,13 +82,13 @@ for rho in [Q!9/10, Q!99/100, Q!999/1000] do
     n3 := 1 + rho_sq;
     lcm_d := LCM([Denominator(n0), Denominator(n3)]);
     n_int := L ! [Integers()!(lcm_d*n0), 0, 0, Integers()!(lcm_d*n3)];
-    require C_pp eq Dual(Cone([n_int])) :
+    error if not (C_pp eq Dual(Cone([n_int]))),
         Sprintf("§A: closed-form mismatch for rho=%o", rho);
 
     // Cross-check vs center/radius constructor (rad=rho, NOT rho^2).
     cen := H ! (C ! (cl ! 0));
     hs_ctr := CurvedHalfspace(cen, rho);
-    require Cone(hs_pp) eq Cone(hs_ctr) :
+    error if not (Cone(hs_pp) eq Cone(hs_ctr)),
         Sprintf("§A: eqn path != ctr path for rho=%o", rho);
 
     printf "  rho=%o: sign-flip, closed-form, ctr agree [PASS]\n", rho;
@@ -115,31 +115,31 @@ C_int := Cone(hs_int);
 
 // Sign-flip invariance: (f,+1) and (-f,-1) represent the same exterior region.
 hs_mn := CurvedHalfspace(H, -f_unit, -1);
-require Cone(hs_ext) eq Cone(hs_mn) :
+error if not (Cone(hs_ext) eq Cone(hs_mn)),
     "§B: sign-flip (exterior) fails for rho=1";
 printf "  rho=1 exterior sign-flip: PASS\n";
 
 // Sign-flip for interior: (f,-1) and (-f,+1) represent the same interior region.
 hs_mp := CurvedHalfspace(H, -f_unit, +1);
-require Cone(hs_int) eq Cone(hs_mp) :
+error if not (Cone(hs_int) eq Cone(hs_mp)),
     "§B: sign-flip (interior) fails for rho=1";
 printf "  rho=1 interior sign-flip: PASS\n";
 
 // Exterior cone = Dual(Cone([(0,0,0,2)])).
 n_ext := L ! [0, 0, 0, 2];
-require C_ext eq Dual(Cone([n_ext])) :
+error if not (C_ext eq Dual(Cone([n_ext]))),
     "§B: exterior cone != Dual(Cone([(0,0,0,2)]))";
 printf "  rho=1 exterior normal (0,0,0,2): PASS\n";
 
 // Exterior and interior are DIFFERENT (opposite halfspaces).
-require not (C_ext eq C_int) :
+error if not (not (C_ext eq C_int)),
     "§B: exterior and interior cones must differ";
 printf "  rho=1 exterior != interior: PASS\n";
 
 // Both are non-pointed (single-halfspace: full ambient dimension, #Rays=0).
-require Dimension(C_ext) eq 4 and #Rays(C_ext) eq 0 :
+error if not (Dimension(C_ext) eq 4 and #Rays(C_ext) eq 0),
     "§B: exterior cone should be non-pointed: Dim=4, #Rays=0";
-require Dimension(C_int) eq 4 and #Rays(C_int) eq 0 :
+error if not (Dimension(C_int) eq 4 and #Rays(C_int) eq 0),
     "§B: interior cone should be non-pointed: Dim=4, #Rays=0";
 printf "  rho=1 both non-pointed (Dim=4, #Rays=0): PASS\n";
 
@@ -157,13 +157,13 @@ for rho in [Q!10, Q!100, Q!3] do
 
     // Sign-flip.
     hs_mn := CurvedHalfspace(H, -f, -1);
-    require C_big eq Cone(hs_mn) :
+    error if not (C_big eq Cone(hs_mn)),
         Sprintf("§C: sign-flip fails for rho=%o", rho);
 
     // Cross-check vs center/radius constructor.
     cen := H ! (C ! (cl ! 0));
     hs_ctr := CurvedHalfspace(cen, rho);
-    require C_big eq Cone(hs_ctr) :
+    error if not (C_big eq Cone(hs_ctr)),
         Sprintf("§C: eqn path != ctr path for rho=%o", rho);
 
     printf "  rho=%o: sign-flip, ctr agree [PASS]\n", rho;
@@ -183,7 +183,7 @@ C0  := Cone(hs0);
 for k in [2, 5, 100, Q!1/7] do
     hs_k := CurvedHalfspace(H, k * f0, +1);
     C_k  := Cone(hs_k);
-    require C_k eq C0 :
+    error if not (C_k eq C0),
         Sprintf("§D: scaling by %o changed cone", k);
     printf "  scale by %o: cone unchanged [PASS]\n", k;
 end for;
@@ -198,20 +198,20 @@ for a in [Q!1/100, Q!1/10000] do
     hs_flat := FlatHalfspace(H, f_flat, +1);
     C_flat  := Cone(hs_flat);
 
-    require Dimension(C_flat) eq 4 :
+    error if not (Dimension(C_flat) eq 4),
         Sprintf("§E: flat hs (a=%o) dim should be 4", a);
-    require #Rays(C_flat) eq 0 :
+    error if not (#Rays(C_flat) eq 0),
         Sprintf("§E: flat hs (a=%o) should be non-pointed", a);
 
     // Closed-form: n = (1, a, 0, -1). LCM = Denominator(a).
     lcm_d := Denominator(a);
     n_flat := L ! [lcm_d, Integers()!(lcm_d*a), 0, -lcm_d];
-    require C_flat eq Dual(Cone([n_flat])) :
+    error if not (C_flat eq Dual(Cone([n_flat]))),
         Sprintf("§E: flat hs (a=%o) closed-form mismatch", a);
 
     // Sign-flip for flat halfspace.
     hs_flat_neg := FlatHalfspace(H, -f_flat, -1);
-    require C_flat eq Cone(hs_flat_neg) :
+    error if not (C_flat eq Cone(hs_flat_neg)),
         Sprintf("§E: flat hs sign-flip fails for a=%o", a);
 
     printf "  a=%o: Dim=4, #Rays=0, closed-form, sign-flip [PASS]\n", a;
@@ -230,23 +230,23 @@ hs_small := CurvedHalfspace(H, f_small, +1);
 S_small  := S_alg * hs_small;
 C_S_small := Cone(S_small);
 
-require Dimension(C_S_small) eq 4 :
+error if not (Dimension(C_S_small) eq 4),
     "§F: S*(small-radius hs) should have dim=4";
-require #Rays(C_S_small) eq 0 :
+error if not (#Rays(C_S_small) eq 0),
     "§F: S*(small-radius hs) is a halfspace: non-pointed";
 printf "  S*(small sphere): Dim=4, #Rays=0 [PASS]\n";
 
 // Sign-flip invariance preserved under Möbius pullback.
 hs_small_neg := CurvedHalfspace(H, -f_small, -1);
 S_small_neg  := S_alg * hs_small_neg;
-require Cone(S_small) eq Cone(S_small_neg) :
+error if not (Cone(S_small) eq Cone(S_small_neg)),
     "§F: sign-flip invariance fails under Möbius S";
 printf "  S*(f,+1) = S*(-f,-1): sign-flip preserved [PASS]\n";
 
 // S^4 = I acts trivially: Cone(S^4 * hs) = Cone(hs).
 S2 := S_alg * (S_alg * hs_small);
 S4 := S_alg * (S_alg * S2);
-require Cone(S4) eq Cone(hs_small) :
+error if not (Cone(S4) eq Cone(hs_small)),
     "§F: S^4 should act trivially on halfspace cone";
 printf "  S^4*(hs) = hs: trivial action [PASS]\n";
 

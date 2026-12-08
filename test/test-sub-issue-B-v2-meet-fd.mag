@@ -28,11 +28,13 @@ for j in [1..#FD] do
     printf "  Q(i) cell %o: #hs=%o, Dim=%o, #rays=%o, t=%o\n",
         j, n_hs, d, n_rays, t1;
 
-    require d gt 0 : "cone dimension should be > 0 for nonempty FD cell " * Sprint(j);
+    error if not (d gt 0),
+        "cone dimension should be > 0 for nonempty FD cell " * Sprint(j);
 
     // Caching: second call should return the same cached cone.
     C2 := Cone(pol);
-    require Seqset(Rays(C)) eq Seqset(Rays(C2)) : "caching: second cone call gave different rays";
+    error if not (Seqset(Rays(C)) eq Seqset(Rays(C2))),
+        "caching: second cone call gave different rays";
 end for;
 
 // ── Q(i) meet test ───────────────────────────────────────────────────
@@ -41,12 +43,13 @@ if #FD ge 2 then
     P3 := P1 meet P2;
 
     // meet should eagerly set P3`Cone without extra call.
-    require assigned P3`Cone : "meet should eagerly assign P3`Cone";
+    error if not (assigned P3`Cone),
+        "meet should eagerly assign P3`Cone";
 
     // The eager cone should equal the explicit meet.
     C_eager  := P3`Cone;
     C_manual := Cone(P1) meet Cone(P2);
-    require Seqset(Rays(C_eager)) eq Seqset(Rays(C_manual)) :
+    error if not (Seqset(Rays(C_eager)) eq Seqset(Rays(C_manual))),
         "meet cone mismatch: eager P3`Cone != Cone(P1) meet Cone(P2)";
     printf "Q(i) meet cone check: PASS (#rays = %o)\n", #Rays(C_eager);
 end if;
@@ -116,7 +119,7 @@ for j in [1..#FD_h] do
     C_h := Cone(pol);
     printf "  Hurwitz cell %o: #hs=%o, Dim=%o, #rays=%o\n",
         j, #Halfspaces(pol), Dimension(C_h), #Rays(C_h);
-    require Dimension(C_h) gt 0 :
+    error if not (Dimension(C_h) gt 0),
         "Hurwitz Cone(pol) zero dimension for cell " * Sprint(j);
 end for;
 

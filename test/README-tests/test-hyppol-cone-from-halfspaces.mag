@@ -56,17 +56,23 @@ R  := CoordinateRing(AN);
 // ambient lattice with zero extreme rays.
 
 bub := Bubble(H);
-require IsCurved(bub) : "Bubble(H) should produce a curved halfspace";
+error if not (IsCurved(bub)),
+    "Bubble(H) should produce a curved halfspace";
 C_bub := Cone(bub);
-require Dimension(C_bub) eq 4 : "bubble cone: expected ambient dim 4";
-require #Rays(C_bub) eq 0 : "bubble cone: halfspace cone is non-pointed";
+error if not (Dimension(C_bub) eq 4),
+    "bubble cone: expected ambient dim 4";
+error if not (#Rays(C_bub) eq 0),
+    "bubble cone: halfspace cone is non-pointed";
 printf "bubble cone: Dim=%o, #Rays=%o  [PASS]\n", Dimension(C_bub), #Rays(C_bub);
 
 hs_flat := FlatHalfspace(H, R.1, 1);   // u0 >= 0
-require IsFlat(hs_flat) : "flat_halfspace should produce a flat halfspace";
+error if not (IsFlat(hs_flat)),
+    "flat_halfspace should produce a flat halfspace";
 C_flat := Cone(hs_flat);
-require Dimension(C_flat) eq 4 : "flat halfspace cone: expected ambient dim 4";
-require #Rays(C_flat) eq 0 : "flat halfspace cone: should be non-pointed";
+error if not (Dimension(C_flat) eq 4),
+    "flat halfspace cone: expected ambient dim 4";
+error if not (#Rays(C_flat) eq 0),
+    "flat halfspace cone: should be non-pointed";
 printf "flat u0>=0 cone: Dim=%o, #Rays=%o  [PASS]\n",
     Dimension(C_flat), #Rays(C_flat);
 
@@ -77,13 +83,13 @@ printf "flat u0>=0 cone: Dim=%o, #Rays=%o  [PASS]\n",
 // alias `hyppol_cone` delegates to `cone` and must agree.
 
 P_meet := bub meet hs_flat;
-require assigned P_meet`Cone :
+error if not (assigned P_meet`Cone),
     "meet(::HypPol,::HypPol) must eagerly set the cone attribute";
 C_meet := Cone(P_meet);
-require Dimension(C_meet) eq 4 :
+error if not (Dimension(C_meet) eq 4),
     "bubble meet flat: expected ambient dim 4 (rays may still be partial)";
 C_alias := HyppolCone(bub);
-require Dimension(C_alias) eq Dimension(C_bub) :
+error if not (Dimension(C_alias) eq Dimension(C_bub)),
     "hyppol_cone alias must match Cone(::HypPol)";
 printf "meet eager-cone + alias: Dim(meet)=%o  [PASS]\n", Dimension(C_meet);
 
@@ -94,16 +100,17 @@ printf "meet eager-cone + alias: Dim(meet)=%o  [PASS]\n", Dimension(C_meet);
 // ambient dimension-4 lattice.
 
 FD := FundamentalDomain(O);
-require #FD gt 0 : "FundamentalDomain(O) should be nonempty for Q(i)";
+error if not (#FD gt 0),
+    "FundamentalDomain(O) should be nonempty for Q(i)";
 
 pol1 := FD[1];
-require #Halfspaces(pol1) eq 5 :
+error if not (#Halfspaces(pol1) eq 5),
     "Q(i) FD cell should be cut out by 5 halfspaces";
 
 C1 := Cone(pol1);
-require Dimension(C1) eq 4 :
+error if not (Dimension(C1) eq 4),
     "Q(i) FD cone: expected ambient dim 4 (Lorentz space for H^3)";
-require #Rays(C1) eq 5 :
+error if not (#Rays(C1) eq 5),
     "Q(i) FD cell: expected 5 extreme rays (1 per halfspace)";
 printf "Q(i) FD cell 1 halfspace path: Dim=%o, #Rays=%o  [PASS]\n",
     Dimension(C1), #Rays(C1);
@@ -119,7 +126,7 @@ polt1     := Polytope(pol1);
 C1_verts  := HyppoltCone(polt1);
 hs_rays   := {normalize_ray(r) : r in Rays(C1)};
 verts_rays := {normalize_ray(r) : r in Rays(C1_verts)};
-require hs_rays eq verts_rays :
+error if not (hs_rays eq verts_rays),
     "Q(i) FD cell 1: halfspace-path rays disagree with vertex-path rays";
 printf "Q(i) FD cell 1 halfspace == vertex (%o rays)  [PASS]\n", #hs_rays;
 
@@ -130,7 +137,7 @@ if #FD ge 2 then
     C2_verts  := HyppoltCone(polt2);
     hs2_rays  := {normalize_ray(r) : r in Rays(C2)};
     v2_rays   := {normalize_ray(r) : r in Rays(C2_verts)};
-    require hs2_rays eq v2_rays :
+    error if not (hs2_rays eq v2_rays),
         "Q(i) FD cell 2: halfspace-path rays disagree with vertex-path rays";
     printf "Q(i) FD cell 2 halfspace == vertex (%o rays)  [PASS]\n", #hs2_rays;
 end if;
@@ -145,7 +152,7 @@ for r in Rays(C1) do
     seq := Eltseq(r);
     g   := GCD(seq);
     r4  := seq[4] div g;
-    require r4 ge 0 :
+    error if not (r4 ge 0),
         "Q(i) FD ray violates bubble halfspace r[4] >= 0: " * Sprint(seq);
 end for;
 printf "Q(i) FD rays satisfy bubble halfspace (r[4]>=0)  [PASS]\n";
@@ -161,16 +168,17 @@ printf "Q(i) FD rays satisfy bubble halfspace (r[4]>=0)  [PASS]\n";
 cl_h  := CliffAlgebra(3, Q);    // Hurwitz
 O_h   := MaximalOrders(cl_h)[1];
 FD_h  := FundamentalDomain(O_h);
-require #FD_h gt 0 : "FundamentalDomain(O_h) should be nonempty for Hurwitz";
+error if not (#FD_h gt 0),
+    "FundamentalDomain(O_h) should be nonempty for Hurwitz";
 
 pol_h := FD_h[1];
-require #Halfspaces(pol_h) eq 6 :
+error if not (#Halfspaces(pol_h) eq 6),
     "Hurwitz FD cell should be cut out by 6 halfspaces";
 
 C_h := Cone(pol_h);
-require Dimension(C_h) eq 5 :
+error if not (Dimension(C_h) eq 5),
     "Hurwitz FD cone: expected ambient dim 5 (Lorentz space for H^4)";
-require #Rays(C_h) eq 6 :
+error if not (#Rays(C_h) eq 6),
     "Hurwitz FD cell: expected 6 extreme rays (1 per halfspace)";
 printf "Hurwitz FD cell halfspace path: Dim=%o, #Rays=%o  [PASS]\n",
     Dimension(C_h), #Rays(C_h);

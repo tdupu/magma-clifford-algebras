@@ -27,14 +27,16 @@ bub := Bubble(H);
 C_bub := Cone(bub);
 printf "bubble cone: Dim=%o, #Rays=%o (expected: 4, 0)\n",
     Dimension(C_bub), #Rays(C_bub);
-require Dimension(C_bub) eq 4 : "bubble cone should have full ambient dim 4";
-require #Rays(C_bub) eq 0 : "halfspace cone should be non-pointed (#Rays=0)";
+error if not (Dimension(C_bub) eq 4),
+    "bubble cone should have full ambient dim 4";
+error if not (#Rays(C_bub) eq 0),
+    "halfspace cone should be non-pointed (#Rays=0)";
 
 hs_flat := FlatHalfspace(H, R.1, 1);   // u0 >= 0
 C_flat := Cone(hs_flat);
 printf "flat u0>=0 cone: Dim=%o, #Rays=%o (expected: 4, 0)\n",
     Dimension(C_flat), #Rays(C_flat);
-require Dimension(C_flat) eq 4 and #Rays(C_flat) eq 0 :
+error if not (Dimension(C_flat) eq 4 and #Rays(C_flat) eq 0),
     "flat halfspace cone: expected Dim=4, #Rays=0";
 
 printf "Individual halfspace geometry check: PASS\n";
@@ -42,15 +44,19 @@ printf "Individual halfspace geometry check: PASS\n";
 // ── Meet of all FD halfspaces gives expected pointed cone ─────────────
 // Q(i) FD cell: 5 halfspaces (1 bubble + 4 flat). Expected: Dim=4, 5 rays.
 FD := FundamentalDomain(O);
-require #FD gt 0 : "FD should be nonempty";
+error if not (#FD gt 0),
+    "FD should be nonempty";
 pol1 := FD[1];
-require #Halfspaces(pol1) eq 5 : "Q(i) FD cell should have 5 halfspaces";
+error if not (#Halfspaces(pol1) eq 5),
+    "Q(i) FD cell should have 5 halfspaces";
 
 C1 := Cone(pol1);
 printf "Q(i) FD cell 1 (halfspace path): Dim=%o, #Rays=%o\n",
     Dimension(C1), #Rays(C1);
-require Dimension(C1) eq 4 : "FD cone should have dim 4 (ambient dim for H^3)";
-require #Rays(C1) eq 5 : "Q(i) FD cell should give 5-ray cone (1 bubble + 4 flat hs)";
+error if not (Dimension(C1) eq 4),
+    "FD cone should have dim 4 (ambient dim for H^3)";
+error if not (#Rays(C1) eq 5),
+    "Q(i) FD cell should give 5-ray cone (1 bubble + 4 flat hs)";
 
 // ── Compare halfspace-path rays vs known cusp rays ────────────────────
 // The Q(i) FD cell contains cusps: infinity, 0, 1, i, 1+i (or subset).
@@ -83,7 +89,7 @@ C1_verts := HyppoltCone(polt1);  // HypPolt cone in L (primal)
 verts_rays := {normalize_ray(r) : r in Rays(C1_verts)};
 printf "Q(i) FD cell 1 ray set (vertex path):    %o\n", verts_rays;
 
-require hs_rays eq verts_rays :
+error if not (hs_rays eq verts_rays),
     "halfspace path rays != vertex path rays for Q(i) FD cell 1";
 printf "Q(i) halfspace vs vertex ray comparison: PASS (%o rays)\n", #hs_rays;
 
@@ -95,7 +101,7 @@ if #FD ge 2 then
     C2_verts := HyppoltCone(polt2);
     hs2_rays := {normalize_ray(r) : r in Rays(C2)};
     v2_rays  := {normalize_ray(r) : r in Rays(C2_verts)};
-    require hs2_rays eq v2_rays :
+    error if not (hs2_rays eq v2_rays),
         "halfspace path rays != vertex path rays for Q(i) FD cell 2";
     printf "Q(i) cell 2 ray comparison: PASS (%o rays)\n", #hs2_rays;
 end if;
@@ -113,7 +119,8 @@ for r in Rays(C1) do
     seq := Eltseq(r);
     g := GCD(seq);
     r4 := seq[4] div g;
-    require r4 ge 0 : "FD ray has r[4] < 0; fails bubble halfspace condition: " * Sprint(seq);
+    error if not (r4 ge 0),
+        "FD ray has r[4] < 0; fails bubble halfspace condition: " * Sprint(seq);
 end for;
 printf "All Q(i) FD rays satisfy bubble (r[4]>=0): PASS\n";
 
@@ -122,12 +129,15 @@ cl_h := CliffAlgebra(3, Q);
 O_h  := MaximalOrders(cl_h)[1];
 FD_h := FundamentalDomain(O_h);
 pol_h := FD_h[1];
-require #Halfspaces(pol_h) eq 6 : "Hurwitz FD cell should have 6 halfspaces";
+error if not (#Halfspaces(pol_h) eq 6),
+    "Hurwitz FD cell should have 6 halfspaces";
 C_h := Cone(pol_h);
 printf "Hurwitz FD cell (halfspace path): Dim=%o, #Rays=%o (expected: 5, 6)\n",
     Dimension(C_h), #Rays(C_h);
-require Dimension(C_h) eq 5 : "Hurwitz cone dim should be 5 (ambient for H^4)";
-require #Rays(C_h) eq 6 : "Hurwitz FD cell should give 6-ray cone";
+error if not (Dimension(C_h) eq 5),
+    "Hurwitz cone dim should be 5 (ambient for H^4)";
+error if not (#Rays(C_h) eq 6),
+    "Hurwitz FD cell should give 6-ray cone";
 printf "Hurwitz cone check: PASS\n";
 
 printf "=== PASS ===\n";

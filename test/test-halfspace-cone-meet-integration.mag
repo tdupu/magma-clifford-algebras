@@ -59,12 +59,13 @@ O  := MaximalOrders(cl)[1];
 // -----------------------------------------------------------------------
 printf "§A. Gaussian FD: meet(P1, P2)`Cone == Cone(P1) meet Cone(P2)\n";
 FD := FundamentalDomain(O);
-require #FD ge 2 : "§A requires at least 2 Q(i) FD cells";
+error if not (#FD ge 2),
+    "§A requires at least 2 Q(i) FD cells";
 
 P1 := FD[1]; P2 := FD[2];
 P3 := P1 meet P2;
 
-require assigned P3`Cone :
+error if not (assigned P3`Cone),
     "§A: meet result must have `cone eagerly set";
 
 C1 := Cone(P1); C2 := Cone(P2);
@@ -73,7 +74,7 @@ C_manual := C1 meet C2;
 
 rays_eager  := Seqset([norm_ray(r) : r in Rays(C_eager)]);
 rays_manual := Seqset([norm_ray(r) : r in Rays(C_manual)]);
-require rays_eager eq rays_manual :
+error if not (rays_eager eq rays_manual),
     "§A: eager meet cone rays != TorCon meet rays";
 printf "  PASS: eager cone = TorCon meet (%o rays)\n", #rays_eager;
 
@@ -82,10 +83,10 @@ printf "  PASS: eager cone = TorCon meet (%o rays)\n", #rays_eager;
 // -----------------------------------------------------------------------
 printf "§B. Commutativity of meet\n";
 P3_comm := P2 meet P1;
-require assigned P3_comm`Cone :
+error if not (assigned P3_comm`Cone),
     "§B: commuted meet must have eager cone";
 rays_comm := Seqset([norm_ray(r) : r in Rays(P3_comm`Cone)]);
-require rays_comm eq rays_eager :
+error if not (rays_comm eq rays_eager),
     "§B: meet(P1,P2) and meet(P2,P1) should give same rays";
 printf "  PASS: meet is commutative (ray sets agree)\n";
 
@@ -96,7 +97,7 @@ printf "§C. Idempotency of meet\n";
 P1_idem := P1 meet P1;
 rays_idem  := Seqset([norm_ray(r) : r in Rays(P1_idem`Cone)]);
 rays_P1    := Seqset([norm_ray(r) : r in Rays(C1)]);
-require rays_idem eq rays_P1 :
+error if not (rays_idem eq rays_P1),
     "§C: meet(P1,P1) cone rays must equal Cone(P1) rays";
 printf "  PASS: meet(P1,P1) idempotent\n";
 
@@ -117,7 +118,7 @@ end for;
 for hs in FlatHalfspaces(P1) do
     Append(~P1_hss_neg, FlatHalfspace(H, -Equation(hs), -Sign(hs)));
 end for;
-require #P1_hss_neg gt 0 :
+error if not (#P1_hss_neg gt 0),
     Sprintf("§D: P1 must have at least one halfspace (got 0)");
 P1_neg := P1_hss_neg[1];
 for i in [2..#P1_hss_neg] do
@@ -131,7 +132,7 @@ end for;
 for hs in FlatHalfspaces(P2) do
     Append(~P2_hss_neg, FlatHalfspace(H, -Equation(hs), -Sign(hs)));
 end for;
-require #P2_hss_neg gt 0 :
+error if not (#P2_hss_neg gt 0),
     Sprintf("§D: P2 must have at least one halfspace (got 0)");
 P2_neg := P2_hss_neg[1];
 for i in [2..#P2_hss_neg] do
@@ -140,7 +141,7 @@ end for;
 
 P3_neg := P1_neg meet P2_neg;
 rays_neg := Seqset([norm_ray(r) : r in Rays(P3_neg`Cone)]);
-require rays_neg eq rays_eager :
+error if not (rays_neg eq rays_eager),
     Sprintf("§D: sign-flipped meet cone must equal original (%o vs %o rays)",
         #rays_neg, #rays_eager);
 printf "  PASS: sign-flipped presentation gives same meet rays\n";
@@ -151,9 +152,9 @@ printf "  PASS: sign-flipped presentation gives same meet rays\n";
 // is undefined, so meet(P, full) cannot be tested via the cone path.)
 // -----------------------------------------------------------------------
 printf "§E. Antimonotonicity: (P1 meet P2) cone ⊆ Cone(P1) and Cone(P2)\n";
-require P3`Cone subset C1 :
+error if not (P3`Cone subset C1),
     Sprintf("§E: meet cone must be ⊆ Cone(P1)");
-require P3`Cone subset C2 :
+error if not (P3`Cone subset C2),
     Sprintf("§E: meet cone must be ⊆ Cone(P2)");
 printf "  PASS: (P1 meet P2) cone ⊆ Cone(P1) and Cone(P2)\n";
 
@@ -174,7 +175,7 @@ P_u1  := FlatHalfspace(H, u1, +1);
 P_all := P_bub meet P_u0 meet P_u1;
 C_all := Cone(P_all);
 printf "  bubble∩u0>=0∩u1>=0: Dim=%o, #Rays=%o\n", Dimension(C_all), #Rays(C_all);
-require Dimension(C_all) gt 0 :
+error if not (Dimension(C_all) gt 0),
     "§F: bubble ∩ u0>=0 ∩ u1>=0 must have positive-dim cone";
 
 // Cross-check against TorCon.
@@ -184,7 +185,7 @@ C_u1_t  := Cone(P_u1);
 C_ref := C_bub_t meet C_u0_t meet C_u1_t;
 rays_all := Seqset([norm_ray(r) : r in Rays(C_all)]);
 rays_ref := Seqset([norm_ray(r) : r in Rays(C_ref)]);
-require rays_all eq rays_ref :
+error if not (rays_all eq rays_ref),
     "§F: meet chain cone must equal TorCon meet chain";
 printf "  PASS: meet chain = TorCon meet (%o rays)\n", #rays_all;
 
@@ -196,21 +197,22 @@ cl_h := CliffAlgebra(3, Q);
 O_h  := MaximalOrders(cl_h)[1];
 H_h  := HyperbolicSpace(cl_h);
 FD_h := FundamentalDomain(O_h);
-require #FD_h ge 2 : "§G requires at least 2 Hurwitz FD cells";
+error if not (#FD_h ge 2),
+    "§G requires at least 2 Hurwitz FD cells";
 
 P_h1 := FD_h[1]; P_h2 := FD_h[2];
 P_h3 := P_h1 meet P_h2;
-require assigned P_h3`Cone :
+error if not (assigned P_h3`Cone),
     "§G: Hurwitz meet must have eager cone";
 
 C_h1 := Cone(P_h1); C_h2 := Cone(P_h2);
 C_hm  := C_h1 meet C_h2;
 rays_h_eager  := Seqset([norm_ray(r) : r in Rays(P_h3`Cone)]);
 rays_h_manual := Seqset([norm_ray(r) : r in Rays(C_hm)]);
-require rays_h_eager eq rays_h_manual :
+error if not (rays_h_eager eq rays_h_manual),
     "§G: Hurwitz eager meet cone != TorCon meet";
 printf "  PASS: Hurwitz meet eager-cone = TorCon meet (%o rays)\n", #rays_h_eager;
-require Dimension(P_h3`Cone) gt 0 :
+error if not (Dimension(P_h3`Cone) gt 0),
     Sprintf("§G: Hurwitz meet cone must have positive dim (got %o)", Dimension(P_h3`Cone));
 printf "  PASS: Hurwitz meet cone Dim=%o\n", Dimension(P_h3`Cone);
 
