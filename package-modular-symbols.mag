@@ -621,7 +621,7 @@ intrinsic ModularSymbols(Gammaquo::GrpFP,PSL2O::GrpPSL2Cliff : Method:="relators
         Gamma0DefiningMatrix := false, CosetReps := [], GetRep := false, HomologicalRank := -1,
         UseFareyCache := true) -> ModSymCliff
 //#############################
-{FAST PATH: after LoadGamma0FP(SL2O, alpha), call ModularSymbols(PSigma, SL2O : gamma0_defining_matrix := alpha_can, right_transversal := SL2O`Gamma0fpDict[alpha_can]["right_transversal_matrix"]); skips Todd-Coxeter, caches result at gamma0fp_dict[alpha_can]["modular_symbols"]. SLOW PATH: just ModularSymbols(PSigma, SL2O) for arbitrary subgroups. Computes Manin symbols for a finite-index Gammaquo of PSL2(O). Default method "relators": the bounded complete relation set, one row per (coset, relator of FPGroup(PSL2O)) and per (coset, generator of Stab(infinity)); it presents the Manin module integrally with no search depth and no rank target (needs exactly one generator of FPGroup(PSL2O) moving infinity, sending it to 0). Method "farey_cycles_v2" searches the Farey graph and stops when those rows are implied (stop certificate), adding them itself if FareyDepth is reached first. Consequence (not an input): rank Manin(PSigma) = b_1(X) + #Cusps(SL2O, PSigma) - 1 with b_1(X) the rank from RelativeH1. Parameters: method -- relation method. cycle_sample_size, action_percentage -- "random_sample" only (deprecated). num_rels, len -- dead. coset_method -- only "fp_group" implemented. scramble -- dangerous. torsion_reps, torsion_paths, torsion_path_mats -- for unimplemented method "torsion". gamma0_defining_matrix -- AlgMatElt alpha enabling #170 acceleration; pairs with right_transversal. right_transversal -- SeqEnum[AlgMatElt] populated by load_Gamma0_fp; skips RightTransversal (no certification; use is_right_transversal externally). get_rep -- UserProgram coset-rep override, requires right_transversal. homological_rank -- accepted for compatibility and ignored (no method uses a rank target). use_farey_cache -- reuse the Farey graph cached on PSL2O`FareyGraphCache (#323); set false to force a from-scratch build, e.g. when investigating a rank defect.}
+{FAST PATH: after LoadGamma0FP(SL2O, alpha), call ModularSymbols(PSigma, SL2O : Gamma0DefiningMatrix := alpha_can, CosetReps := SL2O`Gamma0fpDict[alpha_can]["right_transversal_matrix"]); skips Todd-Coxeter, caches the result at SL2O`Gamma0fpDict[alpha_can]["modular_symbols"]. SLOW PATH: just ModularSymbols(PSigma, SL2O) for arbitrary subgroups. Computes Manin symbols for a finite-index Gammaquo of PSL2(O). Default method "relators": the bounded complete relation set, one row per (coset, relator of FPGroup(PSL2O)) and per (coset, generator of Stab(infinity)); it presents the Manin module integrally with no search depth and no rank target (needs exactly one generator of FPGroup(PSL2O) moving infinity, sending it to 0). Method "farey_cycles_v2" searches the Farey graph and stops when those rows are implied (stop certificate), adding them itself if FareyDepth is reached first. Consequence (not an input): rank Manin(PSigma) = b_1(X) + #Cusps(SL2O, PSigma) - 1 with b_1(X) the rank from RelativeH1. Parameters: Method -- relation method. CycleSampleSize, ActionPercentage -- "random_sample" only (deprecated). NumRels, Len -- dead. CosetMethod -- only "fp_group" implemented. Scramble -- dangerous. TorsionReps, TorsionPaths, TorsionPathMats -- for unimplemented method "torsion". Gamma0DefiningMatrix -- AlgMatElt alpha enabling #170 acceleration; pairs with CosetReps. CosetReps -- SeqEnum[AlgMatElt] populated by LoadGamma0FP; skips RightTransversal (no certification; use IsRightTransversal externally). GetRep -- UserProgram coset-rep override, requires CosetReps. HomologicalRank -- accepted for compatibility and ignored (no method uses a rank target). UseFareyCache -- reuse the Farey graph cached on PSL2O`FareyGraphCache (#323); set false to force a from-scratch build, e.g. when investigating a rank defect.}
 
 /*
 ================================================================================
@@ -736,11 +736,11 @@ RELATION METHODS -- STATUS
   Local helpers mat_to_free, update_farey_edge, get_farey_matrix, cycle_to_rel
   are defined inside the intrinsic and capture the enclosing scope.
   Optional torsion relations are prepended when torsion_reps is non-empty.
-  The iteration depth is controlled by the farey_depth parameter (default 8).
+  The iteration depth is controlled by the FareyDepth parameter (default 8).
   The expansion stops as soon as every row of the "relators" set is zero in
   the current quotient (stop certificate; before 2026-12-06 it stopped at an
   externally supplied corank target, which reproduced wrong stored targets).
-  If farey_depth is reached first, the relator rows are added.  The old default 4 was too shallow
+  If FareyDepth is reached first, the relator rows are added.  The old default 4 was too shallow
   for e.g. Gamma0(23) over Z[i] (index 530), which needs depth 5 and silently
   returned rank 4 instead of 3 at depth 4.
   The Farey graph itself depends only on PSL2O and the depth, never on
@@ -1810,7 +1810,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         // For each coset rep R_i and each PSigma generator sigma, the relation
         //   {R_i(0), R_i(infty)} == {sigma(R_i(0)), sigma(R_i(infty))}
         // must hold in MS(PSigma).  The Farey expansion may not capture this
-        // if it terminates (at farey_depth) before the relevant cycle is found
+        // if it terminates (at FareyDepth) before the relevant cycle is found
         // (bug #322).  We add it explicitly using abs_to_free_cusp, matching
         // the principal_symbol convention {A*zero_c, A*infty_c}.
         // abs_to_free_cusp decomposes each cusp pair via get_convergents, so
@@ -1884,7 +1884,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         // i.e. the i-th free generator equals its Farey path decomposition.
         // These are the "generator relations" from the farey_cycles method and
         // they dramatically reduce the corank for large-index groups (e.g.
-        // index=400 in H^4) where the PSigma-action block alone + farey_depth=4
+        // index=400 in H^4) where the PSigma-action block alone + FareyDepth=4
         // cycles are insufficient (bug gt-db66 / 3.1_2.12.5 over-generation).
         vprintf Clifford, 2: "fv2: principal-symbol relations: reps=%o\n",
             #rep_mats;
@@ -1942,10 +1942,10 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             PSL2O`FareyGraphCache := AssociativeArray();
         end if;
 
-        // Only entries at or below the caller's farey_depth are restorable.
-        // Without this filter farey_depth stops being an upper bound: restoring
-        // a depth-2 graph for a farey_depth := 1 call makes the loop guard
-        // `iter_fv2 lt farey_depth` false immediately, zero expansions run, and
+        // Only entries at or below the caller's FareyDepth are restorable.
+        // Without this filter FareyDepth stops being an upper bound: restoring
+        // a depth-2 graph for a FareyDepth := 1 call makes the loop guard
+        // `iter_fv2 lt FareyDepth` false immediately, zero expansions run, and
         // the caller silently receives the DEEPER graph -- so the same call with
         // the same arguments returns a different rank depending on what ran
         // earlier in the session.  With the filter the cache is what the README
@@ -2000,9 +2000,9 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
         end if;
 
         // -- Iterative mesh expansion (adaptive: stop when rank is correct) ---
-        // The farey_depth guard lives in the loop condition rather than in a
+        // The FareyDepth guard lives in the loop condition rather than in a
         // trailing break (#323): when the cache is restored at a depth already
-        // >= farey_depth we must run ZERO further expansions, which a trailing
+        // >= FareyDepth we must run ZERO further expansions, which a trailing
         // break cannot express.  For a from-scratch run (iter_fv2 = 0) this is
         // exactly equivalent to the old trailing break.
         while not certified_fv2 and iter_fv2 lt FareyDepth do // stops once the relator rows are implied (stop certificate)
@@ -2053,7 +2053,7 @@ WHAT ACTUALLY WORKS / DO NOT TOUCH
             // FareyDepth.  Add the complete relation set so the returned
             // module is still correct, and say so.
             vprintf Clifford, 1:
-                "fv2: farey_depth=%o reached before the stop certificate (corank=%o); adding the relator rows\n",
+                "fv2: FareyDepth=%o reached before the stop certificate (corank=%o); adding the relator rows\n",
                 FareyDepth, corank_fv2;
             relations cat:= cert_rows_fv2;
         end if;
