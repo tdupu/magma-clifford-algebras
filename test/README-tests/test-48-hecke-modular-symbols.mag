@@ -1,0 +1,77 @@
+// test-48-hecke-modular-symbols.mag — README coverage for:
+//   Modular Symbols / Hecke Operators on Modular Symbols
+// Run from test/README-tests/:  magma -b test-48-hecke-modular-symbols.mag
+//
+// The Hecke operators on the cuspidal Manin symbols agree with the Hecke
+// operators on the abelianization of Gamma0.  The Eisenstein parts of the two
+// spaces differ.
+
+Z := Integers(); Q := Rationals();
+AttachSpec("../../hecke.spec");
+SetLMFDBRootFolder("../../");
+SetVerbose("Clifford", 0);
+
+R<x> := PolynomialRing(Z);
+charpoly := func<T | R ! CharacteristicPolynomial(T)>;
+
+// Gamma0(diag(a, b)) as a subgroup of PSL2(O), with its Manin symbols.
+function gamma0_modsym(SL2O, a : b := 1)
+    O      := CliffordOrder(SL2O);
+    cl_mag := GetAlgebra(CliffAlgebra(O));
+    M2     := MatrixAlgebra(cl_mag, 2);
+    alpha, _, _ := SmithNormalFormCanonical(M2 ! [cl_mag | a, 0, 0, b], O);
+    _      := Gamma0FP(SL2O, alpha);
+    alpha  := Gamma0FPDictKey(SL2O, alpha);
+    d      := SL2O`Gamma0fpDict[alpha];
+    PSigma := SL2O`SL2ToPSL2FP(d["inclusion"](d["group"]));
+    MS     := ModularSymbols(PSigma, SL2O
+                : Gamma0DefiningMatrix := alpha,
+                  CosetReps := d["right_transversal_matrix"]);
+    return MS, alpha, M2;
+end function;
+
+// --- Gaussian integers, level 11 ---
+t0 := Realtime();
+SL2O := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+i    := GetAlgebra(CliffAlgebra(CliffordOrder(SL2O))).2;
+MS, alpha, M2 := gamma0_modsym(SL2O, 11);
+C  := CuspidalSubspace(MS);
+T3 := M2 ! [3, 0, 0, 1];
+assert Dimension(MS) eq 2;
+assert NumberOfCusps(MS) eq 2;
+assert Dimension(C) eq 1;
+assert charpoly(HeckeOperator(MS, T3)) eq (x + 5) * (x - 10);
+assert charpoly(HeckeOperator(C, T3)) eq x + 5;
+assert charpoly(HeckeOperatorGamma0Fast(SL2O, alpha, T3)) eq x + 5;
+printf "level 11: %.1o s\n", Realtime(t0);
+
+// --- Gaussian integers, level 11+3i: oldforms from 2.0.4.1-65.2-a ---
+t0 := Realtime();
+MS, alpha, M2 := gamma0_modsym(SL2O, 11 + 3*i);
+C  := CuspidalSubspace(MS);
+T3 := M2 ! [3, 0, 0, 1];
+T7 := M2 ! [7, 0, 0, 1];
+assert Dimension(MS) eq 9;
+assert NumberOfCusps(MS) eq 8;
+assert Dimension(C) eq 2;
+assert charpoly(HeckeOperator(C, T3)) eq (x + 2)^2;
+assert charpoly(HeckeOperator(C, T7)) eq (x + 4)^2;
+assert charpoly(HeckeOperatorGamma0Fast(SL2O, alpha, T3)) eq (x + 2)^2;
+A3 := HeckeOperator(MS, T3); A7 := HeckeOperator(MS, T7);
+assert A3 * A7 eq A7 * A3;
+printf "level 11+3i: %.1o s\n", Realtime(t0);
+
+// --- Hurwitz order, level diag(4, 2): Eisenstein only ---
+t0 := Realtime();
+SL2O := CliffordBianchiGroup("3.1_1.m64.1.2.1.4.2.1.1");
+MS, alpha, M2 := gamma0_modsym(SL2O, 4 : b := 2);
+T3 := M2 ! [3, 0, 0, 1];
+assert Dimension(MS) eq 2;
+assert NumberOfCusps(MS) eq 3;
+assert Dimension(CuspidalSubspace(MS)) eq 0;
+assert charpoly(HeckeOperator(MS, T3)) eq (x - 40)^2;   // 40 = 1 + 3 + 3^2 + 3^3
+assert Nrows(HeckeOperatorGamma0Fast(SL2O, alpha, T3)) eq 0;
+printf "Hurwitz: %.1o s\n", Realtime(t0);
+
+printf "test-48-hecke-modular-symbols.mag: OK\n";
+quit;

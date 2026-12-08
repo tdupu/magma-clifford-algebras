@@ -39,7 +39,7 @@ There are comments in the code for how to run things but these need to be update
 
 Intrinsic names follow the Magma convention: they start with a capital letter and are written in CamelCase (`CliffAlgebra`, `GetMaximalOrders`, `CliffordBianchiGroup`). Older scripts used snake_case names such as `clifford_algebra`; there are no aliases for the old names. The table [docs/camelcase-mapping.csv](docs/camelcase-mapping.csv) gives the new name for every old name.
 
-Optional parameters and attributes follow the same convention, for example `ModularSymbols(G, P : Method := "farey_cycles")` and ``cl`BaseRing``. The tables [docs/camelcase-parameters.csv](docs/camelcase-parameters.csv) and [docs/camelcase-attributes.csv](docs/camelcase-attributes.csv) list them. The attributes of the `LMFDB*` types keep their snake_case names, because they are the column names of the stored data and of the database.
+Optional parameters and attributes follow the same convention, for example `ModularSymbols(G, P : Method := "relators")` and ``cl`BaseRing``. The tables [docs/camelcase-parameters.csv](docs/camelcase-parameters.csv) and [docs/camelcase-attributes.csv](docs/camelcase-attributes.csv) list them. The attributes of the `LMFDB*` types keep their snake_case names, because they are the column names of the stored data and of the database.
 
 The constructor is `CliffAlgebra`, not `CliffordAlgebra`, because Magma already has a builtin `CliffordAlgebra` that returns its own `AlgClff` type. `CliffAlgebra(A)` converts a Magma `AlgClff` into this package's `CliffAlg`.
 
@@ -87,6 +87,9 @@ There is a section on the [Intrinsics](#intrinsics) of the package.
 9. [Crystallographic Groups: Fundamental Domains For Stabilizer of Infinity](#fundamental-domains-for-stabilizers-of-infinity)
 10. [Fundamental Domains](#fundamental-domains)
 11. [Polyhedra and Polytopes part 2](#polyhedra-and-polytopes-part-2)
+
+There is a section on [Modular Symbols](#modular-symbols).
+1. [Hecke Operators on Modular Symbols](#hecke-operators-on-modular-symbols)
 
 There is a section on [Magma Fixes](#magma-fixes). General magma enhancements dealing with existing magma types. 
 
@@ -713,6 +716,88 @@ FREE MODULE REPRESENTATION:
 We also store modular symbol elements initially in a free module in bijection with a right transversal (choice of coset representatives) for `Gammaquo` inside of `PSL2Oquo`, our `FPGrp` presentations of $PSL2_(O)$ and a given finite index subgroup.
 
 We eventually move on past the free module representation and to do that we need to compute the relations. The meat of the algorithm comes from a continued fraction decomposition.
+
+
+### Hecke Operators on Modular Symbols
+
+`ModularSymbols(PSigma, SL2O)` presents the Manin symbols with the default `Method := "relators"`: one relation for each coset and each relator of `FPGroup(SL2O)`, and one for each coset and each generator of the stabilizer of infinity. This relation set is complete, so the rank is $b_1(X) + c - 1$, where $c$ is the number of cusps. `CuspidalSubspace(MS)` is the kernel of the boundary map. Its dimension is $b_1(X)$.
+
+`HeckeOperator(MS, alpha)` is the matrix of $T_\alpha$ on `MS` or on a subspace of it. On the cuspidal subspace it has the same characteristic polynomial as the Hecke operator on the torsion-free abelianization of $\Gamma_0$ (`HeckeOperatorGamma0Fast`). The other factors are Eisenstein, and they differ between the two spaces. The Manin symbols carry the cusps, with eigenvalue $N(p)+1$ for an inert prime $p$. The abelianization carries the boundary tori, if there are any.
+
+The helper below makes $\Gamma_0(\mathrm{diag}(a,b))$ and its Manin symbols:
+
+```
+> Z := Integers();
+> R<x> := PolynomialRing(Z);
+> charpoly := func<T | R ! CharacteristicPolynomial(T)>;
+> function gamma0_modsym(SL2O, a : b := 1)
+>     O      := CliffordOrder(SL2O);
+>     cl_mag := GetAlgebra(CliffAlgebra(O));
+>     M2     := MatrixAlgebra(cl_mag, 2);
+>     alpha, _, _ := SmithNormalFormCanonical(M2 ! [cl_mag | a, 0, 0, b], O);
+>     _      := Gamma0FP(SL2O, alpha);
+>     alpha  := Gamma0FPDictKey(SL2O, alpha);
+>     d      := SL2O`Gamma0fpDict[alpha];
+>     PSigma := SL2O`SL2ToPSL2FP(d["inclusion"](d["group"]));
+>     MS     := ModularSymbols(PSigma, SL2O
+>                 : Gamma0DefiningMatrix := alpha,
+>                   CosetReps := d["right_transversal_matrix"]);
+>     return MS, alpha, M2;
+> end function;
+```
+
+Level 11 over $\mathbb{Z}[i]$. There is one cusp form, with $T_3 = -5$. The other eigenvalue of $T_3$ on the Manin symbols is the Eisenstein value $3^2 + 1 = 10$:
+
+```
+> SL2O := CliffordBianchiGroup("2.1.m4.1.2.1.1.2.1.1");
+> i := GetAlgebra(CliffAlgebra(CliffordOrder(SL2O))).2;
+> MS, alpha, M2 := gamma0_modsym(SL2O, 11);
+> C  := CuspidalSubspace(MS);
+> T3 := M2 ! [3, 0, 0, 1];
+> Dimension(MS), NumberOfCusps(MS), Dimension(C);
+2 2 1
+> charpoly(HeckeOperator(MS, T3));
+x^2 - 5*x - 50
+> charpoly(HeckeOperator(C, T3));
+x + 5
+> charpoly(HeckeOperatorGamma0Fast(SL2O, alpha, T3));
+x + 5
+```
+
+Level $11+3i$, of norm 130. The cuspidal space has dimension 2. It is the space of oldforms of the newform [2.0.4.1-65.2-a](https://www.lmfdb.org/ModularForm/GL2/ImaginaryQuadratic/2.0.4.1/65.2/a/) of level $7 \pm 4i$, with $a_3 = -2$ and $a_7 = -4$. This takes about a minute:
+
+```
+> MS, alpha, M2 := gamma0_modsym(SL2O, 11 + 3*i);
+> C  := CuspidalSubspace(MS);
+> T3 := M2 ! [3, 0, 0, 1];
+> T7 := M2 ! [7, 0, 0, 1];
+> Dimension(MS), NumberOfCusps(MS), Dimension(C);
+9 8 2
+> charpoly(HeckeOperator(C, T3)), charpoly(HeckeOperator(C, T7));
+x^2 + 4*x + 4
+x^2 + 8*x + 16
+> charpoly(HeckeOperatorGamma0Fast(SL2O, alpha, T3));
+x^2 + 4*x + 4
+> A3 := HeckeOperator(MS, T3); A7 := HeckeOperator(MS, T7);
+> A3 * A7 eq A7 * A3;
+true
+```
+
+The Hurwitz order at level $\mathrm{diag}(4,2)$. There is no cuspidal part and the abelianization has rank 0. The Manin symbols are Eisenstein, and $T_3$ acts by $1 + 3 + 3^2 + 3^3 = 40$:
+
+```
+> SL2O := CliffordBianchiGroup("3.1_1.m64.1.2.1.4.2.1.1");
+> MS, alpha, M2 := gamma0_modsym(SL2O, 4 : b := 2);
+> T3 := M2 ! [3, 0, 0, 1];
+> Dimension(MS), NumberOfCusps(MS), Dimension(CuspidalSubspace(MS));
+2 3 0
+> charpoly(HeckeOperator(MS, T3));
+x^2 - 80*x + 1600
+> Nrows(HeckeOperatorGamma0Fast(SL2O, alpha, T3));
+0
+```
+
+The test `test/README-tests/test-48-hecke-modular-symbols.mag` runs these examples.
 
 
 # Magma fixes
